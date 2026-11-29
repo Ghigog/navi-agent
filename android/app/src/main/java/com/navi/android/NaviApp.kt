@@ -7,6 +7,8 @@ import com.navi.android.core.Event
 import com.navi.android.core.LinkState
 import com.navi.android.core.PrefsResumeStore
 import com.navi.android.core.ToolHost
+import com.navi.android.overlay.Box
+import com.navi.android.overlay.Vec
 import com.navi.android.setup.Settings
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -21,6 +23,28 @@ class NaviApp : Application() {
     @Volatile var linkState: LinkState = LinkState.CONNECTING
         private set
     private var link: CoreLink? = null
+
+    private val tapListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val positionListeners = CopyOnWriteArrayList<(Vec) -> Unit>()
+
+    /** Set by the overlay while it runs; null otherwise. Use [avoid] and [flyTo]. */
+    @Volatile internal var avoidHandler: ((Box?) -> Unit)? = null
+    @Volatile internal var flyToHandler: ((Vec) -> Unit)? = null
+
+    /** She was tapped: the compact chat subscribes. */
+    fun onTap(listener: () -> Unit) { tapListeners += listener }
+
+    /** Her window's top-left in screen pixels, each time it moves. */
+    fun onFairyPosition(listener: (Vec) -> Unit) { positionListeners += listener }
+
+    /** Ease her aside by the smallest move that clears `rect`; null lets her go back. */
+    fun avoid(rect: Box?) { avoidHandler?.invoke(rect) }
+
+    /** Fly her body to `point` (screen pixels). */
+    fun flyTo(point: Vec) { flyToHandler?.invoke(point) }
+
+    internal fun publishTap() = tapListeners.forEach { it() }
+    internal fun publishFairyPosition(p: Vec) = positionListeners.forEach { it(p) }
 
     fun onEvent(listener: (Event) -> Unit) { eventListeners += listener }
     fun onLinkState(listener: (LinkState, String?) -> Unit) { stateListeners += listener }
