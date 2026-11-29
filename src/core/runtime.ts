@@ -14,7 +14,9 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import type { Action, Decision } from '../shared/policy.js';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
+import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import type { ToolSchema } from '../prompt/types.js';
 import type { SendContext, SurfaceFrame, WireEvent } from '../shared/protocol.js';
@@ -31,6 +33,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   now?: () => number;
   callDeadlineMs?: number;
   /** Answers a surface's `query` (memory, notes, emotion, last prompt). Throwing becomes a failed reply. */
+  /** Called at the start of every turn, after the gate's budget resets. */
+  onTurn?: () => void;
   query?: (name: string, args: unknown) => unknown | Promise<unknown>;
 };
 
@@ -41,6 +45,11 @@ export interface Runtime {
   emit(event: ChatEvent): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
+  /**
+   * The one gate every acting tool passes through. Its confirmations are `confirm` events to every
+   * surface; the first `answer` wins, and the rest are told with `confirmClosed`.
+   */
+  gate: Gate;
   endSession(): Promise<void>;
 }
 
@@ -55,6 +64,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   const capabilities = new Map<Surface, string[]>();
   const pending = new Map<string, Pending>();
   const callDeadlineMs = deps.callDeadlineMs ?? CALL_DEADLINE_MS;
+  /** Open confirmations by id; each settles once, with who answered. */
+  const confirming = new Map<number, (said: boolean, by: string) => void>();
+  let nextConfirmId = 0;
   let turnContext: SendContext = {};
   let seq = 0;
   let turn = 0;
@@ -70,6 +82,37 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     if (event.type !== 'listening') broadcast(event);
   };
 
+  /** Asks every surface; the first answer wins. Nobody to ask, or nobody answering, is a no. */
+  const confirm = (action: Action, decision: Decision): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      if (surfaces.size === 0) return resolve(false);
+      const id = nextConfirmId++;
+      const settle = (said: boolean, by: string): void => {
+        if (!confirming.delete(id)) return;
+        clearTimeout(timer);
+        broadcast({ type: 'confirmClosed', id, by });
+        resolve(said);
+      };
+      const timer = setTimeout(() => settle(false, 'core'), callDeadlineMs);
+      confirming.set(id, settle);
+      broadcast({
+        type: 'confirm',
+        id,
+        action: action.name,
+        app: action.app ?? '',
+        detail: action.detail ?? '',
+        reason: decision.reason,
+        ...(action.server !== undefined ? { server: action.server, tool: action.name } : {}),
+        ...(action.args !== undefined ? { args: action.args } : {}),
+      });
+    });
+
+  const gate = createGate({
+    allowedApps: () => deps.settings().allowedApps.split(',').map((a) => a.trim()).filter((a) => a !== ''),
+    confirm,
+    now,
+  });
+
   const conversation: Conversation = createConversation({ ...deps, emit });
 
   async function drain(): Promise<void> {
@@ -79,6 +122,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       turn++;
       turnContext = next.context ?? {};
       broadcast({ type: 'user', text: next.text, from: next.from });
+      gate.beginTurn();
+      deps.onTurn?.();
       try {
         await conversation.send(next.text);
       } catch (err) {
@@ -111,9 +156,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         return;
       }
       case 'query': return void answerQuery(surface, frame.id, frame.name, frame.args);
-      case 'cancel': return conversation.cancel();
+      case 'answer': return void confirming.get(frame.id)?.(frame.yes, surface.hello.surface.id);
+      case 'cancel':
+        if (frame.halt === true) gate.halt();
+        return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
-      // answer, ack, presence, activity, caps, clear_logs: later tickets.
+      // ack, presence, activity, caps, clear_logs: later tickets.
       default: return;
     }
   }
@@ -166,6 +214,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       surface.onClose(() => {
         surfaces.delete(surface);
         capabilities.delete(surface);
+        if (surfaces.size === 0) for (const settle of [...confirming.values()]) settle(false, 'core');
         for (const call of [...pending.values()]) {
           if (call.surface === surface) call.finish({ content: 'The desktop disconnected before it answered.', isError: true });
         }
@@ -176,6 +225,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     emit,
     routedTool,
+    gate,
     endSession: () => conversation.endSession(),
   };
 }
