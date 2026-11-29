@@ -6,6 +6,7 @@
 import { providerById, type ProviderId } from '../../shared/providers.js';
 import type { Settings } from '../../shared/settings.js';
 import type { Provider } from '../client.js';
+import { anthropicProvider } from './anthropic.js';
 import { ollamaProvider } from './ollama.js';
 import { openaiProvider } from './openai.js';
 
@@ -18,6 +19,7 @@ export interface ProviderDeps {
 export type ProviderFactory = (settings: Settings, deps?: ProviderDeps) => Provider;
 
 export const PROVIDER_FACTORIES: Record<ProviderId, ProviderFactory> = {
+  anthropic: anthropicProvider,
   ollama: ollamaProvider,
   openai: openaiProvider,
 };
