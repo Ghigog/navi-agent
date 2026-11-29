@@ -2093,7 +2093,7 @@ them**: nothing is cut over until NAV-135.
 | 15 | **NAV-134** | systemd unit and nuc-setup section 8 | 125, 133 | 126–132 |
 | 16 | **NAV-135** | Cutover: the desktop drops its local stores | 128, 130, 132, 134 | — |
 
-The Android overlay is deliberately absent: it is a later surface and needs only the protocol.
+The Android overlay is section 7 (NAV-136 onward; [ADR 0003](docs/adr/0003-android-surface.md)): it needs only the protocol.
 Three chains are independent once their inputs exist and can run in parallel: the desktop chain
 (129, 130), the Telegram chain (131, 132) and the core delivery chain (127, 128); 122–124 split into
 123 and 124 after 122; 133 needs only 120 and can run beside anything after it. "Parallel with" is a
@@ -2474,6 +2474,272 @@ under "What a human still owes" below.
 
 **Needs human:** Quit and relaunch the desktop against the NUC and confirm she is the same Navi
 (mood and Love Meter match the phone).
+
+### 7. The Android surface
+
+Designed in [ADR 0003](docs/adr/0003-android-surface.md), which builds on ADR 0002; read both first.
+The app lives under `android/` (package `com.navi.android`), is sideloaded, and is a client of
+navi-core with surface kind `android`. Each ticket is sized for one 60-minute run, and its acceptance
+criteria run on a Linux CI machine: JVM unit tests (`./gradlew testDebugUnitTest`), the Gradle build
+(`./gradlew assembleDebug`), and vitest (`npm test`). No device and no emulator. Anything that needs a
+real phone is a *Needs human* line, never an acceptance criterion. No ticket changes `src/core` or
+the wire format.
+
+| Order | Ticket | Subject | Needs |
+|---|---|---|---|
+| 1 | **NAV-136** | Project skeleton and CI build | — |
+| 2 | **NAV-137** | Core connection: hello, caps, reconnect, resume | 136 |
+| 3 | **NAV-138** | Fairy bundle for the WebView and the tint bridge | 136 |
+| 4 | **NAV-139** | Overlay service and the fairy's window | 137, 138 |
+| 5 | **NAV-140** | Drift, drag and the compact chat gestures | 139 |
+| 6 | **NAV-141** | Accessibility tree to `observe_ui`, with secure fields | 137 |
+| 7 | **NAV-142** | Safety: deny list, "what Navi sees" switch, hard pause | 141 |
+| 8 | **NAV-143** | `point_to` and sidestepping from accessibility bounds | 140, 141 |
+| 9 | **NAV-144** | `look_at_screen` through MediaProjection | 142 |
+| 10 | **NAV-145** | Activity, presence and the speech bubble | 139, 142 |
+
+136 is the first ticket. 137 and 138 can run in parallel after it, as can 141 beside 139 and 140.
+
+### NAV-136: Android project skeleton and CI build (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** An Android project that builds on CI
+- **So that:** Every later ticket has somewhere to land
+
+**Context:** ADR 0003 § 1.
+
+**Requirements:**
+- `android/` Gradle project, package `com.navi.android`, minSdk 29, one `app` module, Gradle wrapper
+  checked in, JUnit set up. A launcher activity that only explains the permissions it will need.
+- Manifest declares the overlay, foreground-service and internet permissions and nothing else yet.
+- A CI job (or documented script) running `testDebugUnitTest` and `assembleDebug`. README gets a
+  short Android section.
+
+**Acceptance Criteria:**
+- [ ] `./gradlew testDebugUnitTest assembleDebug` succeeds on Linux with no device.
+- [ ] A JVM test asserts the application id is `com.navi.android`.
+- [ ] A test (or lint rule) fails if the manifest requests a permission outside the allowed list.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-137: Core connection: hello, caps, reconnect, resume (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** The phone to talk to core as an `android` surface
+- **So that:** It is the same Navi as everywhere else
+
+**Context:** ADR 0003 § 1 and § 3; ADR 0002 § 3, § 4 and § 8.
+
+**Requirements:**
+- Kotlin codec for the 0002 frames this surface uses (`hello`, `hello_ok`, `event`, `call`, `result`,
+  `ack`, `presence`, `activity`, `caps`, `send`), validated on arrival like core's commands.
+- A link with backoff (1 s doubling to 30 s with jitter), `lastSeq`/`epoch` persisted, `ack`s, and
+  states `connecting | live | lost`. Token only in `hello`, never in a URL or a log line.
+- No local fallback: `lost` produces state only, never a reply.
+
+**Acceptance Criteria:**
+- [ ] Against a fake in-JVM server: `hello` carries `kind: "android"`, the token and `lastSeq`.
+- [ ] A dropped socket reconnects with growing, capped delays (fake clock) and resumes from `lastSeq`.
+- [ ] An unsupported version close (`4002`) yields a plain "needs updating" state, not a retry loop.
+- [ ] An unknown or malformed frame is rejected without a crash; a `call` without a handler gets a
+      failed `result` with a plain reason.
+- [ ] A test asserts no log output contains the token.
+- [ ] A vitest test pins the fixtures of the frames the Kotlin codec test reads, so both sides agree.
+
+### NAV-138: Fairy bundle for the WebView and the tint bridge (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** The desktop's fairy, unchanged, on the phone
+- **So that:** She looks the same everywhere
+
+**Context:** ADR 0003 § 2; `emotions.md` §9.
+
+**Requirements:**
+- `src/renderer/android-entry.ts`: mounts `createFairy` and `createLoop` on a transparent page and
+  exposes `setTint`, `setEmotion`, `setState`, `flyTo` and `markActive`; reports `onTap`, `onDrag`,
+  `onLongPress` through a single bridge object. No fork of `fairy.ts` or `loop.ts`.
+- A `build.mjs` target writing the bundle to `android/app/src/main/assets/`, not committed.
+- Kotlin `FairyBridge` maps an `emotion` event to a bridge call; it holds no scores.
+- The loop stops while hidden and keeps its idle throttle.
+
+**Acceptance Criteria:**
+- [ ] A vitest test asserts the bundle contains no import of `electron` and that the entry compiles
+      under `npm run typecheck`.
+- [ ] A vitest test (fake canvas) shows `setTint` sets the colour `emotionColor` gives, and
+      `setEmotion` for a changed emotion spawns one emoji from its pool, none when unchanged.
+- [ ] A vitest test shows the loop runs at the idle rate when idle and stops when hidden.
+- [ ] A JVM test shows `FairyBridge` turns a recorded `emotion` event into the expected script call.
+- [ ] `npm test`, `npm run typecheck` and `./gradlew assembleDebug` pass.
+
+### NAV-139: Overlay service and the fairy's window (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** She floating over other apps
+- **So that:** She is there while I use the phone
+
+**Context:** ADR 0003 § 5, items 2 and 4.
+
+**Requirements:**
+- Foreground service with a persistent notification, a `TYPE_APPLICATION_OVERLAY` window hosting
+  the WebView, started only when the overlay permission is granted, with a plain screen explaining
+  what is missing otherwise.
+- The window is sized to the fairy and positioned by a pure `OverlayGeometry` (clamped to the
+  display and its insets, never full-screen).
+- `lost` dims her through `setState`.
+
+**Acceptance Criteria:**
+- [ ] JVM tests: `OverlayGeometry` clamps positions to the display minus insets, on several sizes and
+      rotations, and never yields a window larger than the fairy plus a margin.
+- [ ] A test asserts the window flags are not-focusable for the fairy window and never full-screen.
+- [ ] A test shows the service refuses to start without the overlay permission and reports why.
+- [ ] `./gradlew testDebugUnitTest assembleDebug` passes.
+
+**Needs human:** Install the APK on a phone, grant the overlay permission and see the fairy float
+over another app in her current colour.
+
+### NAV-140: Drift, drag and the compact chat gestures (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her to drift, be dragged, open a chat on tap and hide on long-press
+- **So that:** She feels alive without being in the way
+
+**Context:** ADR 0003 § 5; the mission's presence rules.
+
+**Requirements:**
+- Pure `Drift` (wander near screen edges with flutter, deterministic from a seed and a clock) and a
+  gesture state machine (`tap`, `drag`, `longPress`) in Kotlin.
+- Tap opens the compact chat (the only focusable window); long-press hides her for a configurable
+  time, then she returns. Hiding stops the heartbeat and the loop.
+
+**Acceptance Criteria:**
+- [ ] JVM tests: drift stays inside the display bounds and is deterministic for a seed.
+- [ ] The gesture machine yields tap, drag and long-press for scripted touch sequences (fake clock),
+      and a drag never also taps.
+- [ ] Hide-then-return happens at the configured time, and while hidden the heartbeat is not sent.
+- [ ] The compact chat sends `send` through the link and renders `delta`/`done` events (fake link).
+- [ ] `./gradlew testDebugUnitTest assembleDebug` passes.
+
+### NAV-141: Accessibility tree to `observe_ui`, with secure fields (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her to see the UI through accessibility by default
+- **So that:** She can answer about what is on screen without a screenshot
+
+**Context:** ADR 0003 § 4 and § 6; `src/shared/ui-protocol.ts`; NAV-90.
+
+**Requirements:**
+- A pure `UiTreeMapper` from a node description (class, text, content description, bounds, flags)
+  to the `ui-protocol` element shape, bounded in depth and count.
+- `isPassword` nodes become `secureField` with no text and no description.
+- An `AccessibilityService` shell that feeds the mapper; advertises `ui` in `caps` only while enabled.
+- Answers `call observe_ui`; refuses `act_on_ui` with "I can't tap or type in other apps".
+
+**Acceptance Criteria:**
+- [ ] JVM tests map a fixture tree to expected elements; a password node has no text anywhere in the
+      serialised output.
+- [ ] Depth and count bounds hold on a very large fixture.
+- [ ] `observe_ui` returns the mapped tree; `act_on_ui` returns a failed `result` with the plain reason.
+- [ ] A vitest test checks a recorded Kotlin output fixture against the `ui-protocol` types.
+- [ ] `./gradlew testDebugUnitTest assembleDebug` and `npm test` pass.
+
+**Needs human:** Enable the accessibility service on a phone and ask her what is on screen.
+
+### NAV-142: Safety: deny list, "what Navi sees" switch, hard pause (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Control over what she can see
+- **So that:** Banking and private apps are never read
+
+**Context:** ADR 0003 § 6.
+
+**Requirements:**
+- `SeeingPolicy`: the switch, the pause state and a per-app deny list (banking packages by default,
+  user-editable), checked before any tree walk, capture or activity report.
+- Capabilities withdrawn through `caps` when seeing is off or paused.
+- A visible switch in the app and the compact chat, and a pause/resume action in the notification.
+
+**Acceptance Criteria:**
+- [ ] JVM tests: a denied foreground app yields a refusal and no tree walk (spy), no capture request,
+      and an activity report with no app name.
+- [ ] Switch off or paused withdraws `ui` and `screen` in a `caps` frame, and restores them after.
+- [ ] The default list contains the banking packages the test names and the user can add and remove.
+- [ ] The notification pause action produces the same state as the switch (fake notification host).
+- [ ] `./gradlew testDebugUnitTest assembleDebug` passes.
+
+### NAV-143: `point_to` and sidestepping from accessibility bounds (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her to fly to what she means and to move off what I am touching
+- **So that:** She points well and never covers my finger's target
+
+**Context:** ADR 0003 § 4 and § 5, item 1.
+
+**Requirements:**
+- Pure `snapToElement` from a grid point to the nearest element's centre, with a fallback to the
+  raw point; `point_to` calls `flyTo` and returns a `result`.
+- Pure `Sidestep` that moves her off the bounds of an element reported by a touch accessibility event.
+  `ACTION_OUTSIDE` coordinates are not used.
+
+**Acceptance Criteria:**
+- [ ] JVM tests: a point inside an element snaps to it; between two it picks the nearer; with no
+      element it uses the raw point; all results are on screen.
+- [ ] A `point_to` call with a fake bridge records one `flyTo` and a successful `result`.
+- [ ] Sidestep moves her out of a bounds rectangle overlapping her window and leaves her still
+      otherwise, within the display.
+- [ ] `./gradlew testDebugUnitTest assembleDebug` passes.
+
+### NAV-144: `look_at_screen` through MediaProjection (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** A screenshot only when she asks for one
+- **So that:** She can see what the tree cannot, with my consent each time
+
+**Context:** ADR 0003 § 4 (Android 14 consent per capture) and § 6.
+
+**Requirements:**
+- A `CaptureSession` state machine: request consent, one frame, release; a fresh consent for every
+  call; refusal and timeout are plain failed `result`s. Checks `SeeingPolicy` first.
+- Pure downscale and encode to the size and format `look_at_screen` expects.
+
+**Acceptance Criteria:**
+- [ ] JVM tests: two calls request consent twice; refusal and timeout fail plainly (fake clock).
+- [ ] Nothing is requested when the switch is off, paused or the app is denied.
+- [ ] The downscale keeps the aspect ratio and respects the byte cap on large fixtures.
+- [ ] No screenshot bytes remain after the `result` is sent (the fake store is empty).
+- [ ] `./gradlew testDebugUnitTest assembleDebug` passes.
+
+**Needs human:** Ask her "what's this?" on a real phone and accept the consent prompt.
+
+### NAV-145: Activity, presence and the speech bubble (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her to offer suggestions as a bubble that never gets in my way
+- **So that:** She speaks only when core decides to
+
+**Context:** ADR 0003 § 5, item 3, and § 7; ADR 0002 § 7; NAV-112.
+
+**Requirements:**
+- Kotlin port of the `shared/activity.ts` debounce, sending `activity` for each confirmed
+  foreground-app change; a 15 s `presence` heartbeat while visible.
+- A bubble window that is `FLAG_NOT_FOCUSABLE`, shows an unprompted remark from a core `event`,
+  dismisses itself, and `ack`s it.
+
+**Acceptance Criteria:**
+- [ ] The Kotlin debounce passes the same vectors as `shared/activity.ts` (a vitest test writes the
+      vectors file, the JVM test reads it).
+- [ ] The heartbeat starts and stops with visibility (fake clock).
+- [ ] The bubble's window flags are not-focusable and it never requests focus; it dismisses after
+      its timeout and the `ack` is sent.
+- [ ] A denied app produces no `activity` frame.
+- [ ] `./gradlew testDebugUnitTest assembleDebug` and `npm test` pass.
+
+**Needs human:** On a real phone, switch apps and see a remark arrive as a bubble without the
+keyboard or focus moving.
+
+Hand checks on a real phone are **not** acceptance criteria of these tickets. The one *Needs human*
+item for the whole section: install the APK, enable the overlay and accessibility permissions, and
+confirm she floats, tints with core's mood, sees, points and speaks as described above.
+
+---
 
 ---
 
