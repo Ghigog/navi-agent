@@ -2,7 +2,7 @@
 // wants CJS; the renderer stays ESM and is loaded as a module.
 
 import { build, context } from 'esbuild';
-import { cp, mkdir } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const watch = process.argv.includes('--watch');
 
@@ -19,6 +19,8 @@ const targets = [
   // The Android overlay's WebView page (EPIC-9); Gradle consumes this directory as an asset. An IIFE,
   // not a module: the WebView loads it from file:///android_asset, where module scripts are refused.
   { entryPoints: ['src/renderer/android-fairy.ts'], outfile: 'android/app/src/main/assets/fairy/android-fairy.js', platform: 'browser', format: 'iife' },
+  // The compact chat on Android: the shim, then chat.ts itself, unforked (T5). An IIFE for the same reason.
+  { entryPoints: ['src/renderer/android-chat.ts'], outfile: 'android/app/src/main/assets/chat/android-chat.js', platform: 'browser', format: 'iife', target: 'es2022' },
   { entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/chat.ts'], outfile: 'dist/renderer/chat.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/settings.ts'], outfile: 'dist/renderer/settings.js', platform: 'browser', format: 'esm' },
@@ -39,6 +41,11 @@ await cp('src/renderer/bubble.html', 'dist/renderer/bubble.html');
 
 await mkdir('android/app/src/main/assets/fairy', { recursive: true });
 await cp('src/renderer/android-fairy.html', 'android/app/src/main/assets/fairy/android-fairy.html');
+
+// chat.html as it is, except that it loads the shim's bundle (which loads chat.ts) in place of chat.js.
+await mkdir('android/app/src/main/assets/chat', { recursive: true });
+const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
+await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
   const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'] };

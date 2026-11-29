@@ -72,6 +72,14 @@ class NaviApp : Application() {
 
     fun onEvent(listener: (Event) -> Unit) { eventListeners += listener }
     fun onLinkState(listener: (LinkState, String?) -> Unit) { stateListeners += listener }
+    fun removeEventListener(listener: (Event) -> Unit) { eventListeners -= listener }
+    fun removeLinkListener(listener: (LinkState, String?) -> Unit) { stateListeners -= listener }
+
+    /** Send a frame to core; dropped while the link is not live. */
+    fun send(frame: SurfaceFrame) { link?.send(frame) }
+
+    /** Her window's side in pixels, set by the overlay. */
+    @Volatile internal var fairySizePx = 0
 
     /** Connect (or reconnect after settings changed). */
     @Synchronized
@@ -89,9 +97,6 @@ class NaviApp : Application() {
             onState = { s, r -> linkState = s; stateListeners.forEach { it(s, r) } },
         ).also { it.start() }
     }
-
-    /** Send a frame to core if connected; dropped otherwise. */
-    fun send(frame: SurfaceFrame) { link?.send(frame) }
 
     @Synchronized
     fun disconnect() {
