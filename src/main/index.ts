@@ -42,30 +42,14 @@ import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
 import { clear as clearCalendarCache, load as loadCalendarCache, save as saveCalendarCache } from './calendar-cache-store.js';
 import { clear as clearLeaveBy, load as loadLeaveBy, save as saveLeaveBy } from './leave-by-store.js';
 import { leaveByMessage, reconcileLeaveByNotes } from '../shared/leave-by.js';
-import { load as loadOutcomeLog, save as saveOutcomeLog } from './outcome-log-store.js';
-import { EMPTY_OUTCOME_LOG, isMuted, muteActivity, muteSubject, recordOutcome, unmuteActivity, unmuteSubject, type OutcomeLog } from '../shared/outcome-log.js';
+import type { DecisionEntry, OutcomeLog } from '../shared/outcome-log.js';
+import type { RemarkFrame } from '../shared/protocol.js';
 import { createReminders, type Reminders } from './reminders.js';
 import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
-import type { ActivityEvent } from '../shared/activity.js';
-import {
-  factsFor,
-  mayInterrupt,
-  quietHoursFrom,
-  remarkMade,
-  remarkResponded,
-  INITIAL_INTERRUPTION_STATE,
-  type InterruptionState,
-  type RemarkResponse,
-} from '../shared/interruption.js';
-import { judge, judgementProvider } from '../agent/judgement.js';
-import {
-  recordActivity,
-  recordJudgement,
-  type ActivityLogEntry,
-  type AmbientSnapshot,
-  type JudgementLogEntry,
-} from '../shared/ambient-log.js';
+import { factsFor, quietHoursFrom } from '../shared/interruption.js';
+import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
+import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
@@ -123,40 +107,42 @@ let activitySignal: ActivitySignal | null = null;
 let noticeTimer: NodeJS.Timeout | null = null;
 
 /**
- * Section 5's decision engine (NAV-109 → NAV-110 → NAV-111 → NAV-112), wired here for the first
- * time (NAV-118). `interruptionState` is in-memory only, the same as the gate's own audit log
- * below — NAV-115's durable, per-subject record is a separate, later store, not this one.
+ * Section 5's presence loop lives in core (EPIC-8): the desktop forwards activity, settings and
+ * the calendar cache, shows the remarks core sends, and reports which button was pressed. It
+ * never judges or logs outcomes itself, so the two can never both speak. This log is only the
+ * "what Navi sees" panel's own record of foreground changes.
  */
-let interruptionState: InterruptionState = INITIAL_INTERRUPTION_STATE;
-/** The "what Navi sees" panel's own log (NAV-118) — bounded, and keeps the silent judgements on purpose. */
 let activityLog: ActivityLogEntry[] = [];
-let judgementLog: JudgementLogEntry[] = [];
-/**
- * NAV-115's durable record: every remark's outcome, and the permanent per-subject/per-activity
- * mutes. Empty until `app.whenReady` loads the real one — `app.getPath` is not safe to call
- * before then, the same reason every other on-disk store here is loaded inside that callback.
- */
-let outcomeLog: OutcomeLog = EMPTY_OUTCOME_LOG;
-/**
- * What a currently-showing bubble is a remark about, or null when the bubble on screen (if any)
- * is a reminder rather than a judgement. `remarkResponded` and NAV-115's log only apply to the
- * latter, which is what this being non-null distinguishes.
- */
-let activeRemark: { subject: string; activity: string; remark: string } | null = null;
+/** The remark the bubble is showing, so a button press tells core which one it answers. */
+let activeRemarkId: string | null = null;
 
-/**
- * A bubble left the screen without an explicit answer counting as heard. Called before showing
- * any *other* bubble over a still-open remark, and from the bubble's own collapse clock — the two
- * ways an unanswered remark actually ends.
- *
- * Also where NAV-115's durable log is written, in the same place the in-memory backoff above
- * updates, so the two can never drift out of step with each other.
- */
-function clearActiveRemark(response: RemarkResponse = 'ignored'): void {
-  if (activeRemark === null) return;
-  interruptionState = remarkResponded(interruptionState, response);
-  outcomeLog = saveOutcomeLog(recordOutcome(outcomeLog, { at: Date.now(), ...activeRemark, outcome: response }));
-  activeRemark = null;
+/** Send core the settings its presence loop obeys. Called on save and whenever the link goes live. */
+function sendPresenceSettings(s: Settings): void {
+  void askCore('presence:settings', {
+    ambientPaused: s.ambientPaused,
+    noticeActivity: s.noticeActivity,
+    quietHoursStart: s.quietHoursStart,
+    quietHoursEnd: s.quietHoursEnd,
+    presenceActiveWindowMinutes: s.presenceActiveWindowMinutes,
+  }).catch(() => undefined);
+}
+
+/** Core's decisions, in the shape the "what Navi sees" panel renders. */
+function toJudgement(d: DecisionEntry): JudgementLogEntry {
+  return {
+    at: d.at,
+    facts: d.facts ?? factsFor(loadCalendarCache(), d.at),
+    outcome: d.outcome === 'rejected' ? 'silent' : d.outcome,
+    reason: d.reason,
+    remark: d.remark,
+  };
+}
+
+/** A remark from core: the NAV-112 bubble, with the buttons core offered, never taking focus. */
+function showRemark(frame: RemarkFrame): void {
+  if (!win) return;
+  activeRemarkId = frame.id;
+  bubble?.show(win, { text: frame.text, buttons: frame.choices.map(({ id, label }) => ({ id, label })) });
 }
 
 /**
@@ -176,7 +162,6 @@ let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
 app.whenReady().then(() => {
   const current = load();
-  outcomeLog = loadOutcomeLog();
 
   win = createOverlay();
   // One poll, two readers. Click-through and following both act on the cursor, and two timers
@@ -195,11 +180,8 @@ app.whenReady().then(() => {
       follow?.setPaused('chat', open);
     },
   });
-  bubble = createBubbleWindow({
-    // The bubble's own clock decided nobody answered — NAV-110's "ignored" outcome, which widens
-    // the backoff the same way an explicit dismissal does.
-    onCollapse: () => clearActiveRemark('ignored'),
-  });
+  // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
+  bubble = createBubbleWindow({ onCollapse: () => { activeRemarkId = null; } });
   settings = createSettingsWindow();
   onboarding = createOnboardingWindow();
 
@@ -264,7 +246,7 @@ app.whenReady().then(() => {
     settings: { send: (channel, payload) => settings?.send(channel, payload) },
     bubble: (text) => {
       // A remark still showing when a reminder pre-empts it never got an answer either.
-      clearActiveRemark('ignored');
+      activeRemarkId = null;
       if (win) bubble?.show(win, { text });
     },
     voice: { enabled: () => load().voiceOutput, out: () => speaker },
@@ -423,21 +405,12 @@ app.whenReady().then(() => {
   });
 
   /**
-   * The bubble (NAV-112), one channel for every button on it — the surface itself stays generic
-   * (`bubble-window.ts` just renders whatever `{ id, label }` pairs it is given); this is what
-   * gives each id a meaning. "Thanks" (`ack`) is `acknowledged`. "Not now" (`dismiss`) and "Stop
-   * bringing this up" (`mute`) are both `dismissed` — the user was heard and said no either way,
-   * and NAV-110's backoff widens the same amount for both. `mute` additionally records a
-   * permanent per-subject mute (NAV-115) before the response is recorded, so the entry
-   * `clearActiveRemark` writes to the durable log already reflects it.
+   * The bubble (NAV-112), one channel for every button on it. Which buttons exist and what each
+   * means is core's (the remark frame's choices); this only reports the press and dismisses.
    */
   ipcMain.on('bubble:action', (_e, id: unknown) => {
-    // Core is told first; the local resolution below stays until core owns remarks (NAV-128).
-    if (id === 'ack' || id === 'dismiss' || id === 'mute') link?.remarkAction(id);
-    if (id === 'mute' && activeRemark !== null) {
-      outcomeLog = saveOutcomeLog(muteSubject(outcomeLog, activeRemark.subject));
-    }
-    clearActiveRemark(id === 'dismiss' || id === 'mute' ? 'dismissed' : 'acknowledged');
+    if ((id === 'ack' || id === 'dismiss' || id === 'mute') && activeRemarkId !== null) link?.remarkAction(id, activeRemarkId);
+    activeRemarkId = null;
     bubble?.dismiss();
   });
 
@@ -534,6 +507,7 @@ app.whenReady().then(() => {
     sendRates(next);
     speaker?.stop();
     speaker = buildSpeaker(next);
+    sendPresenceSettings(next);
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -558,6 +532,7 @@ app.whenReady().then(() => {
     read: loadCalendarCache,
     write: (next) => {
       saveCalendarCache(next);
+      void askCore('calendar:cache', next).catch(() => undefined);
       // Arms a leave-by note for every commitment as it appears, and drops one already armed
       // for a commitment that just vanished (cancelled, declined, aged out) — NAV-114.
       saveLeaveBy(reconcileLeaveByNotes(next, loadLeaveBy(), Date.now()));
@@ -595,111 +570,8 @@ app.whenReady().then(() => {
     clearLeaveBy();
     leaveByReminders?.refresh();
     activityLog = [];
-    judgementLog = [];
-    interruptionState = INITIAL_INTERRUPTION_STATE;
+    link?.clearLogs();
   });
-
-  /**
-   * The activity signal, the gate and the judgement call — section 5's decision engine, wired
-   * together for the first time (NAV-118). NAV-109 built the poller, NAV-110 the gate and
-   * NAV-111 the judgement call; none of them called each other yet. This is the caller each of
-   * their own tickets deferred to "whichever ticket wires the activity signal and the judgement
-   * turn together" (backlog.md).
-   */
-  const handleActivityChange = async (event: ActivityEvent): Promise<void> => {
-    const s = load();
-    const now = Date.now();
-    const facts = factsFor(loadCalendarCache(), now);
-    const subject = event.app.bundleId;
-    const activity = event.app.name;
-
-    const decision = mayInterrupt({
-      state: interruptionState,
-      now,
-      changed: true,
-      // NAV-109's own signal *is* the relevance filter — the foreground app changing at all is
-      // the whole thing it watches for, with no further filtering by which app it was.
-      relevant: true,
-      subject,
-      quietHours: quietHoursFrom(s),
-      // NAV-115: resolved here, once, so `mayInterrupt` itself never has to read the outcome log.
-      muted: isMuted(outcomeLog, subject, activity),
-    });
-
-    if (!decision.mayAsk) {
-      judgementLog = recordJudgement(judgementLog, { at: now, facts, outcome: 'gated', reason: decision.reason, remark: null });
-      return;
-    }
-
-    const provider = judgementProvider(s);
-    if (provider === null) {
-      judgementLog = recordJudgement(judgementLog, {
-        at: now,
-        facts,
-        outcome: 'unavailable',
-        reason: 'No cloud provider configured for this.',
-        remark: null,
-      });
-      return;
-    }
-
-    // Not automatic screen capture: NAV-96's own note is that ambient observation widens the
-    // prompt-injection surface NAV-91 closes, and building that in here — ahead of anything that
-    // asked for it — is exactly the speculative work this repo's own working agreements avoid.
-    // `screen: ''` renders as "(nothing captured)" (`judgementPrompt`) and the judgement proceeds
-    // on the calendar and memory facts alone.
-    // What she remembers and how she feels live in core. Without it there is nothing true to say.
-    let remembered: string[];
-    let feeling: EmotionState;
-    try {
-      [remembered, feeling] = await Promise.all([
-        askCore<string[]>('memory:recall', event.app.name),
-        askCore<EmotionState>('emotion:get'),
-      ]);
-    } catch {
-      judgementLog = recordJudgement(judgementLog, {
-        at: now, facts, outcome: 'unavailable', reason: "Core isn't reachable.", remark: null,
-      });
-      return;
-    }
-    const result = await judge({
-      provider,
-      input: { facts, memory: remembered, screen: '', emotion: feeling },
-    });
-
-    if (!result.available) {
-      judgementLog = recordJudgement(judgementLog, {
-        at: now,
-        facts,
-        outcome: 'unavailable',
-        reason: 'No cloud provider configured for this.',
-        remark: null,
-      });
-      return;
-    }
-    if (!result.speaks) {
-      judgementLog = recordJudgement(judgementLog, { at: now, facts, outcome: 'silent', reason: 'Nothing worth saying.', remark: null });
-      return;
-    }
-
-    interruptionState = remarkMade(interruptionState, now, subject);
-    judgementLog = recordJudgement(judgementLog, { at: now, facts, outcome: 'spoke', reason: 'Eligible.', remark: result.remark });
-
-    // A remark still showing when this one arrives never got an answer either.
-    clearActiveRemark('ignored');
-    activeRemark = { subject, activity, remark: result.remark };
-    if (win) {
-      bubble?.show(win, {
-        text: result.remark,
-        buttons: [
-          { id: 'ack', label: 'Thanks' },
-          { id: 'dismiss', label: 'Not now' },
-          // NAV-115: a permanent mute, layered on top of the ordinary "Not now" backoff.
-          { id: 'mute', label: 'Stop bringing this up' },
-        ],
-      });
-    }
-  };
 
   activitySignal = createActivitySignal({
     // Read lazily: `helper` does not exist yet at this point in startup, the same reason
@@ -709,7 +581,7 @@ app.whenReady().then(() => {
     enabled: () => ambientEnabled(load()) && load().noticeActivity,
     onChange: (event) => {
       activityLog = recordActivity(activityLog, event);
-      void handleActivityChange(event);
+      link?.activity(event);
     },
   });
 
@@ -720,11 +592,11 @@ app.whenReady().then(() => {
    */
   ipcMain.handle(
     'ambient:snapshot',
-    (): AmbientSnapshot => ({
+    async (): Promise<AmbientSnapshot> => ({
       calendar: loadCalendarCache(),
       calendarStatus: calendarConnection.status(),
       activity: activityLog,
-      judgements: judgementLog,
+      judgements: await askCore<OutcomeLog>('outcomes:get').then((log) => log.decisions.map(toJudgement), () => []),
       hasCloudProvider: judgementProvider(load()) !== null,
     }),
   );
@@ -735,19 +607,10 @@ app.whenReady().then(() => {
    * still the only way to add a subject mute, but an activity can be muted directly by name too,
    * for a remark that has not happened yet.
    */
-  ipcMain.handle('outcomes:get', () => outcomeLog);
-  ipcMain.handle('outcomes:unmuteSubject', (_e, subject: unknown) => {
-    if (typeof subject === 'string') outcomeLog = saveOutcomeLog(unmuteSubject(outcomeLog, subject));
-    return outcomeLog;
-  });
-  ipcMain.handle('outcomes:unmuteActivity', (_e, activity: unknown) => {
-    if (typeof activity === 'string') outcomeLog = saveOutcomeLog(unmuteActivity(outcomeLog, activity));
-    return outcomeLog;
-  });
-  ipcMain.handle('outcomes:muteActivity', (_e, activity: unknown) => {
-    if (typeof activity === 'string' && activity.trim() !== '') outcomeLog = saveOutcomeLog(muteActivity(outcomeLog, activity.trim()));
-    return outcomeLog;
-  });
+  for (const name of ['outcomes:get'] as const) ipcMain.handle(name, () => askCore(name));
+  for (const name of ['outcomes:unmuteSubject', 'outcomes:unmuteActivity', 'outcomes:muteActivity'] as const) {
+    ipcMain.handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
+  }
 
   /**
    * The leave-by reminder (NAV-114). Time to leave is arithmetic, not an opinion, so this reuses
@@ -772,7 +635,7 @@ app.whenReady().then(() => {
       const [first, ...rest] = said;
       if (win && first) {
         const text = rest.length === 0 ? first.text : `${first.text} (+${rest.length} more)`;
-        clearActiveRemark('ignored');
+        activeRemarkId = null;
         bubble?.show(win, { text: `⏰ ${text}` });
       }
       win?.webContents.send('summoned');
@@ -894,7 +757,7 @@ app.whenReady().then(() => {
    * never takes focus (NAV-112), and waits rather than replacing a remark still open on screen.
    */
   const checkNotice = (): void => {
-    if (!win || activeRemark !== null) return;
+    if (!win || activeRemarkId !== null) return;
     const s = load();
     const calendar = calendarConnection.status();
     const now = Date.now();
@@ -927,8 +790,14 @@ app.whenReady().then(() => {
     chat?.send('core:status', coreStatus);
   };
   const stateOf = (resolved: ResolvedCore) => (state: LinkState, reason?: string): void => {
-    if (state === 'live') report(resolved.mode);
-    else if (state === 'reconnecting') report('reconnecting');
+    if (state === 'live') {
+      report(resolved.mode);
+      // Core may be new, or away while this ran: hand it what its loop obeys and the calendar it cannot read.
+      sendPresenceSettings(load());
+      void askCore('calendar:cache', loadCalendarCache()).catch(() => undefined);
+    } else if (state === 'reconnecting') {
+      report('reconnecting');
+    }
     if (reason) chat?.send('chat:event', { type: 'error', message: reason });
   };
   void resolveCore({
@@ -950,6 +819,7 @@ app.whenReady().then(() => {
         surfaceEvents?.handle(frame);
       },
       onCall: (call) => void toolHost.handleCall(call),
+      onRemark: showRemark,
       onState: stateOf(resolved),
       store: createResumeStore(join(app.getPath('userData'), 'core-resume.json')),
     });

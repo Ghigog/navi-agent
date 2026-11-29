@@ -82,7 +82,7 @@ export interface DraftAnswerFrame { t: 'draft_answer'; id: number; action: 'send
 export interface FeedbackFrame { t: 'feedback'; turn: number; up: boolean }
 /** Which bubble button was pressed: Thanks, Not now, Stop bringing this up. */
 export type RemarkAction = 'ack' | 'dismiss' | 'mute';
-export interface RemarkActionFrame { t: 'remark_action'; action: RemarkAction }
+export interface RemarkActionFrame { t: 'remark_action'; action: RemarkAction; id?: string }
 export interface ResultFrame { t: 'result'; callId: string; ok: boolean; data?: unknown; reason?: string }
 export interface AckFrame { t: 'ack'; seq: number }
 export interface PresenceFrame { t: 'presence'; foreground: boolean }
@@ -119,7 +119,13 @@ export interface CallFrame {
 export interface PingFrame { t: 'ping' }
 export interface ReplyFrame { t: 'reply'; id: number; ok: boolean; data?: unknown; reason?: string }
 
-export type CoreFrame = HelloOkFrame | EventFrame | CallFrame | PingFrame | ReplyFrame;
+/**
+ * An unprompted remark for one surface. A standalone frame, not part of the seq'd event stream:
+ * it reaches exactly one surface, so no other surface sees a seq gap.
+ */
+export interface RemarkFrame { t: 'remark'; id: string; text: string; choices: { id: RemarkAction; label: string }[] }
+
+export type CoreFrame = HelloOkFrame | EventFrame | CallFrame | PingFrame | ReplyFrame | RemarkFrame;
 
 export function encode(frame: CoreFrame): string {
   return JSON.stringify(frame);
@@ -239,7 +245,7 @@ export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
       return { t: 'feedback', turn: f.turn, up: f.up };
     case 'remark_action':
       if (f.action !== 'ack' && f.action !== 'dismiss' && f.action !== 'mute') return need('action as ack, dismiss or mute');
-      return { t: 'remark_action', action: f.action };
+      return str(f.id) ? { t: 'remark_action', action: f.action, id: f.id } : { t: 'remark_action', action: f.action };
     case 'result': {
       if (!str(f.callId)) return need('a callId');
       if (!bool(f.ok)) return need('ok as true or false');
