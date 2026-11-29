@@ -106,5 +106,5 @@ if (typeof document !== 'undefined') {
   (window as unknown as { naviChat: typeof naviChat }).naviChat = naviChat;
   window.naviChatHost = host;
   // chat.ts reads window.naviChat as it loads, so it can only be loaded once the shim is in.
-  await import('./chat.js');
+  void import('./chat.js');
 }
