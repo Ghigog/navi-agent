@@ -2041,7 +2041,7 @@ for after the general version has been lived with.
 
 ---
 
-### NAV-119: Provider choice, not provider names (Backlog)
+### NAV-119: Provider choice, not provider names (Done)
 **User Story:**
 - **As a:** User setting Navi up
 - **I want:** To choose "local" or "cloud" and then pick which one, rather than choosing between
