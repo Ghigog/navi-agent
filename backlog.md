@@ -2062,6 +2062,367 @@ would rather try Gemini later — first run should not have baked in which cloud
 
 ---
 
+### 6. navi-core: one Navi behind every surface
+
+Designed in [ADR 0002](docs/adr/0002-core-and-surfaces.md); read it first, every ticket below refers
+to its sections. Each ticket is sized for one 60-minute run, its acceptance criteria run offline
+(`npm test`, no display, no network, no model), and **the app keeps working after every one of
+them**: nothing is cut over until NAV-135.
+
+| Order | Ticket | Subject | Needs |
+|---|---|---|---|
+| 1 | **NAV-120** | Data dir and file-backed secrets for the stores | — |
+| 2 | **NAV-121** | Move core modules to `src/core`; electron-import boundary test | 120 |
+| 3 | **NAV-122** | Protocol types, version and frame codec | 121 |
+| 4 | **NAV-123** | Durable bounded event log, resume and snapshot | 122 |
+| 5 | **NAV-124** | Core WebSocket server: handshake, constant-time token, bind host | 122 |
+| 6 | **NAV-125** | Headless core runtime: assembly, turn queue, commands | 123, 124 |
+| 7 | **NAV-126** | Surface registry, presence and capability tool routing | 125 |
+| 8 | **NAV-127** | Confirm table, once-only answers, durable audit log | 126 |
+| 9 | **NAV-128** | Judgement loop, interruption gate and unprompted delivery in core | 127 |
+| 10 | **NAV-129** | Desktop core-link: reconnect, resume, events to the chat window | 125 |
+| 11 | **NAV-130** | Desktop serves tool calls, presence, activity and cursor context | 126, 129 |
+| 12 | **NAV-131** | Telegram adapter: long-poll, owner allowlist, mood header | 126 |
+| 13 | **NAV-132** | Telegram approvals and reminders | 127, 131 |
+| 14 | **NAV-133** | `import-userdata` | 120 |
+| 15 | **NAV-134** | systemd unit and nuc-setup section 8 | 125, 133 |
+| 16 | **NAV-135** | Cutover: the desktop drops its local stores | 128, 130, 132, 134 |
+
+The Android overlay is deliberately absent: it is a later surface and needs only the protocol.
+129–130 and 131–132 are independent chains and can run in parallel.
+
+### NAV-120: Data dir and file-backed secrets for the stores (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Every store to take its directory as an argument, and secrets to live in files
+- **So that:** Core can run headless on `/var/lib/navi` or anywhere else
+
+**Context:** ADR 0002 § 2. Eight stores call `app.getPath('userData')`; `calendar-store.ts` uses
+`safeStorage`.
+
+**Requirements:**
+- `src/core/paths.ts` (or beside the stores for now): `dataDir(env)` returns `NAVI_DATA_DIR`, else a
+  per-user default for macOS or Linux. Pure; the environment and platform are arguments.
+- Each store takes its directory as a parameter. Electron passes `app.getPath('userData')`, so
+  behaviour is unchanged.
+- The calendar token store writes `<dataDir>/secrets/calendar-token.json` at mode `0600`
+  (directory `0700`), temp-then-rename, and refuses to read a file more permissive than `0600`.
+- Environment secrets (`OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, …) override `settings.json` and are
+  never written back to it.
+
+**Acceptance Criteria:**
+- [ ] `dataDir` tests cover `NAVI_DATA_DIR` set, unset on `darwin`, unset on `linux`.
+- [ ] Each store round-trips in a temp directory with no Electron import in the test.
+- [ ] The token file is `0600` after a save, and a `0644` file is refused with a plain error.
+- [ ] An env secret wins over the file value and a save does not persist it.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-121: Move core modules to `src/core`; boundary test (Backlog)
+**User Story:**
+- **As a:** Developer
+- **I want:** The core-bound files in their own directory with a test that guards the boundary
+- **So that:** Nothing Electron leaks back into the brain
+
+**Context:** ADR 0002 § 1, file table. Pure moves, no behaviour change.
+
+**Requirements:**
+- `git mv` every file the table marks **Core** into `src/core/`; update imports and tests.
+- `main/index.ts` is split: assembly of stores, conversation, reminders, calendar, gate and
+  judgement moves to `src/core/main.ts` as a function taking its dependencies; the Electron wiring
+  calls it.
+- A test fails if any file under `src/core`, `src/agent`, `src/shared` or `src/prompt` imports
+  `electron`.
+
+**Acceptance Criteria:**
+- [ ] `src/main` contains only files the table marks Electron (plus the split `index.ts`).
+- [ ] The boundary test passes, and fails when a deliberate `import 'electron'` is added.
+- [ ] The existing suite passes unchanged apart from import paths.
+
+### NAV-122: Protocol types, version and frame codec (Backlog)
+**User Story:**
+- **As a:** Developer
+- **I want:** The wire format written down as types with a validating codec
+- **So that:** Both ends and every test share one definition
+
+**Context:** ADR 0002 § 3.
+
+**Requirements:**
+- `src/shared/protocol.ts`: `PROTOCOL_VERSION`, the `ChatEvent` union moved from `conversation.ts`
+  (plus `user` and `confirmClosed`, minus `listening`), `Capability`, and every frame type.
+- `parseFrame(text)` returns a typed frame or a reason, coercing in the style of `applyUpdate`;
+  unknown types, missing fields and oversize frames (64 KB) are refusals.
+- `negotiate(v)` accepts the current and previous version only.
+- `renderer/chat.ts` imports `ChatEvent` from its new home.
+
+**Acceptance Criteria:**
+- [ ] A round trip of every frame type survives encode and parse.
+- [ ] Malformed JSON, an unknown `t`, a non-string `token`, and a 65 KB frame are each refused.
+- [ ] `negotiate` accepts `1` and `0` when current is `1`, refuses `2` and `-1`.
+
+### NAV-123: Durable bounded event log, resume and snapshot (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** A surface that was offline to catch up on what it missed
+- **So that:** Reminders and replies are never lost to a closed laptop
+
+**Context:** ADR 0002 § 5. Filesystem as a dependency, so tests use a temp dir.
+
+**Requirements:**
+- `EventLog.append(event)` assigns the next `seq`; JSONL segments in `<dataDir>/events/`, rotated at
+  1 MB, trimmed to 2,000 events or 7 days; `delta`s are compacted into their turn's `done`.
+- `since(lastSeq, epoch)` returns `replay` with the events, or `snapshot` when the gap is older than
+  the tail or the epoch differs. `seq` survives a restart.
+- `snapshot()` builds mood, open confirms and undelivered reminders from injected readers.
+
+**Acceptance Criteria:**
+- [ ] Append, close, reopen: sequence numbers continue and events replay in order.
+- [ ] A `lastSeq` inside the log replays exactly the later events; one older than the tail, or from
+      another epoch, gets a snapshot.
+- [ ] Trimming keeps the newest 2,000 events and never splits a turn's `done`.
+- [ ] An undelivered reminder appears in the snapshot; an acked one does not.
+
+### NAV-124: Core WebSocket server: handshake, token, bind host (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Core to accept only my surfaces
+- **So that:** Reaching her over Tailscale is safe
+
+**Context:** ADR 0002 § 3 and § 4. Adds the `ws` dependency.
+
+**Requirements:**
+- A server that requires a valid `hello` within 5 s, negotiates the version, and replies
+  `hello_ok` (resume mode from NAV-123's log, injected).
+- Token check: SHA-256 both sides, `crypto.timingSafeEqual`; failure closes `4001` after a fixed
+  delay; 5 failures a minute per address then refused. Version failure closes `4002`.
+- `resolveHost(env, interfaces)` returns `NAVI_CORE_HOST`, else the Tailscale IPv4, else
+  `127.0.0.1` on macOS; it never returns `0.0.0.0`.
+- Nothing logs a token or a raw frame; log lines go through `redact()`.
+
+**Acceptance Criteria:**
+- [ ] A real loopback client with the right token gets `hello_ok`; a wrong token gets `4001`.
+- [ ] A frame before `hello`, and a late `hello`, close the socket.
+- [ ] A test spying on `console` proves no token string appears in any output.
+- [ ] `resolveHost` tests: env override, Tailscale interface present, absent, and never `0.0.0.0`.
+
+### NAV-125: Headless core runtime: assembly, turn queue, commands (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** `node dist/core/main.js` to run one Navi
+- **So that:** The NUC has something to start
+
+**Context:** ADR 0002 § 3 (one conversation). Builds on NAV-121's assembly and NAV-123/124.
+
+**Requirements:**
+- `src/core/runtime.ts` wires the conversation to the event log and server: every `emit` appends
+  and broadcasts; `send` runs a turn (FIFO queue of 3, tagged with its origin); `cancel`, `feedback`
+  and `ack` are handled.
+- `build.mjs` gets a `dist/core/main.js` target; the entry reads the environment and starts.
+- A hard failure at start (bad port, no token configured) exits non-zero with a plain message.
+
+**Acceptance Criteria:**
+- [ ] Over a loopback socket with a fake provider, `send` produces `start`, `delta`, `done` events
+      with increasing `seq`, on every connected surface.
+- [ ] A fourth queued `send` gets an `error` event; `cancel` ends the running turn.
+- [ ] Core refuses to start with no `NAVI_CORE_TOKEN`.
+
+### NAV-126: Surface registry, presence and capability tool routing (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her desktop tools to run on whichever machine can run them, or fail honestly
+- **So that:** She never pretends she saw my screen
+
+**Context:** ADR 0002 § 6 and § 7 (presence score).
+
+**Requirements:**
+- Registry of connected surfaces: id, kind, capabilities, last input, last heartbeat (45 s expiry).
+- Tool definitions gain `needs?: Capability`; `screen`, `pointing`, `ui` on the existing tools.
+- `ToolHost.call(tool, args, turn)` picks the surface (originator first, then highest presence),
+  sends a `call` with deadline and the turn's `context`, awaits `result`, and fails with a plain
+  reason on none connected, timeout or disconnect; late results are dropped.
+
+**Acceptance Criteria:**
+- [ ] With no capable surface, the tool result is the plain reason and the `tool` event is `fail`.
+- [ ] With two capable surfaces, the originator is chosen, else the more recently present.
+- [ ] A timeout and a mid-call disconnect each fail once; a late `result` changes nothing.
+- [ ] The `context` of the `send` appears unchanged in the `call` frame.
+
+### NAV-127: Confirm table, once-only answers, durable audit log (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** An approval to be answerable from whichever surface I am on, once
+- **So that:** A second tap can never do the action twice
+
+**Context:** ADR 0002 § 7. Replaces `GateDeps.confirm`'s window with the table.
+
+**Requirements:**
+- Confirm table with unique ids, `open | answered | expired`, 5-minute expiry as **no**, open
+  confirms expiring as **no** at restart.
+- First `answer` wins atomically; core emits `confirmClosed { id, by }`; later answers are inert.
+- Audit entries append to `<dataDir>/audit.jsonl`, bounded; `clear_logs` empties it.
+
+**Acceptance Criteria:**
+- [ ] Two simultaneous answers for one id: the gate sees exactly one, the other gets `confirmClosed`.
+- [ ] Expiry resolves `false`; a restart resolves open confirms `false`.
+- [ ] The audit file survives reopening and stays within its bound.
+
+### NAV-128: Judgement loop, interruption gate and unprompted delivery (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Her remarks and reminders to find me wherever I am
+- **So that:** She is present even when the Mac is shut
+
+**Context:** ADR 0002 § 7. Section 5's engine currently lives inline in `main/index.ts`.
+
+**Requirements:**
+- Move the activity → interruption gate → judgement wiring, leave-by and calendar sync into core;
+  `activity` commands are its input.
+- `deliver(event)`: present surface, then Telegram after 10 s without `ack`, else hold; reminders are
+  undelivered until delivered.
+- Add the `clear_logs` command for NAV-118's panel.
+
+**Acceptance Criteria:**
+- [ ] A gated remark is never delivered, whatever the presence.
+- [ ] Delivery order: present surface, then fallback, then held and visible in the next snapshot.
+- [ ] A reminder fired with nothing connected is in the next resume.
+
+### NAV-129: Desktop core-link (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** The desktop to be a window onto core
+- **So that:** She is the same Navi here as anywhere
+
+**Context:** ADR 0002 § 8. The Electron side of the socket.
+
+**Requirements:**
+- `main/core-link.ts`: connects with `coreUrl` and token (settings; token via `safeStorage`),
+  hello, resume with `lastSeq`/`epoch` kept in `userData`, `ack`s, forwards events to the chat
+  window and fairy through the existing IPC, backoff 1 s to 30 s with jitter.
+- States `connecting | live | lost` drive the fairy dim/asleep and the header "can't reach home"
+  line with input disabled and the draft kept. Never `focus()`.
+
+**Acceptance Criteria:**
+- [ ] Against a fake core: a dropped socket reconnects with growing delays and resumes from `lastSeq`.
+- [ ] `lost` yields the dimmed state and message, never an empty error; `live` restores it.
+- [ ] Incoming events do not call any focus API (spy on the window).
+
+### NAV-130: Desktop serves tool calls, presence, activity and cursor context (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** The desktop to do what only it can
+- **So that:** "What's near my cursor?" works from my phone
+
+**Context:** ADR 0002 § 6 and § 7.
+
+**Requirements:**
+- Advertise `screen`, `pointing`, `ui`, `browser` per current permissions and update with `caps`.
+- Execute `call` frames with the existing capture, point and helper code; reply `result`; an
+  untrusted-content rule (NAV-91) is unchanged.
+- `send` carries the frozen cursor sample as `context`; a `call` without one freezes at arrival.
+- 15 s `presence` heartbeat while foregrounded; `activity` from `activity-signal`.
+
+**Acceptance Criteria:**
+- [ ] A fake `call` for `look_near_cursor` returns a result built from the supplied `context`.
+- [ ] Losing Screen Recording sends `caps` without `screen`, and a `screen` call then fails plainly.
+- [ ] The heartbeat starts and stops with foreground changes (fake timers).
+
+### NAV-131: Telegram adapter (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** To talk to her from my phone
+- **So that:** She comes with me
+
+**Context:** ADR 0002 § 4 and § 8. In-process surface, no inbound port.
+
+**Requirements:**
+- `getUpdates` long-poll through an injected `fetch`, offset persisted in the data dir.
+- Only `TELEGRAM_CHAT_ID` is served; other chats are ignored silently.
+- Text in becomes `send`; a typing indicator on `start`; the reply is sent on `done` with a one-line
+  mood header from the `emotion` event. Telegram is a surface with no capabilities.
+
+**Acceptance Criteria:**
+- [ ] A fake update from the owner yields one reply with the header; one from another chat yields nothing.
+- [ ] After a restart the stored offset prevents re-answering.
+- [ ] A network error backs off and resumes without throwing.
+
+### NAV-132: Telegram approvals and reminders (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** To say yes or no to her from my phone
+- **So that:** She can ask even when I am away from the desktop
+
+**Context:** ADR 0002 § 7 and § 8.
+
+**Requirements:**
+- A `confirm` is sent as a message with inline **Yes / No**; the callback becomes `answer`; on
+  `confirmClosed` the message is edited and the buttons removed.
+- Reminders and remarks arrive as plain messages and count as delivered once Telegram accepts them.
+
+**Acceptance Criteria:**
+- [ ] A callback answers the confirm once; a second tap changes nothing and shows it closed.
+- [ ] A confirm answered on the desktop has its Telegram buttons removed.
+- [ ] A reminder delivered here is not delivered again on catch-up.
+
+### NAV-133: `import-userdata` (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** My existing Love Meter, memory and notes carried over
+- **So that:** She is not reborn when she moves to the NUC
+
+**Context:** ADR 0002 § 9.
+
+**Requirements:**
+- `main.js import-userdata <dir> [--force]` copies the eight files listed in the ADR, validated by
+  each store's own `coerce`, written `0600`, never `calendar-token.bin`.
+- Idempotent; refuses to overwrite `emotion.json` without `--force`; prints what it did and what it
+  skipped, with no secret values.
+
+**Acceptance Criteria:**
+- [ ] From a fixture userData, every file lands and loads through its store.
+- [ ] A corrupt file is skipped with a named reason, the rest still import.
+- [ ] A second run changes nothing; without `--force` an existing `emotion.json` is kept.
+
+### NAV-134: systemd unit and nuc-setup section 8 (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** Section 8 of the NUC guide filled in
+- **So that:** She starts on boot and restarts herself
+
+**Context:** ADR 0002 § 9. Does not redo sections 1 to 7.
+
+**Requirements:**
+- `deploy/navi-core.service` as in the ADR; `deploy/nuc-setup.md` section 8: clone and build into
+  `/opt/navi` as `navi`, what goes in `/etc/navi/core.env`, copy and import the userData,
+  `systemctl enable --now navi-core`, and a check (`node dist/core/main.js --check`: config valid,
+  data dir writable, bind host resolves).
+
+**Acceptance Criteria:**
+- [ ] A test asserts the unit contains `User=navi`, `WorkingDirectory=/opt/navi`,
+      `EnvironmentFile=/etc/navi/core.env` and `NAVI_DATA_DIR=/var/lib/navi`.
+- [ ] A test asserts every path in `nuc-setup.md` section 8 matches the fixed-points table.
+- [ ] `--check` exits non-zero with a plain reason for a missing token and an unwritable data dir.
+
+### NAV-135: Cutover: the desktop drops its local stores (Backlog)
+**User Story:**
+- **As a:** Owner
+- **I want:** The desktop to use core only
+- **So that:** There is exactly one Navi
+
+**Context:** ADR 0002 § 8 (no failover). The last ticket; everything before it runs beside the old path.
+
+**Requirements:**
+- Remove the desktop's local stores, reminder timer, agent loop and judgement wiring; the first-run
+  and settings windows read and write core's settings through the protocol.
+- A `coreMode: remote | local` setting: `local` starts the same core on `127.0.0.1` with its own
+  data dir for use on a Mac with no NUC.
+- README, HANDOFF and ADR status updated to Accepted.
+
+**Acceptance Criteria:**
+- [ ] No module under `src/main` imports a core store (boundary test).
+- [ ] An integration test drives a full exchange desktop → core → desktop over loopback.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+---
+
 ## Done and closed
 
 Kept as a record. `done.md` holds the older 114.
