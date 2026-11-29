@@ -24,6 +24,7 @@
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import { chatBounds, type Size } from '../shared/geometry.js';
+import { REMARK_ANSWER_MS } from '../shared/interruption.js';
 
 declare const __dirname: string;
 const here = __dirname;
@@ -34,8 +35,11 @@ export const BUBBLE_SIZE: Size = { width: 320, height: 116 };
 /** A dot on her, not a window with anything to read. */
 export const MARKER_SIZE: Size = { width: 24, height: 24 };
 
-/** Visible in full until acted on or this long, whichever comes first. */
-export const BUBBLE_VISIBLE_MS = 30_000;
+/**
+ * Visible in full until acted on or this long, whichever comes first. The same constant core's
+ * ignored timer runs on, so the collapse and core counting a remark as ignored are one clock.
+ */
+export const BUBBLE_VISIBLE_MS = REMARK_ANSWER_MS;
 
 /** Then a small marker on her for this long, before it disappears for good. */
 export const MARKER_VISIBLE_MS = 2 * 60_000;
