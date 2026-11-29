@@ -20,6 +20,7 @@ import { BUSY_MESSAGE, MAX_QUEUED, createRuntime } from '../src/core/runtime.js'
 import { createCoreServer, type CoreServer } from '../src/core/server.js';
 import { createEmotionStore, createMemoryStore, createNotesStore } from '../src/core/stores/index.js';
 import { createQueries } from '../src/core/queries.js';
+import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import type { CoreFrame, EventFrame } from '../src/shared/protocol.js';
 
 const TOKEN = 'integration-token';
@@ -29,16 +30,28 @@ const MESSAGE = 'thank you, that helped a lot';
 let fake: Server;
 let settings: Settings;
 let replyDelayMs = 0;
+/** Streamed requests the fake model received, and whether it should ask for look_at_screen. */
+let requests: Array<{ messages: Array<{ role: string; content?: unknown }> }> = [];
+let callLookAtScreen = false;
 
 beforeAll(async () => {
   fake = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
-      const parsed = JSON.parse(body) as { stream?: boolean };
+      const parsed = JSON.parse(body) as { stream?: boolean; messages: Array<{ role: string; content?: unknown }> };
       if (parsed.stream !== true) {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: 'kind' } }] }));
+        return;
+      }
+      requests.push(parsed);
+      if (callLookAtScreen && !parsed.messages.some((m) => m.role === 'tool')) {
+        const call = { tool_calls: [{ index: 0, id: 't1', type: 'function', function: { name: 'look_at_screen', arguments: '{}' } }] };
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: call }] })}\n\n`);
+        res.write('data: [DONE]\n\n');
+        res.end();
         return;
       }
       setTimeout(() => {
@@ -65,6 +78,8 @@ afterEach(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
   dir = '';
   replyDelayMs = 0;
+  requests = [];
+  callLookAtScreen = false;
 });
 
 /** The ChatEvents conversation.ts emits for one message, with a fresh, neutral state. */
@@ -83,20 +98,22 @@ async function startCore(seed?: (dir: string) => void): Promise<{ emotion: Retur
   dir = mkdtempSync(join(tmpdir(), 'navi-core-'));
   seed?.(dir);
   const emotion = createEmotionStore(dir);
+  const registry = new ToolRegistry();
   const runtime = createRuntime({
     settings: () => settings,
     createProvider,
-    registry: new ToolRegistry(),
+    registry,
     emotion,
     query: createQueries({ memory: createMemoryStore(dir), notes: createNotesStore(dir), emotion }),
     memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
   });
+  for (const { schema, needs } of DESKTOP_TOOLS) registry.register(runtime.routedTool(schema, needs));
   server = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
   return { emotion, runtime };
 }
 
 /** A fake surface: connects, says hello, and collects every frame it is sent. */
-async function connect(id = 'phone') {
+async function connect(id = 'phone', kind = 'android') {
   const ws = new WebSocket(`ws://127.0.0.1:${server!.port}`);
   sockets.push(ws);
   const frames: CoreFrame[] = [];
@@ -106,7 +123,7 @@ async function connect(id = 'phone') {
     for (const w of waiters.splice(0)) w();
   });
   await new Promise<void>((resolve) => ws.once('open', () => resolve()));
-  ws.send(JSON.stringify({ t: 'hello', v: 1, token: TOKEN, surface: { id, kind: 'android' }, capabilities: [], lastSeq: 0, epoch: '' }));
+  ws.send(JSON.stringify({ t: 'hello', v: 1, token: TOKEN, surface: { id, kind }, capabilities: [], lastSeq: 0, epoch: '' }));
 
   const events = (): EventFrame[] => frames.filter((f): f is EventFrame => f.t === 'event');
   const until = async (done: () => boolean): Promise<void> => {
@@ -116,7 +133,7 @@ async function connect(id = 'phone') {
       await new Promise<void>((resolve) => { waiters.push(resolve); setTimeout(resolve, 50); });
     }
   };
-  return { ws, frames, events, until, send: (text: string) => ws.send(JSON.stringify({ t: 'send', text })) };
+  return { ws, frames, events, until, send: (text: string, images?: Array<{ mime: string; data: string }>) => ws.send(JSON.stringify({ t: 'send', text, ...(images ? { images } : {}) })) };
 }
 
 describe('navi-core runtime over a socket', () => {
@@ -203,5 +220,53 @@ describe('navi-core runtime over a socket', () => {
     surface.ws.send(JSON.stringify({ t: 'answer', id: ask.id, yes: true }));
     expect(await asked).toBe(true);
     await surface.until(() => surface.events().some((f) => f.event.type === 'confirmClosed'));
+  });
+
+  it('hands an image sent with a message to the model as an image_url data URL', async () => {
+    await startCore();
+    const surface = await connect();
+    surface.send('what is this?', [{ mime: 'image/jpeg', data: 'QUJD' }]);
+    await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
+    const last = requests[0]!.messages.filter((m) => m.role === 'user').at(-1)!;
+    expect(last.content).toEqual([
+      { type: 'text', text: 'what is this?' },
+      { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } },
+    ]);
+  });
+
+  it('runs a turn for an image with no text', async () => {
+    await startCore();
+    const surface = await connect();
+    surface.send('', [{ mime: 'image/png', data: 'QUJD' }]);
+    await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
+  it('says the desktop is not connected when a routed tool has no desktop', async () => {
+    callLookAtScreen = true;
+    await startCore();
+    const surface = await connect();
+    surface.send('what is on my screen?');
+    await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
+    const tool = requests.flatMap((r) => r.messages).find((m) => m.role === 'tool');
+    expect(String(tool?.content)).toMatch(/^look_at_screen is unavailable: the desktop isn't connected\./);
+    expect(surface.frames.some((f) => f.t === 'call')).toBe(false);
+    expect(surface.events().filter((f) => f.event.type === 'tool').map((f) => f.event)).toEqual([
+      { type: 'tool', name: 'look_at_screen', state: 'start' },
+      { type: 'tool', name: 'look_at_screen', state: 'fail' },
+    ]);
+  });
+
+  it('reports desktopActive while a desktop surface is connected', async () => {
+    const { runtime } = await startCore();
+    expect(runtime.desktopActive()).toBe(false);
+    const phone = await connect('phone');
+    await phone.until(() => phone.frames.some((f) => f.t === 'hello_ok'));
+    expect(runtime.desktopActive()).toBe(false);
+    const desktop = await connect('pc', 'desktop');
+    await desktop.until(() => desktop.frames.some((f) => f.t === 'hello_ok'));
+    expect(runtime.desktopActive()).toBe(true);
+    desktop.ws.close();
+    await phone.until(() => !runtime.desktopActive());
   });
 });
