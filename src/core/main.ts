@@ -18,6 +18,9 @@ import { dataDir } from './paths.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
 import { createMcpManager } from './mcp/index.js';
 import { toViews } from './mcp/view.js';
+import { createBotApi } from '../telegram/bot-api.js';
+import { readTelegramSettings } from '../telegram/settings.js';
+import { createTelegramSurface } from '../telegram/surface.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
@@ -114,6 +117,23 @@ async function main(): Promise<void> {
     log,
   });
   reminders.start();
+
+  const telegramSettings = readTelegramSettings();
+  const telegram = telegramSettings
+    ? createTelegramSurface({
+        api: createBotApi({ token: telegramSettings.token, ...(telegramSettings.apiUrl ? { baseUrl: telegramSettings.apiUrl } : {}) }),
+        allowedUserId: telegramSettings.allowedUserId,
+        dataDir: dir,
+        log,
+      })
+    : null;
+  if (telegram) {
+    runtime.onSurface(telegram.surface);
+    telegram.start();
+    log('navi-core: Telegram is on');
+  } else {
+    log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');
+  }
   void mcp.sync(mcpStore.load());
 
   let stopping = false;
@@ -122,6 +142,7 @@ async function main(): Promise<void> {
     stopping = true;
     log(`navi-core: ${signal}, shutting down`);
     reminders?.stop();
+    await telegram?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
     await mcp.close();
     await server.close();

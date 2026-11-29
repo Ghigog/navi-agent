@@ -43,6 +43,9 @@ It is configured by environment variables:
 | `NAVI_CORE_TOKEN` | Required. Surfaces present it in `hello`; core refuses to start without it. |
 | `NAVI_CORE_HOST` | Optional. An IP address, or `tailscale` for the address of `tailscale0`. Default `127.0.0.1`; never a wildcard. |
 | `NAVI_CORE_PORT` | Optional. Default `7420`. |
+| `TELEGRAM_BOT_TOKEN` | Optional. With `TELEGRAM_ALLOWED_USER_ID`, turns the Telegram surface on (long polling, no open ports). |
+| `TELEGRAM_ALLOWED_USER_ID` | Optional. The one Telegram user id she answers; everyone else is ignored and logged. |
+| `TELEGRAM_API_URL` | Optional. Bot API base URL override. Default `https://api.telegram.org`. |
 | `NAVI_DATA_DIR` | Optional. Where `emotion.json`, `memory.json`, `notes.json`, `settings.json` and `mcp.json` (the MCP servers, with their env and header secrets) live. Default `~/.local/share/navi-core` (macOS: `~/Library/Application Support/navi-core`). |
 | `OPENAI_API_KEY` | Optional. Overrides the key in `settings.json` and is never written to disk. Every provider with an `envKey` in `src/shared/providers.ts` works the same way. |
 | `ANTHROPIC_API_KEY` | Optional. Same as `OPENAI_API_KEY`, for the Anthropic provider. |
