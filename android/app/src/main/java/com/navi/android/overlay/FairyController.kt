@@ -48,6 +48,7 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
     fun start() {
         val (w, h) = window.screenSize()
         val size = window.sizePx.toFloat()
+        app.fairySizePx = window.sizePx
         val m = FairyMotion(clock, w.toFloat(), h.toFloat(), size).also { motion = it }
         gestures = FairyGestures(ViewConfiguration.get(window.context).scaledTouchSlop.toFloat(), object : FairyGestures.Listener {
             override fun onTap() = app.publishTap()
