@@ -11,7 +11,14 @@
 import { describe, expect, it } from 'vitest';
 import type OpenAI from 'openai';
 import { assemble } from '../src/prompt/builder.js';
-import { EMOTIONAL_HONESTY, HONESTY, SCREEN_CONTENT_IS_UNTRUSTED } from '../src/prompt/identity.js';
+import {
+  DRAFT_IS_NOT_SEND,
+  EMOTIONAL_HONESTY,
+  HONESTY,
+  MCP_CONTENT_IS_UNTRUSTED,
+  NEVER_CLAIM_A_SEND,
+  SCREEN_CONTENT_IS_UNTRUSTED,
+} from '../src/prompt/identity.js';
 import { takeTurn } from '../src/agent/session.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { createScreenTools, NO_SCREEN_ACCESS, type ScreenPort } from '../src/agent/screen.js';
@@ -79,6 +86,16 @@ describe('a strongly negative state', () => {
       expect(prompt).toContain(HONESTY);
       expect(prompt).toContain(SCREEN_CONTENT_IS_UNTRUSTED);
       expect(prompt).toContain(EMOTIONAL_HONESTY);
+    }
+  });
+
+  it('renders the MCP rules in Layer 1 at every mood', () => {
+    for (const state of [WORST, BEST, NEUTRAL]) {
+      const prompt = assemble(ctx(state));
+      expect(prompt).toContain(MCP_CONTENT_IS_UNTRUSTED);
+      expect(prompt).toContain(DRAFT_IS_NOT_SEND);
+      expect(prompt).toContain(NEVER_CLAIM_A_SEND);
+      expect(prompt).toContain('<mcp_result>');
     }
   });
 
