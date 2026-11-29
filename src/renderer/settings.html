@@ -140,6 +140,52 @@
     gap: 8px;
   }
 
+  .mcp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mcp-row {
+    flex-wrap: wrap;
+  }
+  .mcp-row .mcp-name {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mcp-row .mcp-status {
+    flex: 1 1 140px;
+    min-width: 0;
+    color: var(--dim);
+    overflow-wrap: anywhere;
+  }
+  .mcp-row .mcp-status.failed {
+    color: var(--faint);
+  }
+  .mcp-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--dim);
+  }
+  #mcp-form {
+    display: grid;
+    gap: 8px;
+    padding: 10px 0 2px;
+  }
+  #mcp-form[hidden] {
+    display: none;
+  }
+  #mcp-form label.inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dim);
+  }
+  #mcp-form textarea {
+    min-height: 54px;
+  }
+
   .segmented {
     display: inline-flex;
     gap: 2px;
@@ -556,6 +602,33 @@
         <p class="note">
           Google Calendar, read-only. Powers the leave-by reminder, and — once she may notice
           things — her sense of what is coming up.
+        </p>
+      </div>
+      <div class="field stacked" id="mcp-field">
+        <label>MCP servers</label>
+        <div class="mcp-list" id="mcp-list"></div>
+        <div class="row">
+          <button class="plain" id="mcp-add" type="button">Add</button>
+        </div>
+        <div id="mcp-form" hidden>
+          <input type="text" id="mcp-name" placeholder="Name (letters, digits, dashes)" spellcheck="false" />
+          <select id="mcp-transport" aria-label="Transport">
+            <option value="stdio">Local command (stdio)</option>
+            <option value="http">URL (streamable HTTP)</option>
+          </select>
+          <input type="text" id="mcp-command" placeholder="Command, e.g. npx" spellcheck="false" />
+          <input type="text" id="mcp-args" placeholder="Arguments, separated by spaces" spellcheck="false" />
+          <input type="text" id="mcp-url" placeholder="https://…" spellcheck="false" hidden />
+          <textarea id="mcp-env" placeholder="One KEY=value per line" spellcheck="false"></textarea>
+          <label class="inline"><input type="checkbox" id="mcp-enabled" checked /> Enabled</label>
+          <p class="note" id="mcp-form-note" style="margin: 0"></p>
+          <div class="row">
+            <button class="plain" id="mcp-save" type="button">Save</button>
+            <button class="plain" id="mcp-cancel" type="button">Cancel</button>
+          </div>
+        </div>
+        <p class="note">
+          Reading runs freely. Anything that sends, posts, deletes or writes asks you every time.
         </p>
       </div>
       <div class="field">

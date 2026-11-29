@@ -260,6 +260,7 @@ app.whenReady().then(() => {
   surfaceEvents = createSurfaceEvents({
     chat: { send: (channel, payload) => chat?.send(channel, payload) },
     fairy: { send: (channel, payload) => win?.webContents.send(channel, payload) },
+    settings: { send: (channel, payload) => settings?.send(channel, payload) },
     bubble: (text) => {
       // A remark still showing when a reminder pre-empts it never got an answer either.
       clearActiveRemark('ignored');
@@ -516,6 +517,10 @@ app.whenReady().then(() => {
 
   ipcMain.on('settings:open', () => settings?.show());
   ipcMain.on('settings:close', () => settings?.hide());
+
+  ipcMain.handle('mcp:list', () => askCore('mcp:list'));
+  ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));
+  ipcMain.handle('mcp:remove', (_e, name: string) => askCore('mcp:remove', name));
 
   ipcMain.handle('settings:get', () => view(load()));
   ipcMain.handle('settings:save', (_e, patch: unknown) => {

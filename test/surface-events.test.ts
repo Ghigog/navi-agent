@@ -79,4 +79,16 @@ describe('surface events', () => {
     events.replayState();
     expect(chat.send.mock.calls.map((c) => (c[1] as WireEvent).type)).toEqual(['provider', 'emotion']);
   });
+
+  it('pushes each mcp event to the open Settings window', () => {
+    const settings = { send: vi.fn() };
+    const chat = { send: vi.fn() };
+    const events = createSurfaceEvents({
+      chat, fairy: { send: vi.fn() }, settings, bubble: vi.fn(),
+      voice: { enabled: () => false, out: () => null }, surfaceId: 'desktop',
+    });
+    const servers = [{ name: 'files', state: 'connected', tools: 7 }];
+    events.handle(frame({ type: 'mcp', servers } as unknown as WireEvent));
+    expect(settings.send).toHaveBeenCalledWith('mcp:servers', servers);
+  });
 });

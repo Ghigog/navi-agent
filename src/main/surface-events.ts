@@ -27,6 +27,8 @@ export interface VoiceOut {
 export interface SurfaceEventsDeps {
   chat: Sender;
   fairy: Sender;
+  /** The Settings window, when open: it hears every MCP status change so its rows update live. */
+  settings?: Sender;
   /** The inactive bubble (NAV-112). Must not focus or raise anything. */
   bubble(text: string): void;
   /** Read per event: settings can change while she is running. */
@@ -82,6 +84,9 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       case 'done':
       case 'error':
         deps.fairy.send('busy', false);
+        break;
+      case 'mcp':
+        deps.settings?.send('mcp:servers', event.servers);
         break;
       case 'reminder':
         deps.bubble(`⏰ ${event.text}`);
