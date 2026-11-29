@@ -44,7 +44,7 @@ It is configured by environment variables:
 | `NAVI_CORE_HOST` | Optional. An IP address, or `tailscale` for the address of `tailscale0`. Default `127.0.0.1`; never a wildcard. |
 | `NAVI_CORE_PORT` | Optional. Default `7420`. |
 | `NAVI_DATA_DIR` | Optional. Where `emotion.json`, `memory.json`, `notes.json`, `settings.json` and `mcp.json` (the MCP servers, with their env and header secrets) live. Default `~/.local/share/navi-core` (macOS: `~/Library/Application Support/navi-core`). |
-| `OPENAI_API_KEY` | Optional. Overrides the key in `settings.json` and is never written to disk. |
+| `OPENAI_API_KEY` | Optional. Overrides the key in `settings.json` and is never written to disk. Every provider with an `envKey` in `src/shared/providers.ts` works the same way. |
 
 On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
 

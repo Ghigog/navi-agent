@@ -1,12 +1,13 @@
 /**
  * Settings rooted at a data directory. Mirrors src/main/settings-store.ts, with one addition
- * for a headless host: OPENAI_API_KEY from the environment wins over settings.json and is never
+ * for a headless host: each provider's envKey (OPENAI_API_KEY, ...) from the environment wins over settings.json and is never
  * written back to disk. The only place settings reach disk or a log.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyUpdate, coerce, DEFAULTS, type Settings } from '../../shared/settings.js';
+import { PROVIDERS } from '../../shared/providers.js';
 import { redact } from '../../shared/redact.js';
 
 export interface SettingsStore {
@@ -31,13 +32,21 @@ export function createSettingsStore(dir: string, env: NodeJS.ProcessEnv = proces
     return stored;
   };
 
-  const effective = (s: Settings): Settings => (env.OPENAI_API_KEY ? { ...s, openaiApiKey: env.OPENAI_API_KEY } : s);
+  // Providers whose key the environment supplies: [keySetting, value].
+  const envKeys = (): [keyof Settings, string][] =>
+    PROVIDERS.flatMap((p) => {
+      const value = 'envKey' in p && p.envKey ? env[p.envKey] : undefined;
+      return value && 'keySetting' in p ? [[p.keySetting, value] as [keyof Settings, string]] : [];
+    });
 
-  // A caller that saves what load() returned echoes the env key back; it must not reach disk.
+  const effective = (s: Settings): Settings => ({ ...s, ...Object.fromEntries(envKeys()) });
+
+  // A caller that saves what load() returned echoes the env keys back; they must not reach disk.
   const withoutEnvKey = (patch: unknown): unknown => {
-    if (!env.OPENAI_API_KEY || patch === null || typeof patch !== 'object') return patch;
-    const { openaiApiKey, ...rest } = patch as Record<string, unknown>;
-    return openaiApiKey === env.OPENAI_API_KEY ? rest : patch;
+    if (patch === null || typeof patch !== 'object') return patch;
+    const rest: Record<string, unknown> = { ...(patch as Record<string, unknown>) };
+    for (const [setting, value] of envKeys()) if (rest[setting] === value) delete rest[setting];
+    return rest;
   };
 
   return {

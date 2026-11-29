@@ -10,6 +10,7 @@ import {
   SPEED_MIN,
   view,
 } from '../src/shared/settings.js';
+import { hasApiKey, providerById, PROVIDERS, type ProviderEntry } from '../src/shared/providers.js';
 
 describe('coerce', () => {
   it('returns defaults for junk', () => {
@@ -141,8 +142,8 @@ describe('view', () => {
   });
 
   it('still says whether one is set, which is what the field needs', () => {
-    expect(view({ ...DEFAULTS, openaiApiKey: 'sk-secret' }).hasOpenaiApiKey).toBe(true);
-    expect(view({ ...DEFAULTS }).hasOpenaiApiKey).toBe(false);
+    expect(view({ ...DEFAULTS, openaiApiKey: 'sk-secret' }).hasApiKey.openai).toBe(true);
+    expect(view({ ...DEFAULTS }).hasApiKey.openai).toBe(false);
   });
 
   it('does not mutate what it was given', () => {
@@ -223,5 +224,33 @@ describe('mcpServers', () => {
   it('never shows env or headers to the settings window', () => {
     const shown = view(coerce({ mcpServers: [server] })).settings.mcpServers[0];
     expect(shown?.env).toEqual({});
+  });
+});
+
+describe('provider registry', () => {
+  it('loads a settings.json written by the current build unchanged', () => {
+    const out = coerce({ provider: 'openai', openaiApiKey: 'sk-abc', openaiModel: 'gpt-4o-mini' });
+    expect([out.provider, out.openaiApiKey, out.openaiModel]).toEqual(['openai', 'sk-abc', 'gpt-4o-mini']);
+  });
+
+  it('falls back to the default provider for an unknown id', () => {
+    expect(coerce({ provider: 'banana' }).provider).toBe(DEFAULTS.provider);
+  });
+
+  it('keeps a local provider as the default, and every key setting is a real setting', () => {
+    expect(providerById(DEFAULTS.provider)?.kind).toBe('local');
+    for (const p of PROVIDERS) {
+      if ('keySetting' in p) expect(p.keySetting in DEFAULTS).toBe(true);
+    }
+  });
+
+  it('blanks the key of any registered provider and reports it saved', () => {
+    const fake: ProviderEntry = { id: 'fake', label: 'Fake', kind: 'cloud', modelSetting: 'sentimentModel', defaultModel: '', keySetting: 'coreToken' };
+    const settings = { ...DEFAULTS, coreToken: 'secret', openaiApiKey: 'sk-x' };
+    const v = view(settings, [fake]);
+    expect(v.settings.coreToken).toBe('');
+    expect((v.hasApiKey as Record<string, boolean>)['fake']).toBe(true);
+    expect(hasApiKey(settings, 'fake', [fake])).toBe(true);
+    expect(view(settings).settings.openaiApiKey).toBe('');
   });
 });
