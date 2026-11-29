@@ -5,7 +5,6 @@ import android.content.Context
 import com.navi.android.core.CoreLink
 import com.navi.android.core.Event
 import com.navi.android.core.Remark
-import com.navi.android.core.SurfaceFrame
 import com.navi.android.core.LinkState
 import com.navi.android.core.PrefsResumeStore
 import com.navi.android.core.SurfaceFrame
@@ -61,9 +60,6 @@ class NaviApp : Application() {
 
     fun onEvent(listener: (Event) -> Unit) { eventListeners += listener }
     fun onRemark(listener: (Remark) -> Unit) { remarkListeners += listener }
-
-    /** Sends a frame to core if the link is live; dropped otherwise. */
-    fun send(frame: SurfaceFrame) { link?.send(frame) }
 
     fun onLinkState(listener: (LinkState, String?) -> Unit) { stateListeners += listener }
     fun removeEventListener(listener: (Event) -> Unit) { eventListeners -= listener }
