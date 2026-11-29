@@ -97,9 +97,6 @@ class NaviApp : Application() {
         ).also { it.start() }
     }
 
-    /** Send a frame to core if connected; dropped otherwise. */
-    fun send(frame: SurfaceFrame) { link?.send(frame) }
-
     @Synchronized
     fun disconnect() {
         link?.close()
