@@ -11,10 +11,13 @@
  * the user that granting the permission did not work.
  */
 
+import { providerById } from '../shared/providers.js';
 import {
   blockers,
   PERMISSION_COPY,
-  recommendedPath,
+  cloudVendors,
+  pathOf,
+  vendorCopy,
   type OnboardingState,
   type PermissionKind,
   type PermissionState,
@@ -23,7 +26,7 @@ import {
 declare global {
   interface Window {
     naviOnboarding?: {
-      status(): Promise<OnboardingState & { ollamaModels: string[] }>;
+      status(): Promise<OnboardingState & { ollamaModels: string[]; hasApiKey: Record<string, boolean> }>;
       save(patch: Record<string, unknown>): Promise<unknown>;
       request(kind: string): Promise<PermissionState>;
       open(url: string): Promise<void>;
@@ -34,7 +37,11 @@ declare global {
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const paths = { ollama: $('path-ollama'), openai: $('path-openai') };
+const paths = { local: $('path-local'), cloud: $('path-cloud') };
+const vendorBar = $('vendors');
+const vendorCopyEl = $('vendor-copy');
+const vendorPrivacy = $('vendor-privacy');
+const chooseCloud = $<HTMLButtonElement>('choose-cloud');
 const ollamaTag = $('ollama-tag');
 const ollamaDetail = $('ollama-detail');
 const keyInput = $<HTMLInputElement>('key');
@@ -100,10 +107,71 @@ function renderPermissions(state: OnboardingState): void {
       : '';
 }
 
-function renderProvider(state: OnboardingState & { ollamaModels: string[] }): void {
-  for (const [name, el] of Object.entries(paths)) {
-    el.setAttribute('aria-selected', String(state.provider.provider === name));
+type Status = OnboardingState & { ollamaModels: string[]; hasApiKey: Record<string, boolean> };
+
+/** The vendor the person has picked in the cloud card; null until they (or their config) choose. */
+let vendor: string | null = null;
+let vendorsSeeded = false;
+let savedKeys: Record<string, boolean> = {};
+
+/** Built from the registry, so a new cloud entry is a new segment with no change here. */
+function buildVendorPicker(): void {
+  vendorBar.replaceChildren();
+  for (const v of cloudVendors()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset['provider'] = v.id;
+    b.textContent = v.label;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => {
+      vendor = v.id;
+      renderVendor();
+    });
+    vendorBar.append(b);
   }
+}
+
+function renderVendor(): void {
+  for (const b of vendorBar.querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset['provider'] === vendor));
+  }
+  const entry = vendor ? providerById(vendor) : undefined;
+  chooseCloud.disabled = !entry;
+  keyInput.disabled = !entry;
+  if (!entry) return;
+
+  const copy = vendorCopy(entry, savedKeys[entry.id] === true);
+  keyInput.placeholder = copy.keyPlaceholder;
+  keyDetail.textContent = savedKeys[entry.id] ? 'A key is saved.' : '';
+  vendorPrivacy.textContent = copy.privacy;
+
+  vendorCopyEl.replaceChildren(`A ${copy.label} key`);
+  if (copy.keyUrl) {
+    const url = copy.keyUrl;
+    const link = document.createElement('button');
+    link.className = 'plain';
+    link.textContent = copy.keyHost;
+    link.addEventListener('click', () => void window.naviOnboarding?.open(url));
+    vendorCopyEl.append(', from ', link);
+  }
+  const code = document.createElement('code');
+  code.textContent = copy.defaultModel;
+  vendorCopyEl.append('. You pay per message; I start with ', code, '.');
+}
+
+function renderProvider(state: Status): void {
+  savedKeys = state.hasApiKey;
+  const current = pathOf(state.provider.provider);
+  for (const [name, el] of Object.entries(paths)) {
+    el.setAttribute('aria-selected', String(current === name));
+  }
+  // Preselect only a vendor that is already configured, and only once: the poll must not undo
+  // a choice the person is in the middle of making.
+  if (!vendorsSeeded) {
+    vendorsSeeded = true;
+    if (current === 'cloud') vendor = state.provider.provider;
+  }
+  renderVendor();
 
   const live = state.provider.ollamaReachable;
   ollamaTag.textContent = live ? 'running' : 'not running';
@@ -114,15 +182,6 @@ function renderProvider(state: OnboardingState & { ollamaModels: string[] }): vo
     : state.ollamaModels.length === 0
       ? 'Running, but no models pulled yet.'
       : `Running · ${state.ollamaModels.slice(0, 3).join(', ')}`;
-
-  keyDetail.textContent = state.provider.hasKey ? 'A key is saved.' : '';
-  keyInput.placeholder = state.provider.hasKey ? '•••••••••••••• saved' : 'sk-…';
-
-  // Nudged rather than chosen for them: a user who has already installed Ollama should not be
-  // shown a key field first, and one who has neither is shown two equals.
-  const recommended = recommendedPath(state.provider);
-  paths.ollama.style.order = recommended === 'openai' ? '2' : '1';
-  paths.openai.style.order = recommended === 'openai' ? '1' : '2';
 }
 
 function renderReady(state: OnboardingState): void {
@@ -150,12 +209,14 @@ $('choose-ollama').addEventListener('click', () => {
   void window.naviOnboarding?.save({ provider: 'ollama' }).then(refresh);
 });
 
-$('choose-openai').addEventListener('click', () => {
+chooseCloud.addEventListener('click', () => {
+  const entry = vendor ? providerById(vendor) : undefined;
+  if (!entry) return;
   const key = keyInput.value.trim();
   // An empty box means "keep whatever is stored", the same rule the settings window follows —
   // so choosing this path twice does not erase the key you pasted the first time.
-  const patch: Record<string, unknown> = { provider: 'openai' };
-  if (key !== '') patch['openaiApiKey'] = key;
+  const patch: Record<string, unknown> = { provider: entry.id };
+  if (key !== '' && entry.keySetting) patch[entry.keySetting] = key;
   keyInput.value = '';
   void window.naviOnboarding?.save(patch).then(refresh);
 });
@@ -163,11 +224,8 @@ $('choose-openai').addEventListener('click', () => {
 $('ollama-link').addEventListener('click', () => {
   void window.naviOnboarding?.open('https://ollama.com/download');
 });
-$('openai-link').addEventListener('click', () => {
-  void window.naviOnboarding?.open('https://platform.openai.com/api-keys');
-});
-
 $('finish').addEventListener('click', () => window.naviOnboarding?.finish());
 
+buildVendorPicker();
 void refresh();
 setInterval(() => void refresh(), POLL_MS);
