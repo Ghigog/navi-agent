@@ -193,6 +193,17 @@
     border-radius: 8px;
     background: var(--panel);
   }
+  .vendors {
+    margin-top: 6px;
+  }
+  /* Reserved, not removed, while on Local: showing the vendors must not move what is below. */
+  .vendors[data-off='true'] {
+    visibility: hidden;
+  }
+  .segmented {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
   .segmented button {
     border: 0;
     border-radius: 6px;
@@ -400,9 +411,12 @@
         <label>Provider</label>
         <div>
           <div class="segmented" id="provider">
-            <button data-provider="ollama" aria-pressed="true">Ollama</button>
-            <button data-provider="openai" aria-pressed="false">OpenAI</button>
+            <button data-mode="local" aria-pressed="true">Local</button>
+            <button data-mode="cloud" aria-pressed="false">Cloud</button>
           </div>
+        </div>
+        <div class="vendors" id="vendors">
+          <div class="segmented" id="vendor"></div>
         </div>
         <p class="note" id="provider-note"></p>
       </div>
@@ -417,26 +431,26 @@
           all reachable without starting over.
         </p>
       </div>
-      <div class="field" data-provider-only="ollama">
+      <div class="field" data-mode-only="local">
         <label for="ollamaBaseUrl">Server</label>
         <input type="text" id="ollamaBaseUrl" data-setting="ollamaBaseUrl" spellcheck="false" />
       </div>
-      <div class="field" data-provider-only="ollama">
+      <div class="field" data-mode-only="local">
         <label for="ollamaModel">Model</label>
         <input type="text" id="ollamaModel" data-setting="ollamaModel" spellcheck="false" />
       </div>
 
-      <div class="field" data-provider-only="openai">
-        <label for="openaiApiKey">API key</label>
+      <div class="field" data-mode-only="cloud">
+        <label for="apiKey">API key</label>
         <div class="row">
-          <input type="password" id="openaiApiKey" spellcheck="false" />
+          <input type="password" id="apiKey" spellcheck="false" />
           <button class="plain" id="clear-key" type="button">Clear</button>
         </div>
         <p class="note" id="key-note"></p>
       </div>
-      <div class="field" data-provider-only="openai">
-        <label for="openaiModel">Model</label>
-        <input type="text" id="openaiModel" data-setting="openaiModel" spellcheck="false" />
+      <div class="field" data-mode-only="cloud">
+        <label for="cloudModel">Model</label>
+        <input type="text" id="cloudModel" spellcheck="false" />
       </div>
 
       <div class="field">
