@@ -14,17 +14,19 @@ import androidx.core.app.NotificationCompat
 import com.navi.android.core.Event
 import com.navi.android.core.LinkState
 import com.navi.android.fairy.FairyWindow
+import com.navi.android.overlay.FairyController
 
 /** Foreground service that keeps the fairy on screen and feeds her core's events and link state. */
 class NaviService : Service() {
     private lateinit var window: FairyWindow
+    private lateinit var controller: FairyController
     private lateinit var app: NaviApp
     private val onEvent: (Event) -> Unit = { window.event(it.eventJson) }
     private val onState: (LinkState, String?) -> Unit = { s, _ -> window.linkState(s) }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            window.visible(intent.action == Intent.ACTION_SCREEN_ON)
+            controller.screenOn(intent.action == Intent.ACTION_SCREEN_ON)
         }
     }
 
@@ -32,13 +34,14 @@ class NaviService : Service() {
         super.onCreate()
         app = application as NaviApp
         window = FairyWindow(this)
+        controller = FairyController(app, window)
         val channel = NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
-        window.show()
+        controller.start()
         app.onEvent(onEvent)
         app.onLinkState(onState)
         window.linkState(app.linkState)
@@ -50,7 +53,7 @@ class NaviService : Service() {
     override fun onDestroy() {
         unregisterReceiver(screen)
         app.disconnect()
-        window.hide()
+        controller.stop()
         super.onDestroy()
     }
 
