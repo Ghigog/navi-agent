@@ -13,6 +13,7 @@ let link: CoreLink | undefined;
 const url = () => `ws://127.0.0.1:${(wss.address() as { port: number }).port}`;
 const until = async (cond: () => boolean) => { for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setImmediate(r)); expect(cond()).toBe(true); };
 const okFrame = (epoch = 'e1', resume = 'replay') => JSON.stringify({ t: 'hello_ok', v: 1, core: 'c', epoch, head: 0, resume });
+const ACTIVITY = { app: { name: 'Mail', bundleId: 'com.apple.mail' }, at: 5 };
 const eventFrame = (seq: number) => JSON.stringify({ t: 'event', seq, at: 0, turn: 1, event: { type: 'user', text: `m${seq}`, from: 'x' } });
 
 beforeEach(async () => {
@@ -88,13 +89,25 @@ describe('core link', () => {
     peers[0]!.send(okFrame());
     peers[0]!.send(JSON.stringify({ t: 'call', callId: 'c1', tool: 'capture', args: {}, needs: 'capture', deadlineMs: 1000 }));
     await until(() => calls.length === 1);
-    link?.send('hi', { x: 1 }); link?.cancel(true); link?.answer(2, true); link?.feedback(3, false); link?.remarkAction('mute');
+    link?.send('hi', { x: 1 }); link?.cancel(true); link?.answer(2, true); link?.feedback(3, false); link?.remarkAction('mute', 'r1'); link?.activity(ACTIVITY); link?.clearLogs();
     link?.result('c1', { ok: false, reason: 'no' }); link?.caps(['a']);
-    await until(() => received.length === 8);
+    await until(() => received.length === 10);
     expect(received.slice(1)).toEqual([
       { t: 'send', text: 'hi', context: { x: 1 } }, { t: 'cancel', halt: true }, { t: 'answer', id: 2, yes: true },
-      { t: 'feedback', turn: 3, up: false }, { t: 'remark_action', action: 'mute' }, { t: 'result', callId: 'c1', ok: false, reason: 'no' }, { t: 'caps', capabilities: ['a'] },
+      { t: 'feedback', turn: 3, up: false }, { t: 'remark_action', action: 'mute', id: 'r1' }, { t: 'activity', event: ACTIVITY }, { t: 'clear_logs' },
+      { t: 'result', callId: 'c1', ok: false, reason: 'no' }, { t: 'caps', capabilities: ['a'] },
     ]);
+  });
+
+  it('hands a remark frame to onRemark once live, with its choices', async () => {
+    const remarks: string[] = [];
+    make({ point: null }, { onRemark: (f: { id: string; choices: unknown[] }) => remarks.push(`${f.id}:${f.choices.length}`) });
+    await until(() => peers.length === 1);
+    const remark = JSON.stringify({ t: 'remark', id: 'r1', text: 'Hi', choices: [{ id: 'ack', label: 'Thanks' }] });
+    peers[0]!.send(remark); // not live yet: dropped
+    peers[0]!.send(okFrame()); peers[0]!.send(remark);
+    await until(() => remarks.length === 1);
+    expect(remarks).toEqual(['r1:1']);
   });
 
   it('forgets lastSeq when the epoch changes', async () => {
