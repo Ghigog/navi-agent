@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   openSettings: () => ipcRenderer.send('settings:open'),
   onEvent: (fn: (event: unknown) => void) =>
     ipcRenderer.on('chat:event', (_e, event: unknown) => fn(event)),
+  /** Which core she is on, or that she is reconnecting to it (EPIC-4). */
+  onCoreStatus: (fn: (status: { state: 'remote' | 'local' | 'reconnecting' }) => void) =>
+    ipcRenderer.on('core:status', (_e, status: { state: 'remote' | 'local' | 'reconnecting' }) => fn(status)),
   onFocus: (fn: () => void) => ipcRenderer.on('chat:focus', () => fn()),
 
   /**
