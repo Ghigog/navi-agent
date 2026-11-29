@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
+    "@types/ws": "^8.18.2",
     "electron": "^44.2.0",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
@@ -23,7 +24,8 @@
     "vitest": "^5.0.0"
   },
   "dependencies": {
-    "openai": "^7.10.0"
+    "openai": "^7.10.0",
+    "ws": "^8.23.1"
   },
   "build": {
     "appId": "com.navi.desktop",
