@@ -15,6 +15,7 @@
  * a save from here cannot erase one it could not see.
  */
 
+import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { factTokens, FACT_BUDGET, MAX_EPISODES, type Memory } from '../shared/memory.js';
 import { upcoming, type Notes } from '../shared/notes.js';
 import { describeWhen } from '../shared/when.js';
@@ -81,7 +82,10 @@ const tabs = {
 const saved = $('saved');
 const warning = $('warning');
 const relationship = $('relationship');
-const keyInput = $<HTMLInputElement>('openaiApiKey');
+const keyInput = $<HTMLInputElement>('apiKey');
+const cloudModelInput = $<HTMLInputElement>('cloudModel');
+const vendorsRow = $('vendors');
+const vendorSegmented = $('vendor');
 const keyNote = $('key-note');
 const coreTokenInput = $<HTMLInputElement>('coreToken');
 const coreTokenNote = $('core-token-note');
@@ -95,6 +99,17 @@ const quietEnd = $<HTMLInputElement>('quietHoursEnd');
 const bound = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-setting]')];
 
 let current: SettingsView | null = null;
+/** Cloud was pressed with no vendor to fall back on, so the vendor row waits for a pick. */
+let choosingCloud = false;
+
+for (const p of PROVIDERS) {
+  if (p.kind !== 'cloud') continue;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset['provider'] = p.id;
+  button.textContent = p.label;
+  vendorSegmented.append(button);
+}
 
 type TabName = 'settings' | 'prompt' | 'memory';
 
@@ -122,23 +137,36 @@ function render(view: SettingsView): void {
     else el.value = String(s[key]);
   }
 
+  const active = providerById(s.provider);
+  const cloud = active?.kind === 'cloud' ? active : undefined;
+  // Cloud pressed with no vendor chosen yet: the row shows, none pressed, nothing saved.
+  const mode = cloud || choosingCloud ? 'cloud' : 'local';
   for (const button of document.querySelectorAll<HTMLButtonElement>('#provider button')) {
-    button.setAttribute('aria-pressed', String(button.dataset['provider'] === s.provider));
+    button.setAttribute('aria-pressed', String(button.dataset['mode'] === mode));
   }
-  for (const field of document.querySelectorAll<HTMLElement>('[data-provider-only]')) {
-    field.hidden = field.dataset['providerOnly'] !== s.provider;
+  vendorsRow.dataset['off'] = String(mode !== 'cloud');
+  for (const button of vendorSegmented.querySelectorAll<HTMLButtonElement>('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset['provider'] === cloud?.id));
+  }
+  for (const field of document.querySelectorAll<HTMLElement>('[data-mode-only]')) {
+    field.hidden = field.dataset['modeOnly'] !== mode || (mode === 'cloud' && !cloud);
   }
 
-  providerNote.textContent =
-    s.provider === 'ollama'
+  providerNote.textContent = cloud
+    ? `What you say is sent to ${cloud.label}. Local Ollama is the offline path.`
+    : mode === 'local'
       ? 'Everything you say stays on this machine.'
-      : 'What you say is sent to OpenAI. Ollama is the offline path.';
+      : 'Pick a cloud vendor to use.';
 
   keyInput.value = '';
-  keyInput.placeholder = view.hasApiKey.openai ? '•••••••••••••• saved' : 'sk-…';
-  keyNote.textContent = view.hasApiKey.openai
-    ? 'A key is saved. Type a new one to replace it; leaving this empty keeps it.'
-    : 'Stored on this machine, and never shown again once saved.';
+  if (cloud) {
+    const hasKey = Boolean(view.hasApiKey[cloud.id as ProviderId]);
+    keyInput.placeholder = hasKey ? '•••••••••••••• saved' : (cloud.keyPlaceholder ?? 'API key');
+    keyNote.textContent = hasKey
+      ? 'A key is saved. Type a new one to replace it; leaving this empty keeps it.'
+      : 'Stored on this machine, and never shown again once saved.';
+    cloudModelInput.value = String(s[cloud.modelSetting]);
+  }
 
   coreTokenInput.value = '';
   coreTokenInput.placeholder = view.hasCoreToken ? '•••••••••••••• saved' : 'Optional';
@@ -148,6 +176,11 @@ function render(view: SettingsView): void {
 
   quietStart.value = minutesToClock(s.quietHoursStart);
   quietEnd.value = minutesToClock(s.quietHoursEnd);
+}
+
+function cloudKeySetting(): string {
+  const p = current && providerById(current.settings.provider);
+  return p?.keySetting ?? 'openaiApiKey';
 }
 
 function minutesToClock(minutes: number): string {
@@ -196,14 +229,42 @@ for (const el of bound) {
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('#provider button')) {
-  button.addEventListener('click', () => void save({ provider: button.dataset['provider'] }));
+  button.addEventListener('click', () => {
+    if (button.dataset['mode'] === 'local') {
+      choosingCloud = false;
+      void save({ provider: 'ollama' });
+      return;
+    }
+    const view = current;
+    if (!view) return;
+    const target = cloudProviderToSelect(view.settings.provider, view.hasApiKey);
+    if (target) {
+      choosingCloud = false;
+      void save({ provider: target });
+    } else {
+      choosingCloud = true;
+      render(view);
+    }
+  });
 }
+
+for (const button of vendorSegmented.querySelectorAll<HTMLButtonElement>('button')) {
+  button.addEventListener('click', () => {
+    choosingCloud = false;
+    void save({ provider: button.dataset['provider'] });
+  });
+}
+
+cloudModelInput.addEventListener('change', () => {
+  const cloud = current && providerById(current.settings.provider);
+  if (cloud?.kind === 'cloud') void save({ [cloud.modelSetting]: cloudModelInput.value });
+});
 
 keyInput.addEventListener('change', () => {
   // Empty means "leave whatever is stored alone", which is why it is not sent. Clearing a key
   // is the button next to it, so that it takes an action rather than an absence.
   if (keyInput.value.trim() === '') return;
-  void save({ openaiApiKey: keyInput.value.trim() });
+  void save({ [cloudKeySetting()]: keyInput.value.trim() });
 });
 
 // The core token is the same shape as the API key: never shown, sent only when retyped.
@@ -213,7 +274,7 @@ coreTokenInput.addEventListener('change', () => {
 });
 $('clear-core-token').addEventListener('click', () => void save({ coreToken: '' }));
 
-$('clear-key').addEventListener('click', () => void save({ openaiApiKey: '' }));
+$('clear-key').addEventListener('click', () => void save({ [cloudKeySetting()]: '' }));
 
 // Two-step rather than a dialog: the second click is the confirmation, and clicking anywhere
 // else disarms it. Wiping a relationship someone has been building deserves the pause.

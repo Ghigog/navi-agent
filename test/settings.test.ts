@@ -10,7 +10,7 @@ import {
   SPEED_MIN,
   view,
 } from '../src/shared/settings.js';
-import { hasApiKey, providerById, PROVIDERS, type ProviderEntry } from '../src/shared/providers.js';
+import { cloudProviderToSelect, hasApiKey, providerById, PROVIDERS, type ProviderEntry } from '../src/shared/providers.js';
 
 describe('coerce', () => {
   it('returns defaults for junk', () => {
@@ -252,5 +252,17 @@ describe('provider registry', () => {
     expect((v.hasApiKey as Record<string, boolean>)['fake']).toBe(true);
     expect(hasApiKey(settings, 'fake', [fake])).toBe(true);
     expect(view(settings).settings.openaiApiKey).toBe('');
+  });
+});
+
+describe('cloudProviderToSelect (NAV-119 settings)', () => {
+  it('keeps the configured cloud vendor', () => {
+    expect(cloudProviderToSelect('openai', {})).toBe('openai');
+  });
+  it('falls back to the first cloud vendor with a saved key', () => {
+    expect(cloudProviderToSelect('ollama', { openai: true })).toBe('openai');
+  });
+  it('selects nothing without a configured vendor or a key', () => {
+    expect(cloudProviderToSelect('ollama', { openai: false })).toBeUndefined();
   });
 });

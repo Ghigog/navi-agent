@@ -7,10 +7,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { PROVIDERS, type ProviderEntry } from '../src/shared/providers.js';
 import {
   blockers,
   PERMISSION_COPY,
-  recommendedPath,
+  cloudVendors,
+  pathOf,
+  RECOMMENDED_PATH,
+  vendorCopy,
   SETTINGS_PANES,
   usable,
   type OnboardingState,
@@ -103,18 +107,49 @@ describe('blockers', () => {
   });
 });
 
-describe('recommendedPath', () => {
-  it('leads with local when Ollama is already running', () => {
-    expect(recommendedPath({ provider: 'openai', hasKey: true, ollamaReachable: true })).toBe('ollama');
+const extra: ProviderEntry = {
+  id: 'acme',
+  label: 'Acme',
+  kind: 'cloud',
+  modelSetting: 'openaiModel',
+  defaultModel: 'acme-1',
+  keySetting: 'openaiApiKey',
+  keyUrl: 'https://acme.example/keys',
+};
+
+describe('first-run paths', () => {
+  it('recommends cloud', () => {
+    expect(RECOMMENDED_PATH).toBe('cloud');
   });
 
-  it('leads with cloud when a key is saved and nothing is running locally', () => {
-    expect(recommendedPath({ provider: 'ollama', hasKey: true, ollamaReachable: false })).toBe('openai');
+  it('reads each provider\'s path from the registry', () => {
+    expect(pathOf('ollama')).toBe('local');
+    expect(pathOf('openai')).toBe('cloud');
+    expect(pathOf('acme', [...PROVIDERS, extra])).toBe('cloud');
+  });
+});
+
+describe('cloud vendor picker', () => {
+  it('offers one segment per cloud entry and never the local one', () => {
+    const ids = cloudVendors().map((v) => v.id);
+    expect(ids).toEqual(PROVIDERS.filter((p) => p.kind === 'cloud').map((p) => p.id));
+    expect(ids).not.toContain('ollama');
   });
 
-  it('offers both as equals to somebody with neither', () => {
-    // The 2026-09-06 decision: both paths are first-class, and neither is the lesser option.
-    expect(recommendedPath({ provider: 'ollama', hasKey: false, ollamaReachable: false })).toBe('either');
+  it('shows a new registry entry with no other change', () => {
+    expect(cloudVendors([...PROVIDERS, extra]).map((v) => v.label)).toContain('Acme');
+  });
+
+  it('swaps the copy to the chosen vendor', () => {
+    const openai = vendorCopy(PROVIDERS[1], false);
+    expect(openai.keyPlaceholder).toBe('sk-…');
+    expect(openai.defaultModel).toBe('gpt-4o-mini');
+    expect(openai.keyHost).toBe('platform.openai.com');
+    expect(openai.privacy).toContain('sent to OpenAI');
+  });
+
+  it('shows a saved key as saved', () => {
+    expect(vendorCopy(PROVIDERS[1], true).keyPlaceholder).toBe('•••••••••••••• saved');
   });
 });
 

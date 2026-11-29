@@ -55,3 +55,16 @@ export function hasApiKey(settings: Settings, id: string, providers: readonly Pr
   const key = providerById(id, providers)?.keySetting;
   return key === undefined ? true : settings[key] !== '';
 }
+
+/**
+ * Which cloud vendor pressing "Cloud" in Settings should select: the configured one, else the
+ * first with a saved key. Undefined when neither exists, so nothing is saved until one is picked.
+ */
+export function cloudProviderToSelect(
+  configured: string,
+  hasKey: Partial<Record<string, boolean>>,
+  providers: readonly ProviderEntry[] = PROVIDERS,
+): string | undefined {
+  const cloud = providers.filter((p) => p.kind === 'cloud');
+  return (cloud.find((p) => p.id === configured) ?? cloud.find((p) => hasKey[p.id]))?.id;
+}
