@@ -109,6 +109,12 @@ describe('settings store', () => {
     expect(createSettingsStore(dir, { OPENAI_API_KEY: 'sk-env' }).load().openaiApiKey).toBe('sk-env');
   });
 
+  it('does not write the env key when a caller saves what load() returned', () => {
+    const store = createSettingsStore(dir, { OPENAI_API_KEY: 'sk-env' });
+    store.save(store.load());
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('sk-env');
+  });
+
   it('does not write the env key when there was no stored one', () => {
     const store = createSettingsStore(dir, { OPENAI_API_KEY: 'sk-env' });
     store.save({});

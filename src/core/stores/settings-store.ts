@@ -33,6 +33,13 @@ export function createSettingsStore(dir: string, env: NodeJS.ProcessEnv = proces
 
   const effective = (s: Settings): Settings => (env.OPENAI_API_KEY ? { ...s, openaiApiKey: env.OPENAI_API_KEY } : s);
 
+  // A caller that saves what load() returned echoes the env key back; it must not reach disk.
+  const withoutEnvKey = (patch: unknown): unknown => {
+    if (!env.OPENAI_API_KEY || patch === null || typeof patch !== 'object') return patch;
+    const { openaiApiKey, ...rest } = patch as Record<string, unknown>;
+    return openaiApiKey === env.OPENAI_API_KEY ? rest : patch;
+  };
+
   return {
     load() {
       const result = effective(readStored());
@@ -40,7 +47,7 @@ export function createSettingsStore(dir: string, env: NodeJS.ProcessEnv = proces
       return result;
     },
     save(next) {
-      stored = applyUpdate(readStored(), next);
+      stored = applyUpdate(readStored(), withoutEnvKey(next));
       mkdirSync(dir, { recursive: true });
       writeFileSync(file, JSON.stringify(stored, null, 2), 'utf8');
       const result = effective(stored);
