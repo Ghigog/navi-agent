@@ -124,11 +124,24 @@ function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
 
   const what = document.createElement('div');
   what.className = 'what';
-  what.textContent = event.app === '' ? `Navi wants to ${event.action}.` : `Navi wants to ${event.action} in ${event.app}.`;
+  const mcp = event.server !== undefined;
+  what.textContent = mcp
+    ? `Navi wants to ${event.tool ?? event.action} on ${event.server}.`
+    : event.app === '' ? `Navi wants to ${event.action}.` : `Navi wants to ${event.action} in ${event.app}.`;
 
+  // An MCP card shows the exact arguments, one per line, in full: what is approved is what goes out.
   const why = document.createElement('div');
   why.className = 'why';
-  why.textContent = event.detail === '' ? event.reason : `${event.detail} — ${event.reason}`;
+  if (mcp) {
+    for (const [key, value] of Object.entries(event.args ?? {})) {
+      const line = document.createElement('div');
+      line.className = 'arg';
+      line.textContent = `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+      why.append(line);
+    }
+  } else {
+    why.textContent = event.detail === '' ? event.reason : `${event.detail} — ${event.reason}`;
+  }
 
   const row = document.createElement('div');
   row.className = 'approval';
