@@ -3,11 +3,12 @@
  * this is testable without a running app.
  */
 
+import { PROVIDERS, type ProviderEntry, type ProviderId } from './providers.js';
 import { coerceMcpConfig, type McpServerConfig } from '../core/mcp/config.js';
 
 export interface Settings {
   /** Ollama is the daily driver and the core path must work offline (ADR 0001). */
-  provider: 'ollama' | 'openai';
+  provider: ProviderId;
   ollamaBaseUrl: string;
   ollamaModel: string;
   /** Optional cloud on-ramp. Never a dependency. */
@@ -167,8 +168,6 @@ export const DEFAULTS: Settings = {
   mcpServers: [],
 };
 
-export const PROVIDERS: readonly Settings['provider'][] = ['ollama', 'openai'];
-
 /**
  * Frame rates the loop will accept. The ceiling is not a preference: ADR 0001's idle CPU result
  * passed its bar with little room, so an unbounded number here is a way to fail that bar from
@@ -222,7 +221,7 @@ export function coerce(stored: unknown): Settings {
 
   // typeof is not enough for these: 'banana' is as much a string as 'ollama' is, and the
   // provider seam would quietly fall through to Ollama rather than say so.
-  if (!PROVIDERS.includes(out.provider)) out.provider = DEFAULTS.provider;
+  if (!PROVIDERS.some((p) => p.id === out.provider)) out.provider = DEFAULTS.provider;
   if (!isCoreUrl(out.coreUrl)) out.coreUrl = DEFAULTS.coreUrl;
   out.idleFps = fps(out.idleFps, DEFAULTS.idleFps);
   out.activeFps = fps(out.activeFps, DEFAULTS.activeFps);
@@ -281,19 +280,27 @@ export function applyUpdate(current: Settings, patch: unknown): Settings {
  */
 export interface SettingsView {
   settings: Settings;
-  hasOpenaiApiKey: boolean;
+  /** Per provider with a key setting: whether one is saved. */
+  hasApiKey: Partial<Record<ProviderId, boolean>>;
   hasCoreToken: boolean;
 }
 
-export function view(settings: Settings): SettingsView {
+export function view(settings: Settings, providers: readonly ProviderEntry[] = PROVIDERS): SettingsView {
+  const blanked: Record<string, unknown> = {};
+  const hasApiKey: Record<string, boolean> = {};
+  for (const p of providers) {
+    if (!p.keySetting) continue;
+    blanked[p.keySetting] = '';
+    hasApiKey[p.id] = settings[p.keySetting] !== '';
+  }
   return {
     settings: {
       ...settings,
-      openaiApiKey: '',
+      ...blanked,
       coreToken: '',
       mcpServers: settings.mcpServers.map((s) => ({ ...s, env: {}, headers: {} })),
     },
-    hasOpenaiApiKey: settings.openaiApiKey !== '',
+    hasApiKey: hasApiKey as SettingsView['hasApiKey'],
     hasCoreToken: settings.coreToken !== '',
   };
 }

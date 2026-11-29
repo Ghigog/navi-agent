@@ -23,6 +23,7 @@ import { createSettingsWindow, type SettingsWindow } from './settings-window.js'
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, permissions, request } from './permissions.js';
 import { blockers, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
+import { hasApiKey } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
@@ -489,7 +490,7 @@ app.whenReady().then(() => {
     const s = load();
     const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
     return {
-      provider: { provider: s.provider, hasKey: s.openaiApiKey !== '', ollamaReachable: reachable },
+      provider: { provider: s.provider, hasKey: hasApiKey(s, s.provider), ollamaReachable: reachable },
       permissions: { ...permissions(), helperAccessibility: await helperAccessibilityStatus(helper?.status) },
       wantsVoiceInput: s.voiceInput,
       ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],

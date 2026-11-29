@@ -1,0 +1,57 @@
+/**
+ * The model providers Navi can talk to, in one list. Settings, first run, the settings window
+ * and the core all read it, so adding a vendor is an entry here plus its module in the core.
+ *
+ * Pure, with no Node or Electron imports: the renderer bundles this file.
+ */
+
+import type { Settings } from './settings.js';
+
+export interface ProviderEntry {
+  id: string;
+  label: string;
+  /** Local runs on the user's machine and works offline; cloud needs a key and a network. */
+  kind: 'local' | 'cloud';
+  /** The setting that names this provider's model. */
+  modelSetting: keyof Settings;
+  defaultModel: string;
+  /** The setting holding this provider's API key. Absent for providers that need none. */
+  keySetting?: keyof Settings;
+  keyPlaceholder?: string;
+  /** Where a person gets a key. */
+  keyUrl?: string;
+  /** Environment variable that overrides the stored key on a headless core. */
+  envKey?: string;
+}
+
+export const PROVIDERS = [
+  {
+    id: 'ollama',
+    label: 'Ollama',
+    kind: 'local',
+    modelSetting: 'ollamaModel',
+    defaultModel: 'llama3.2:3b',
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    kind: 'cloud',
+    modelSetting: 'openaiModel',
+    defaultModel: 'gpt-4o-mini',
+    keySetting: 'openaiApiKey',
+    keyPlaceholder: 'sk-…',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    envKey: 'OPENAI_API_KEY',
+  },
+] as const satisfies readonly ProviderEntry[];
+
+export type ProviderId = (typeof PROVIDERS)[number]['id'];
+
+export const providerById = (id: string, providers: readonly ProviderEntry[] = PROVIDERS): ProviderEntry | undefined =>
+  providers.find((p) => p.id === id);
+
+/** Whether a key is saved for this provider. Providers that need no key always have one. */
+export function hasApiKey(settings: Settings, id: string, providers: readonly ProviderEntry[] = PROVIDERS): boolean {
+  const key = providerById(id, providers)?.keySetting;
+  return key === undefined ? true : settings[key] !== '';
+}

@@ -1,3 +1,5 @@
+import { providerById, type ProviderId } from './providers.js';
+
 /**
  * What first run has to establish, and whether it has (NAV-92).
  *
@@ -37,7 +39,7 @@ export interface Permissions {
 }
 
 export interface ProviderReadiness {
-  provider: 'ollama' | 'openai';
+  provider: ProviderId;
   /** A key is saved, for the cloud path. */
   hasKey: boolean;
   /** Something is answering on the Ollama port, for the local path. */
@@ -114,10 +116,11 @@ export interface Blocker {
 export function blockers(state: OnboardingState): Blocker[] {
   const out: Blocker[] = [];
 
-  if (state.provider.provider === 'openai' && !state.provider.hasKey) {
+  const entry = providerById(state.provider.provider);
+  if (entry?.kind === 'cloud' && !state.provider.hasKey) {
     out.push({
       kind: 'provider',
-      message: 'Navi has no OpenAI key, so she cannot answer. Add one in Settings, or switch to Ollama to run locally.',
+      message: `Navi has no ${entry.label} key, so she cannot answer. Add one in Settings, or switch to Ollama to run locally.`,
       fatal: true,
     });
   }
@@ -174,7 +177,7 @@ export function usable(state: OnboardingState): boolean {
  * both are offered as equals — the 2026-09-06 decision is that neither is the lesser option —
  * and the cloud path is simply the one that takes sixty seconds.
  */
-export function recommendedPath(state: ProviderReadiness): 'ollama' | 'openai' | 'either' {
+export function recommendedPath(state: ProviderReadiness): ProviderId | 'either' {
   if (state.ollamaReachable) return 'ollama';
   if (state.hasKey) return 'openai';
   return 'either';

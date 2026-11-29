@@ -135,8 +135,8 @@ function render(view: SettingsView): void {
       : 'What you say is sent to OpenAI. Ollama is the offline path.';
 
   keyInput.value = '';
-  keyInput.placeholder = view.hasOpenaiApiKey ? '•••••••••••••• saved' : 'sk-…';
-  keyNote.textContent = view.hasOpenaiApiKey
+  keyInput.placeholder = view.hasApiKey.openai ? '•••••••••••••• saved' : 'sk-…';
+  keyNote.textContent = view.hasApiKey.openai
     ? 'A key is saved. Type a new one to replace it; leaving this empty keeps it.'
     : 'Stored on this machine, and never shown again once saved.';
 
