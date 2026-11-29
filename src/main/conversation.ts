@@ -74,7 +74,18 @@ export type ChatEvent =
    * Emitted by the gate rather than by a turn, and answered by id, because the card can outlive
    * the turn that raised it and two of them can be up at once.
    */
-  | { type: 'confirm'; id: number; action: string; app: string; detail: string; reason: string }
+  | {
+      type: 'confirm';
+      id: number;
+      action: string;
+      app: string;
+      detail: string;
+      reason: string;
+      /** An MCP action (EPIC-6): the server, the tool, and the exact arguments that will go out. */
+      server?: string;
+      tool?: string;
+      args?: Record<string, unknown>;
+    }
   /**
    * A step-by-step walk-through (NAV-106) has reached a step. Emitted by `main/guidance.ts`
    * rather than by a turn, because the tool call awaits the whole run — the chat window has to
