@@ -1,7 +1,7 @@
 /**
  * `npm run core`: navi-core, headless. Assembles the stores, the conversation, the note and
- * memory tools, reminders and the socket (ADR 0002). Screen, UI and guidance tools are not
- * registered: tool routing to surfaces is NAV-126, and she is never offered a tool that cannot run.
+ * memory tools, reminders and the socket (ADR 0002). Screen, UI and guidance tools are registered
+ * as routed tools: they run on a desktop surface, and the model is told so when none is connected.
  *
  * Plain Node: no Electron, and a test walks this file's import graph to keep it so.
  */
@@ -15,6 +15,7 @@ import { addNote, addReminder, searchNotes, upcoming } from '../shared/notes.js'
 import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
+import { DESKTOP_TOOLS } from './desktop-tools.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import { createEmotionStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
@@ -82,6 +83,8 @@ async function main(): Promise<void> {
       prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked)); },
     },
   });
+
+  for (const { schema, needs } of DESKTOP_TOOLS) registry.register(runtime.routedTool(schema, needs));
 
   reminders = createReminders({
     read: notesStore.load,
