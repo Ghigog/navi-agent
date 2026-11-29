@@ -19,6 +19,7 @@
  *   Sentiment reaches it as the Love adjustment only, since the dimensions already felt it.
  */
 
+import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn } from '../agent/session.js';
 import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
@@ -143,7 +144,7 @@ export interface ConversationDeps {
 
 export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
-  send(text: string): Promise<void>;
+  send(text: string, images?: readonly SendImage[]): Promise<void>;
   /**
    * Ends the session: summarises what was discussed and stores it as an episode (NAV-93).
    *
@@ -201,6 +202,14 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // number: "unsure" is something a person can respond to.
       confidence: deriveConfidence(state.confidence),
     });
+  };
+
+  /** Earlier pictures become the text `[image]`, so a small local model's context is not refilled with them. */
+  const forgetImages = (): void => {
+    for (const m of messages) {
+      if (m.role !== 'user' || typeof m.content === 'string') continue;
+      m.content = m.content.map((part) => (part.type === 'image_url' ? { type: 'text' as const, text: '[image]' } : part));
+    }
   };
 
   /** Drops the oldest messages, cutting to a user message so history never opens on a reply. */
@@ -272,11 +281,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async send(text: string) {
+    async send(text: string, images: readonly SendImage[] = []) {
       const asked = text.trim();
       // A second message while she is still answering is dropped rather than queued: the chat
       // window disables its input while a turn runs, so reaching here means something odd.
-      if (asked === '' || inFlight !== null) return;
+      if ((asked === '' && images.length === 0) || inFlight !== null) return;
 
       // Before the provider, before the classifier, before anything that can await: the whole
       // point of the sample is that it is of the moment they asked.
@@ -299,7 +308,16 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const controller = new AbortController();
       inFlight = controller;
       const before = messages.length;
-      messages.push({ role: 'user', content: asked });
+      forgetImages();
+      messages.push({
+        role: 'user',
+        content: images.length === 0
+          ? asked
+          : [
+              { type: 'text', text: asked },
+              ...images.map((img) => ({ type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.data}` } })),
+            ],
+      });
       deps.emit({ type: 'start' });
 
       // Accumulated so that a cancelled turn can keep what she had already said. History and
