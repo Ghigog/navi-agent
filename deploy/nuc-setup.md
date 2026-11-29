@@ -157,7 +157,7 @@ a few shell files. Fetch into it as `navi`, not as root:
 sudo -u navi git -C /opt/navi init -b main
 sudo -u navi git -C /opt/navi remote add origin https://github.com/Ghigog/navi-agent
 sudo -u navi git -C /opt/navi pull origin main
-sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'
+sudo -u navi sh -c 'cd /opt/navi && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci && npm run build'
 ls /opt/navi/dist/core/main.js                                  # the file the service runs
 ```
 
@@ -165,7 +165,7 @@ To update later:
 
 ```bash
 sudo -u navi git -C /opt/navi pull origin main
-sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'
+sudo -u navi sh -c 'cd /opt/navi && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci && npm run build'
 sudo systemctl restart navi-core
 ```
 
@@ -182,8 +182,7 @@ The values are yours; never paste them into a chat, a ticket or git.
 | `OPENAI_API_KEY` | Only if she uses OpenAI. With Ollama (the default) leave it out. |
 
 `NAVI_DATA_DIR` is not in the file: the service unit sets it to `/var/lib/navi`. Core refuses to
-start, with one line in the journal, if `NAVI_CORE_TOKEN` is missing. The Telegram and calendar
-keys of ADR 0002 § 9 are added here when those parts of core exist.
+start, with one line in the journal, if `NAVI_CORE_TOKEN` is missing.
 
 Then lock it down. systemd reads the file as root before it drops to `navi`, so `navi` itself does
 not need to read it:
@@ -208,24 +207,26 @@ sudo systemctl enable --now navi-core
 
 ### Bring over today's data
 
-Once, so the Love Meter and memory survive. On your Mac, copy the desktop app's `userData` folder
-over Tailscale (the path is the one the Electron app uses on your Mac):
+Once, so the Love Meter, memory and notes survive. On your Mac, with the service stopped on the
+NUC so nothing races the copy:
 
 ```bash
-scp -r "$HOME/Library/Application Support/<the app's userData folder>" <you>@navi:/tmp/navi-userdata
-```
-
-Then on the NUC, with the service stopped so nothing races the import:
-
-```bash
+# on the NUC
 sudo systemctl stop navi-core
-sudo -u navi env NAVI_DATA_DIR=/var/lib/navi node /opt/navi/dist/core/main.js import-userdata /tmp/navi-userdata   # arrives with NAV-134
+
+# on the Mac: copy the four files from the desktop app's userData folder into your home on the NUC
+cd "$HOME/Library/Application Support/<the app's userData folder>"
+scp settings.json emotion.json memory.json notes.json <you>@navi:/tmp/
+
+# on the NUC
+sudo mv /tmp/settings.json /tmp/emotion.json /tmp/memory.json /tmp/notes.json /var/lib/navi/
+sudo chown navi:navi /var/lib/navi/*.json
+sudo chmod 600 /var/lib/navi/*.json
 sudo systemctl start navi-core
-rm -rf /tmp/navi-userdata
 ```
 
-It refuses to overwrite an existing `emotion.json` unless you add `--force`. The calendar sign-in
-does not travel (it is tied to your Mac), so reconnect the calendar once from the desktop.
+Core reads these files as they are. The calendar sign-in does not travel (it is tied to your Mac),
+so reconnect the calendar once from the desktop.
 
 ### Ready check
 
@@ -235,7 +236,10 @@ systemctl is-enabled navi-core                         # enabled
 sudo -u navi test -w /var/lib/navi && echo writable    # writable
 sudo ss -ltnp | grep 7420                              # listening on the 100.x address, not 0.0.0.0
 journalctl -u navi-core -n 30 --no-pager               # no errors; no token or key in the log
+sudo systemctl kill navi-core && sleep 5 && systemctl is-active navi-core   # active: it came back by itself
 ```
+
+Last, `sudo reboot`, wait a minute, then `systemctl is-active navi-core` should say `active` again.
 
 Then connect the desktop fairy to `ws://<the 100.x address>:7420` with your token. When it
 answers, navi-core is home.

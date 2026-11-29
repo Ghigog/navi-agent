@@ -7,6 +7,7 @@
  */
 
 import type { ChatEvent } from '../main/conversation.js';
+export type { ChatEvent };
 import type { ActivityEvent } from './activity.js';
 
 export const PROTOCOL_VERSION = 1;

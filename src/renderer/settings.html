@@ -404,6 +404,27 @@
     </section>
 
     <section>
+      <h2>Navi's home</h2>
+      <div class="field">
+        <label for="coreUrl">Address</label>
+        <input type="text" id="coreUrl" data-setting="coreUrl" spellcheck="false"
+               placeholder="ws://127.0.0.1:7420" />
+        <p class="note">
+          The navi-core she runs on: this machine's own, or one on your NUC or a server. Must
+          start with <code>ws://</code>. Takes effect the next time she starts.
+        </p>
+      </div>
+      <div class="field">
+        <label for="coreToken">Token</label>
+        <div class="row">
+          <input type="password" id="coreToken" spellcheck="false" />
+          <button class="plain" id="clear-core-token" type="button">Clear</button>
+        </div>
+        <p class="note" id="core-token-note"></p>
+      </div>
+    </section>
+
+    <section>
       <h2>Her</h2>
       <div class="field stacked">
         <label for="personality">Personality</label>
