@@ -51,6 +51,9 @@ export interface SendFrame { t: 'send'; text: string; context?: SendContext }
 export interface CancelFrame { t: 'cancel'; turn?: number; halt?: boolean }
 export interface AnswerFrame { t: 'answer'; id: number; yes: boolean }
 export interface FeedbackFrame { t: 'feedback'; turn: number; up: boolean }
+/** Which bubble button was pressed: Thanks, Not now, Stop bringing this up. */
+export type RemarkAction = 'ack' | 'dismiss' | 'mute';
+export interface RemarkActionFrame { t: 'remark_action'; action: RemarkAction }
 export interface ResultFrame { t: 'result'; callId: string; ok: boolean; data?: unknown; reason?: string }
 export interface AckFrame { t: 'ack'; seq: number }
 export interface PresenceFrame { t: 'presence'; foreground: boolean }
@@ -61,7 +64,7 @@ export interface ClearLogsFrame { t: 'clear_logs' }
 export interface QueryFrame { t: 'query'; id: number; name: string; args?: unknown }
 
 export type SurfaceFrame =
-  | HelloFrame | SendFrame | CancelFrame | AnswerFrame | FeedbackFrame | ResultFrame
+  | HelloFrame | SendFrame | CancelFrame | AnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame
   | AckFrame | PresenceFrame | ActivityFrame | CapsFrame | ClearLogsFrame | QueryFrame;
 
 // ── core → surface ──────────────────────────────────────────────────────────────────────────
@@ -185,6 +188,9 @@ export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
       if (!int(f.turn)) return need('an integer turn');
       if (!bool(f.up)) return need('up as true or false');
       return { t: 'feedback', turn: f.turn, up: f.up };
+    case 'remark_action':
+      if (f.action !== 'ack' && f.action !== 'dismiss' && f.action !== 'mute') return need('action as ack, dismiss or mute');
+      return { t: 'remark_action', action: f.action };
     case 'result': {
       if (!str(f.callId)) return need('a callId');
       if (!bool(f.ok)) return need('ok as true or false');

@@ -6,7 +6,7 @@
 
 import {
   CLOSE_AUTH, CLOSE_UNSUPPORTED_VERSION, PROTOCOL_VERSION,
-  type CallFrame, type CoreFrame, type EventFrame, type SendContext, type SurfaceFrame,
+  type CallFrame, type CoreFrame, type EventFrame, type RemarkAction, type SendContext, type SurfaceFrame,
 } from '../shared/protocol.js';
 
 export type LinkState = 'connecting' | 'live' | 'reconnecting';
@@ -38,6 +38,7 @@ export interface CoreLink {
   cancel(halt?: boolean): void;
   answer(id: number, yes: boolean): void;
   feedback(turn: number, up: boolean): void;
+  remarkAction(action: RemarkAction): void;
   result(callId: string, outcome: { ok: boolean; data?: unknown; reason?: string }): void;
   caps(list: string[]): void;
   /** Ask core for what it holds. Rejects when the link is not live, core refuses, or the link drops first. */
@@ -182,6 +183,7 @@ export function createCoreLink(opts: CoreLinkOptions): CoreLink {
     cancel: (halt) => sendLive(halt ? { t: 'cancel', halt } : { t: 'cancel' }),
     answer: (aid, yes) => sendLive({ t: 'answer', id: aid, yes }),
     feedback: (turn, up) => sendLive({ t: 'feedback', turn, up }),
+    remarkAction: (action) => sendLive({ t: 'remark_action', action }),
     result: (callId, o) => {
       const frame: SurfaceFrame = { t: 'result', callId, ok: o.ok };
       if ('data' in o) frame.data = o.data;

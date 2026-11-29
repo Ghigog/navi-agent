@@ -88,12 +88,12 @@ describe('core link', () => {
     peers[0]!.send(okFrame());
     peers[0]!.send(JSON.stringify({ t: 'call', callId: 'c1', tool: 'capture', args: {}, needs: 'capture', deadlineMs: 1000 }));
     await until(() => calls.length === 1);
-    link?.send('hi', { x: 1 }); link?.cancel(true); link?.answer(2, true); link?.feedback(3, false);
+    link?.send('hi', { x: 1 }); link?.cancel(true); link?.answer(2, true); link?.feedback(3, false); link?.remarkAction('mute');
     link?.result('c1', { ok: false, reason: 'no' }); link?.caps(['a']);
-    await until(() => received.length === 7);
+    await until(() => received.length === 8);
     expect(received.slice(1)).toEqual([
       { t: 'send', text: 'hi', context: { x: 1 } }, { t: 'cancel', halt: true }, { t: 'answer', id: 2, yes: true },
-      { t: 'feedback', turn: 3, up: false }, { t: 'result', callId: 'c1', ok: false, reason: 'no' }, { t: 'caps', capabilities: ['a'] },
+      { t: 'feedback', turn: 3, up: false }, { t: 'remark_action', action: 'mute' }, { t: 'result', callId: 'c1', ok: false, reason: 'no' }, { t: 'caps', capabilities: ['a'] },
     ]);
   });
 
