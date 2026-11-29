@@ -27,6 +27,8 @@ import { createFollow, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
 import { createConversation, type Conversation } from './conversation.js';
 import { load, save } from './settings-store.js';
+import { load as loadNotices, save as saveNotices } from './notice-store.js';
+import { dueNotice, noticeText, recordNotice } from '../shared/notice.js';
 import { createCalendarConnection } from './calendar-connection.js';
 import { createCalendarTokenStore } from './calendar-store.js';
 import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
@@ -118,6 +120,7 @@ let lastEmotion: Emotion | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
 let activitySignal: ActivitySignal | null = null;
+let noticeTimer: NodeJS.Timeout | null = null;
 
 /**
  * Section 5's decision engine (NAV-109 → NAV-110 → NAV-111 → NAV-112), wired here for the first
@@ -976,6 +979,31 @@ app.whenReady().then(() => {
   // the watch-list setting); starting it unconditionally matches `calendarSync` right above.
   activitySignal.start();
 
+  /**
+   * The weekly notice: calendar disconnected or cloud provider missing, at most once a week each
+   * (`shared/notice.ts`). Checked at launch and then hourly. It goes through the bubble, which
+   * never takes focus (NAV-112), and waits rather than replacing a remark still open on screen.
+   */
+  const checkNotice = (): void => {
+    if (!win || activeRemark !== null) return;
+    const s = load();
+    const calendar = calendarConnection.status();
+    const now = Date.now();
+    const kind = dueNotice({
+      now,
+      log: loadNotices(),
+      calendar,
+      cloudConfigured: judgementProvider(s) !== null,
+      paused: !ambientEnabled(s),
+    });
+    if (kind === null) return;
+    saveNotices(recordNotice(loadNotices(), kind, now));
+    bubble?.show(win, { text: noticeText(kind, calendar) });
+  };
+  checkNotice();
+  noticeTimer = setInterval(checkNotice, 60 * 60 * 1000);
+  noticeTimer.unref();
+
   // The overlay is the app. It has no frame and cannot be closed by hand, but if it ever goes
   // away the hidden windows must not keep the process alive with nothing on screen.
   win.on('closed', () => app.quit());
@@ -993,6 +1021,7 @@ app.on('will-quit', () => {
   leaveByReminders?.stop();
   calendarSync?.stop();
   activitySignal?.stop();
+  if (noticeTimer) clearInterval(noticeTimer);
   guidance?.abort();
   speaker?.stop();
   clickThrough?.stop();

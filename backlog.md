@@ -1890,12 +1890,7 @@ that does not exist yet:
   `prefers-reduced-motion` query; an app-level override is a small renderer change with nothing here
   to test it against, since `main/bubble-window.ts` itself carries no test file (Electron-only glue,
   same as `chat-window.ts`'s DOM half).
-- **"Say so at most weekly" when disconnected or unconfigured.** Not built. NAV-92's own cadence for
-  this is "checked at launch," not literally weekly — nothing in the codebase implements a weekly
-  timer for a notice, and adding one to track a single `lastNoticedAt` timestamp for a message
-  nothing yet sends (no caller reads `noticeActivity` or the calendar's disconnected state to speak
-  about it — that is NAV-111's and NAV-118's job) would have been built ahead of anything that uses
-  it.
+- **"Say so at most weekly" when disconnected or unconfigured.** Built (T-3): `shared/notice.ts` decides (pure, injected clock, one 7-day clock per kind), `main/notice-store.ts` keeps `lastNoticedAt`, and `main/index.ts` checks at launch and hourly and delivers through the bubble. The pause switch suppresses it.
 - **The panel only has what a user can act on today.** Connect/Disconnect (NAV-108's IPC, exposed to
   the settings window for the first time here), what she may notice, quiet hours, the pause switch,
   and delete-all-data. Calendar status renders all four `CalendarStatus` states, including
