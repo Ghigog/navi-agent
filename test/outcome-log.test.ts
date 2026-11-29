@@ -7,6 +7,9 @@ import {
   muteActivity,
   muteSubject,
   recordOutcome,
+  recordDecision,
+  answerDecision,
+  type DecisionEntry,
   unmuteActivity,
   unmuteSubject,
   type OutcomeEntry,
@@ -93,6 +96,39 @@ describe('the outcome log (NAV-115)', () => {
     it('de-duplicates a mute list read from disk', () => {
       const stored = { entries: [], mutedSubjects: ['x', 'x'], mutedActivities: [] };
       expect(coerceOutcomeLog(stored).mutedSubjects).toEqual(['x']);
+    });
+  });
+
+  describe('decisions (EPIC-8)', () => {
+    const decision = (id: string, over: Partial<DecisionEntry> = {}): DecisionEntry => ({
+      id, at: 1, trigger: 'tick', subject: 's', activity: 'a', outcome: 'spoke', reason: 'r', facts: null, remark: 'hi', surface: 'desktop', response: null, ...over,
+    });
+
+    it('records decisions, bounded', () => {
+      let log = EMPTY_OUTCOME_LOG;
+      for (let i = 0; i < MAX_OUTCOME_ENTRIES + 3; i++) log = recordDecision(log, decision(`d${i}`));
+      expect(log.decisions).toHaveLength(MAX_OUTCOME_ENTRIES);
+      expect(log.decisions[0]!.id).toBe('d3');
+    });
+
+    it('lets the first answer win', () => {
+      let log = recordDecision(EMPTY_OUTCOME_LOG, decision('d1'));
+      log = answerDecision(log, 'd1', 'acknowledged');
+      log = answerDecision(log, 'd1', 'ignored');
+      expect(log.decisions[0]!.response).toBe('acknowledged');
+    });
+
+    it('loads a file written before decisions existed', () => {
+      const old = { entries: [entry(1)], mutedSubjects: ['x'], mutedActivities: ['y'] };
+      const log = coerceOutcomeLog(old);
+      expect(log.entries).toEqual([entry(1)]);
+      expect(log.mutedSubjects).toEqual(['x']);
+      expect(log.decisions).toEqual([]);
+    });
+
+    it('round-trips decisions', () => {
+      const log = recordDecision(EMPTY_OUTCOME_LOG, decision('d1', { response: 'ignored', surface: 'telegram' }));
+      expect(coerceOutcomeLog(JSON.parse(JSON.stringify(log)))).toEqual(log);
     });
   });
 });

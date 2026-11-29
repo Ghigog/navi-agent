@@ -49,7 +49,8 @@ export interface JudgementInput extends JudgementSituation {
 export type Judgement =
   /** No cloud provider configured. Says so, once — the caller decides the cadence (NAV-113). */
   | { available: false }
-  | { available: true; speaks: false }
+  /** `rejected` is a SPEAK whose remark failed `validateRemark`: never shown, kept for the decision log. */
+  | { available: true; speaks: false; rejected?: string }
   | { available: true; speaks: true; remark: string };
 
 /**
@@ -130,17 +131,6 @@ export function validateRemark(remark: string, facts: Facts): boolean {
   return numbers.every((n) => allowed.has(n));
 }
 
-/**
- * What she says when the model wanted to speak but the words cannot be trusted — a template, not
- * silence, because the gate and the model both judged this worth raising and losing the remark
- * entirely would throw that verdict away for nothing. Built only from facts this module itself
- * computed, never from anything the model said.
- */
-function templatedFallback(facts: Facts): string {
-  if (facts.commitment === null) return 'Something about what you are doing caught my eye.';
-  return `Worth a glance: "${facts.commitment.title}" is coming up.`;
-}
-
 export interface JudgeOptions {
   provider: Provider | null;
   input: JudgementInput;
@@ -169,11 +159,9 @@ export async function judge(opts: JudgeOptions): Promise<Judgement> {
     const { speaks, remark } = parseVerdict(reply);
     if (!speaks || remark === null) return { available: true, speaks: false };
 
-    return {
-      available: true,
-      speaks: true,
-      remark: validateRemark(remark, opts.input.facts) ? remark : templatedFallback(opts.input.facts),
-    };
+    // No templated stand-in: a remark with a number the code did not compute is dropped, not repaired.
+    if (!validateRemark(remark, opts.input.facts)) return { available: true, speaks: false, rejected: remark };
+    return { available: true, speaks: true, remark };
   } catch {
     // Down, slow, cancelled, or shaped unlike any completion this understands — all the same
     // thing here: no reading, so silence.

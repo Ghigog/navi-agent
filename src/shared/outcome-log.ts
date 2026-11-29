@@ -28,7 +28,7 @@
  * `interruption.ts` and `policy.ts` already hold to.
  */
 
-import type { RemarkResponse } from './interruption.js';
+import type { Facts, RemarkResponse } from './interruption.js';
 
 export interface OutcomeEntry {
   at: number;
@@ -38,13 +38,37 @@ export interface OutcomeEntry {
   outcome: RemarkResponse;
 }
 
+/**
+ * One presence decision (EPIC-8), spoken or not. Where `entries` records only remarks that were
+ * shown and answered, this records every pass through the loop with the `Facts` it was given, so
+ * "why did she speak / stay quiet" can be answered afterwards. `facts` is null when the gate
+ * stopped it before any were gathered. `rejected` is a remark the model wrote that failed
+ * `validateRemark` — kept here, never shown.
+ */
+export type DecisionOutcome = 'gated' | 'unavailable' | 'silent' | 'rejected' | 'spoke';
+
+export interface DecisionEntry {
+  id: string;
+  at: number;
+  trigger: 'activity' | 'tick';
+  subject: string;
+  activity: string;
+  outcome: DecisionOutcome;
+  reason: string;
+  facts: Facts | null;
+  remark: string | null;
+  surface: 'desktop' | 'telegram' | null;
+  response: RemarkResponse | null;
+}
+
 export interface OutcomeLog {
   entries: OutcomeEntry[];
+  decisions: DecisionEntry[];
   mutedSubjects: string[];
   mutedActivities: string[];
 }
 
-export const EMPTY_OUTCOME_LOG: OutcomeLog = { entries: [], mutedSubjects: [], mutedActivities: [] };
+export const EMPTY_OUTCOME_LOG: OutcomeLog = { entries: [], decisions: [], mutedSubjects: [], mutedActivities: [] };
 
 /** Bounded the same way `policy.ts#MAX_AUDIT_ENTRIES` is. The mute lists below are never subject to this. */
 export const MAX_OUTCOME_ENTRIES = 500;
@@ -55,6 +79,21 @@ export function recordOutcome(log: OutcomeLog, entry: OutcomeEntry): OutcomeLog 
     ...log,
     entries: entries.length > MAX_OUTCOME_ENTRIES ? entries.slice(entries.length - MAX_OUTCOME_ENTRIES) : entries,
   };
+}
+
+export function recordDecision(log: OutcomeLog, decision: DecisionEntry): OutcomeLog {
+  return { ...log, decisions: bounded([...log.decisions, decision]) };
+}
+
+/** The first answer wins: a later one (say, the 30s timeout after a tap) changes nothing. */
+export function answerDecision(log: OutcomeLog, id: string, response: RemarkResponse): OutcomeLog {
+  const target = log.decisions.find((d) => d.id === id);
+  if (target === undefined || target.response !== null) return log;
+  return { ...log, decisions: log.decisions.map((d) => (d === target ? { ...d, response } : d)) };
+}
+
+function bounded<T>(list: T[]): T[] {
+  return list.length > MAX_OUTCOME_ENTRIES ? list.slice(list.length - MAX_OUTCOME_ENTRIES) : list;
 }
 
 function added(list: readonly string[], value: string): string[] {
@@ -85,6 +124,8 @@ export function isMuted(log: OutcomeLog, subject: string, activity: string): boo
 }
 
 const OUTCOMES: readonly RemarkResponse[] = ['acknowledged', 'ignored', 'dismissed'];
+const DECISION_OUTCOMES: readonly DecisionOutcome[] = ['gated', 'unavailable', 'silent', 'rejected', 'spoke'];
+const SURFACES = ['desktop', 'telegram'] as const;
 
 /** Same rule as every other file that reads a file: degrade, never propagate a shape. */
 export function coerceOutcomeLog(stored: unknown): OutcomeLog {
@@ -108,8 +149,35 @@ export function coerceOutcomeLog(stored: unknown): OutcomeLog {
         }))
     : [];
 
+  const decisions = Array.isArray(raw.decisions)
+    ? raw.decisions
+        .map((d) => d as Partial<DecisionEntry>)
+        .filter(
+          (d) =>
+            typeof d.id === 'string' &&
+            (d.trigger === 'activity' || d.trigger === 'tick') &&
+            DECISION_OUTCOMES.includes(d.outcome as DecisionOutcome),
+        )
+        .map(
+          (d): DecisionEntry => ({
+            id: str(d.id),
+            at: num(d.at),
+            trigger: d.trigger as DecisionEntry['trigger'],
+            subject: str(d.subject),
+            activity: str(d.activity),
+            outcome: d.outcome as DecisionOutcome,
+            reason: str(d.reason),
+            facts: d.facts !== null && typeof d.facts === 'object' ? d.facts : null,
+            remark: typeof d.remark === 'string' ? d.remark : null,
+            surface: SURFACES.find((x) => x === d.surface) ?? null,
+            response: OUTCOMES.find((x) => x === d.response) ?? null,
+          }),
+        )
+    : [];
+
   return {
-    entries: entries.length > MAX_OUTCOME_ENTRIES ? entries.slice(entries.length - MAX_OUTCOME_ENTRIES) : entries,
+    entries: bounded(entries),
+    decisions: bounded(decisions),
     mutedSubjects: strings(raw.mutedSubjects),
     mutedActivities: strings(raw.mutedActivities),
   };

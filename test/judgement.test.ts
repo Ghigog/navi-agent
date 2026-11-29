@@ -152,14 +152,14 @@ describe('judge', () => {
     });
   });
 
-  it('falls back to a templated line rather than showing an invented number', async () => {
+  it('rejects a remark with an invented number and produces no templated text', async () => {
     // 200 never appears anywhere in the facts this call was given.
     const { client } = fakeClient('SPEAK: You have 200 minutes before standup.');
     const result = await judge({ provider: client, input: input() });
     expect(result).toEqual({
       available: true,
-      speaks: true,
-      remark: 'Worth a glance: "Team standup" is coming up.',
+      speaks: false,
+      rejected: 'You have 200 minutes before standup.',
     });
   });
 
@@ -238,8 +238,8 @@ describe('judge', () => {
     const result = await judge({ provider: client, input: input() });
     expect(result).toEqual({
       available: true,
-      speaks: true,
-      remark: 'Worth a glance: "Team standup" is coming up.',
+      speaks: false,
+      rejected: 'The page says the meeting was pushed back 45 minutes.',
     });
   });
 });
