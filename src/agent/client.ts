@@ -1,41 +1,51 @@
 /**
- * Provider selection.
+ * The provider seam.
  *
- * Both providers speak the same OpenAI-compatible API, so there is one client type and one
- * agent loop. Ollama is the daily driver and the core path must work with no cloud account and
- * no network beyond localhost (ADR 0001); the hosted provider is an optional extra behind the
- * same seam, never a dependency.
+ * The agent loop, sentiment and summary talk to this small interface and nothing else; each
+ * vendor's wire format lives in its own module under `providers/`. Ollama is the daily driver
+ * and must work with no cloud account and no network beyond localhost (ADR 0001); cloud
+ * vendors sit behind the same seam. Adding one is a module plus an entry in
+ * `shared/providers.ts`.
+ *
+ * The history type stays the chat-completions message shape so `conversation.ts` and its
+ * transcript do not change; each module translates from it.
  */
 
-import OpenAI from 'openai';
-import type { Settings } from '../shared/settings.js';
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import type { ToolSchema } from '../prompt/types.js';
+
+export type { ChatCompletionMessageParam };
+
+export interface StreamRequest {
+  system: string;
+  messages: ChatCompletionMessageParam[];
+  tools: ToolSchema[];
+  signal?: AbortSignal;
+}
+
+/** Vendor-neutral stream events. Tool-call fragments are reassembled by `index` in the loop. */
+export type StreamEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool_call'; index: number; id?: string; name?: string; argsDelta: string };
+
+export interface CompleteRequest {
+  system: string;
+  user: string;
+  /** Overrides the provider's own model, e.g. a small fast one for classification. */
+  model?: string;
+  temperature: number;
+  maxTokens: number;
+  signal?: AbortSignal;
+}
 
 export interface Provider {
-  client: OpenAI;
+  id: string;
   model: string;
   /** True when requests leave the machine. The UI says so; the user should never be unsure. */
   remote: boolean;
+  stream(req: StreamRequest): AsyncIterable<StreamEvent>;
+  /** One non-streamed reply, resolved to its text. */
+  complete(req: CompleteRequest): Promise<string>;
 }
 
-export function createProvider(settings: Settings): Provider {
-  if (settings.provider === 'openai') {
-    if (settings.openaiApiKey === '') {
-      throw new Error('No OpenAI key is set. Add one in Settings, or switch back to Ollama.');
-    }
-    return {
-      client: new OpenAI({ apiKey: settings.openaiApiKey }),
-      model: settings.openaiModel,
-      remote: true,
-    };
-  }
-
-  return {
-    client: new OpenAI({
-      baseURL: `${settings.ollamaBaseUrl.replace(/\/+$/, '')}/v1`,
-      // Ollama ignores the key but the client requires one to be present.
-      apiKey: 'ollama',
-    }),
-    model: settings.ollamaModel,
-    remote: false,
-  };
-}
+export { createProvider } from './providers/index.js';

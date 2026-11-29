@@ -30,7 +30,7 @@
  * everything downstream, from a turn where nobody was rude and the request made sense.
  */
 
-import type OpenAI from 'openai';
+import type { Provider } from './client.js';
 import { SENTIMENT_INSTRUCTIONS, sentimentPrompt } from '../prompt/sentiment.js';
 import type { Sentiment } from '../shared/emotion.js';
 
@@ -111,7 +111,7 @@ export function parseAppraisal(raw: string): Appraisal {
 }
 
 export interface ClassifyOptions {
-  client: OpenAI;
+  provider: Provider;
   /** Ideally a small fast model. Falls back to the turn's own model when none is configured. */
   model: string;
   message: string;
@@ -135,23 +135,17 @@ export async function appraise(opts: ClassifyOptions): Promise<Appraisal> {
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
 
   try {
-    const res = await opts.client.chat.completions.create(
-      {
-        model: opts.model,
-        messages: [
-          { role: 'system', content: SENTIMENT_INSTRUCTIONS },
-          { role: 'user', content: sentimentPrompt(opts.message) },
-        ],
-        // Not streamed: there is one word to wait for and nothing to show while it arrives.
-        stream: false,
-        // A classification wants the same answer every time for the same message.
-        temperature: 0,
-        max_tokens: MAX_TOKENS,
-      },
-      { signal: timer.signal },
-    );
+    const reply = await opts.provider.complete({
+      system: SENTIMENT_INSTRUCTIONS,
+      user: sentimentPrompt(opts.message),
+      model: opts.model,
+      // A classification wants the same answer every time for the same message.
+      temperature: 0,
+      maxTokens: MAX_TOKENS,
+      signal: timer.signal,
+    });
 
-    return parseAppraisal(res.choices[0]?.message?.content ?? '');
+    return parseAppraisal(reply);
   } catch {
     // Unreachable, timed out, cancelled, or shaped unlike any completion this understands.
     // All of them mean the same thing here: no reading, so no change.

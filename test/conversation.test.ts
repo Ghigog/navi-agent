@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type OpenAI from 'openai';
+import type { StreamEvent } from '../src/agent/client.js';
+import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 import { createConversation, explain, MAX_HISTORY, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
@@ -13,36 +14,28 @@ import {
   type TurnOutcome,
 } from '../src/shared/emotion.js';
 
-/** A streaming client. Each element is one turn's worth of content. */
+/** A streaming provider. Each element is one turn's worth of content. */
 function fakeProvider(replies: string[] = ['hello'], opts: { fail?: boolean; hang?: boolean } = {}) {
-  const bodies: Array<Record<string, unknown>> = [];
-  let turn = 0;
-  const client = {
-    chat: {
-      completions: {
-        create: async (body: Record<string, unknown>, req?: { signal?: AbortSignal }) => {
-          bodies.push(body);
-          if (opts.fail) throw new Error('fetch failed');
-          const content = replies[turn++] ?? '';
-          if (opts.hang) {
-            return (async function* () {
-              yield { choices: [{ delta: { content } }] };
-              await new Promise((_r, reject) => {
-                // A real client rejects an already-aborted request rather than waiting for an
-                // abort event that has been and gone.
-                if (req?.signal?.aborted) reject(new Error('aborted'));
-                req?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-              });
-            })();
-          }
-          return (async function* () {
-            yield { choices: [{ delta: { content } }] };
-          })();
-        },
-      },
+  const { provider, streams } = makeProvider({
+    stream: (req, turn) => {
+      if (opts.fail) throw new Error('fetch failed');
+      const content = replies[turn] ?? '';
+      return (async function* (): AsyncGenerator<StreamEvent> {
+        yield textEvent(content);
+        if (opts.hang) {
+          await new Promise((_r, reject) => {
+            // A real client rejects an already-aborted request rather than waiting for an
+            // abort event that has been and gone.
+            if (req.signal?.aborted) reject(new Error('aborted'));
+            req.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          });
+        }
+      })();
     },
-  };
-  return { provider: { client: client as unknown as OpenAI, model: 'm', remote: false }, bodies };
+  });
+  // The request as chat-completions carries it: the system message, then the history.
+  const bodies = new Proxy(streams, { get: (t, k) => (/^\d+$/.test(String(k)) ? t[Number(k)]?.body : Reflect.get(t, k)) });
+  return { provider, bodies: bodies as unknown as Array<{ messages: unknown }> };
 }
 
 /** The real engine over an in-memory state, which is all `main/emotion-store.ts` adds to it. */
@@ -347,30 +340,16 @@ describe('memory (NAV-93)', () => {
   }
 
   /**
-   * A client that answers both kinds of call this path makes: the streamed reply, and the
-   * non-streamed summary at the end. `fakeProvider` streams everything, which the summariser
-   * cannot read.
+   * A provider that answers both kinds of call this path makes: the streamed reply, and the
+   * summary at the end.
    */
   function summarisingProvider(replies: string[], summary: string) {
-    const bodies: Array<Record<string, unknown>> = [];
-    let turn = 0;
-    const client = {
-      chat: {
-        completions: {
-          create: async (body: Record<string, unknown>) => {
-            bodies.push(body);
-            if (body['stream'] !== true) {
-              return { choices: [{ message: { role: 'assistant', content: summary } }] };
-            }
-            const content = replies[turn++] ?? '';
-            return (async function* () {
-              yield { choices: [{ delta: { content } }] };
-            })();
-          },
-        },
-      },
-    };
-    return { provider: { client: client as unknown as OpenAI, model: 'm', remote: false }, bodies };
+    const { provider, streams } = makeProvider({
+      turns: replies.map((r) => [textEvent(r)]),
+      complete: async () => summary,
+    });
+    const bodies = new Proxy(streams, { get: (t, k) => (/^\d+$/.test(String(k)) ? t[Number(k)]?.body : Reflect.get(t, k)) });
+    return { provider, bodies: bodies as unknown as Array<{ messages: unknown }> };
   }
 
   function withMemory(memory: ReturnType<typeof fakeMemory>, replies = ['hello'], summary = '') {
@@ -590,29 +569,18 @@ describe('the approval loop (NAV-101)', () => {
     const registry = new ToolRegistry();
     registry.register(capture);
 
-    const turns: Array<Array<Record<string, unknown>>> = [
-      [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'look_at_screen', arguments: '{}' } }] } }] }],
-      [{ choices: [{ delta: { content: 'It is a terminal window showing an error about permissions.' } }] }],
-    ];
-    let n = 0;
-    const client = {
-      chat: {
-        completions: {
-          create: async () => {
-            const chunks = turns[n++] ?? [];
-            return (async function* () {
-              for (const c of chunks) yield c;
-            })();
-          },
-        },
-      },
-    };
+    const { provider } = makeProvider({
+      turns: [
+        [toolCallEvent('look_at_screen')],
+        [textEvent('It is a terminal window showing an error about permissions.')],
+      ],
+    });
 
     const preferences: Array<[string, boolean]> = [];
     const emotion = fakeStore();
     const conversation = createConversation({
       settings: () => ({ ...DEFAULTS }),
-      createProvider: () => ({ client: client as unknown as OpenAI, model: 'm', remote: false }),
+      createProvider: () => provider,
       registry,
       emotion: emotion.store,
       memory: {

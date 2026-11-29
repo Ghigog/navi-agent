@@ -25,6 +25,7 @@ import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
 import { summariseSession } from '../agent/summary.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
 import type { Provider } from '../agent/client.js';
+import { providerById } from '../shared/providers.js';
 import type { ToolRegistry } from '../agent/tools.js';
 import type { Settings } from '../shared/settings.js';
 import {
@@ -239,7 +240,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       }
 
       const text = await summariseSession({
-        client: provider.client,
+        provider,
         model: settings.sentimentModel === '' ? provider.model : settings.sentimentModel,
         messages,
       });
@@ -250,8 +251,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const settings = deps.settings();
       // The model, and whether the request leaves the machine. A user should never have to
       // guess which one they are talking to.
-      const model = settings.provider === 'openai' ? settings.openaiModel : settings.ollamaModel;
-      deps.emit({ type: 'provider', model, remote: settings.provider === 'openai' });
+      const entry = providerById(settings.provider);
+      const model = entry === undefined ? '' : String(settings[entry.modelSetting]);
+      deps.emit({ type: 'provider', model, remote: entry?.kind === 'cloud' });
       emitEmotion(deps.emotion.load());
     },
 
@@ -308,7 +310,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
       try {
         const appraisal: Appraisal = await classify({
-          client: provider.client,
+          provider,
           model: settings.sentimentModel === '' ? provider.model : settings.sentimentModel,
           message: asked,
           signal: controller.signal,

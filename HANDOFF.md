@@ -37,7 +37,7 @@ This is a **companion first, agent second**. See "Decisions already made".
 |---|---|---|
 | 1 | **Companion first.** Emotional state legitimately affects her competence. She is explicitly *not* for reliability-critical work. This is intended behaviour, not a bug. | NAV-97, `mission_statement.md` § "The position" |
 | 2 | Mood may shape tone, hedging and willingness. It must **never** license fabricating facts or misreporting the screen. The honesty rule outranks mood. | NAV-97 |
-| 3 | **Local Ollama is the daily driver** for the core product — chat, screen questions, memory, notes — which must keep working offline with no cloud account. Backlog section 5's judgement loop is a declared exception and is cloud-first; see its own decisions block for why, and NAV-107 for the number to revisit it against. | NAV-94 |
+| 3 | **A cloud model is the recommended path for the full agent; local Ollama stays first-class.** An always-on agent using MCP tools needs a strong tool-calling model, which a 3B local model is not; so first run recommends cloud, and Ollama remains a full option that works offline with no account. Providers (Anthropic, OpenAI, Ollama) are modules behind one agent loop (`src/agent/providers/`). Backlog section 5's judgement loop stays cloud-first; see its own decisions block, and NAV-107 for the number to revisit it against. Supersedes "Ollama is the daily driver". | NAV-94, NAV-119 |
 | 4 | **Distribution is intended** eventually. Signing, notarisation, auto-update and onboarding are real requirements. | NAV-94 |
 | 5 | **Windows and Linux are wanted eventually.** Not now, but the native helper's interface must be platform-neutral from day one. | NAV-90, NAV-94 |
 | 6 | **Onboarding offers both paths:** bring-your-own cloud key as the fast on-ramp, plus real instructions for setting up Ollama locally. Both first-class. | NAV-92 |
@@ -244,8 +244,8 @@ used to head this list went with the file.
    `conversation.send`, before the first `await`.
 
 3. **The system prompt can be rendered more than once in a turn.** `run()` takes `systemPrompt` as
-   a function of the turn's flags and re-renders the system message in place when a cursor-anchored
-   crop arrives. A capture happens *during* a turn, so a fixed string would carry NAV-99's
+   a function of the turn's flags and re-renders the system prompt, passed fresh to the next provider
+   `stream` call, when a cursor-anchored crop arrives. A capture happens *during* a turn, so a fixed string would carry NAV-99's
    anchoring note on every turn or on none. The inspector shows the last render, which is the one
    she actually answered under.
 
