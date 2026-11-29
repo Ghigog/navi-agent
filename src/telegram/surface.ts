@@ -10,6 +10,7 @@ import type { Surface } from '../core/server.js';
 import { PROTOCOL_VERSION, type CoreFrame, type SurfaceFrame, type WireEvent } from '../shared/protocol.js';
 import { redact } from '../shared/redact.js';
 import type { BotApi, TelegramMessage, TelegramUpdate } from './bot-api.js';
+import { createCards } from './cards.js';
 import { createMedia, type MediaOptions } from './media.js';
 import { moodLine, sameMood, type Mood } from './mood-line.js';
 import { createReply, type Reply } from './reply.js';
@@ -27,6 +28,8 @@ export interface TelegramSurfaceOptions {
   dataDir: string;
   log?: (line: string) => void;
   random?: () => number;
+  /** True while a desktop is connected (`runtime.desktopActive`); unprompted events then stay off Telegram. Defaults to no desktop. */
+  desktopActive?: () => boolean;
   /** Test seams for photos and voice notes: the Runner and where whisper lives. */
   media?: Omit<MediaOptions, 'api' | 'log'>;
 }
@@ -40,7 +43,7 @@ export interface TelegramSurface {
 }
 
 export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSurface {
-  const { api, allowedUserId, log = () => {}, random } = opts;
+  const { api, allowedUserId, log = () => {}, random, desktopActive = () => false } = opts;
   const offsetFile = join(opts.dataDir, 'telegram-offset.json');
   const warn = (what: string, err: unknown): void =>
     log(`telegram: ${what}: ${err instanceof Error ? err.message : String(err)}`);
@@ -53,7 +56,10 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
   // ── what core says ──────────────────────────────────────────────────────────────────────
   /** A private chat's id is the user's id, so the owner can be reached before they ever write. */
   const ownerChat: number = allowedUserId;
+  const cards = createCards({ api, chatId: ownerChat, toCore, desktopActive, log });
   let reply: Reply | null = null;
+  /** True from the owner's Telegram message until its turn ends: confirms in it are theirs to answer here. */
+  let ownTurn = false;
   let text = '';
   let latest: Mood | null = null;
   let lastShown: Mood | null = null;
@@ -62,7 +68,8 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
     switch (event.type) {
       case 'user':
         // Only turns this surface started are followed.
-        reply = event.from === SURFACE_ID ? createReply({ api, chatId: ownerChat, log }) : null;
+        ownTurn = event.from === SURFACE_ID;
+        reply = ownTurn ? createReply({ api, chatId: ownerChat, log }) : null;
         text = '';
         return;
       case 'emotion':
@@ -75,6 +82,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
       case 'done': {
         const r = reply;
         reply = null;
+        ownTurn = false;
         const foot = r && latest && !sameMood(lastShown, latest) ? moodLine(latest, random) : undefined;
         if (foot) lastShown = latest;
         void r?.done(event.text || text, foot);
@@ -83,9 +91,15 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
       case 'error': {
         const r = reply;
         reply = null;
+        ownTurn = false;
         void r?.error(event.message);
         return;
       }
+      case 'confirm': return cards.confirm(event, ownTurn);
+      case 'confirmClosed': return cards.confirmClosed(event.id);
+      case 'draft': return cards.draft(event);
+      case 'reminder': return cards.reminder(event.text);
+      case 'remark': return cards.remark(event.text);
       default: return;
     }
   }
@@ -119,6 +133,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
       await api.sendMessage({ chat_id: m.chat.id, text: LISTENING_TEXT });
       return;
     }
+    if (cards.takeEdit(body)) return;
     toCore({ t: 'send', text: body });
   }
 
@@ -126,7 +141,8 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
     if (u.message) return onMessage(u.message);
     if (u.callback_query) {
       const q = u.callback_query;
-      if (q.from.id !== allowedUserId || q.message?.chat.type !== 'private') refuse(q.from.id, q.message?.chat.id);
+      if (q.from.id !== allowedUserId || q.message?.chat.type !== 'private') return refuse(q.from.id, q.message?.chat.id);
+      return cards.press(q);
     }
   }
 

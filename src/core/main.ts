@@ -125,6 +125,7 @@ async function main(): Promise<void> {
         allowedUserId: telegramSettings.allowedUserId,
         dataDir: dir,
         log,
+        desktopActive: runtime.desktopActive,
       })
     : null;
   if (telegram) {
