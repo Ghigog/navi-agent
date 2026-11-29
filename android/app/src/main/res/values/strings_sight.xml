@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sight_service_name">Navi sight</string>
+    <string name="sight_service_description">Lets Navi read what is on screen and know which app is open, so she can answer about it and make suggestions. She never reads password fields or apps on your deny list, and you can turn it off or pause it from her notification.</string>
+</resources>
