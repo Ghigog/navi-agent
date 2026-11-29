@@ -12,7 +12,7 @@
  * whatever local model the main chat is using: a companion who is wrong out loud is worse than
  * one who is not there, and NAV-107's spike only measured the local path well enough to trust —
  * the cloud number the decision actually rests on is still open. `judgementProvider` returns
- * `null` whenever no OpenAI key is configured, whatever the chat provider is, and `judge` turns
+ * `null` whenever no cloud vendor has a key, whatever the chat provider is, and `judge` turns
  * that into `{ available: false }` without attempting a call.
  *
  * Ported from `spike/nav-107/judge.mjs`'s shape, not its code — that file says explicitly it is
@@ -25,11 +25,12 @@
  * produce before this got built, are both still open — see backlog.md's NAV-111 entry.
  */
 
-import OpenAI from 'openai';
+import { createProvider, type Provider } from './client.js';
 import { emotionBody } from '../prompt/builder.js';
 import { JUDGEMENT_INSTRUCTIONS, judgementPrompt, type JudgementSituation } from '../prompt/judgement.js';
 import type { EmotionState } from '../shared/emotion.js';
 import type { Facts } from '../shared/interruption.js';
+import { hasApiKey, providerById, PROVIDERS, type ProviderId } from '../shared/providers.js';
 import type { Settings } from '../shared/settings.js';
 
 /**
@@ -52,16 +53,19 @@ export type Judgement =
   | { available: true; speaks: true; remark: string };
 
 /**
- * An OpenAI client for the judgement call, or null when none is configured.
+ * The provider for the judgement call, or null when no cloud vendor has a key.
  *
- * Deliberately independent of `settings.provider`: Ollama being the daily driver for chat does
- * not make it the daily driver here (backlog.md's decision), so this reads `openaiApiKey`
- * directly rather than going through `agent/client.ts`'s `createProvider`, which would hand back
- * an Ollama client whenever the user's chat provider is local.
+ * The configured chat provider if it is a cloud vendor with a key saved, otherwise the first
+ * cloud registry entry with a key. Never a local model (backlog.md's decision), so Ollama being
+ * the daily driver for chat does not make it the daily driver here.
  */
-export function judgementProvider(settings: Settings): OpenAI | null {
-  if (settings.openaiApiKey === '') return null;
-  return new OpenAI({ apiKey: settings.openaiApiKey });
+export function judgementProvider(settings: Settings): Provider | null {
+  const configured = providerById(settings.provider);
+  const cloud =
+    configured?.kind === 'cloud' && hasApiKey(settings, configured.id)
+      ? configured
+      : PROVIDERS.find((p) => p.kind === 'cloud' && hasApiKey(settings, p.id));
+  return cloud === undefined ? null : createProvider({ ...settings, provider: cloud.id as ProviderId });
 }
 
 /**
@@ -138,8 +142,7 @@ function templatedFallback(facts: Facts): string {
 }
 
 export interface JudgeOptions {
-  client: OpenAI | null;
-  model: string;
+  provider: Provider | null;
   input: JudgementInput;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -147,7 +150,7 @@ export interface JudgeOptions {
 
 /** Never throws. Silence is always a safe return; nothing here should ever cost the caller a crash. */
 export async function judge(opts: JudgeOptions): Promise<Judgement> {
-  if (opts.client === null) return { available: false };
+  if (opts.provider === null) return { available: false };
 
   const timer = new AbortController();
   const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
@@ -155,22 +158,15 @@ export async function judge(opts: JudgeOptions): Promise<Judgement> {
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
 
   try {
-    const res = await opts.client.chat.completions.create(
-      {
-        model: opts.model,
-        messages: [
-          { role: 'system', content: `${JUDGEMENT_INSTRUCTIONS}\n\n${emotionBody(opts.input.emotion)}` },
-          { role: 'user', content: judgementPrompt(opts.input) },
-        ],
-        // Not streamed: there is one short verdict to wait for, not text to show as it arrives.
-        stream: false,
-        temperature: 0,
-        max_tokens: MAX_TOKENS,
-      },
-      { signal: timer.signal },
-    );
+    const reply = await opts.provider.complete({
+      system: `${JUDGEMENT_INSTRUCTIONS}\n\n${emotionBody(opts.input.emotion)}`,
+      user: judgementPrompt(opts.input),
+      temperature: 0,
+      maxTokens: MAX_TOKENS,
+      signal: timer.signal,
+    });
 
-    const { speaks, remark } = parseVerdict(res.choices[0]?.message?.content ?? '');
+    const { speaks, remark } = parseVerdict(reply);
     if (!speaks || remark === null) return { available: true, speaks: false };
 
     return {

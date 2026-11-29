@@ -631,8 +631,8 @@ app.whenReady().then(() => {
       return;
     }
 
-    const client = judgementProvider(s);
-    if (client === null) {
+    const provider = judgementProvider(s);
+    if (provider === null) {
       judgementLog = recordJudgement(judgementLog, {
         at: now,
         facts,
@@ -663,8 +663,7 @@ app.whenReady().then(() => {
       return;
     }
     const result = await judge({
-      client,
-      model: s.openaiModel,
+      provider,
       input: { facts, memory: remembered, screen: '', emotion: feeling },
     });
 
@@ -726,7 +725,7 @@ app.whenReady().then(() => {
       calendarStatus: calendarConnection.status(),
       activity: activityLog,
       judgements: judgementLog,
-      hasCloudProvider: load().openaiApiKey !== '',
+      hasCloudProvider: judgementProvider(load()) !== null,
     }),
   );
 
