@@ -14,6 +14,8 @@ export interface Settings {
   /** Optional cloud on-ramp. Never a dependency. */
   openaiApiKey: string;
   openaiModel: string;
+  anthropicApiKey: string;
+  anthropicModel: string;
 
   /**
    * Where navi-core lives (ADR 0002 §3): a ws:// address. The default is this machine's own
@@ -143,6 +145,8 @@ export const DEFAULTS: Settings = {
   ollamaModel: 'llama3.2:3b',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
+  anthropicApiKey: '',
+  anthropicModel: 'claude-sonnet-5-5',
   coreUrl: 'ws://127.0.0.1:7420',
   coreToken: '',
   sentimentModel: '',

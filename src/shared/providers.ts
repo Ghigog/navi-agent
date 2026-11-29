@@ -43,6 +43,17 @@ export const PROVIDERS = [
     keyUrl: 'https://platform.openai.com/api-keys',
     envKey: 'OPENAI_API_KEY',
   },
+  {
+    id: 'anthropic',
+    label: 'Anthropic',
+    kind: 'cloud',
+    modelSetting: 'anthropicModel',
+    defaultModel: 'claude-sonnet-5-5',
+    keySetting: 'anthropicApiKey',
+    keyPlaceholder: 'sk-ant-…',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    envKey: 'ANTHROPIC_API_KEY',
+  },
 ] as const satisfies readonly ProviderEntry[];
 
 export type ProviderId = (typeof PROVIDERS)[number]['id'];
