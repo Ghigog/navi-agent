@@ -1,0 +1,22 @@
+[Unit]
+Description=navi-core, Navi's brain
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
+
+[Service]
+User=navi
+Group=navi
+WorkingDirectory=/opt/navi
+EnvironmentFile=/etc/navi/core.env
+Environment=NAVI_DATA_DIR=/var/lib/navi
+ExecStart=/usr/bin/node /opt/navi/dist/core/main.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/navi
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

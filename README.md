@@ -33,6 +33,21 @@ npm start         # needs a display; macOS for the overlay behaviour
 ([ADR 0001](docs/adr/0001-platform-electron.md)); the Godot 4 original was deleted by NAV-105
 once the port reached parity, and lives on only in git history.
 
+`npm run core` runs her headless instead, with no Electron and no display: `navi-core`, which
+owns the conversation, mood, memory, notes, reminders and settings and serves the protocol of
+[ADR 0002](docs/adr/0002-core-and-surfaces.md) over a WebSocket. It builds first, then starts.
+It is configured by environment variables:
+
+| Variable | |
+|---|---|
+| `NAVI_CORE_TOKEN` | Required. Surfaces present it in `hello`; core refuses to start without it. |
+| `NAVI_CORE_HOST` | Optional. An IP address, or `tailscale` for the address of `tailscale0`. Default `127.0.0.1`; never a wildcard. |
+| `NAVI_CORE_PORT` | Optional. Default `7420`. |
+| `NAVI_DATA_DIR` | Optional. Where `emotion.json`, `memory.json`, `notes.json` and `settings.json` live. Default `~/.local/share/navi-core` (macOS: `~/Library/Application Support/navi-core`). |
+| `OPENAI_API_KEY` | Optional. Overrides the key in `settings.json` and is never written to disk. |
+
+On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
+
 First launch opens a guided setup: pick a model provider — Ollama locally, or an OpenAI key —
 and work through the macOS permissions, which are shown live with links to the right System
 Settings panes. Reopen it any time from Settings.
