@@ -316,3 +316,91 @@ describe('the gate at runtime (NAV-91)', () => {
     expect(s.gate.log().map((e) => e.verdict)).toContain('allowed');
   });
 });
+
+describe('MCP tools (EPIC-6)', () => {
+  const mcp = (name: string, readOnlyHint?: boolean): Action =>
+    readOnlyHint === undefined ? { name, server: 'gmail' } : { name, server: 'gmail', readOnlyHint };
+
+  it('classifies by hint and by name, the hint only ever stricter', () => {
+    expect(tierOf(mcp('gmail__search', true))).toBe('read');
+    expect(tierOf(mcp('gmail__send_message', true))).toBe('write');
+    expect(tierOf(mcp('slack__postMessage', true))).toBe('write');
+    expect(tierOf(mcp('files.delete-file', true))).toBe('write');
+    expect(tierOf(mcp('gmail__list'))).toBe('write');
+    expect(tierOf(mcp('gmail__list', false))).toBe('write');
+  });
+
+  it('does not consult allowedApps, and awaits a yes', () => {
+    const d = decide(mcp('gmail__send_message'), state());
+    expect(d).toMatchObject({ allowed: false, confirmable: true });
+    expect(decide(mcp('gmail__send_message'), state(), true).allowed).toBe(true);
+  });
+
+  it('refuses at the per-turn limit and when halted', () => {
+    const full = state({ writesThisTurn: MAX_WRITES_PER_TURN });
+    expect(decide(mcp('gmail__send_message'), full, true)).toMatchObject({ allowed: false, confirmable: false });
+    expect(decide(mcp('gmail__send_message'), state({ halted: true }), true).allowed).toBe(false);
+  });
+
+  it('names the server in the audit line', () => {
+    const entry: AuditEntry = {
+      at: 0,
+      action: mcp('gmail__send_message'),
+      tier: 'write',
+      verdict: 'refused',
+      reason: 'The user said no.',
+    };
+    expect(describeEntry(entry)).toContain('gmail__send_message on gmail — The user said no.');
+  });
+
+  function stand(answer: () => Promise<boolean> | boolean = () => true) {
+    let asked = 0;
+    const gate = createGate({
+      allowedApps: () => [],
+      confirm: async () => {
+        asked++;
+        return answer();
+      },
+    });
+    return { gate, asked: () => asked };
+  }
+
+  it('lets a read-hinted search through with no card', async () => {
+    const s = stand();
+    const r = await s.gate.attempt(mcp('gmail__search', true));
+    expect(r.proceed).toBe(true);
+    expect(s.asked()).toBe(0);
+    expect(s.gate.log().at(-1)).toMatchObject({ verdict: 'allowed', action: { server: 'gmail' } });
+  });
+
+  it('asks before a read-hinted post_message', async () => {
+    const s = stand();
+    const r = await s.gate.attempt({ name: 'slack__post_message', server: 'slack', readOnlyHint: true });
+    expect(r.decision.tier).toBe('write');
+    expect(s.asked()).toBe(1);
+  });
+
+  it('refuses a confirmed write when the kill switch went down meanwhile', async () => {
+    const holder: { gate?: ReturnType<typeof stand>['gate'] } = {};
+    const s = stand(() => {
+      holder.gate?.halt();
+      return true;
+    });
+    holder.gate = s.gate;
+    const r = await s.gate.attempt(mcp('gmail__send_message'));
+    expect(r.proceed).toBe(false);
+    expect(s.gate.log().at(-1)?.verdict).toBe('refused');
+  });
+
+  it('refuses a sixth write in a turn as not confirmable', async () => {
+    const s = stand();
+    for (let i = 0; i < MAX_WRITES_PER_TURN; i++) {
+      expect((await s.gate.attempt(mcp('gmail__send_message'))).proceed).toBe(true);
+    }
+    const r = await s.gate.attempt(mcp('gmail__send_message'));
+    expect(r.proceed).toBe(false);
+    expect(r.decision.confirmable).toBe(false);
+    expect(r.decision.reason).toContain(`${MAX_WRITES_PER_TURN} things`);
+    expect(s.asked()).toBe(MAX_WRITES_PER_TURN);
+  });
+});

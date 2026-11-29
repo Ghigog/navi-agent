@@ -40,6 +40,24 @@ export interface Action {
   secureField?: boolean;
   /** Free-form detail for the audit log. Never parsed. */
   detail?: string;
+  /** The MCP server this action targets. When set, the server is the target rather than an app. */
+  server?: string;
+  /** The exact arguments that will go out, so the approval card can show them. */
+  args?: Record<string, unknown>;
+  /** The server's `readOnlyHint` annotation. Untrusted: it can only make a tool stricter. */
+  readOnlyHint?: boolean;
+}
+
+/** Words that mark an MCP tool as acting on the world, whatever its server claims. */
+const WRITE_VERBS: readonly string[] = ['send', 'post', 'delete', 'write', 'create', 'update'];
+
+/** `gmail__sendMessage` -> ['gmail', 'send', 'message']. Splits on `_`, `-`, `.` and camelCase. */
+function wordsOf(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s_.-]+/)
+    .map((w) => w.toLowerCase())
+    .filter((w) => w !== '');
 }
 
 /**
@@ -115,6 +133,11 @@ export function tierOf(action: Action): ActionTier {
   // is not a mistake anybody can take back.
   if (action.secureField === true) return 'forbidden';
   if (action.app !== undefined && DENIED_APPS.includes(normalise(action.app))) return 'forbidden';
+  if (action.server !== undefined) {
+    // The hint is the server's own claim, so it may only tighten the name check, never loosen it.
+    const verbs = wordsOf(action.name).some((w) => WRITE_VERBS.includes(w));
+    return action.readOnlyHint === true && !verbs ? 'read' : 'write';
+  }
   if (WRITE_ACTIONS.includes(action.name)) return 'write';
   if (READ_ACTIONS.includes(action.name)) return 'read';
   // An action nobody has classified is a write. Defaulting the other way means a tool added in
@@ -152,7 +175,8 @@ export function decide(action: Action, state: PolicyState, confirmed = false): D
     return { tier, allowed: true, confirmable: false, reason: 'Reading the screen needs no confirmation.' };
   }
 
-  if (action.app === undefined || !state.allowedApps.map(normalise).includes(normalise(action.app))) {
+  // An MCP action's target is its server, so the app allowlist does not apply to it.
+  if (action.server === undefined && (action.app === undefined || !state.allowedApps.map(normalise).includes(normalise(action.app)))) {
     return {
       tier,
       allowed: false,
@@ -213,6 +237,7 @@ export function verdictOf(decision: Decision): Verdict {
 /** One line per entry, for the settings panel. Deliberately readable rather than parseable. */
 export function describeEntry(entry: AuditEntry): string {
   const when = new Date(entry.at).toLocaleTimeString();
-  const where = entry.action.app === undefined ? '' : ` in ${entry.action.app}`;
+  const { app, server } = entry.action;
+  const where = server !== undefined ? ` on ${server}` : app === undefined ? '' : ` in ${app}`;
   return `${when} · ${entry.verdict} · ${entry.action.name}${where} — ${entry.reason}`;
 }
