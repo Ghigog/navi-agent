@@ -19,7 +19,7 @@ import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import type { ToolSchema } from '../prompt/types.js';
 import type { Action, Decision } from '../shared/policy.js';
-import type { SendContext, SurfaceFrame, WireEvent } from '../shared/protocol.js';
+import type { DraftAnswerFrame, SendContext, SendImage, SurfaceFrame, WireEvent } from '../shared/protocol.js';
 import type { Resume, Surface } from './server.js';
 
 /** Sends waiting behind the running turn. A fourth is refused. */
@@ -38,6 +38,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   query?: (name: string, args: unknown) => unknown | Promise<unknown>;
   /** Runs before each turn, e.g. to reset the gate's write budget and relaunch failed MCP servers. */
   beginTurn?: () => void | Promise<void>;
+  /** Told of the owner's answer to a draft (Send / Edit / Discard). What Send does is core's concern. */
+  drafts?: { answer(frame: DraftAnswerFrame): void };
 };
 
 export interface Runtime {
@@ -57,10 +59,12 @@ export interface Runtime {
    * surface; the first `answer` wins, and the rest are told with `confirmClosed`.
    */
   gate: Gate;
+  /** True while a surface of kind `desktop` is connected. */
+  desktopActive(): boolean;
   endSession(): Promise<void>;
 }
 
-interface Queued { text: string; from: string; context?: SendContext }
+interface Queued { text: string; from: string; context?: SendContext; images?: SendImage[] }
 interface Pending { surface: Surface; finish(result: ToolResult): void }
 
 export function createRuntime(deps: RuntimeDeps): Runtime {
@@ -133,7 +137,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       deps.onTurn?.();
       try {
         await deps.beginTurn?.();
-        await conversation.send(next.text);
+        await conversation.send(next.text, next.images);
       } catch (err) {
         emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
       }
@@ -141,18 +145,19 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     running = false;
   }
 
-  function send(text: string, from: string, context?: SendContext): void {
+  function send(text: string, from: string, context?: SendContext, images?: SendImage[]): void {
     if (queue.length >= MAX_QUEUED) {
       emit({ type: 'error', message: BUSY_MESSAGE });
       return;
     }
-    queue.push({ text, from, ...(context ? { context } : {}) });
+    queue.push({ text, from, ...(context ? { context } : {}), ...(images ? { images } : {}) });
     void drain();
   }
 
   function handle(surface: Surface, frame: SurfaceFrame): void {
     switch (frame.t) {
-      case 'send': return send(frame.text, surface.hello.surface.id, frame.context);
+      case 'send': return send(frame.text, surface.hello.surface.id, frame.context, frame.images);
+      case 'draft_answer': deps.drafts?.answer(frame); return;
       case 'caps': capabilities.set(surface, frame.capabilities); return;
       case 'result': {
         const call = pending.get(frame.callId);
@@ -191,7 +196,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         const target = [...surfaces].find((s) => capabilities.get(s)?.includes(needs));
         if (!target) {
           return Promise.resolve({
-            content: `${name} is unavailable right now: no desktop that can do it (${needs}) is connected. ` +
+            content: `${name} is unavailable: the desktop isn't connected. ` +
               'Tell the user plainly that you cannot do that at the moment; do not pretend you did.',
             isError: true,
           });
@@ -235,6 +240,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     routedTool,
     confirm,
     gate,
+    desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     endSession: () => conversation.endSession(),
   };
 }

@@ -124,6 +124,20 @@ describe('createConversation', () => {
     expect(conversation.history()[0]?.role).toBe('user');
   });
 
+  it('sends images as parts and shows earlier pictures to the model as [image]', async () => {
+    const { conversation, bodies } = setup({ replies: ['a', 'b'] });
+    await conversation.send('look', [{ mime: 'image/png', data: 'QUJD' }]);
+    await conversation.send('and now?');
+
+    const first = bodies[0]?.['messages'] as Array<{ role: string; content: unknown }>;
+    expect(first.at(-1)?.content).toEqual([
+      { type: 'text', text: 'look' },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } },
+    ]);
+    const second = bodies[1]?.['messages'] as Array<{ role: string; content: unknown }>;
+    expect(second[1]?.content).toEqual([{ type: 'text', text: 'look' }, { type: 'text', text: '[image]' }]);
+  });
+
   it('ignores an empty message', async () => {
     const { conversation, events } = setup();
     await conversation.send('   ');
