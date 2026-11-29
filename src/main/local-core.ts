@@ -1,0 +1,119 @@
+/**
+ * Pick the core this app talks to (EPIC-4-T3). No Electron: plain Node, everything injected.
+ *
+ * If the configured core answers, use it. If not, run a local one on loopback. That deliberately
+ * overrides ADR 0002 §8's no-failover rule at the owner's request; the local core keeps its own
+ * mood and memory, nothing is synced back.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { redact } from '../shared/redact.js';
+
+export interface CoreAddress {
+  url: string;
+  token: string;
+}
+
+export interface ResolvedCore extends CoreAddress {
+  mode: 'remote' | 'local';
+  /** Remote: does nothing. Local: SIGTERM, resolves once the process has exited. */
+  stop(): Promise<void>;
+}
+
+/** The slice of a ChildProcess this module uses. */
+export interface CoreProcess {
+  stderr: { on(event: 'data', cb: (chunk: Buffer | string) => void): unknown } | null;
+  on(event: 'exit', cb: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+  kill(signal: NodeJS.Signals): boolean;
+}
+
+export type SpawnCore = (
+  command: string,
+  args: string[],
+  options: { env: NodeJS.ProcessEnv; stdio: ['ignore', 'ignore', 'pipe'] },
+) => CoreProcess;
+
+export interface ResolveCoreOptions {
+  configured: CoreAddress;
+  probe: (address: CoreAddress) => Promise<boolean>;
+  spawn: SpawnCore;
+  /** dist/core/main.js */
+  entry: string;
+  /** Passed as NAVI_DATA_DIR; omit to leave core's own default from src/core/paths.ts. */
+  dataDir?: string;
+  port: number;
+  execPath?: string;
+  /** How long to wait for the local core to answer. */
+  startupTimeoutMs?: number;
+  pollMs?: number;
+  /** Added to the spawned env, under the NAVI_CORE_* settings. */
+  env?: NodeJS.ProcessEnv;
+}
+
+const STDERR_TAIL = 2000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCore> {
+  const { configured, probe, spawn, entry, port } = opts;
+  if (await probe(configured)) {
+    return { mode: 'remote', ...configured, stop: async () => {} };
+  }
+
+  const token = randomBytes(32).toString('hex');
+  const url = `ws://127.0.0.1:${port}`;
+  const env: NodeJS.ProcessEnv = {
+    ...(opts.env ?? process.env),
+    ELECTRON_RUN_AS_NODE: '1',
+    NAVI_CORE_HOST: '127.0.0.1',
+    NAVI_CORE_PORT: String(port),
+    NAVI_CORE_TOKEN: token,
+  };
+  if (opts.dataDir) env.NAVI_DATA_DIR = opts.dataDir;
+
+  const child = spawn(opts.execPath ?? process.execPath, [entry], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+
+  let stderr = '';
+  child.stderr?.on('data', (chunk) => {
+    stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL);
+  });
+  let exited = false;
+  let exitText = '';
+  const exit = new Promise<void>((resolve) => {
+    child.on('exit', (code, signal) => {
+      exited = true;
+      exitText = signal ? `signal ${signal}` : `code ${code}`;
+      resolve();
+    });
+  });
+  const stop = async () => {
+    if (exited) return;
+    child.kill('SIGTERM');
+    await exit;
+  };
+
+  const deadline = Date.now() + (opts.startupTimeoutMs ?? 10_000);
+  const pollMs = opts.pollMs ?? 100;
+  const address = { url, token };
+  while (true) {
+    if (exited) {
+      throw new Error(`local core exited (${exitText}): ${describeStderr(stderr, token)}`);
+    }
+    if (await probe(address)) return { mode: 'local', ...address, stop };
+    if (Date.now() >= deadline) {
+      await stop();
+      throw new Error(`local core did not answer on ${url}: ${describeStderr(stderr, token)}`);
+    }
+    await sleep(pollMs);
+  }
+}
+
+function describeStderr(stderr: string, token: string): string {
+  // redact() matches whole values, so mask word by word.
+  const masked = stderr
+    .split(token)
+    .join('<token>')
+    .split(/(\s+)/)
+    .map((w) => redact(w) as string)
+    .join('');
+  return masked.trim() || '(no stderr)';
+}

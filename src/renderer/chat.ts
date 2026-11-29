@@ -9,8 +9,11 @@
  * only ever text.
  */
 
-import type { ChatEvent } from '../main/conversation.js';
+import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createRecorder } from './mic.js';
+
+/** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
+type CoreState = 'remote' | 'local' | 'reconnecting';
 
 declare global {
   interface Window {
@@ -22,7 +25,8 @@ declare global {
       confirm(id: number, said: boolean): void;
       hide(): void;
       openSettings(): void;
-      onEvent(fn: (event: ChatEvent) => void): void;
+      onEvent(fn: (event: ChatEvent | WireEvent) => void): void;
+      onCoreStatus(fn: (status: { state: CoreState }) => void): void;
       onFocus(fn: () => void): void;
       onListen(fn: (on: boolean) => void): void;
       onTranscript(fn: (text: string) => void): void;
@@ -42,6 +46,10 @@ const provider = document.getElementById('provider') as HTMLDivElement;
 const dot = document.getElementById('dot') as HTMLDivElement;
 
 let busy = false;
+/** Open confirm cards by id, so a `confirmClosed` from another surface can withdraw one. */
+const openConfirms = new Map<number, HTMLDivElement>();
+/** Once core has reported where she is, that owns the provider line's text. */
+let coreState: CoreState | null = null;
 /** The bubble currently being streamed into, if any. */
 let reply: HTMLDivElement | null = null;
 /** True while a walk-through (NAV-106) is showing a step, so a keypress knows what it means. */
@@ -112,6 +120,7 @@ function attachApproval(target: HTMLDivElement): void {
 function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
   const card = bubble('note', '');
   card.classList.add('confirm');
+  openConfirms.set(event.id, card);
 
   const what = document.createElement('div');
   what.className = 'what';
@@ -126,6 +135,7 @@ function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
 
   const answer = (said: boolean) => () => {
     window.naviChat?.confirm(event.id, said);
+    openConfirms.delete(event.id);
     card.replaceChildren(document.createTextNode(said ? `Allowed: ${event.action}` : `Refused: ${event.action}`));
   };
 
@@ -239,12 +249,26 @@ document.addEventListener('keydown', (e) => {
   window.naviChat?.advanceGuide();
 });
 
+const CORE_LINE: Record<CoreState, string> = {
+  remote: 'NUC · connected',
+  local: 'local core',
+  reconnecting: 'reconnecting…',
+};
+
+// Reconnecting pulses the dot like thinking does, and nothing else changes: the input stays
+// enabled with its draft, and no banner or modal appears.
+window.naviChat?.onCoreStatus(({ state }) => {
+  coreState = state;
+  provider.textContent = CORE_LINE[state];
+  dot.classList.toggle('reconnecting', state === 'reconnecting');
+});
+
 window.naviChat?.onFocus(() => input.focus());
 
 window.naviChat?.onEvent((event) => {
   switch (event.type) {
     case 'provider':
-      provider.textContent = `${event.remote ? 'cloud' : 'local'} · ${event.model}`;
+      if (coreState === null) provider.textContent = `${event.remote ? 'cloud' : 'local'} · ${event.model}`;
       provider.classList.toggle('remote', event.remote);
       provider.title = event.remote
         ? 'What you type is sent to a hosted provider.'
@@ -303,6 +327,17 @@ window.naviChat?.onEvent((event) => {
 
     case 'confirm':
       askToAct(event);
+      break;
+
+    case 'user':
+      // Said on another surface: still the owner's message, and it belongs in this transcript.
+      bubble('user', event.text);
+      break;
+
+    case 'confirmClosed':
+      // Answered elsewhere (or timed out). Withdraw the card; nothing more for the user to do.
+      openConfirms.get(event.id)?.remove();
+      openConfirms.delete(event.id);
       break;
 
     case 'listening':
