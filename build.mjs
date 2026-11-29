@@ -16,8 +16,9 @@ const targets = [
   // Headless core (ADR 0002). packages: 'external' because bundling ws's CJS into ESM breaks its
   // require of node builtins; node_modules is on disk wherever it runs.
   { entryPoints: ['src/core/main.ts'], outfile: 'dist/core/main.js', platform: 'node', format: 'esm', packages: 'external' },
-  // The Android overlay's WebView page (EPIC-9); Gradle consumes this directory as an asset.
-  { entryPoints: ['src/renderer/android-fairy.ts'], outfile: 'android/app/src/main/assets/fairy/android-fairy.js', platform: 'browser', format: 'esm' },
+  // The Android overlay's WebView page (EPIC-9); Gradle consumes this directory as an asset. An IIFE,
+  // not a module: the WebView loads it from file:///android_asset, where module scripts are refused.
+  { entryPoints: ['src/renderer/android-fairy.ts'], outfile: 'android/app/src/main/assets/fairy/android-fairy.js', platform: 'browser', format: 'iife' },
   { entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/chat.ts'], outfile: 'dist/renderer/chat.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/settings.ts'], outfile: 'dist/renderer/settings.js', platform: 'browser', format: 'esm' },
