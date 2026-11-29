@@ -3,38 +3,57 @@
  * connected surface in an event frame with one in-memory, strictly increasing seq.
  *
  * It does not route on the user's text: a `send` is a turn, whatever it says. The durable log,
- * replay, tool calls to surfaces and presence are later tickets (NAV-123, NAV-126 to 128); their
- * frames are accepted here and ignored.
+ * replay and presence are later tickets (NAV-123, NAV-127, NAV-128); their frames are accepted
+ * here and ignored.
+ *
+ * Tool calls to surfaces (ADR 0002 § 5): `routedTool` makes a tool the model sees whose `run`
+ * sends a `call` frame to a surface that offers the needed capability and waits for its `result`.
+ * With no such surface the model is told the tool is unavailable, as a plain tool failure.
  *
  * Plain Node: no Electron.
  */
 
 import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
-import type { SurfaceFrame, WireEvent } from '../shared/protocol.js';
+import type { Tool, ToolResult } from '../agent/tools.js';
+import type { ToolSchema } from '../prompt/types.js';
+import type { SendContext, SurfaceFrame, WireEvent } from '../shared/protocol.js';
 import type { Resume, Surface } from './server.js';
 
 /** Sends waiting behind the running turn. A fourth is refused. */
 export const MAX_QUEUED = 3;
 export const BUSY_MESSAGE = "I'm still busy";
 
-export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & { now?: () => number };
+/** How long a surface has to answer a `call`. act_on_ui waits for the user's yes, so it is long. */
+export const CALL_DEADLINE_MS = 120_000;
+
+export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
+  now?: () => number;
+  callDeadlineMs?: number;
+};
 
 export interface Runtime {
   /** Pass to `createCoreServer` as `onSurface`. */
   onSurface(surface: Surface): Resume;
   /** An event with no turn behind it, such as a reminder coming due. */
   emit(event: ChatEvent): void;
+  /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
+  routedTool(schema: ToolSchema, needs: string): Tool;
   endSession(): Promise<void>;
 }
 
-interface Queued { text: string; from: string }
+interface Queued { text: string; from: string; context?: SendContext }
+interface Pending { surface: Surface; finish(result: ToolResult): void }
 
 export function createRuntime(deps: RuntimeDeps): Runtime {
   const now = deps.now ?? Date.now;
   const epoch = randomUUID();
   const surfaces = new Set<Surface>();
   const queue: Queued[] = [];
+  const capabilities = new Map<Surface, string[]>();
+  const pending = new Map<string, Pending>();
+  const callDeadlineMs = deps.callDeadlineMs ?? CALL_DEADLINE_MS;
+  let turnContext: SendContext = {};
   let seq = 0;
   let turn = 0;
   let running = false;
@@ -56,6 +75,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     running = true;
     for (let next = queue.shift(); next; next = queue.shift()) {
       turn++;
+      turnContext = next.context ?? {};
       broadcast({ type: 'user', text: next.text, from: next.from });
       try {
         await conversation.send(next.text);
@@ -66,35 +86,84 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     running = false;
   }
 
-  function send(text: string, from: string): void {
+  function send(text: string, from: string, context?: SendContext): void {
     if (queue.length >= MAX_QUEUED) {
       emit({ type: 'error', message: BUSY_MESSAGE });
       return;
     }
-    queue.push({ text, from });
+    queue.push({ text, from, ...(context ? { context } : {}) });
     void drain();
   }
 
   function handle(surface: Surface, frame: SurfaceFrame): void {
     switch (frame.t) {
-      case 'send': return send(frame.text, surface.hello.surface.id);
+      case 'send': return send(frame.text, surface.hello.surface.id, frame.context);
+      case 'caps': capabilities.set(surface, frame.capabilities); return;
+      case 'result': {
+        const call = pending.get(frame.callId);
+        if (call?.surface !== surface) return;
+        const data = frame.data !== null && typeof frame.data === 'object' ? (frame.data as Partial<ToolResult>) : {};
+        call.finish(frame.ok
+          ? { ...data, content: typeof data.content === 'string' ? data.content : '' }
+          : { content: frame.reason ?? 'The tool failed.', isError: true });
+        return;
+      }
       case 'cancel': return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
-      // answer, result, ack, presence, activity, caps, clear_logs: later tickets.
+      // answer, ack, presence, activity, caps, clear_logs: later tickets.
       default: return;
     }
+  }
+
+  function routedTool(schema: ToolSchema, needs: string): Tool {
+    const name = schema.name;
+    return {
+      schema,
+      run(args) {
+        const target = [...surfaces].find((s) => capabilities.get(s)?.includes(needs));
+        if (!target) {
+          return Promise.resolve({
+            content: `${name} is unavailable right now: no desktop that can do it (${needs}) is connected. ` +
+              'Tell the user plainly that you cannot do that at the moment; do not pretend you did.',
+            isError: true,
+          });
+        }
+        return new Promise<ToolResult>((resolve) => {
+          const callId = randomUUID();
+          const finish = (result: ToolResult): void => {
+            clearTimeout(timer);
+            pending.delete(callId);
+            resolve(result);
+          };
+          const timer = setTimeout(
+            () => finish({ content: `${name} is unavailable: the desktop did not answer in time.`, isError: true }),
+            callDeadlineMs,
+          );
+          pending.set(callId, { surface: target, finish });
+          target.send({ t: 'call', callId, tool: name, args, needs, context: { ...turnContext, turn }, deadlineMs: callDeadlineMs });
+        });
+      },
+    };
   }
 
   return {
     onSurface(surface) {
       surfaces.add(surface);
+      capabilities.set(surface, [...surface.hello.capabilities]);
       surface.onFrame((frame) => handle(surface, frame));
-      surface.onClose(() => surfaces.delete(surface));
+      surface.onClose(() => {
+        surfaces.delete(surface);
+        capabilities.delete(surface);
+        for (const call of [...pending.values()]) {
+          if (call.surface === surface) call.finish({ content: 'The desktop disconnected before it answered.', isError: true });
+        }
+      });
       // After hello_ok, which the server sends as soon as this returns.
       queueMicrotask(() => conversation.describeState());
       return { epoch, head: seq, resume: 'snapshot' };
     },
     emit,
+    routedTool,
     endSession: () => conversation.endSession(),
   };
 }
