@@ -2,7 +2,10 @@ package com.navi.android
 
 import android.app.Application
 import android.content.Context
+import com.navi.android.capture.CaptureBroker
+import com.navi.android.capture.ScreenCapture
 import com.navi.android.core.CoreLink
+import com.navi.android.core.ToolHandler
 import com.navi.android.core.Event
 import com.navi.android.core.Remark
 import com.navi.android.core.LinkState
@@ -29,6 +32,17 @@ class NaviApp : Application() {
     val sight: SightPolicy by lazy {
         SightPolicy(PrefsPolicyStore.of(this), DefaultDenyList.load(this)).also { SightCapabilities.bind(it, tools) }
     }
+
+    /** The package in front, as the accessibility service last saw it; screenshots check it first. */
+    @Volatile var foregroundPackage: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val capture = ScreenCapture(sight, { foregroundPackage }, CaptureBroker(this))
+        tools.register("screen", "look_at_screen", ToolHandler { capture.lookAtScreen(it) })
+        tools.register("screen", "look_near_cursor", ToolHandler { capture.lookNearCursor() })
+    }
+
     private val eventListeners = CopyOnWriteArrayList<(Event) -> Unit>()
     private val remarkListeners = CopyOnWriteArrayList<(Remark) -> Unit>()
     private val stateListeners = CopyOnWriteArrayList<(LinkState, String?) -> Unit>()
