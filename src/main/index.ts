@@ -180,8 +180,8 @@ app.whenReady().then(() => {
       follow?.setPaused('chat', open);
     },
   });
-  // A collapse tells core nothing: it counts the remark ignored itself, on the same clock.
-  bubble = createBubbleWindow();
+  // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
+  bubble = createBubbleWindow({ onCollapse: () => { activeRemarkId = null; } });
   settings = createSettingsWindow();
   onboarding = createOnboardingWindow();
 
