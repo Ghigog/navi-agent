@@ -11,7 +11,12 @@ import { deleteNote } from '../shared/notes.js';
 import { forget, recall, remember } from '../shared/memory.js';
 import type { McpManager } from './mcp/index.js';
 import { mergeSave, toViews } from './mcp/view.js';
-import type { EmotionStore, McpStore, MemoryStore, NotesStore } from './stores/index.js';
+import { coerceCache } from '../shared/calendar.js';
+import { muteActivity, unmuteActivity, unmuteSubject } from '../shared/outcome-log.js';
+import type { CalendarCacheStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SettingsStore } from './stores/index.js';
+
+/** The only settings a surface may change through `presence:settings`. */
+const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
 
 export interface QueryStores {
   memory: MemoryStore;
@@ -19,10 +24,16 @@ export interface QueryStores {
   emotion: EmotionStore;
   /** Optional: a core without MCP answers no `mcp:` queries. */
   mcp?: { store: McpStore; manager: McpManager };
+  /** Optional: a core without presence answers no `outcomes:`, `presence:` or `calendar:` queries. */
+  presence?: { outcomes: OutcomeLogStore; settings: SettingsStore; calendar: CalendarCacheStore };
 }
 
-export function createQueries({ memory, notes, emotion, mcp }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, mcp, presence }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
+  const needPresence = (): NonNullable<QueryStores['presence']> => {
+    if (!presence) throw new Error('This core has no presence.');
+    return presence;
+  };
   return (name, args) => {
     switch (name) {
       case 'memory:get': return memory.load();
@@ -51,6 +62,28 @@ export function createQueries({ memory, notes, emotion, mcp }: QueryStores): (na
         if (typeof args === 'string') mcp.store.save(mcp.store.load().filter((c) => c.name !== args));
         return mcp.manager.sync(mcp.store.load()).then(list);
       }
+      case 'outcomes:get': return needPresence().outcomes.load();
+      case 'outcomes:unmuteSubject': {
+        const { outcomes } = needPresence();
+        return typeof args === 'string' ? outcomes.save(unmuteSubject(outcomes.load(), args)) : outcomes.load();
+      }
+      case 'outcomes:unmuteActivity': {
+        const { outcomes } = needPresence();
+        return typeof args === 'string' ? outcomes.save(unmuteActivity(outcomes.load(), args)) : outcomes.load();
+      }
+      case 'outcomes:muteActivity': {
+        const { outcomes } = needPresence();
+        return typeof args === 'string' && args.trim() !== '' ? outcomes.save(muteActivity(outcomes.load(), args.trim())) : outcomes.load();
+      }
+      case 'presence:settings': {
+        const patch: Record<string, unknown> = {};
+        if (args !== null && typeof args === 'object') {
+          for (const key of PRESENCE_SETTINGS) if (key in args) patch[key] = (args as Record<string, unknown>)[key];
+        }
+        const saved = needPresence().settings.save(patch);
+        return Object.fromEntries(PRESENCE_SETTINGS.map((key) => [key, saved[key]]));
+      }
+      case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();
       default: throw new Error(`Core does not know the query ${name}.`);
     }

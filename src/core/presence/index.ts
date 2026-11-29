@@ -15,7 +15,7 @@ import type { ActivityEvent } from '../../shared/activity.js';
 import type { CommitmentCache } from '../../shared/calendar.js';
 import type { EmotionState } from '../../shared/emotion.js';
 import {
-  factsFor, inQuietHours, mayInterrupt, quietHoursFrom, remarkMade, remarkResponded, REMARK_ANSWER_MS,
+  factsFor, INITIAL_INTERRUPTION_STATE, inQuietHours, mayInterrupt, quietHoursFrom, remarkMade, remarkResponded, REMARK_ANSWER_MS,
   type Facts, type InterruptionState, type RemarkResponse,
 } from '../../shared/interruption.js';
 import {
@@ -65,6 +65,8 @@ export interface Presence {
   activity(event: ActivityEvent): Promise<void>;
   tick(): Promise<void>;
   respond(remarkId: string, action: RemarkAction): void;
+  /** 'Delete all data': forget the interruption budget. */
+  reset(): void;
   start(): void;
   stop(): void;
 }
@@ -209,6 +211,10 @@ export function createPresence(deps: PresenceDeps): Presence {
       if (p === undefined) return;
       lastInteracted.set(p.surface, clock.now());
       answer(remarkId, RESPONSE_OF[action], action === 'mute');
+    },
+    reset() {
+      interruption = INITIAL_INTERRUPTION_STATE;
+      deps.interruption.save(interruption);
     },
     start() {
       if (interval === null) interval = clock.setInterval(() => void tick(), TICK_MS);
