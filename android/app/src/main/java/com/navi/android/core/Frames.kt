@@ -29,7 +29,7 @@ data class Send(val text: String, val context: JSONObject? = null) : SurfaceFram
 data class Cancel(val halt: Boolean = false) : SurfaceFrame
 data class Answer(val id: Int, val yes: Boolean) : SurfaceFrame
 data class Feedback(val turn: Int, val up: Boolean) : SurfaceFrame
-data class RemarkAction(val action: String) : SurfaceFrame
+data class RemarkAction(val action: String, val id: String? = null) : SurfaceFrame
 data class Result(val callId: String, val ok: Boolean, val data: Any? = null, val reason: String? = null) : SurfaceFrame
 data class Ack(val seq: Long) : SurfaceFrame
 data class Presence(val foreground: Boolean) : SurfaceFrame
@@ -54,6 +54,10 @@ data class Call(
     val deadlineMs: Long,
 ) : CoreFrame
 
+/** An unprompted remark for this surface, with the buttons core offers (`id` is the action each sends). */
+data class Remark(val id: String, val text: String, val choices: List<RemarkChoice>) : CoreFrame
+data class RemarkChoice(val action: String, val label: String)
+
 object Ping : CoreFrame
 data class Reply(val id: Int, val ok: Boolean, val data: Any?, val reason: String?) : CoreFrame
 
@@ -70,7 +74,7 @@ object FrameCodec {
             is Cancel -> { put("t", "cancel"); if (frame.halt) put("halt", true) }
             is Answer -> { put("t", "answer"); put("id", frame.id); put("yes", frame.yes) }
             is Feedback -> { put("t", "feedback"); put("turn", frame.turn); put("up", frame.up) }
-            is RemarkAction -> { put("t", "remark_action"); put("action", frame.action) }
+            is RemarkAction -> { put("t", "remark_action"); put("action", frame.action); frame.id?.let { put("id", it) } }
             is Result -> {
                 put("t", "result"); put("callId", frame.callId); put("ok", frame.ok)
                 if (frame.data != null) put("data", frame.data)
@@ -101,6 +105,9 @@ object FrameCodec {
                 f.getString("callId"), f.getString("tool"), f.opt("args"), f.optString("needs", ""),
                 f.optJSONObject("context"), f.getLong("deadlineMs"),
             )
+            "remark" -> Remark(f.getString("id"), f.getString("text"), f.getJSONArray("choices").let { a ->
+                (0 until a.length()).map { a.getJSONObject(it) }.map { RemarkChoice(it.getString("id"), it.getString("label")) }
+            })
             "ping" -> Ping
             "reply" -> Reply(f.getInt("id"), f.getBoolean("ok"), f.opt("data"), if (f.has("reason")) f.getString("reason") else null)
             else -> null
