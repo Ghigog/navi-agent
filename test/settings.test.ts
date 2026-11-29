@@ -266,3 +266,15 @@ describe('cloudProviderToSelect (NAV-119 settings)', () => {
     expect(cloudProviderToSelect('ollama', { openai: false })).toBeUndefined();
   });
 });
+
+describe('presenceActiveWindowMinutes (EPIC-8)', () => {
+  it('defaults to 10 when absent or not a number', () => {
+    expect(coerce({}).presenceActiveWindowMinutes).toBe(10);
+    expect(coerce({ presenceActiveWindowMinutes: 'ten' }).presenceActiveWindowMinutes).toBe(10);
+  });
+  it('clamps to a whole number from 1 to 240', () => {
+    expect(coerce({ presenceActiveWindowMinutes: 0 }).presenceActiveWindowMinutes).toBe(1);
+    expect(coerce({ presenceActiveWindowMinutes: 9999 }).presenceActiveWindowMinutes).toBe(240);
+    expect(coerce({ presenceActiveWindowMinutes: 7.6 }).presenceActiveWindowMinutes).toBe(8);
+  });
+});

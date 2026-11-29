@@ -55,6 +55,9 @@ export const DAILY_CAP = 3;
 /** The floor between two remarks with no backoff in effect. */
 export const MIN_GAP_MS = 45 * 60_000;
 
+/** A remark left unanswered this long counts as ignored, on every surface. Matches the bubble's collapse window. */
+export const REMARK_ANSWER_MS = 30_000;
+
 /** Added to the floor per remark in the current ignored/dismissed streak. */
 export const BACKOFF_STEP_MS = 30 * 60_000;
 

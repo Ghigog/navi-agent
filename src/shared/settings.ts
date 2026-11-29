@@ -131,6 +131,9 @@ export interface Settings {
   quietHoursStart: number;
   quietHoursEnd: number;
 
+  /** How long after the user last touched a surface it still counts as the active one (EPIC-8). Whole minutes, 1 to 240. */
+  presenceActiveWindowMinutes: number;
+
   /**
    * MCP servers navi-core connects to at startup (EPIC-6). Edited in settings.json for now; the
    * settings window lists them with their status. Env and headers can hold tokens, so they never
@@ -169,6 +172,7 @@ export const DEFAULTS: Settings = {
   noticeActivity: false,
   quietHoursStart: 0,
   quietHoursEnd: 0,
+  presenceActiveWindowMinutes: 10,
   mcpServers: [],
 };
 
@@ -238,6 +242,9 @@ export function coerce(stored: unknown): Settings {
   out.mcpServers = coerceMcpConfig(out.mcpServers);
   out.quietHoursStart = minuteOfDay(out.quietHoursStart, DEFAULTS.quietHoursStart);
   out.quietHoursEnd = minuteOfDay(out.quietHoursEnd, DEFAULTS.quietHoursEnd);
+  out.presenceActiveWindowMinutes = Number.isFinite(out.presenceActiveWindowMinutes)
+    ? Math.min(240, Math.max(1, Math.round(out.presenceActiveWindowMinutes)))
+    : DEFAULTS.presenceActiveWindowMinutes;
 
   return out;
 }
