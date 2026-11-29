@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.navi.android.chat.ChatPanel
 import com.navi.android.core.Event
 import com.navi.android.core.LinkState
 import com.navi.android.fairy.FairyWindow
@@ -21,6 +22,7 @@ class NaviService : Service() {
     private lateinit var window: FairyWindow
     private lateinit var controller: FairyController
     private lateinit var app: NaviApp
+    private lateinit var chat: ChatPanel
     private val onEvent: (Event) -> Unit = { window.event(it.eventJson) }
     private val onState: (LinkState, String?) -> Unit = { s, _ -> window.linkState(s) }
 
@@ -42,6 +44,7 @@ class NaviService : Service() {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         controller.start()
+        chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
         app.onLinkState(onState)
         window.linkState(app.linkState)
@@ -53,6 +56,7 @@ class NaviService : Service() {
     override fun onDestroy() {
         unregisterReceiver(screen)
         app.disconnect()
+        chat.stop()
         controller.stop()
         super.onDestroy()
     }
