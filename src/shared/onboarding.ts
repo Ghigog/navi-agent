@@ -1,4 +1,4 @@
-import { providerById, type ProviderId } from './providers.js';
+import { PROVIDERS, providerById, type ProviderEntry, type ProviderId } from './providers.js';
 
 /**
  * What first run has to establish, and whether it has (NAV-92).
@@ -170,15 +170,55 @@ export function usable(state: OnboardingState): boolean {
 }
 
 /**
- * Which path first run should lead with.
+ * First run leads with the cloud path.
  *
- * A reachable Ollama means the destination is already installed, and offering to paste a cloud
- * key in front of someone who has done the hard part would be perverse. With nothing running,
- * both are offered as equals — the 2026-09-06 decision is that neither is the lesser option —
- * and the cloud path is simply the one that takes sixty seconds.
+ * An always-on agent that calls tools (MCP, screen, desktop) needs a strong tool-calling model,
+ * and the small models that fit on most machines are not that. Local Ollama stays fully
+ * supported and private; this only decides which card is shown first and tagged, never which
+ * one is the lesser option.
  */
-export function recommendedPath(state: ProviderReadiness): ProviderId | 'either' {
-  if (state.ollamaReachable) return 'ollama';
-  if (state.hasKey) return 'openai';
-  return 'either';
+export const RECOMMENDED_PATH = 'cloud' as const;
+
+/** Which first-run path a provider belongs to, from the registry. Unknown ids read as local. */
+export function pathOf(id: string, providers: readonly ProviderEntry[] = PROVIDERS): 'local' | 'cloud' {
+  return providerById(id, providers)?.kind === 'cloud' ? 'cloud' : 'local';
+}
+
+/** One segment of the cloud card's vendor picker. */
+export interface VendorOption {
+  id: string;
+  label: string;
+}
+
+/** The vendors the picker offers: every cloud entry in the registry, in registry order. */
+export function cloudVendors(providers: readonly ProviderEntry[] = PROVIDERS): VendorOption[] {
+  return providers.filter((p) => p.kind === 'cloud').map((p) => ({ id: p.id, label: p.label }));
+}
+
+/** What the cloud card says once a vendor is chosen. */
+export interface VendorCopy {
+  label: string;
+  keyPlaceholder: string;
+  keyUrl: string | undefined;
+  keyHost: string;
+  defaultModel: string;
+  /** The red privacy line. Names the vendor, because "the cloud" is not who receives it. */
+  privacy: string;
+}
+
+export function vendorCopy(entry: ProviderEntry, hasKey: boolean): VendorCopy {
+  let keyHost = '';
+  try {
+    keyHost = entry.keyUrl ? new URL(entry.keyUrl).host : '';
+  } catch {
+    keyHost = entry.keyUrl ?? '';
+  }
+  return {
+    label: entry.label,
+    keyPlaceholder: hasKey ? '•••••••••••••• saved' : (entry.keyPlaceholder ?? ''),
+    keyUrl: entry.keyUrl,
+    keyHost,
+    defaultModel: entry.defaultModel,
+    privacy: `On this path, what you type and every screenshot I take of your screen is sent to ${entry.label}. That is the trade.`,
+  };
 }

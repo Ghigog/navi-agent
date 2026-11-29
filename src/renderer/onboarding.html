@@ -108,6 +108,49 @@
     border-color: rgba(127, 211, 155, 0.4);
   }
 
+  .segmented {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    margin-top: 8px;
+    border-radius: 8px;
+    background: var(--panel);
+  }
+  .segmented button {
+    flex: 1;
+    border: 0;
+    border-radius: 6px;
+    padding: 5px 12px;
+    color: var(--dim);
+    background: transparent;
+    transition:
+      background 120ms ease,
+      color 120ms ease;
+  }
+  .segmented button[aria-pressed='true'] {
+    color: #fff;
+    background: rgba(140, 165, 255, 0.28);
+  }
+  /* Reserve the copy's height so choosing a vendor swaps text without moving anything. */
+  .vendor-copy {
+    min-height: 4.8em;
+  }
+  .vendor-privacy {
+    min-height: 3.2em;
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  input:disabled {
+    opacity: 0.55;
+  }
+  @media (max-width: 520px) {
+    .paths {
+      grid-template-columns: 1fr;
+    }
+  }
+
   button {
     -webkit-app-region: no-drag;
     border: 1px solid var(--line);
@@ -225,12 +268,26 @@
   <section>
     <h2>Where I think</h2>
     <p class="note">
-      Everything I do runs through a language model. You can run one on this machine, or borrow
-      one over the network. Local is the destination; cloud is the sixty-second start.
+      Everything I do runs through a language model, and I use tools: your screen, your apps,
+      anything you connect. An always-on agent that uses tools needs a strong tool-calling
+      model, so I recommend a cloud one. Running one on this machine with Ollama is fully
+      supported, and it is the private choice.
     </p>
 
     <div class="paths">
-      <div class="path" id="path-ollama" data-provider="ollama">
+      <div class="path" id="path-cloud">
+        <h3>Over the network<span class="tag">recommended for the full agent</span></h3>
+        <div class="segmented" id="vendors" role="group" aria-label="Cloud vendor"></div>
+        <p class="note vendor-copy" id="vendor-copy">Choose a vendor to see which key and model I use.</p>
+        <p class="note vendor-privacy" id="vendor-privacy" style="color: var(--bad)"></p>
+        <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
+        <div class="row" style="margin-top: 10px">
+          <button id="choose-cloud" disabled>Use this</button>
+          <span class="note" id="key-detail" style="margin: 0"></span>
+        </div>
+      </div>
+
+      <div class="path" id="path-local">
         <h3>On this machine<span class="tag" id="ollama-tag">checking…</span></h3>
         <p class="note">Free, private, offline. Nothing you say or show me leaves the machine.</p>
         <ol class="steps">
@@ -241,23 +298,6 @@
         <div class="row" style="margin-top: 10px">
           <button id="choose-ollama">Use this</button>
           <span class="note" id="ollama-detail" style="margin: 0"></span>
-        </div>
-      </div>
-
-      <div class="path" id="path-openai" data-provider="openai">
-        <h3>Over the network<span class="tag">fastest start</span></h3>
-        <p class="note">
-          An OpenAI key, from <button class="plain" id="openai-link">platform.openai.com</button>.
-          You pay per message; <code>gpt-4o-mini</code> is fractions of a cent each.
-        </p>
-        <p class="note" style="color: var(--bad)">
-          On this path, what you type <strong>and every screenshot I take of your screen</strong>
-          is sent to OpenAI. That is the trade.
-        </p>
-        <input type="password" id="key" placeholder="sk-…" spellcheck="false" autocomplete="off" />
-        <div class="row" style="margin-top: 10px">
-          <button id="choose-openai">Use this</button>
-          <span class="note" id="key-detail" style="margin: 0"></span>
         </div>
       </div>
     </div>
