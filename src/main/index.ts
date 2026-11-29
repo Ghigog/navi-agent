@@ -1,16 +1,18 @@
 /**
  * Main process entry.
  *
- * The agent lives here rather than behind a socket: ADR 0001 rejected splitting Navi into two
- * stateful halves precisely so conversation state and UI state cannot drift apart.
+ * The desktop is a surface of navi-core (docs/adr/0002-core-and-surfaces.md): the brain runs in
+ * core, here on loopback or on the NUC, and this process renders its event stream and hosts the
+ * tools only this machine can run.
  *
- * This file is wiring and nothing else. What a turn does is `conversation.ts`, which takes all
- * of this as dependencies and therefore runs under test without Electron; what a setting may
- * be is `shared/settings.ts`; what the windows are is `overlay.ts`, `chat-window.ts` and
- * `settings-window.ts`. Keep decisions out of here.
+ * This file is wiring and nothing else. Which core is `local-core.ts`, the socket is
+ * `core-link.ts`, what an event does on screen is `surface-events.ts`, the routed tools are
+ * `tool-host.ts`; what a setting may be is `shared/settings.ts`; what the windows are is
+ * `overlay.ts`, `chat-window.ts` and `settings-window.ts`. Keep decisions out of here.
  */
 
 import { app, clipboard, globalShortcut, ipcMain, screen, shell, type BrowserWindow } from 'electron';
+import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +27,11 @@ import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
-import { createConversation, type Conversation } from './conversation.js';
+import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from './core-link.js';
+import { resolveCore, type ResolvedCore } from './local-core.js';
+import { createResumeStore } from './resume-store.js';
+import { createToolHost } from './tool-host.js';
+import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
 import { load as loadNotices, save as saveNotices } from './notice-store.js';
 import { dueNotice, noticeText, recordNotice } from '../shared/notice.js';
@@ -35,10 +41,8 @@ import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
 import { clear as clearCalendarCache, load as loadCalendarCache, save as saveCalendarCache } from './calendar-cache-store.js';
 import { clear as clearLeaveBy, load as loadLeaveBy, save as saveLeaveBy } from './leave-by-store.js';
 import { leaveByMessage, reconcileLeaveByNotes } from '../shared/leave-by.js';
-import { load as loadEmotion, record as recordEmotion, reset as resetEmotion } from './emotion-store.js';
+import { load as loadEmotion, reset as resetEmotion } from './emotion-store.js';
 import { load as loadMemory, reset as resetMemory, save as saveMemory } from './memory-store.js';
-import { createMemoryTools } from '../agent/recall.js';
-import { createNoteTools } from '../agent/notes.js';
 import { load as loadNotes, save as saveNotes } from './notes-store.js';
 import { load as loadOutcomeLog, save as saveOutcomeLog } from './outcome-log-store.js';
 import { EMPTY_OUTCOME_LOG, isMuted, muteActivity, muteSubject, recordOutcome, unmuteActivity, unmuteSubject, type OutcomeLog } from '../shared/outcome-log.js';
@@ -64,10 +68,8 @@ import {
   type AmbientSnapshot,
   type JudgementLogEntry,
 } from '../shared/ambient-log.js';
-import { addNote, addReminder, deleteNote, searchNotes, upcoming } from '../shared/notes.js';
-import { forget, markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
-import { createProvider } from '../agent/client.js';
-import { ToolRegistry } from '../agent/tools.js';
+import { deleteNote } from '../shared/notes.js';
+import { forget, recall, remember } from '../shared/memory.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
@@ -77,8 +79,7 @@ import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
 import { lastPrompt } from '../prompt/inspector.js';
-import { describe, tintFor, type Emotion } from '../shared/emotion.js';
-import { emojiFor } from '../shared/emoji.js';
+import { describe, tintFor } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
 /**
@@ -99,6 +100,8 @@ const CALENDAR_CLIENT_SECRET = process.env['GOOGLE_CALENDAR_CLIENT_SECRET'] ?? '
 /** Arbitrary fixed loopback port for the OAuth redirect. Local only; never reachable off the machine. */
 const CALENDAR_OAUTH_PORT = 53682;
 
+declare const __dirname: string;
+
 let win: BrowserWindow | null = null;
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
@@ -109,14 +112,12 @@ let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
-// Declared out here because the chat window's close handler ends the session, and the window is
-// built before the conversation that owns one.
-let conversation: Conversation | null = null;
-let reminders: Reminders | null = null;
+/** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
+let link: CoreLink | null = null;
+let core: ResolvedCore | null = null;
+let coreStopped = false;
 let leaveByReminders: Reminders | null = null;
 let calendarSync: CalendarSync | null = null;
-/** What she was feeling last, so a change can be spotted (emotions.md §9.2). */
-let lastEmotion: Emotion | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
 let activitySignal: ActivitySignal | null = null;
@@ -159,9 +160,20 @@ function clearActiveRemark(response: RemarkResponse = 'ignored'): void {
   activeRemark = null;
 }
 
-/** Pending confirmation cards, keyed by the id the chat window answers with (NAV-91). */
+/**
+ * Pending confirmation cards for the desktop gate's own confirms (act_on_ui, NAV-91), keyed by the
+ * id the chat window answers with. Core's confirms use ids from zero up, so these count down from
+ * -1: the two never meet, and an answer for an id not in here belongs to core.
+ */
 const pendingConfirmations = new Map<number, (said: boolean) => void>();
-let nextConfirmation = 0;
+let nextConfirmation = -1;
+/** Where core's own loopback fallback listens when the configured one is unreachable. */
+const LOCAL_CORE_PORT = 7420;
+const PROBE_TIMEOUT_MS = 2000;
+let surfaceEvents: SurfaceEvents | null = null;
+/** The turn of the latest event: what a thumbs-up or down is about. */
+let lastTurn: number | null = null;
+let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
 app.whenReady().then(() => {
   const current = load();
@@ -182,9 +194,6 @@ app.whenReady().then(() => {
   chat = createChatWindow({
     onVisibility: (open) => {
       follow?.setPaused('chat', open);
-      // Closing the chat ends the session, which is when it gets summarised into memory. It is
-      // the one model call nobody is waiting for, so it runs unawaited and failing silently.
-      if (!open) void conversation?.endSession();
     },
   });
   bubble = createBubbleWindow({
@@ -195,9 +204,8 @@ app.whenReady().then(() => {
   settings = createSettingsWindow();
   onboarding = createOnboardingWindow();
 
-  // Tools reach the model as native schemas and the model picks; nothing here or anywhere else
-  // inspects the user's text to choose one (NAV-83).
-  const registry = new ToolRegistry();
+  // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
+  // handed to the tool host below, which runs them when core routes a call to this surface.
   const screenPort = createScreenPort();
   const screenTools = createScreenTools({
     screen: screenPort,
@@ -206,7 +214,6 @@ app.whenReady().then(() => {
     point: async (target) => follow?.flyTo(target),
     markAnchor: showCursorMarker,
   });
-  for (const tool of screenTools.tools) registry.register(tool);
 
   /**
    * Step-by-step guidance (NAV-106). `guidance` is the sequencing controller built on `follow`;
@@ -226,95 +233,11 @@ app.whenReady().then(() => {
     onStep: (step) => chat?.send('chat:event', { type: 'guide', ...step }),
     onEnd: () => chat?.send('chat:event', { type: 'guideEnd' }),
   });
-  registry.register(
-    createGuidanceTool({
-      displayAt: (p) => screenPort.displayAt(p),
-      cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
-      guide: (steps) => guidance?.run(steps) ?? Promise.resolve({ shown: 0 }),
-    }),
-  );
-
-  /**
-   * Memory (NAV-93). Every write goes through the store so it reaches disk immediately: she
-   * says "I'll remember that" and then the process is killed, and the promise should hold.
-   */
-  const memory = {
-    recall: (query: string) => {
-      const result = recall(loadMemory(), query);
-      return { lines: result.lines, used: result.used };
-    },
-    used: (ids: readonly string[]) => {
-      saveMemory(markUsed(loadMemory(), [...ids]));
-    },
-    episode: (text: string) => {
-      saveMemory(recordEpisode(loadMemory(), text));
-    },
-    prefer: (text: string, liked: boolean) => {
-      saveMemory(prefer(loadMemory(), text, liked));
-    },
-  };
-
-  /**
-   * Notes and reminders (NAV-100). A separate store from memory, because these are the user's
-   * own words and must never be consolidated or decayed away.
-   */
-  reminders = createReminders({
-    read: loadNotes,
-    write: (next) => saveNotes(next),
-    fire: (due) => {
-      for (const note of due) {
-        // Kept in the chat transcript, so it is there if the chat window is opened later, but
-        // no longer what puts it on screen (NAV-112): a reminder firing must not steal focus
-        // from whatever the user is doing, and `chat.show` always did.
-        chat?.send('chat:event', { type: 'reminder', text: note.text });
-        if (load().voiceOutput) {
-          speaker?.push(`You asked me to remind you: ${note.text}. `);
-          void speaker?.finish();
-        }
-      }
-      // One bubble, even when several came due in the same sweep — it says the first and the
-      // rest are still in the transcript, rather than a stack of surfaces fighting for the spot.
-      const [first, ...rest] = due;
-      if (win && first) {
-        const text = rest.length === 0 ? first.text : `${first.text} (+${rest.length} more)`;
-        // A remark still showing when a reminder pre-empts it never got an answer either.
-        clearActiveRemark('ignored');
-        bubble?.show(win, { text: `⏰ ${text}` });
-      }
-      win?.webContents.send('summoned');
-    },
+  const guideTool = createGuidanceTool({
+    displayAt: (p) => screenPort.displayAt(p),
+    cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
+    guide: (steps) => guidance?.run(steps) ?? Promise.resolve({ shown: 0 }),
   });
-
-  for (const tool of createNoteTools({
-    save: (text, tags) => {
-      const result = addNote(loadNotes(), text, tags);
-      saveNotes(result.store);
-      return result.note;
-    },
-    remind: (text, due) => {
-      const result = addReminder(loadNotes(), text, due);
-      saveNotes(result.store);
-      // A reminder set for sooner than the one the timer is waiting on has to move it.
-      reminders?.refresh();
-      return result.note;
-    },
-    search: (query) => searchNotes(loadNotes(), query),
-    upcoming: () => upcoming(loadNotes()),
-  })) {
-    registry.register(tool);
-  }
-
-  for (const tool of createMemoryTools({
-    remember: (text) => {
-      saveMemory(remember(loadMemory(), text));
-      return text;
-    },
-    prefer: (text, liked) => {
-      saveMemory(prefer(loadMemory(), text, liked));
-    },
-  })) {
-    registry.register(tool);
-  }
 
   /**
    * Voice (NAV-104).
@@ -336,50 +259,16 @@ app.whenReady().then(() => {
     });
   speaker = buildSpeaker(current);
 
-  conversation = createConversation({
-    settings: load,
-    createProvider,
-    registry,
-    emotion: { load: loadEmotion, record: recordEmotion },
-    memory,
-    onSend: () => {
-      // NAV-99: the crop is centred on where the cursor was when they asked, not on where it
-      // has drifted to by the time the model gets round to asking for a picture.
-      screenTools.freeze();
-      // And NAV-91's per-turn write budget refills. It is per *turn* rather than per session
-      // because a model that has decided to click will sometimes decide to click forever, and
-      // the natural unit of "she has done enough" is one thing the user asked for.
-      gate?.beginTurn();
+  surfaceEvents = createSurfaceEvents({
+    chat: { send: (channel, payload) => chat?.send(channel, payload) },
+    fairy: { send: (channel, payload) => win?.webContents.send(channel, payload) },
+    bubble: (text) => {
+      // A remark still showing when a reminder pre-empts it never got an answer either.
+      clearActiveRemark('ignored');
+      if (win) bubble?.show(win, { text });
     },
-    emit: (event) => {
-      chat?.send('chat:event', event);
-
-      // She speaks a sentence at a time as it finishes, rather than waiting for the reply and
-      // then reading it out — which would undo the point of streaming the text.
-      if (load().voiceOutput) {
-        if (event.type === 'start') speaker?.stop();
-        if (event.type === 'delta') speaker?.push(event.text);
-        if (event.type === 'done') {
-          if (event.cancelled) speaker?.stop();
-          else void speaker?.finish();
-        }
-        if (event.type === 'error') speaker?.stop();
-      }
-
-      // The fairy shows the same state the chat window does — she is the one having the
-      // conversation, and the chat window is only where the words are.
-      if (event.type === 'emotion') {
-        win?.webContents.send('tint', event.tint);
-        // Only on a change (emotions.md §9.2). An emoji on every turn is wallpaper; one on a
-        // change is a reaction. The main process owns this because it is the side that
-        // remembers what she was feeling a moment ago.
-        const char = emojiFor(lastEmotion, event.emotion as Emotion);
-        lastEmotion = event.emotion as Emotion;
-        if (char !== null) win?.webContents.send('emoji', char);
-      }
-      if (event.type === 'start') win?.webContents.send('busy', true);
-      if (event.type === 'done' || event.type === 'error') win?.webContents.send('busy', false);
-    },
+    voice: { enabled: () => load().voiceOutput, out: () => speaker },
+    surfaceId: SURFACE_ID,
   });
 
   /**
@@ -443,7 +332,8 @@ app.whenReady().then(() => {
       dismissCursorMarker();
       // Everything in flight, not only the acting: a turn she is mid-way through is part of
       // what the user just told her to stop.
-      conversation?.cancel();
+      // `halt` tells core to stop what it is doing for this surface, not only the running turn.
+      link?.cancel(true);
       guidance?.abort();
       speaker?.stop();
       for (const [id, resolve] of pendingConfirmations) {
@@ -472,25 +362,26 @@ app.whenReady().then(() => {
   registerVoiceHotkey(current);
   registerKillHotkey(current);
 
-  // She wakes up in the state she was left in, at the frame rates that were configured. Sent
-  // once the renderer is listening — before that the fairy draws in its neutral colour at the
-  // default rates and would keep both.
+  // She wakes up in the colour she was left in, at the frame rates that were configured, until
+  // core's own emotion event says otherwise. Sent once the renderer is listening — before that
+  // the fairy draws in its neutral colour at the default rates and would keep both.
   const emotion = loadEmotion();
-  // Seeded from the restored state, so waking up in the mood she was left in is not itself
-  // reported as a change on the first turn.
-  lastEmotion = emotion.emotion;
   win.webContents.once('did-finish-load', () => {
     win?.webContents.send('tint', tintFor(emotion));
     sendRates(current);
   });
 
-  ipcMain.on('chat:ready', () => conversation?.describeState());
+  ipcMain.on('chat:ready', () => {
+    surfaceEvents?.replayState();
+    if (coreStatus) chat?.send('core:status', coreStatus);
+  });
   ipcMain.on('chat:send', (_e, text: unknown) => {
-    // The renderer is ours, but the boundary is still a boundary.
-    if (typeof text === 'string') void conversation?.send(text);
+    // The renderer is ours, but the boundary is still a boundary. The cursor is sampled now, the
+    // instant the message is accepted, so a crop is centred where it was when they asked (NAV-99).
+    if (typeof text === 'string') link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
   });
   ipcMain.on('chat:cancel', () => {
-    conversation?.cancel();
+    link?.cancel();
     // Escape is "get out of what is happening now" (chat.ts), and a walk-through in progress is
     // exactly that — the tool call it runs inside is still the thing `cancel` means to stop.
     guidance?.abort();
@@ -501,16 +392,21 @@ app.whenReady().then(() => {
    * sentiment classifier can notice praise, and noticing is not the same as being told.
    */
   ipcMain.on('chat:approve', (_e, liked: unknown) => {
-    if (typeof liked === 'boolean') conversation?.approve(liked);
+    if (typeof liked === 'boolean' && lastTurn !== null) link?.feedback(lastTurn, liked);
   });
   ipcMain.on('chat:confirm', (_e, payload: unknown) => {
     if (payload === null || typeof payload !== 'object') return;
     const { id, said } = payload as { id?: unknown; said?: unknown };
     if (typeof id !== 'number' || typeof said !== 'boolean') return;
 
+    // The desktop gate's own confirm (act_on_ui) is answered here; any other id is core's.
     const resolve = pendingConfirmations.get(id);
-    pendingConfirmations.delete(id);
-    resolve?.(said);
+    if (resolve) {
+      pendingConfirmations.delete(id);
+      resolve(said);
+    } else {
+      link?.answer(id, said);
+    }
   });
 
   /** The audit log, for the panel that shows it. Read-only from the renderer's side. */
@@ -572,7 +468,7 @@ app.whenReady().then(() => {
       // typed messages itself and never sees the ones that arrive this way.
       chat?.send('voice:transcript', text);
       if (win) chat?.show(win);
-      void conversation?.send(text);
+      link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
     } finally {
       await unlink(file).catch(() => undefined);
     }
@@ -632,7 +528,6 @@ app.whenReady().then(() => {
     sendRates(next);
     speaker?.stop();
     speaker = buildSpeaker(next);
-    conversation?.describeState();
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -886,7 +781,6 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:get', () => loadNotes());
   ipcMain.handle('notes:delete', (_e, id: unknown) => {
     if (typeof id === 'string') saveNotes(deleteNote(loadNotes(), id));
-    reminders?.refresh();
     return loadNotes();
   });
 
@@ -894,8 +788,6 @@ app.whenReady().then(() => {
   ipcMain.handle('emotion:get', () => describe(loadEmotion()));
   ipcMain.handle('emotion:reset', () => {
     const state = resetEmotion();
-    // Repaints the fairy and the chat header from the state she has just been given.
-    conversation?.describeState();
     return describe(state);
   });
   ipcMain.handle('clipboard:write', (_e, text: unknown) => {
@@ -936,7 +828,7 @@ app.whenReady().then(() => {
         .filter((a) => a !== ''),
     confirm: (action, decision) =>
       new Promise<boolean>((resolve) => {
-        const id = nextConfirmation++;
+        const id = nextConfirmation--;
         pendingConfirmations.set(id, resolve);
         if (win) chat?.show(win);
         chat?.send('chat:event', {
@@ -964,12 +856,25 @@ app.whenReady().then(() => {
    * about safety is decided here or in `agent/ui.ts`.
    */
   helper = startHelper();
-  for (const tool of createUiTools({ port: helper.port, gate: { attempt: (action) => gate!.attempt(action) } })) {
-    registry.register(tool);
-  }
+  const uiTools = createUiTools({ port: helper.port, gate: { attempt: (action) => gate!.attempt(action) } });
+
+  /**
+   * The tool host (ADR 0002 § 5): what core may route to this machine. Every `act_on_ui` call still
+   * goes through `gate.attempt`, so the NAV-91 check, confirm and halt apply to routed writes too.
+   */
+  const toolHost = createToolHost({
+    tools: [
+      ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
+      { capability: 'pointing', tool: guideTool },
+      ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
+    ],
+    enabled: () => ['screen', 'pointing', 'ui'],
+    freeze: (sample) => screenTools.freeze(sample),
+    beginTurn: () => gate?.beginTurn(),
+    result: (callId, outcome) => link?.result(callId, outcome),
+  });
 
   // Sweeps anything that came due while the app was closed, then arms for the next one.
-  reminders.start();
   leaveByReminders.start();
 
   // Only arms a timer at all when a calendar is already connected — nothing to sync otherwise.
@@ -1007,17 +912,64 @@ app.whenReady().then(() => {
   // The overlay is the app. It has no frame and cannot be closed by hand, but if it ever goes
   // away the hidden windows must not keep the process alive with nothing on screen.
   win.on('closed', () => app.quit());
+
+  /**
+   * Choose a core and join it (ADR 0002 § 3, and the owner's request: the configured one if it
+   * answers, otherwise one of our own on loopback). A drop afterwards changes the chat header and
+   * nothing else — the fairy keeps floating, undimmed and awake.
+   */
+  const report = (state: 'remote' | 'local' | 'reconnecting'): void => {
+    coreStatus = { state };
+    chat?.send('core:status', coreStatus);
+  };
+  const stateOf = (resolved: ResolvedCore) => (state: LinkState, reason?: string): void => {
+    if (state === 'live') report(resolved.mode);
+    else if (state === 'reconnecting') report('reconnecting');
+    if (reason) chat?.send('chat:event', { type: 'error', message: reason });
+  };
+  void resolveCore({
+    configured: { url: current.coreUrl, token: current.coreToken },
+    probe: ({ url, token }) => probe(url, token, PROBE_TIMEOUT_MS),
+    spawn: (command, args, options) => spawn(command, args, options),
+    entry: join(__dirname, '../core/main.js'),
+    port: LOCAL_CORE_PORT,
+    dataDir: join(app.getPath('userData'), 'core'),
+  }).then((resolved) => {
+    core = resolved;
+    if (coreStopped) return resolved.stop();
+    link = createCoreLink({
+      url: resolved.url,
+      token: resolved.token,
+      capabilities: toolHost.capabilities(),
+      onEvent: (frame) => {
+        lastTurn = frame.turn;
+        surfaceEvents?.handle(frame);
+      },
+      onCall: (call) => void toolHost.handleCall(call),
+      onState: stateOf(resolved),
+      store: createResumeStore(join(app.getPath('userData'), 'core-resume.json')),
+    });
+  }, (err: unknown) => {
+    chat?.send('chat:event', {
+      type: 'error',
+      message: `Navi's core is not running: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  });
 });
 
-app.on('before-quit', () => {
-  // Last chance to remember the session. Unawaited: `before-quit` will not hold for it, and a
-  // summary is worth attempting rather than worth delaying a quit for.
-  void conversation?.endSession();
-});
-
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  // A local core we started exits with us; a remote one only sees the socket close. Quit is held
+  // until `stop()` has resolved, then runs again and falls through.
+  if (!coreStopped) {
+    coreStopped = true;
+    link?.close();
+    if (core) {
+      event.preventDefault();
+      void core.stop().finally(() => app.quit());
+      return;
+    }
+  }
   globalShortcut.unregisterAll();
-  reminders?.stop();
   leaveByReminders?.stop();
   calendarSync?.stop();
   activitySignal?.stop();

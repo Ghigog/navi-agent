@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSurfaceEvents } from '../src/main/surface-events.js';
+import type { EventFrame, WireEvent } from '../src/shared/protocol.js';
+
+let seq = 0;
+const frame = (event: WireEvent): EventFrame => ({ t: 'event', seq: ++seq, at: 0, turn: 1, event });
+const emotion = (name: string): WireEvent => ({
+  type: 'emotion', emotion: name, relationship: 'friend', tint: { r: 1, g: 2, b: 3 }, confidence: 'steady',
+} as WireEvent);
+
+function setup(voiceOn = false) {
+  const chat = { send: vi.fn(), show: vi.fn(), focus: vi.fn() };
+  const fairy = { send: vi.fn(), show: vi.fn(), focus: vi.fn() };
+  const bubble = vi.fn();
+  const out = { push: vi.fn(), finish: vi.fn(), stop: vi.fn() };
+  const events = createSurfaceEvents({
+    chat, fairy, bubble, voice: { enabled: () => voiceOn, out: () => out }, surfaceId: 'desktop',
+  });
+  return { events, chat, fairy, bubble, out };
+}
+
+describe('surface events', () => {
+  it('streams a reply to the chat window and toggles busy on the fairy', () => {
+    const { events, chat, fairy } = setup();
+    for (const e of [{ type: 'start' }, { type: 'delta', text: 'Hi' }, { type: 'done', text: 'Hi', cancelled: false }] as WireEvent[]) {
+      events.handle(frame(e));
+    }
+    expect(chat.send.mock.calls.map((c) => (c[1] as WireEvent).type)).toEqual(['start', 'delta', 'done']);
+    expect(fairy.send.mock.calls).toEqual([['busy', true], ['busy', false]]);
+  });
+
+  it('tints on every emotion and shows an emoji only when the emotion changes', () => {
+    const { events, fairy } = setup();
+    events.handle(frame(emotion('serenity')));
+    events.handle(frame(emotion('serenity')));
+    events.handle(frame(emotion('happiness')));
+    const sent = fairy.send.mock.calls.map((c) => c[0]);
+    expect(sent.filter((c) => c === 'tint')).toHaveLength(3);
+    // The first reading is a baseline, the repeat is no change: one emoji, for serenity -> happiness.
+    expect(sent.filter((c) => c === 'emoji')).toHaveLength(1);
+  });
+
+  it('sends a reminder to the bubble and never shows or focuses a window', () => {
+    const { events, chat, fairy, bubble } = setup(true);
+    events.handle(frame({ type: 'reminder', text: 'stand up' }));
+    expect(bubble).toHaveBeenCalledWith('⏰ stand up');
+    expect(chat.send).toHaveBeenCalledWith('chat:event', { type: 'reminder', text: 'stand up' });
+    for (const w of [chat, fairy]) {
+      expect(w.show).not.toHaveBeenCalled();
+      expect(w.focus).not.toHaveBeenCalled();
+    }
+  });
+
+  it('speaks the reply when voice output is on, and stays quiet when it is off', () => {
+    const on = setup(true);
+    on.events.handle(frame({ type: 'delta', text: 'Hi' }));
+    on.events.handle(frame({ type: 'done', text: 'Hi', cancelled: false }));
+    expect(on.out.push).toHaveBeenCalledWith('Hi');
+    expect(on.out.finish).toHaveBeenCalled();
+
+    const off = setup(false);
+    off.events.handle(frame({ type: 'delta', text: 'Hi' }));
+    expect(off.out.push).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat this desktop's own message, but shows one from another surface", () => {
+    const { events, chat } = setup();
+    events.handle(frame({ type: 'user', text: 'mine', from: 'desktop' }));
+    events.handle(frame({ type: 'user', text: 'from phone', from: 'telegram' }));
+    expect(chat.send).toHaveBeenCalledTimes(1);
+    expect(chat.send).toHaveBeenCalledWith('chat:event', { type: 'user', text: 'from phone', from: 'telegram' });
+  });
+
+  it('replays the last provider and emotion to a chat window that loaded late', () => {
+    const { events, chat } = setup();
+    events.handle(frame({ type: 'provider', model: 'm', remote: false }));
+    events.handle(frame(emotion('serenity')));
+    chat.send.mockClear();
+    events.replayState();
+    expect(chat.send.mock.calls.map((c) => (c[1] as WireEvent).type)).toEqual(['provider', 'emotion']);
+  });
+});
