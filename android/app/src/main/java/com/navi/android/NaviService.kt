@@ -20,6 +20,7 @@ import com.navi.android.bubble.BubblePolicy
 import com.navi.android.bubble.BubbleWindow
 import com.navi.android.bubble.MainTimer
 import com.navi.android.bubble.PresenceReporter
+import com.navi.android.chat.ChatPanel
 import com.navi.android.core.Event
 import com.navi.android.core.Presence
 import com.navi.android.core.RemarkAction
@@ -32,6 +33,7 @@ class NaviService : Service() {
     private lateinit var window: FairyWindow
     private lateinit var controller: FairyController
     private lateinit var app: NaviApp
+    private lateinit var chat: ChatPanel
     private lateinit var bubbleWindow: BubbleWindow
     private lateinit var bubble: BubbleController
     private lateinit var presence: PresenceReporter
@@ -68,6 +70,7 @@ class NaviService : Service() {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         controller.start()
+        chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
         app.onRemark { r -> Handler(Looper.getMainLooper()).post { bubble.show(BubblePolicy.forRemark(r)) } }
         app.onFairyPosition { bubbleWindow.follow(it, window.sizePx.toFloat()) }
@@ -92,6 +95,7 @@ class NaviService : Service() {
         presence.stop()
         bubble.end()
         app.disconnect()
+        chat.stop()
         controller.stop()
         super.onDestroy()
     }
