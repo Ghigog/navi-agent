@@ -78,6 +78,8 @@ const warning = $('warning');
 const relationship = $('relationship');
 const keyInput = $<HTMLInputElement>('openaiApiKey');
 const keyNote = $('key-note');
+const coreTokenInput = $<HTMLInputElement>('coreToken');
+const coreTokenNote = $('core-token-note');
 const providerNote = $('provider-note');
 // NAV-113: minutes-since-midnight in Settings, a clock on screen — handled by hand like the key
 // field above, rather than the generic binder, because the conversion is not a straight round-trip.
@@ -131,6 +133,12 @@ function render(view: SettingsView): void {
   keyInput.placeholder = view.hasOpenaiApiKey ? '•••••••••••••• saved' : 'sk-…';
   keyNote.textContent = view.hasOpenaiApiKey
     ? 'A key is saved. Type a new one to replace it; leaving this empty keeps it.'
+    : 'Stored on this machine, and never shown again once saved.';
+
+  coreTokenInput.value = '';
+  coreTokenInput.placeholder = view.hasCoreToken ? '•••••••••••••• saved' : 'Optional';
+  coreTokenNote.textContent = view.hasCoreToken
+    ? 'A token is saved. Type a new one to replace it; leaving this empty keeps it.'
     : 'Stored on this machine, and never shown again once saved.';
 
   quietStart.value = minutesToClock(s.quietHoursStart);
@@ -192,6 +200,13 @@ keyInput.addEventListener('change', () => {
   if (keyInput.value.trim() === '') return;
   void save({ openaiApiKey: keyInput.value.trim() });
 });
+
+// The core token is the same shape as the API key: never shown, sent only when retyped.
+coreTokenInput.addEventListener('change', () => {
+  if (coreTokenInput.value.trim() === '') return;
+  void save({ coreToken: coreTokenInput.value.trim() });
+});
+$('clear-core-token').addEventListener('click', () => void save({ coreToken: '' }));
 
 $('clear-key').addEventListener('click', () => void save({ openaiApiKey: '' }));
 

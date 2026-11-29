@@ -99,6 +99,39 @@ describe('applyUpdate', () => {
   });
 });
 
+describe('core address and token', () => {
+  const stored = { ...DEFAULTS, coreUrl: 'ws://nuc:7420', coreToken: 'tok-secret' };
+
+  it('defaults to the local core with no token when nothing is stored', () => {
+    const s = coerce({ provider: 'ollama' });
+    expect(s.coreUrl).toBe('ws://127.0.0.1:7420');
+    expect(s.coreToken).toBe('');
+  });
+
+  it('falls back to the default for a stored address that is not ws://', () => {
+    expect(coerce({ coreUrl: 'http://nuc:7420' }).coreUrl).toBe(DEFAULTS.coreUrl);
+    expect(coerce({ coreUrl: 'ws://' }).coreUrl).toBe(DEFAULTS.coreUrl);
+  });
+
+  it('keeps the previous address when a patch is not a ws:// URL or not a string', () => {
+    expect(applyUpdate(stored, { coreUrl: 'http://nuc:7420' }).coreUrl).toBe('ws://nuc:7420');
+    expect(applyUpdate(stored, { coreUrl: 42 }).coreUrl).toBe('ws://nuc:7420');
+    expect(applyUpdate(stored, { coreUrl: ' ws://other:7420 ' }).coreUrl).toBe('ws://other:7420');
+  });
+
+  it('masks the token in the view and says whether one is set', () => {
+    const v = view(stored);
+    expect(v.settings.coreToken).toBe('');
+    expect(JSON.stringify(v)).not.toContain('tok-secret');
+    expect(v.hasCoreToken).toBe(true);
+    expect(view({ ...DEFAULTS }).hasCoreToken).toBe(false);
+  });
+
+  it('leaves the token alone when a patch does not carry one', () => {
+    expect(applyUpdate(stored, { coreUrl: 'ws://x:1' }).coreToken).toBe('tok-secret');
+  });
+});
+
 describe('view', () => {
   it('never carries the key to the renderer', () => {
     // NAV-81: nothing derived from settings reaches a renderer with a credential in it.
