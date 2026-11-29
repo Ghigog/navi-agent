@@ -9,11 +9,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dataDir } from '../src/core/paths.js';
 import {
+  createCalendarCacheStore,
   createEmotionStore,
+  createInterruptionStore,
+  createOutcomeLogStore,
   createMemoryStore,
   createNotesStore,
   createSettingsStore,
 } from '../src/core/stores/index.js';
+import { EMPTY_CACHE } from '../src/shared/calendar.js';
+import { INITIAL_INTERRUPTION_STATE, remarkMade } from '../src/shared/interruption.js';
+import { EMPTY_OUTCOME_LOG, muteSubject } from '../src/shared/outcome-log.js';
 import { coerceState, evaluate, NEUTRAL } from '../src/shared/emotion.js';
 import { coerceMemory, EMPTY, remember } from '../src/shared/memory.js';
 import { addNote } from '../src/shared/notes.js';
@@ -119,5 +125,30 @@ describe('settings store', () => {
     const store = createSettingsStore(dir, { OPENAI_API_KEY: 'sk-env' });
     store.save({});
     expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('sk-env');
+  });
+});
+
+describe('presence stores', () => {
+  it('interruption state survives a reload', () => {
+    const state = remarkMade(INITIAL_INTERRUPTION_STATE, 1_000, 'cal:1');
+    createInterruptionStore(dir).save(state);
+    expect(read('interruption.json')).toEqual(state);
+    expect(createInterruptionStore(dir).load()).toEqual(state);
+    expect(createInterruptionStore(join(dir, 'none')).load()).toEqual(INITIAL_INTERRUPTION_STATE);
+  });
+
+  it('the outcome log survives a reload', () => {
+    const log = muteSubject(EMPTY_OUTCOME_LOG, 'cal:1');
+    createOutcomeLogStore(dir).save(log);
+    expect(createOutcomeLogStore(dir).load().mutedSubjects).toEqual(['cal:1']);
+  });
+
+  it('the calendar cache survives a reload and clear removes it', () => {
+    const cache = { ...EMPTY_CACHE, syncToken: 'tok' };
+    const store = createCalendarCacheStore(dir);
+    store.save(cache);
+    expect(createCalendarCacheStore(dir).load().syncToken).toBe('tok');
+    store.clear();
+    expect(createCalendarCacheStore(dir).load()).toEqual(EMPTY_CACHE);
   });
 });

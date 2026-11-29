@@ -20,6 +20,8 @@ import type { Tool, ToolResult } from '../agent/tools.js';
 import type { ToolSchema } from '../prompt/types.js';
 import type { Action, Decision } from '../shared/policy.js';
 import type { DraftAnswerFrame, SendContext, SendImage, SurfaceFrame, WireEvent } from '../shared/protocol.js';
+import { createDesktopSurface } from './desktop-surface.js';
+import type { Presence } from './presence/index.js';
 import type { Resume, Surface } from './server.js';
 
 /** Sends waiting behind the running turn. A fourth is refused. */
@@ -40,6 +42,10 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   beginTurn?: () => void | Promise<void>;
   /** Told of the owner's answer to a draft (Send / Edit / Discard). What Send does is core's concern. */
   drafts?: { answer(frame: DraftAnswerFrame): void };
+  /** The presence loop: told who interacted, what the desktop is doing and how a remark was answered. */
+  presence?: Pick<Presence, 'attach' | 'interacted' | 'activity' | 'respond' | 'reset'>;
+  /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
+  onClearLogs?: () => void;
 };
 
 export interface Runtime {
@@ -156,7 +162,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function handle(surface: Surface, frame: SurfaceFrame): void {
     switch (frame.t) {
-      case 'send': return send(frame.text, surface.hello.surface.id, frame.context, frame.images);
+      case 'send':
+        if (surface.hello.surface.kind !== 'android') deps.presence?.interacted(surface.hello.surface.kind);
+        return send(frame.text, surface.hello.surface.id, frame.context, frame.images);
       case 'draft_answer': deps.drafts?.answer(frame); return;
       case 'caps': capabilities.set(surface, frame.capabilities); return;
       case 'result': {
@@ -174,7 +182,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         if (frame.halt === true) gate.halt();
         return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
-      // ack, presence, activity, caps, clear_logs: later tickets.
+      case 'remark_action':
+        if (frame.id !== undefined) deps.presence?.respond(frame.id, frame.action);
+        return;
+      case 'activity':
+        if (surface.hello.surface.kind === 'desktop') void deps.presence?.activity(frame.event);
+        return;
+      case 'clear_logs':
+        deps.presence?.reset();
+        deps.onClearLogs?.();
+        return;
+      // ack, presence: later tickets.
       default: return;
     }
   }
@@ -224,7 +242,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       surfaces.add(surface);
       capabilities.set(surface, [...surface.hello.capabilities]);
       surface.onFrame((frame) => handle(surface, frame));
+      const detach = surface.hello.surface.kind === 'desktop' ? deps.presence?.attach(createDesktopSurface(surface)) : undefined;
       surface.onClose(() => {
+        detach?.();
         surfaces.delete(surface);
         capabilities.delete(surface);
         if (surfaces.size === 0) for (const settle of [...confirming.values()]) settle(false, 'core');
