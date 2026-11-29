@@ -10,6 +10,7 @@ import type { Surface } from '../core/server.js';
 import { PROTOCOL_VERSION, type CoreFrame, type SurfaceFrame, type WireEvent } from '../shared/protocol.js';
 import { redact } from '../shared/redact.js';
 import type { BotApi, TelegramMessage, TelegramUpdate } from './bot-api.js';
+import { createMedia, type MediaOptions } from './media.js';
 import { moodLine, sameMood, type Mood } from './mood-line.js';
 import { createReply, type Reply } from './reply.js';
 
@@ -26,6 +27,8 @@ export interface TelegramSurfaceOptions {
   dataDir: string;
   log?: (line: string) => void;
   random?: () => number;
+  /** Test seams for photos and voice notes: the Runner and where whisper lives. */
+  media?: Omit<MediaOptions, 'api' | 'log'>;
 }
 
 export interface TelegramSurface {
@@ -44,6 +47,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
 
   let frameHandler: (frame: SurfaceFrame) => void = () => {};
   let closeHandler: () => void = () => {};
+  const media = createMedia({ api, log, ...opts.media });
   const toCore = (frame: SurfaceFrame): void => frameHandler(frame);
 
   // ── what core says ──────────────────────────────────────────────────────────────────────
@@ -107,6 +111,8 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
 
   async function onMessage(m: TelegramMessage): Promise<void> {
     if (m.from?.id !== allowedUserId || m.chat.type !== 'private') return refuse(m.from?.id, m.chat.id);
+    if (m.photo?.length) return toCore(await media.photo(m));
+    if (m.voice) return toCore(await media.voice(m));
     const body = m.text?.trim() ?? '';
     if (body === '') return;
     if (body === '/start' || body.startsWith('/start ') || body.startsWith('/start@')) {
