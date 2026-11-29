@@ -64,7 +64,11 @@ class FairyWindow(val context: Context) {
     }
 
     /** Keeps the page's idle throttle off while she moves (a null pointer only wakes the loop). */
-    fun markActive() = call("pointer", "null")
+    fun markActive() = pointer(null)
+
+    /** The pointing arrow: where she is headed relative to her centre, in dp (CSS px), or null for none. */
+    fun pointer(relative: com.navi.android.overlay.Vec?) =
+        call("pointer", relative?.let { "{x:${it.x},y:${it.y}}" } ?: "null")
 
     fun hide() = main.post {
         web?.let { windowManager.removeView(it); it.destroy() }

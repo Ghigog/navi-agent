@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import com.navi.android.NaviApp
+import com.navi.android.OverlayMetrics
 import com.navi.android.fairy.FairyWindow
 
 /**
@@ -59,6 +60,8 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
         window.show(m.position.x.toInt(), m.position.y.toInt(), ::onTouch)
         app.avoidHandler = { box -> main.post { m.avoid(box) } }
         app.flyToHandler = { point -> main.post { m.flyTo(point) } }
+        app.pointerHandler = { rel -> window.pointer(rel) }
+        app.overlayMetrics = OverlayMetrics(w.toFloat(), h.toFloat(), size, window.context.resources.displayMetrics.density)
         running = true
         main.post(frame)
     }
@@ -74,6 +77,8 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
         main.removeCallbacksAndMessages(null)
         app.avoidHandler = null
         app.flyToHandler = null
+        app.pointerHandler = null
+        app.overlayMetrics = null
         window.hide()
     }
 

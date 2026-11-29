@@ -17,6 +17,9 @@ import com.navi.android.safety.SightPolicy
 import com.navi.android.setup.Settings
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** What pointing needs of the overlay: screen and her window size in pixels, and the density. */
+data class OverlayMetrics(val screenW: Float, val screenH: Float, val fairySize: Float, val density: Float)
+
 /**
  * Process-wide owner of the core connection. Later tickets register tools on [tools] and listen
  * with [onEvent] and [onLinkState]; they never edit this file.
@@ -40,6 +43,8 @@ class NaviApp : Application() {
     /** Set by the overlay while it runs; null otherwise. Use [avoid] and [flyTo]. */
     @Volatile internal var avoidHandler: ((Box?) -> Unit)? = null
     @Volatile internal var flyToHandler: ((Vec) -> Unit)? = null
+    @Volatile internal var pointerHandler: ((Vec?) -> Unit)? = null
+    @Volatile internal var overlayMetrics: OverlayMetrics? = null
 
     /** She was tapped: the compact chat subscribes. */
     fun onTap(listener: () -> Unit) { tapListeners += listener }
@@ -52,6 +57,9 @@ class NaviApp : Application() {
 
     /** Fly her body to `point` (screen pixels). */
     fun flyTo(point: Vec) { flyToHandler?.invoke(point) }
+
+    /** Aim the pointing arrow at `relative` (dp from her centre); null clears it. */
+    fun pointer(relative: Vec?) { pointerHandler?.invoke(relative) }
 
     internal fun publishTap() = tapListeners.forEach { it() }
     internal fun publishFairyPosition(p: Vec) = positionListeners.forEach { it(p) }
