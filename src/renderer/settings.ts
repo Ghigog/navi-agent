@@ -511,6 +511,7 @@ resumeButton.addEventListener('click', async () => {
   renderHalted((await window.naviSettings?.policyResume()) ?? false);
   flashSaved();
 });
+
 $('refresh-log').addEventListener('click', () => void loadPolicy());
 
 void loadPolicy();

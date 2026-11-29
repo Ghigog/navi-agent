@@ -14,11 +14,11 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { Action, Decision } from '../shared/policy.js';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import type { ToolSchema } from '../prompt/types.js';
+import type { Action, Decision } from '../shared/policy.js';
 import type { SendContext, SurfaceFrame, WireEvent } from '../shared/protocol.js';
 import type { Resume, Surface } from './server.js';
 
@@ -36,6 +36,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   /** Called at the start of every turn, after the gate's budget resets. */
   onTurn?: () => void;
   query?: (name: string, args: unknown) => unknown | Promise<unknown>;
+  /** Runs before each turn, e.g. to reset the gate's write budget and relaunch failed MCP servers. */
+  beginTurn?: () => void | Promise<void>;
 };
 
 export interface Runtime {
@@ -45,6 +47,11 @@ export interface Runtime {
   emit(event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
+  /**
+   * Asks the surfaces to approve an action (the gate's `confirm`): a `confirm` event, answered by
+   * the first surface's `answer` frame. With no surface connected the answer is no.
+   */
+  confirm(action: Action, decision: Decision): Promise<boolean>;
   /**
    * The one gate every acting tool passes through. Its confirmations are `confirm` events to every
    * surface; the first `answer` wins, and the rest are told with `confirmClosed`.
@@ -99,7 +106,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         type: 'confirm',
         id,
         action: action.name,
-        app: action.app ?? '',
+        app: action.app ?? action.server ?? '',
         detail: action.detail ?? '',
         reason: decision.reason,
         ...(action.server !== undefined ? { server: action.server, tool: action.name } : {}),
@@ -125,6 +132,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       gate.beginTurn();
       deps.onTurn?.();
       try {
+        await deps.beginTurn?.();
         await conversation.send(next.text);
       } catch (err) {
         emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
@@ -225,6 +233,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     emit,
     routedTool,
+    confirm,
     gate,
     endSession: () => conversation.endSession(),
   };
