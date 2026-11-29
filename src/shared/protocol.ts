@@ -48,7 +48,11 @@ export type WireEvent =
   | Exclude<ChatEvent, { type: 'listening' }>
   | { type: 'user'; text: string; from: string }
   | { type: 'confirmClosed'; id: number; by: string }
-  | { type: 'mcp'; servers: McpServerView[] };
+  | { type: 'mcp'; servers: McpServerView[] }
+  /** Something Navi wrote for the owner to send onward (to whom, if she said). */
+  | { type: 'draft'; id: number; text: string; to?: string }
+  /** An unprompted remark. */
+  | { type: 'remark'; text: string };
 
 export type SurfaceKind = 'desktop' | 'telegram' | 'android';
 const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];
@@ -67,9 +71,14 @@ export interface HelloFrame {
   lastSeq: number;
   epoch: string;
 }
-export interface SendFrame { t: 'send'; text: string; context?: SendContext }
+/** An image sent with a message: its MIME type (`image/...`) and base64 data. */
+export interface SendImage { mime: string; data: string }
+export const MAX_SEND_IMAGES = 4;
+export interface SendFrame { t: 'send'; text: string; context?: SendContext; images?: SendImage[] }
 export interface CancelFrame { t: 'cancel'; turn?: number; halt?: boolean }
 export interface AnswerFrame { t: 'answer'; id: number; yes: boolean }
+/** The owner's answer to a draft: send it, send it edited (`text` required), or throw it away. */
+export interface DraftAnswerFrame { t: 'draft_answer'; id: number; action: 'send' | 'edit' | 'discard'; text?: string }
 export interface FeedbackFrame { t: 'feedback'; turn: number; up: boolean }
 /** Which bubble button was pressed: Thanks, Not now, Stop bringing this up. */
 export type RemarkAction = 'ack' | 'dismiss' | 'mute';
@@ -84,7 +93,7 @@ export interface ClearLogsFrame { t: 'clear_logs' }
 export interface QueryFrame { t: 'query'; id: number; name: string; args?: unknown }
 
 export type SurfaceFrame =
-  | HelloFrame | SendFrame | CancelFrame | AnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame
+  | HelloFrame | SendFrame | CancelFrame | AnswerFrame | DraftAnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame
   | AckFrame | PresenceFrame | ActivityFrame | CapsFrame | ClearLogsFrame | QueryFrame;
 
 // ── core → surface ──────────────────────────────────────────────────────────────────────────
@@ -148,6 +157,17 @@ function capabilities(x: unknown): string[] | null {
   return [...new Set(x.filter((c): c is string => str(c) && c !== ''))];
 }
 
+/** Keep image entries with an `image/` mime and non-empty data, at most MAX_SEND_IMAGES; the rest are dropped. */
+function sendImages(x: unknown): SendImage[] {
+  if (!Array.isArray(x)) return [];
+  const out: SendImage[] = [];
+  for (const i of x) {
+    if (out.length === MAX_SEND_IMAGES) break;
+    if (isObj(i) && str(i.mime) && i.mime.startsWith('image/') && str(i.data) && i.data !== '') out.push({ mime: i.mime, data: i.data });
+  }
+  return out;
+}
+
 function activityEvent(x: unknown): ActivityEvent | null {
   if (!isObj(x) || !isObj(x.app)) return null;
   const { bundleId, name } = x.app;
@@ -192,6 +212,8 @@ export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
       if (!str(f.text)) return need('text as a string');
       const frame: SendFrame = { t: 'send', text: f.text };
       if (isObj(f.context)) frame.context = f.context;
+      const images = sendImages(f.images);
+      if (images.length > 0) frame.images = images;
       return frame;
     }
     case 'cancel': {
@@ -204,6 +226,13 @@ export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
       if (!int(f.id)) return need('an integer id');
       if (!bool(f.yes)) return need('yes as true or false');
       return { t: 'answer', id: f.id, yes: f.yes };
+    case 'draft_answer': {
+      if (!int(f.id)) return need('an integer id');
+      if (f.action !== 'send' && f.action !== 'edit' && f.action !== 'discard') return need('action as send, edit or discard');
+      if (f.action !== 'edit') return { t: 'draft_answer', id: f.id, action: f.action };
+      if (!str(f.text)) return need('text when the action is edit');
+      return { t: 'draft_answer', id: f.id, action: 'edit', text: f.text };
+    }
     case 'feedback':
       if (!int(f.turn)) return need('an integer turn');
       if (!bool(f.up)) return need('up as true or false');

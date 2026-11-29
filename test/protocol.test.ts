@@ -57,6 +57,26 @@ describe('parseSurfaceFrame', () => {
     expect(isClose(parse({ t: 'query', id: 1, name: '' }))).toBe(true);
   });
 
+  it('keeps image/* entries with data on a send, drops others, and caps at four', () => {
+    const img = { mime: 'image/jpeg', data: 'AAAA' };
+    expect(parse({ t: 'send', text: 'look', images: [img, { mime: 'text/plain', data: 'x' }, { mime: 'image/png', data: '' }, 7] }))
+      .toEqual({ t: 'send', text: 'look', images: [img] });
+    expect(parse({ t: 'send', text: 'x', images: [{ mime: 'text/plain', data: 'x' }] })).toEqual({ t: 'send', text: 'x' });
+    const r = parse({ t: 'send', text: 'x', images: Array(6).fill(img) });
+    expect(!isClose(r) && r.t === 'send' && r.images?.length).toBe(4);
+  });
+
+  it('parses draft_answer; edit needs text, send and discard drop it', () => {
+    expect(parse({ t: 'draft_answer', id: 2, action: 'edit', text: 'hi' })).toEqual({ t: 'draft_answer', id: 2, action: 'edit', text: 'hi' });
+    const r = parse({ t: 'draft_answer', id: 2, action: 'edit' });
+    expect(isClose(r) && r.code).toBe(4000);
+    expect(isClose(r) && r.reason).toMatch(/text/);
+    expect(parse({ t: 'draft_answer', id: 2, action: 'send', text: 'x' })).toEqual({ t: 'draft_answer', id: 2, action: 'send' });
+    expect(parse({ t: 'draft_answer', id: 2, action: 'discard' })).toEqual({ t: 'draft_answer', id: 2, action: 'discard' });
+    expect(parse({ t: 'draft_answer', id: 2, action: 'nope' })).toMatchObject({ code: 4000 });
+    expect(parse({ t: 'draft_answer', id: 'x', action: 'send' })).toMatchObject({ code: 4000 });
+  });
+
   it('parses activity and rejects a malformed one', () => {
     const event = { app: { bundleId: 'com.x', name: 'X' }, at: 5 };
     expect(parse({ t: 'activity', event: { ...event, extra: 1 } })).toEqual({ t: 'activity', event });
