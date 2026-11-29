@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { createBridge, AWAY_LIGHT, DIMMED_OPACITY } from '../src/renderer/android-fairy.js';
+
+function setup() {
+  const calls: string[] = [];
+  const tints: unknown[] = [];
+  const emojis: string[] = [];
+  const lights: unknown[] = [];
+  const rates: number[][] = [];
+  const canvas = { style: { opacity: '' } };
+  const bridge = createBridge({
+    fairy: {
+      setTint: (c) => tints.push(c),
+      setStatusLight: (l) => lights.push(l),
+      setPointer: () => {},
+      showEmoji: (c) => emojis.push(c),
+    },
+    loop: {
+      start: () => calls.push('start'),
+      stop: () => calls.push('stop'),
+      markActive: () => calls.push('active'),
+      setRates: (i, a) => rates.push([i, a]),
+    },
+    canvas,
+  });
+  const emotion = (emotion: string, tint = { r: 1, g: 2, b: 3 }) =>
+    bridge.event(JSON.stringify({ type: 'emotion', emotion, tint }));
+  return { bridge, calls, tints, emojis, lights, rates, canvas, emotion };
+}
+
+describe('android fairy bridge', () => {
+  it('passes the event tint straight to the fairy', () => {
+    const t = setup();
+    t.emotion('happiness', { r: 10, g: 20, b: 30 });
+    expect(t.tints).toEqual([{ r: 10, g: 20, b: 30 }]);
+  });
+
+  it('floats an emoji only when the emotion changes, not for the first reading', () => {
+    const t = setup();
+    t.emotion('serenity');
+    expect(t.emojis).toEqual([]);
+    t.emotion('happiness');
+    expect(t.emojis).toHaveLength(1);
+    t.emotion('happiness');
+    expect(t.emojis).toHaveLength(1);
+  });
+
+  it('dims with a grey light away from core and restores on live', () => {
+    const t = setup();
+    expect(t.canvas.style.opacity).toBe(DIMMED_OPACITY);
+    t.bridge.linkState('live');
+    expect(t.canvas.style.opacity).toBe('1');
+    expect(t.lights.at(-1)).toBeNull();
+    t.bridge.linkState('reconnecting');
+    expect(t.canvas.style.opacity).toBe('0.45');
+    expect(t.lights.at(-1)).toEqual(AWAY_LIGHT);
+    t.bridge.linkState('live');
+    expect(t.canvas.style.opacity).toBe('1');
+  });
+
+  it('runs at the idle rate only while not live', () => {
+    const t = setup();
+    t.bridge.rates(10, 40);
+    expect(t.rates.at(-1)).toEqual([10, 10]);
+    t.bridge.linkState('live');
+    expect(t.rates.at(-1)).toEqual([10, 40]);
+  });
+
+  it('drives the working light on start and done, but grey wins while away', () => {
+    const t = setup();
+    t.bridge.linkState('live');
+    t.bridge.event('{"type":"start"}');
+    expect(t.lights.at(-1)).toMatchObject({ pulsing: true });
+    t.bridge.event('{"type":"done"}');
+    expect(t.lights.at(-1)).toBeNull();
+    t.bridge.linkState('connecting');
+    t.bridge.event('{"type":"start"}');
+    expect(t.lights.at(-1)).toEqual(AWAY_LIGHT);
+  });
+
+  it('stops the loop while hidden and starts it again when shown', () => {
+    const t = setup();
+    t.bridge.visible(false);
+    expect(t.calls).toEqual(['stop']);
+    t.bridge.linkState('live');
+    t.emotion('happiness');
+    t.bridge.visible(false);
+    expect(t.calls).toEqual(['stop']); // no wake-ups, no second stop
+    t.bridge.visible(true);
+    expect(t.calls).toEqual(['stop', 'start', 'active']);
+  });
+
+  it('ignores malformed events', () => {
+    const t = setup();
+    expect(() => t.bridge.event('not json')).not.toThrow();
+  });
+});
