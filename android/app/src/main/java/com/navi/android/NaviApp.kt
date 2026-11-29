@@ -6,7 +6,6 @@ import com.navi.android.core.CoreLink
 import com.navi.android.core.Event
 import com.navi.android.core.LinkState
 import com.navi.android.core.PrefsResumeStore
-import com.navi.android.core.SurfaceFrame
 import com.navi.android.core.ToolHost
 import com.navi.android.overlay.Box
 import com.navi.android.overlay.Vec
@@ -75,9 +74,6 @@ class NaviApp : Application() {
             onState = { s, r -> linkState = s; stateListeners.forEach { it(s, r) } },
         ).also { it.start() }
     }
-
-    /** Send a frame to core if connected; dropped otherwise. */
-    fun send(frame: SurfaceFrame) { link?.send(frame) }
 
     @Synchronized
     fun disconnect() {
