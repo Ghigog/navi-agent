@@ -24,11 +24,31 @@ export interface Close {
   reason: string;
 }
 
+/** One env or header entry as a surface sees it: the value is always blank, `hasValue` says whether one is stored. */
+export interface McpSecretView { key: string; value: ''; hasValue: boolean }
+
+/** An MCP server as surfaces see it: its config with every secret blanked, plus live status. */
+export interface McpServerView {
+  name: string;
+  transport: 'stdio' | 'http';
+  command?: string;
+  args: string[];
+  url?: string;
+  enabled: boolean;
+  env: McpSecretView[];
+  headers: McpSecretView[];
+  state: 'connecting' | 'connected' | 'failed' | 'off';
+  tools: number;
+  /** `connecting`, `connected (3 tools)`, `failed: reason` or `off`. */
+  text: string;
+}
+
 /** `listening` is the desktop's local mic state, never core's; two members are new (ADR § 3). */
 export type WireEvent =
   | Exclude<ChatEvent, { type: 'listening' }>
   | { type: 'user'; text: string; from: string }
-  | { type: 'confirmClosed'; id: number; by: string };
+  | { type: 'confirmClosed'; id: number; by: string }
+  | { type: 'mcp'; servers: McpServerView[] };
 
 export type SurfaceKind = 'desktop' | 'telegram' | 'android';
 const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];

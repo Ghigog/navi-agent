@@ -9,17 +9,20 @@
 import { lastPrompt } from '../prompt/inspector.js';
 import { deleteNote } from '../shared/notes.js';
 import { forget, recall, remember } from '../shared/memory.js';
-import type { EmotionStore, MemoryStore, NotesStore } from './stores/index.js';
+import type { McpManager } from './mcp/index.js';
+import { mergeSave, toViews } from './mcp/view.js';
+import type { EmotionStore, McpStore, MemoryStore, NotesStore } from './stores/index.js';
 
 export interface QueryStores {
   memory: MemoryStore;
   notes: NotesStore;
   emotion: EmotionStore;
-  /** The MCP servers' status, for the settings window. */
-  mcpStatus?: () => unknown;
+  /** Optional: a core without MCP answers no `mcp:` queries. */
+  mcp?: { store: McpStore; manager: McpManager };
 }
 
-export function createQueries({ memory, notes, emotion, mcpStatus }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, mcp }: QueryStores): (name: string, args: unknown) => unknown {
+  const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   return (name, args) => {
     switch (name) {
       case 'memory:get': return memory.load();
@@ -37,7 +40,17 @@ export function createQueries({ memory, notes, emotion, mcpStatus }: QueryStores
         return notes.load();
       case 'emotion:get': return emotion.load();
       case 'emotion:reset': return emotion.reset();
-      case 'mcp:status': return mcpStatus?.() ?? [];
+      case 'mcp:list': return list();
+      case 'mcp:save': {
+        if (!mcp) throw new Error('This core has no MCP.');
+        mcp.store.save(mergeSave(mcp.store.load(), args));
+        return mcp.manager.sync(mcp.store.load()).then(list);
+      }
+      case 'mcp:remove': {
+        if (!mcp) throw new Error('This core has no MCP.');
+        if (typeof args === 'string') mcp.store.save(mcp.store.load().filter((c) => c.name !== args));
+        return mcp.manager.sync(mcp.store.load()).then(list);
+      }
       case 'prompt:last': return lastPrompt();
       default: throw new Error(`Core does not know the query ${name}.`);
     }

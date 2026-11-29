@@ -10,18 +10,18 @@ import { createProvider } from '../agent/client.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
 import { ToolRegistry } from '../agent/tools.js';
-import { createGate, type Gate } from '../main/gate.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, searchNotes, upcoming } from '../shared/notes.js';
 import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
-import { createMcpManager, type McpManager } from './mcp/index.js';
+import { createMcpManager } from './mcp/index.js';
+import { toViews } from './mcp/view.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
-import { createEmotionStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
+import { createEmotionStore, createMcpStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
 export const SHUTDOWN_MS = 10_000;
@@ -41,11 +41,10 @@ async function main(): Promise<void> {
   const emotion = createEmotionStore(dir);
   const memoryStore = createMemoryStore(dir);
   const notesStore = createNotesStore(dir);
+  const mcpStore = createMcpStore(dir);
 
   const registry = new ToolRegistry();
   let reminders: ReturnType<typeof createReminders> | null = null;
-  let gate: Gate | null = null;
-  let mcp: McpManager | null = null;
 
   for (const tool of createNoteTools({
     save: (text, tags) => {
@@ -73,16 +72,21 @@ async function main(): Promise<void> {
     },
   })) registry.register(tool);
 
-  const runtime = createRuntime({
+  // The manager needs the runtime's gate and the runtime needs the manager's queries: tie them late.
+  let runtime!: ReturnType<typeof createRuntime>;
+  const mcp = createMcpManager({
+    registry,
+    gate: { attempt: (action) => runtime.gate.attempt(action) },
+    onStatus: (statuses) => runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) }),
+  });
+
+  runtime = createRuntime({
     settings: settings.load,
     createProvider,
     registry,
     emotion,
-    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, mcpStatus: () => mcp?.status() ?? [] }),
-    beginTurn: async () => {
-      gate?.beginTurn();
-      await mcp?.beginTurn();
-    },
+    onTurn: () => { void mcp.beginTurn(); },
+    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, mcp: { store: mcpStore, manager: mcp } }),
     memory: {
       recall: (query) => {
         const result = recall(memoryStore.load(), query);
@@ -92,26 +96,6 @@ async function main(): Promise<void> {
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },
       prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked)); },
     },
-  });
-
-  // The NAV-91 gate for MCP tools. Approval is a core event any surface can answer.
-  gate = createGate({
-    allowedApps: () => settings.load().allowedApps.split(',').map((a) => a.trim()).filter((a) => a !== ''),
-    confirm: runtime.confirm,
-    onAudit: (entry) => log(`action: ${entry.verdict} ${entry.action.name} ${entry.reason}`),
-  });
-  if (settings.load().halted) gate.halt();
-  const manager = createMcpManager({
-    registry,
-    gate,
-    onStatus: (all) => {
-      for (const s of all) log(`navi-core: mcp ${s.name}: ${s.text}`);
-    },
-  });
-  mcp = manager;
-  // Not awaited: a slow server must not hold up the socket. Failures show as that server's status.
-  void manager.sync(settings.load().mcpServers).catch((err: unknown) => {
-    log(`navi-core: mcp: ${err instanceof Error ? err.message : String(err)}`);
   });
 
   for (const { schema, needs } of DESKTOP_TOOLS) registry.register(runtime.routedTool(schema, needs));
@@ -130,6 +114,7 @@ async function main(): Promise<void> {
     log,
   });
   reminders.start();
+  void mcp.sync(mcpStore.load());
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {
@@ -138,7 +123,7 @@ async function main(): Promise<void> {
     log(`navi-core: ${signal}, shutting down`);
     reminders?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
-    await mcp?.close();
+    await mcp.close();
     await server.close();
     process.exit(0);
   };

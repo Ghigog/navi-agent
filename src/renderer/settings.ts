@@ -26,6 +26,7 @@ import type { AmbientSnapshot } from '../shared/ambient-log.js';
 import type { OutcomeLog } from '../shared/outcome-log.js';
 
 import type { PromptRecord } from '../prompt/inspector.js';
+import type { McpServerView } from '../shared/protocol.js';
 import type { SettingsView } from '../shared/settings.js';
 
 declare global {
@@ -44,7 +45,6 @@ declare global {
       memoryReset(): Promise<Memory>;
       notes(): Promise<Notes>;
       noteDelete(id: string): Promise<Notes>;
-      mcpStatus(): Promise<{ name: string; text: string }[]>;
       policyLog(): Promise<AuditEntry[]>;
       policyHalted(): Promise<boolean>;
       policyResume(): Promise<boolean>;
@@ -57,6 +57,10 @@ declare global {
       outcomesUnmuteSubject(subject: string): Promise<OutcomeLog>;
       outcomesUnmuteActivity(activity: string): Promise<OutcomeLog>;
       outcomesMuteActivity(activity: string): Promise<OutcomeLog>;
+      mcpList(): Promise<McpServerView[]>;
+      mcpSave(server: Record<string, unknown>): Promise<McpServerView[]>;
+      mcpRemove(name: string): Promise<McpServerView[]>;
+      onMcpServers(cb: (servers: McpServerView[]) => void): void;
       emotion(): Promise<string>;
       resetEmotion(): Promise<string>;
       copy(text: string): Promise<void>;
@@ -507,32 +511,6 @@ resumeButton.addEventListener('click', async () => {
   renderHalted((await window.naviSettings?.policyResume()) ?? false);
   flashSaved();
 });
-const mcpList = $('mcp-servers');
-
-async function loadMcp(): Promise<void> {
-  mcpList.replaceChildren();
-  let servers: { name: string; text: string }[] = [];
-  let error = '';
-  try {
-    servers = (await window.naviSettings?.mcpStatus()) ?? [];
-  } catch {
-    error = 'Could not reach the core to ask.';
-  }
-  if (error !== '' || servers.length === 0) {
-    const empty = document.createElement('div');
-    empty.textContent = error || 'None configured.';
-    mcpList.append(empty);
-    return;
-  }
-  for (const server of servers) {
-    const line = document.createElement('div');
-    line.textContent = `${server.name}: ${server.text}`;
-    mcpList.append(line);
-  }
-}
-
-$('refresh-mcp').addEventListener('click', () => void loadMcp());
-void loadMcp();
 
 $('refresh-log').addEventListener('click', () => void loadPolicy());
 
@@ -597,6 +575,174 @@ for (const [el, key] of [
     if (minutes !== null) void save({ [key]: minutes });
   });
 }
+
+// ---------------------------------------------------------------------------
+// MCP servers (EPIC-6): rows with live status, and one inline add/edit form.
+// ---------------------------------------------------------------------------
+
+const mcpList = $('mcp-list');
+const mcpForm = $('mcp-form');
+const mcpName = $<HTMLInputElement>('mcp-name');
+const mcpTransport = $<HTMLSelectElement>('mcp-transport');
+const mcpCommand = $<HTMLInputElement>('mcp-command');
+const mcpArgs = $<HTMLInputElement>('mcp-args');
+const mcpUrl = $<HTMLInputElement>('mcp-url');
+const mcpEnv = $<HTMLTextAreaElement>('mcp-env');
+const mcpEnabled = $<HTMLInputElement>('mcp-enabled');
+const mcpFormNote = $('mcp-form-note');
+let mcpServers: McpServerView[] = [];
+let mcpEditing: McpServerView | null = null;
+
+/** The status line the user reads; `text` from core is lower-case plumbing. */
+export function mcpStatusText(s: McpServerView): string {
+  if (!s.enabled || s.state === 'off') return 'Off';
+  if (s.state === 'connecting') return 'Connecting…';
+  if (s.state === 'connected') return `Connected · ${s.tools} ${s.tools === 1 ? 'tool' : 'tools'}`;
+  const reason = s.text.replace(/^failed:\s*/i, '');
+  return `Failed: ${reason}`;
+}
+
+function renderMcp(servers: McpServerView[]): void {
+  mcpServers = servers;
+  mcpList.replaceChildren(
+    ...servers.map((s) => {
+      const row = document.createElement('div');
+      row.className = 'row mcp-row';
+      const name = document.createElement('span');
+      name.className = 'mcp-name';
+      name.textContent = s.name;
+      const status = document.createElement('span');
+      status.className = `mcp-status${s.state === 'failed' && s.enabled ? ' failed' : ''}`;
+      status.textContent = mcpStatusText(s);
+      const toggle = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = s.enabled;
+      box.addEventListener('change', async () => {
+        box.disabled = true;
+        try {
+          renderMcp(await window.naviSettings!.mcpSave(mcpPayload(s, box.checked)));
+        } catch {
+          box.checked = s.enabled;
+          box.disabled = false;
+        }
+      });
+      toggle.append(box, 'On');
+      const edit = document.createElement('button');
+      edit.className = 'plain';
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => openMcpForm(s));
+      const remove = document.createElement('button');
+      remove.className = 'plain danger';
+      remove.type = 'button';
+      remove.dataset['armed'] = 'false';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (remove.dataset['armed'] !== 'true') {
+          remove.dataset['armed'] = 'true';
+          remove.textContent = 'Really remove?';
+          return;
+        }
+        renderMcp(await window.naviSettings!.mcpRemove(s.name));
+      });
+      row.append(name, status, toggle, edit, remove);
+      return row;
+    }),
+  );
+}
+// Any click elsewhere disarms a half-confirmed Remove, as the other danger buttons do.
+document.addEventListener('click', () => {
+  for (const b of mcpList.querySelectorAll<HTMLButtonElement>('button.danger')) {
+    b.dataset['armed'] = 'false';
+    b.textContent = 'Remove';
+  }
+});
+
+/** A save payload for an existing server with only `enabled` changed; blank secrets keep their stored values. */
+function mcpPayload(s: McpServerView, enabled: boolean): Record<string, unknown> {
+  const blank = (xs: McpServerView['env']): Record<string, string> => Object.fromEntries(xs.map((x) => [x.key, '']));
+  return {
+    name: s.name,
+    transport: s.transport,
+    ...(s.command === undefined ? {} : { command: s.command }),
+    args: s.args,
+    ...(s.url === undefined ? {} : { url: s.url }),
+    env: blank(s.env),
+    headers: blank(s.headers),
+    enabled,
+  };
+}
+
+const showMcpTransport = (): void => {
+  const http = mcpTransport.value === 'http';
+  mcpCommand.hidden = http;
+  mcpArgs.hidden = http;
+  mcpUrl.hidden = !http;
+  mcpEnv.placeholder = http ? 'One Header=value per line' : 'One KEY=value per line';
+};
+mcpTransport.addEventListener('change', showMcpTransport);
+
+function openMcpForm(s: McpServerView | null): void {
+  mcpEditing = s;
+  mcpName.value = s?.name ?? '';
+  mcpName.disabled = s !== null;
+  mcpTransport.value = s?.transport ?? 'stdio';
+  mcpCommand.value = s?.command ?? '';
+  mcpArgs.value = (s?.args ?? []).join(' ');
+  mcpUrl.value = s?.url ?? '';
+  // Values never come back: a stored secret shows as a blank placeholder and a blank keeps it.
+  const secrets = s ? (s.transport === 'http' ? s.headers : s.env) : [];
+  mcpEnv.value = secrets.map((x) => `${x.key}=`).join('\n');
+  mcpEnv.placeholder = secrets.some((x) => x.hasValue)
+    ? 'set — leave blank to keep'
+    : mcpTransport.value === 'http' ? 'One Header=value per line' : 'One KEY=value per line';
+  mcpEnabled.checked = s?.enabled ?? true;
+  mcpFormNote.textContent = '';
+  showMcpTransport();
+  if (secrets.some((x) => x.hasValue)) mcpEnv.placeholder = 'set — leave blank to keep';
+  mcpForm.hidden = false;
+  (s ? mcpCommand : mcpName).focus();
+}
+const closeMcpForm = (): void => {
+  mcpForm.hidden = true;
+  mcpEditing = null;
+};
+
+/** `KEY=value` lines to a map. A line without `=` is ignored; a blank value keeps a stored secret. */
+function parseKeyValues(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split('\n')) {
+    const i = line.indexOf('=');
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return out;
+}
+
+$('mcp-add').addEventListener('click', () => openMcpForm(null));
+$('mcp-cancel').addEventListener('click', closeMcpForm);
+$('mcp-save').addEventListener('click', async () => {
+  const http = mcpTransport.value === 'http';
+  const pairs = parseKeyValues(mcpEnv.value);
+  const server: Record<string, unknown> = {
+    name: mcpName.value.trim(),
+    transport: mcpTransport.value,
+    ...(http
+      ? { url: mcpUrl.value.trim(), headers: pairs, env: {} }
+      : { command: mcpCommand.value.trim(), args: mcpArgs.value.split(/\s+/).filter(Boolean), env: pairs, headers: {} }),
+    enabled: mcpEnabled.checked,
+  };
+  try {
+    renderMcp(await window.naviSettings!.mcpSave(server));
+    closeMcpForm();
+  } catch (err) {
+    mcpFormNote.textContent = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'Could not save.';
+  }
+});
+
+window.naviSettings?.onMcpServers(renderMcp);
+void window.naviSettings?.mcpList().then(renderMcp).catch(() => undefined);
 
 const ambientDelete = $<HTMLButtonElement>('ambient-delete');
 const disarmAmbientDelete = (): void => {
