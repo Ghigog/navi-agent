@@ -18,7 +18,8 @@ import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import { NEUTRAL } from '../src/shared/emotion.js';
 import { BUSY_MESSAGE, MAX_QUEUED, createRuntime } from '../src/core/runtime.js';
 import { createCoreServer, type CoreServer } from '../src/core/server.js';
-import { createEmotionStore } from '../src/core/stores/index.js';
+import { createEmotionStore, createMemoryStore, createNotesStore } from '../src/core/stores/index.js';
+import { createQueries } from '../src/core/queries.js';
 import type { CoreFrame, EventFrame } from '../src/shared/protocol.js';
 
 const TOKEN = 'integration-token';
@@ -87,6 +88,7 @@ async function startCore(seed?: (dir: string) => void) {
     createProvider,
     registry: new ToolRegistry(),
     emotion,
+    query: createQueries({ memory: createMemoryStore(dir), notes: createNotesStore(dir), emotion }),
     memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
   });
   server = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
@@ -167,5 +169,22 @@ describe('navi-core runtime over a socket', () => {
     await a.until(() => a.events().filter((f) => f.event.type === 'done').length === MAX_QUEUED + 1);
     const users = a.events().flatMap((f) => (f.event.type === 'user' ? [f.event.text] : []));
     expect(users).toEqual(['message 0', 'message 1', 'message 2', 'message 3']);
+  });
+
+  it('answers a query with core\'s own data, and a failed reply for one it does not know', async () => {
+    await startCore();
+    const surface = await connect();
+    await surface.until(() => surface.events().length >= 2);
+
+    surface.ws.send(JSON.stringify({ t: 'query', id: 7, name: 'memory:remember', args: 'she likes tea' }));
+    surface.ws.send(JSON.stringify({ t: 'query', id: 8, name: 'emotion:get' }));
+    surface.ws.send(JSON.stringify({ t: 'query', id: 9, name: 'nope' }));
+    const replies = () => surface.frames.filter((f): f is Extract<CoreFrame, { t: 'reply' }> => f.t === 'reply');
+    await surface.until(() => replies().length === 3);
+
+    const byId = (id: number) => replies().find((r) => r.id === id)!;
+    expect(JSON.stringify(byId(7).data)).toContain('she likes tea');
+    expect(byId(8)).toMatchObject({ ok: true, data: { loveScore: NEUTRAL.loveScore } });
+    expect(byId(9)).toMatchObject({ ok: false });
   });
 });

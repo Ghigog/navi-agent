@@ -41,9 +41,6 @@ import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
 import { clear as clearCalendarCache, load as loadCalendarCache, save as saveCalendarCache } from './calendar-cache-store.js';
 import { clear as clearLeaveBy, load as loadLeaveBy, save as saveLeaveBy } from './leave-by-store.js';
 import { leaveByMessage, reconcileLeaveByNotes } from '../shared/leave-by.js';
-import { load as loadEmotion, reset as resetEmotion } from './emotion-store.js';
-import { load as loadMemory, reset as resetMemory, save as saveMemory } from './memory-store.js';
-import { load as loadNotes, save as saveNotes } from './notes-store.js';
 import { load as loadOutcomeLog, save as saveOutcomeLog } from './outcome-log-store.js';
 import { EMPTY_OUTCOME_LOG, isMuted, muteActivity, muteSubject, recordOutcome, unmuteActivity, unmuteSubject, type OutcomeLog } from '../shared/outcome-log.js';
 import { createReminders, type Reminders } from './reminders.js';
@@ -68,8 +65,6 @@ import {
   type AmbientSnapshot,
   type JudgementLogEntry,
 } from '../shared/ambient-log.js';
-import { deleteNote } from '../shared/notes.js';
-import { forget, recall, remember } from '../shared/memory.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
@@ -78,8 +73,7 @@ import { startHelper, type HelperHandle } from './helper.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
-import { lastPrompt } from '../prompt/inspector.js';
-import { describe, tintFor } from '../shared/emotion.js';
+import { describe, NEUTRAL, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
 /**
@@ -116,6 +110,10 @@ let speaker: Speaker | null = null;
 let link: CoreLink | null = null;
 let core: ResolvedCore | null = null;
 let coreStopped = false;
+
+/** Ask core for what it holds. Rejects while the link is not live. */
+const askCore = <T = unknown>(name: string, args?: unknown): Promise<T> =>
+  link ? link.query<T>(name, args) : Promise.reject(new Error('Core is not connected.'));
 let leaveByReminders: Reminders | null = null;
 let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
@@ -365,9 +363,8 @@ app.whenReady().then(() => {
   // She wakes up in the colour she was left in, at the frame rates that were configured, until
   // core's own emotion event says otherwise. Sent once the renderer is listening — before that
   // the fairy draws in its neutral colour at the default rates and would keep both.
-  const emotion = loadEmotion();
   win.webContents.once('did-finish-load', () => {
-    win?.webContents.send('tint', tintFor(emotion));
+    win?.webContents.send('tint', tintFor(NEUTRAL));
     sendRates(current);
   });
 
@@ -642,10 +639,24 @@ app.whenReady().then(() => {
     // asked for it — is exactly the speculative work this repo's own working agreements avoid.
     // `screen: ''` renders as "(nothing captured)" (`judgementPrompt`) and the judgement proceeds
     // on the calendar and memory facts alone.
+    // What she remembers and how she feels live in core. Without it there is nothing true to say.
+    let remembered: string[];
+    let feeling: EmotionState;
+    try {
+      [remembered, feeling] = await Promise.all([
+        askCore<string[]>('memory:recall', event.app.name),
+        askCore<EmotionState>('emotion:get'),
+      ]);
+    } catch {
+      judgementLog = recordJudgement(judgementLog, {
+        at: now, facts, outcome: 'unavailable', reason: "Core isn't reachable.", remark: null,
+      });
+      return;
+    }
     const result = await judge({
       client,
       model: s.openaiModel,
-      input: { facts, memory: recall(loadMemory(), event.app.name).lines, screen: '', emotion: loadEmotion() },
+      input: { facts, memory: remembered, screen: '', emotion: feeling },
     });
 
     if (!result.available) {
@@ -739,8 +750,8 @@ app.whenReady().then(() => {
   leaveByReminders = createReminders({
     read: loadLeaveBy,
     write: (next) => saveLeaveBy(next),
-    fire: (due) => {
-      const emotion = loadEmotion().emotion;
+    fire: async (due) => {
+      const emotion = await askCore<EmotionState>('emotion:get').then((state) => state.emotion, () => NEUTRAL.emotion);
       const said = due.map((note) => ({ note, text: leaveByMessage(emotion, note.text) }));
       for (const { text } of said) {
         // Same path as NAV-100's reminders: kept in the transcript, never steals focus (NAV-112).
@@ -762,34 +773,19 @@ app.whenReady().then(() => {
   // Picks up anything already in a cache loaded from a previous session that was never armed.
   saveLeaveBy(reconcileLeaveByNotes(loadCalendarCache(), loadLeaveBy(), Date.now()));
 
-  /** The memory viewer (NAV-93): anything she remembers, the user can see and remove. */
-  ipcMain.handle('memory:get', () => loadMemory());
-  ipcMain.handle('memory:forget', (_e, id: unknown) => {
-    if (typeof id === 'string') saveMemory(forget(loadMemory(), id));
-    return loadMemory();
-  });
-  ipcMain.handle('memory:remember', (_e, text: unknown) => {
-    if (typeof text === 'string' && text.trim() !== '') saveMemory(remember(loadMemory(), text));
-    return loadMemory();
-  });
-  ipcMain.handle('memory:reset', () => resetMemory());
-
   /**
-   * Notes in the viewer alongside memory (NAV-100). No reset: these are the user's own words,
-   * so they go one at a time and deliberately, never with a single button.
+   * The Settings viewers read core's own data over the socket (ADR 0002 § 3, `query`): the memory
+   * viewer (NAV-93), notes (NAV-100, no reset — they are the user's own words, removed one at a
+   * time), the emotion line and the last prompt (NAV-35). Each handler just forwards to core.
    */
-  ipcMain.handle('notes:get', () => loadNotes());
-  ipcMain.handle('notes:delete', (_e, id: unknown) => {
-    if (typeof id === 'string') saveNotes(deleteNote(loadNotes(), id));
-    return loadNotes();
-  });
-
-  ipcMain.handle('prompt:last', () => lastPrompt());
-  ipcMain.handle('emotion:get', () => describe(loadEmotion()));
-  ipcMain.handle('emotion:reset', () => {
-    const state = resetEmotion();
-    return describe(state);
-  });
+  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last']) {
+    ipcMain.handle(name, () => askCore(name));
+  }
+  for (const name of ['memory:forget', 'memory:remember', 'notes:delete']) {
+    ipcMain.handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
+  }
+  ipcMain.handle('emotion:get', async () => describe(await askCore<EmotionState>('emotion:get')));
+  ipcMain.handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
   ipcMain.handle('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);
   });

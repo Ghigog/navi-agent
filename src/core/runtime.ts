@@ -30,6 +30,8 @@ export const CALL_DEADLINE_MS = 120_000;
 export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   now?: () => number;
   callDeadlineMs?: number;
+  /** Answers a surface's `query` (memory, notes, emotion, last prompt). Throwing becomes a failed reply. */
+  query?: (name: string, args: unknown) => unknown | Promise<unknown>;
 };
 
 export interface Runtime {
@@ -108,10 +110,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
           : { content: frame.reason ?? 'The tool failed.', isError: true });
         return;
       }
+      case 'query': return void answerQuery(surface, frame.id, frame.name, frame.args);
       case 'cancel': return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
       // answer, ack, presence, activity, caps, clear_logs: later tickets.
       default: return;
+    }
+  }
+
+  async function answerQuery(surface: Surface, id: number, name: string, args: unknown): Promise<void> {
+    try {
+      if (!deps.query) throw new Error('This core answers no queries.');
+      surface.send({ t: 'reply', id, ok: true, data: await deps.query(name, args) });
+    } catch (err) {
+      surface.send({ t: 'reply', id, ok: false, reason: err instanceof Error ? err.message : String(err) });
     }
   }
 

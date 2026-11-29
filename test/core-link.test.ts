@@ -47,6 +47,27 @@ function make(store: { point: ResumePoint | null }, extra: Record<string, unknow
 }
 
 describe('core link', () => {
+  it('resolves a query with core\'s reply, rejects a failed one, and rejects when not live', async () => {
+    make({ point: null });
+    await expect(link!.query('memory:get')).rejects.toThrow('not connected');
+    await until(() => peers.length === 1);
+    peers[0]!.send(okFrame());
+    await until(() => received.length >= 1);
+    await new Promise((r) => setTimeout(r, 20));
+
+    const ok = link!.query('memory:recall', 'x');
+    await until(() => received.some((f) => f.t === 'query'));
+    const q = received.find((f) => f.t === 'query')!;
+    expect(q).toMatchObject({ name: 'memory:recall', args: 'x' });
+    peers[0]!.send(JSON.stringify({ t: 'reply', id: q.id, ok: true, data: ['a'] }));
+    await expect(ok).resolves.toEqual(['a']);
+
+    const bad = link!.query('nope');
+    await until(() => received.filter((f) => f.t === 'query').length === 2);
+    peers[0]!.send(JSON.stringify({ t: 'reply', id: received.filter((f) => f.t === 'query')[1]!.id, ok: false, reason: 'unknown' }));
+    await expect(bad).rejects.toThrow('unknown');
+  });
+
   it('opens with hello carrying token and lastSeq, then acks events in order', async () => {
     const store = { point: { lastSeq: 5, epoch: 'e1' } as ResumePoint | null };
     const { events, states } = make(store);

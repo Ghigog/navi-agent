@@ -16,6 +16,7 @@ import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/mem
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
+import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import { createEmotionStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
@@ -73,6 +74,7 @@ async function main(): Promise<void> {
     createProvider,
     registry,
     emotion,
+    query: createQueries({ memory: memoryStore, notes: notesStore, emotion }),
     memory: {
       recall: (query) => {
         const result = recall(memoryStore.load(), query);
