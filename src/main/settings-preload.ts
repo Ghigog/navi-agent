@@ -40,6 +40,13 @@ contextBridge.exposeInMainWorld('naviSettings', {
   outcomesUnmuteSubject: (subject: string) => ipcRenderer.invoke('outcomes:unmuteSubject', subject),
   outcomesUnmuteActivity: (activity: string) => ipcRenderer.invoke('outcomes:unmuteActivity', activity),
   outcomesMuteActivity: (activity: string) => ipcRenderer.invoke('outcomes:muteActivity', activity),
+  /** MCP servers (EPIC-6): list, add or edit, remove — core answers with the fresh list. Secrets come back blank. */
+  mcpList: () => ipcRenderer.invoke('mcp:list'),
+  mcpSave: (server: Record<string, unknown>) => ipcRenderer.invoke('mcp:save', server),
+  mcpRemove: (name: string) => ipcRenderer.invoke('mcp:remove', name),
+  onMcpServers: (cb: (servers: unknown) => void) => {
+    ipcRenderer.on('mcp:servers', (_e, servers: unknown) => cb(servers));
+  },
   emotion: () => ipcRenderer.invoke('emotion:get'),
   resetEmotion: () => ipcRenderer.invoke('emotion:reset'),
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
