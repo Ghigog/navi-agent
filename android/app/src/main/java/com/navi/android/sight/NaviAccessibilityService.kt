@@ -69,6 +69,7 @@ class NaviAccessibilityService : AccessibilityService() {
         val label = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
         } catch (e: Exception) { pkg }
+        app.foregroundPackage = pkg
         observer.onForeground(AppInfo(pkg, label), System.currentTimeMillis())
         ui.removeCallbacks(tick)
         ui.postDelayed(tick, TICK_MS)
