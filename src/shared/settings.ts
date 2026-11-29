@@ -13,6 +13,14 @@ export interface Settings {
   openaiModel: string;
 
   /**
+   * Where navi-core lives (ADR 0002 §3): a ws:// address. The default is this machine's own
+   * core; point it at the NUC or any server to make the fairy theirs.
+   */
+  coreUrl: string;
+  /** The token the core's handshake wants. Stays in the main process, like the API key. */
+  coreToken: string;
+
+  /**
    * Model for the sentiment classification call (emotions.md §4.4). Empty means "use whatever
    * model this turn is using" — a separate small one is faster, since it runs before every
    * reply, but it must not be a second thing to configure before Navi works at all.
@@ -125,6 +133,8 @@ export const DEFAULTS: Settings = {
   ollamaModel: 'llama3.2:3b',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
+  coreUrl: 'ws://127.0.0.1:7420',
+  coreToken: '',
   sentimentModel: '',
   personality: '',
   systemPrompt: '',
@@ -161,6 +171,16 @@ export const FPS_MAX = 120;
 export const SPEED_MIN = 0.5;
 export const SPEED_MAX = 2;
 
+/** A core address is a ws:// URL with a host. Anything else is not somewhere a socket can go. */
+export const isCoreUrl = (value: string): boolean => {
+  if (!/^ws:\/\//i.test(value)) return false;
+  try {
+    return new URL(value).hostname !== '';
+  } catch {
+    return false;
+  }
+};
+
 const fps = (value: number, fallback: number): number =>
   Number.isFinite(value) ? Math.min(FPS_MAX, Math.max(FPS_MIN, Math.round(value))) : fallback;
 
@@ -193,6 +213,7 @@ export function coerce(stored: unknown): Settings {
   // typeof is not enough for these: 'banana' is as much a string as 'ollama' is, and the
   // provider seam would quietly fall through to Ollama rather than say so.
   if (!PROVIDERS.includes(out.provider)) out.provider = DEFAULTS.provider;
+  if (!isCoreUrl(out.coreUrl)) out.coreUrl = DEFAULTS.coreUrl;
   out.idleFps = fps(out.idleFps, DEFAULTS.idleFps);
   out.activeFps = fps(out.activeFps, DEFAULTS.activeFps);
   // A zero here divides into piper's length_scale; a negative one reverses nothing and confuses
@@ -232,6 +253,8 @@ export function applyUpdate(current: Settings, patch: unknown): Settings {
     for (const [key, value] of Object.entries(patch)) {
       if (!(key in DEFAULTS)) continue;
       if (typeof value !== typeof DEFAULTS[key as keyof Settings]) continue;
+      // A mistyped address costs the edit, not the working one.
+      if (key === 'coreUrl' && !isCoreUrl((value as string).trim())) continue;
       merged[key] = value;
     }
   }
@@ -248,11 +271,13 @@ export function applyUpdate(current: Settings, patch: unknown): Settings {
 export interface SettingsView {
   settings: Settings;
   hasOpenaiApiKey: boolean;
+  hasCoreToken: boolean;
 }
 
 export function view(settings: Settings): SettingsView {
   return {
-    settings: { ...settings, openaiApiKey: '' },
+    settings: { ...settings, openaiApiKey: '', coreToken: '' },
     hasOpenaiApiKey: settings.openaiApiKey !== '',
+    hasCoreToken: settings.coreToken !== '',
   };
 }
