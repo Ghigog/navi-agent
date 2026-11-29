@@ -210,3 +210,18 @@ describe('presence settings (NAV-113)', () => {
     });
   });
 });
+
+describe('mcpServers', () => {
+  const server = { name: 'files', transport: 'stdio', command: 'npx', args: ['x'], env: { TOKEN: 'secret' }, enabled: true };
+
+  it('keeps valid servers and drops unusable ones', () => {
+    const out = coerce({ mcpServers: [server, { name: 'bad name', transport: 'stdio', command: 'x' }, 7] });
+    expect(out.mcpServers.map((s) => s.name)).toEqual(['files']);
+    expect(coerce({}).mcpServers).toEqual([]);
+  });
+
+  it('never shows env or headers to the settings window', () => {
+    const shown = view(coerce({ mcpServers: [server] })).settings.mcpServers[0];
+    expect(shown?.env).toEqual({});
+  });
+});

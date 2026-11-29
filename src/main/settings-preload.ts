@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   notes: () => ipcRenderer.invoke('notes:get'),
   noteDelete: (id: string) => ipcRenderer.invoke('notes:delete', id),
   /** The safety gate (NAV-91). The log is read-only from here; nothing may edit the record. */
+  /** MCP servers and their status, from core. */
+  mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   policyLog: () => ipcRenderer.invoke('policy:log'),
   policyHalted: () => ipcRenderer.invoke('policy:halted'),
   policyResume: () => ipcRenderer.invoke('policy:resume'),

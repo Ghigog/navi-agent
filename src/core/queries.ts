@@ -15,9 +15,11 @@ export interface QueryStores {
   memory: MemoryStore;
   notes: NotesStore;
   emotion: EmotionStore;
+  /** The MCP servers' status, for the settings window. */
+  mcpStatus?: () => unknown;
 }
 
-export function createQueries({ memory, notes, emotion }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, mcpStatus }: QueryStores): (name: string, args: unknown) => unknown {
   return (name, args) => {
     switch (name) {
       case 'memory:get': return memory.load();
@@ -35,6 +37,7 @@ export function createQueries({ memory, notes, emotion }: QueryStores): (name: s
         return notes.load();
       case 'emotion:get': return emotion.load();
       case 'emotion:reset': return emotion.reset();
+      case 'mcp:status': return mcpStatus?.() ?? [];
       case 'prompt:last': return lastPrompt();
       default: throw new Error(`Core does not know the query ${name}.`);
     }

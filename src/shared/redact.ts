@@ -10,7 +10,7 @@
  */
 
 /** Names matching this are masked whatever their value. No exceptions list — that is the point. */
-const SECRET_NAME = /(key|token|secret|password|credential)/i;
+const SECRET_NAME = /(key|token|secret|password|credential|env|headers)/i;
 
 /** Values matching this are masked whatever they are called. The backstop for the other direction. */
 const SECRET_VALUE = /^(sk-|pk-|rk-|xox[abprs]-|ghp_|gho_|github_pat_|AIza|Bearer\s)/;

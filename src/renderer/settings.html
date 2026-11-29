@@ -283,6 +283,10 @@
     padding: 2px 0;
     border-top: 1px solid var(--line);
   }
+  #mcp-servers div {
+    padding: 2px 0;
+    border-top: 1px solid var(--line);
+  }
   #halted-state.stopped {
     color: var(--bad, #f08c8c);
   }
@@ -520,6 +524,20 @@
           <button class="plain" id="refresh-log" type="button">Refresh</button>
         </div>
         <div id="policy-log"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Tools from other apps</h2>
+      <p class="note">
+        MCP servers she can use, listed from <code>mcpServers</code> in the core's settings.json.
+        Reading runs freely; anything that sends, posts, deletes or writes asks you first.
+      </p>
+      <div class="field stacked">
+        <div class="row">
+          <button class="plain" id="refresh-mcp" type="button">Refresh</button>
+        </div>
+        <div id="mcp-servers" aria-live="polite"></div>
       </div>
     </section>
 

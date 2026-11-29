@@ -3,6 +3,8 @@
  * this is testable without a running app.
  */
 
+import { coerceMcpConfig, type McpServerConfig } from '../core/mcp/config.js';
+
 export interface Settings {
   /** Ollama is the daily driver and the core path must work offline (ADR 0001). */
   provider: 'ollama' | 'openai';
@@ -125,6 +127,13 @@ export interface Settings {
    */
   quietHoursStart: number;
   quietHoursEnd: number;
+
+  /**
+   * MCP servers navi-core connects to at startup (EPIC-6). Edited in settings.json for now; the
+   * settings window lists them with their status. Env and headers can hold tokens, so they never
+   * reach the window (see `view`).
+   */
+  mcpServers: McpServerConfig[];
 }
 
 export const DEFAULTS: Settings = {
@@ -155,6 +164,7 @@ export const DEFAULTS: Settings = {
   noticeActivity: false,
   quietHoursStart: 0,
   quietHoursEnd: 0,
+  mcpServers: [],
 };
 
 export const PROVIDERS: readonly Settings['provider'][] = ['ollama', 'openai'];
@@ -222,6 +232,7 @@ export function coerce(stored: unknown): Settings {
     ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, out.voiceSpeed))
     : DEFAULTS.voiceSpeed;
 
+  out.mcpServers = coerceMcpConfig(out.mcpServers);
   out.quietHoursStart = minuteOfDay(out.quietHoursStart, DEFAULTS.quietHoursStart);
   out.quietHoursEnd = minuteOfDay(out.quietHoursEnd, DEFAULTS.quietHoursEnd);
 
@@ -276,7 +287,12 @@ export interface SettingsView {
 
 export function view(settings: Settings): SettingsView {
   return {
-    settings: { ...settings, openaiApiKey: '', coreToken: '' },
+    settings: {
+      ...settings,
+      openaiApiKey: '',
+      coreToken: '',
+      mcpServers: settings.mcpServers.map((s) => ({ ...s, env: {}, headers: {} })),
+    },
     hasOpenaiApiKey: settings.openaiApiKey !== '',
     hasCoreToken: settings.coreToken !== '',
   };

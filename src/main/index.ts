@@ -780,7 +780,7 @@ app.whenReady().then(() => {
    * viewer (NAV-93), notes (NAV-100, no reset — they are the user's own words, removed one at a
    * time), the emotion line and the last prompt (NAV-35). Each handler just forwards to core.
    */
-  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last']) {
+  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last', 'mcp:status']) {
     ipcMain.handle(name, () => askCore(name));
   }
   for (const name of ['memory:forget', 'memory:remember', 'notes:delete']) {

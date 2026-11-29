@@ -79,7 +79,7 @@ async function directStream(): Promise<ChatEvent[]> {
 }
 
 /** Core's runtime and socket on a temp data dir; `seed` writes files into it before the stores read them. */
-async function startCore(seed?: (dir: string) => void) {
+async function startCore(seed?: (dir: string) => void): Promise<{ emotion: ReturnType<typeof createEmotionStore>; runtime: ReturnType<typeof createRuntime> }> {
   dir = mkdtempSync(join(tmpdir(), 'navi-core-'));
   seed?.(dir);
   const emotion = createEmotionStore(dir);
@@ -92,7 +92,7 @@ async function startCore(seed?: (dir: string) => void) {
     memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
   });
   server = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
-  return { emotion };
+  return { emotion, runtime };
 }
 
 /** A fake surface: connects, says hello, and collects every frame it is sent. */
@@ -186,5 +186,22 @@ describe('navi-core runtime over a socket', () => {
     expect(JSON.stringify(byId(7).data)).toContain('she likes tea');
     expect(byId(8)).toMatchObject({ ok: true, data: { loveScore: NEUTRAL.loveScore } });
     expect(byId(9)).toMatchObject({ ok: false });
+  });
+
+  it('asks a surface to approve an action and takes its answer; with no surface the answer is no', async () => {
+    const { runtime } = await startCore();
+    const action = { name: 'gmail__send', server: 'gmail', args: {} };
+    const decision = { tier: 'confirm', reason: 'sends mail' } as unknown as Parameters<typeof runtime.confirm>[1];
+    expect(await runtime.confirm(action, decision)).toBe(false);
+
+    const surface = await connect();
+    await surface.until(() => surface.frames.some((f) => f.t === 'hello_ok'));
+    const asked = runtime.confirm(action, decision);
+    await surface.until(() => surface.events().some((f) => f.event.type === 'confirm'));
+    const ask = surface.events().find((f) => f.event.type === 'confirm')!.event as { id: number; app: string };
+    expect(ask.app).toBe('gmail');
+    surface.ws.send(JSON.stringify({ t: 'answer', id: ask.id, yes: true }));
+    expect(await asked).toBe(true);
+    await surface.until(() => surface.events().some((f) => f.event.type === 'confirmClosed'));
   });
 });

@@ -44,6 +44,7 @@ declare global {
       memoryReset(): Promise<Memory>;
       notes(): Promise<Notes>;
       noteDelete(id: string): Promise<Notes>;
+      mcpStatus(): Promise<{ name: string; text: string }[]>;
       policyLog(): Promise<AuditEntry[]>;
       policyHalted(): Promise<boolean>;
       policyResume(): Promise<boolean>;
@@ -506,6 +507,33 @@ resumeButton.addEventListener('click', async () => {
   renderHalted((await window.naviSettings?.policyResume()) ?? false);
   flashSaved();
 });
+const mcpList = $('mcp-servers');
+
+async function loadMcp(): Promise<void> {
+  mcpList.replaceChildren();
+  let servers: { name: string; text: string }[] = [];
+  let error = '';
+  try {
+    servers = (await window.naviSettings?.mcpStatus()) ?? [];
+  } catch {
+    error = 'Could not reach the core to ask.';
+  }
+  if (error !== '' || servers.length === 0) {
+    const empty = document.createElement('div');
+    empty.textContent = error || 'None configured.';
+    mcpList.append(empty);
+    return;
+  }
+  for (const server of servers) {
+    const line = document.createElement('div');
+    line.textContent = `${server.name}: ${server.text}`;
+    mcpList.append(line);
+  }
+}
+
+$('refresh-mcp').addEventListener('click', () => void loadMcp());
+void loadMcp();
+
 $('refresh-log').addEventListener('click', () => void loadPolicy());
 
 void loadPolicy();

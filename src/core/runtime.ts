@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import type { ToolSchema } from '../prompt/types.js';
+import type { Action, Decision } from '../shared/policy.js';
 import type { SendContext, SurfaceFrame, WireEvent } from '../shared/protocol.js';
 import type { Resume, Surface } from './server.js';
 
@@ -32,6 +33,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   callDeadlineMs?: number;
   /** Answers a surface's `query` (memory, notes, emotion, last prompt). Throwing becomes a failed reply. */
   query?: (name: string, args: unknown) => unknown | Promise<unknown>;
+  /** Runs before each turn, e.g. to reset the gate's write budget and relaunch failed MCP servers. */
+  beginTurn?: () => void | Promise<void>;
 };
 
 export interface Runtime {
@@ -41,6 +44,11 @@ export interface Runtime {
   emit(event: ChatEvent): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
+  /**
+   * Asks the surfaces to approve an action (the gate's `confirm`): a `confirm` event, answered by
+   * the first surface's `answer` frame. With no surface connected the answer is no.
+   */
+  confirm(action: Action, decision: Decision): Promise<boolean>;
   endSession(): Promise<void>;
 }
 
@@ -55,6 +63,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   const capabilities = new Map<Surface, string[]>();
   const pending = new Map<string, Pending>();
   const callDeadlineMs = deps.callDeadlineMs ?? CALL_DEADLINE_MS;
+  const confirmations = new Map<number, (yes: boolean) => void>();
+  let nextConfirmation = 0;
   let turnContext: SendContext = {};
   let seq = 0;
   let turn = 0;
@@ -80,6 +90,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       turnContext = next.context ?? {};
       broadcast({ type: 'user', text: next.text, from: next.from });
       try {
+        await deps.beginTurn?.();
         await conversation.send(next.text);
       } catch (err) {
         emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
@@ -112,8 +123,16 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       }
       case 'query': return void answerQuery(surface, frame.id, frame.name, frame.args);
       case 'cancel': return conversation.cancel();
+      case 'answer': {
+        const resolve = confirmations.get(frame.id);
+        if (!resolve) return;
+        confirmations.delete(frame.id);
+        broadcast({ type: 'confirmClosed', id: frame.id, by: surface.hello.surface.id });
+        resolve(frame.yes);
+        return;
+      }
       case 'feedback': conversation.approve(frame.up); return;
-      // answer, ack, presence, activity, caps, clear_logs: later tickets.
+      // ack, presence, activity, caps, clear_logs: later tickets.
       default: return;
     }
   }
@@ -158,6 +177,22 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     };
   }
 
+  function confirm(action: Action, decision: Decision): Promise<boolean> {
+    if (surfaces.size === 0) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const id = nextConfirmation++;
+      confirmations.set(id, resolve);
+      emit({
+        type: 'confirm',
+        id,
+        action: action.name,
+        app: action.app ?? action.server ?? '',
+        detail: action.detail ?? '',
+        reason: decision.reason,
+      });
+    });
+  }
+
   return {
     onSurface(surface) {
       surfaces.add(surface);
@@ -176,6 +211,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     emit,
     routedTool,
+    confirm,
     endSession: () => conversation.endSession(),
   };
 }
