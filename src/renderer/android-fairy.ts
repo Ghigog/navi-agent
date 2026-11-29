@@ -1,0 +1,140 @@
+/**
+ * The fairy inside the Android overlay's transparent WebView (EPIC-9). The same `createFairy` and
+ * `createLoop` as the desktop; this file is only the bridge the Kotlin side calls through
+ * `window.naviAndroid`. It applies each event the way `main/surface-events.ts` does: the tint
+ * passes straight through, and an emoji floats only when her emotion changes.
+ */
+
+import { createFairy, emotionColor, type Fairy } from './fairy.js';
+import { createLoop, type Loop } from './loop.js';
+import { emojiFor } from '../shared/emoji.js';
+import type { Emotion } from '../shared/emotion.js';
+import { DEFAULTS } from '../shared/settings.js';
+import type { WireEvent } from '../shared/protocol.js';
+
+export type LinkState = 'live' | 'connecting' | 'reconnecting';
+
+export interface NaviAndroid {
+  event(wireEventJson: string): void;
+  linkState(state: LinkState): void;
+  pointer(relative: { x: number; y: number } | null): void;
+  rates(idle: number, active: number): void;
+  visible(visible: boolean): void;
+}
+
+export interface BridgeDeps {
+  fairy: Pick<Fairy, 'setTint' | 'setStatusLight' | 'setPointer' | 'showEmoji'>;
+  loop: Pick<Loop, 'start' | 'stop' | 'markActive' | 'setRates'>;
+  /** The element that dims; its CSS carries the 0.8s opacity transition. */
+  canvas: { style: { opacity: string } };
+}
+
+/** Steady grey: she is away from core. */
+export const AWAY_LIGHT = { r: 150, g: 150, b: 150, pulsing: false };
+/** Pale pulse while a turn runs, as on desktop. */
+export const WORKING_LIGHT = { r: 190, g: 210, b: 255, pulsing: true };
+export const DIMMED_OPACITY = '0.45';
+
+export function createBridge(deps: BridgeDeps): NaviAndroid {
+  const { fairy, loop, canvas } = deps;
+  let lastEmotion: Emotion | null = null;
+  let live = false;
+  let busy = false;
+  let shown = true;
+  let idle = DEFAULTS.idleFps;
+  let active = DEFAULTS.activeFps;
+
+  const wake = (): void => {
+    if (shown) loop.markActive();
+  };
+  const applyRates = (): void => {
+    // Away from core she only needs the idle rate; markActive can no longer raise it.
+    loop.setRates(idle, live ? active : idle);
+  };
+  const applyLight = (): void => {
+    fairy.setStatusLight(!live ? AWAY_LIGHT : busy ? WORKING_LIGHT : null);
+  };
+  const applyLink = (): void => {
+    canvas.style.opacity = live ? '1' : DIMMED_OPACITY;
+    applyLight();
+    applyRates();
+  };
+
+  // Not live until core says so: she starts dimmed rather than claiming a link she lacks.
+  applyLink();
+
+  return {
+    event(json) {
+      let event: WireEvent;
+      try {
+        event = JSON.parse(json) as WireEvent;
+      } catch {
+        return;
+      }
+      switch (event.type) {
+        case 'emotion': {
+          fairy.setTint(event.tint);
+          const next = event.emotion as Emotion;
+          // The first reading is where she already is, not a reaction.
+          const char = lastEmotion === null ? null : emojiFor(lastEmotion, next);
+          lastEmotion = next;
+          if (char !== null) fairy.showEmoji(char);
+          wake();
+          break;
+        }
+        case 'start':
+          busy = true;
+          applyLight();
+          wake();
+          break;
+        case 'done':
+        case 'error':
+          busy = false;
+          applyLight();
+          wake();
+          break;
+      }
+    },
+    linkState(state) {
+      live = state === 'live';
+      applyLink();
+      wake();
+    },
+    pointer(relative) {
+      fairy.setPointer(relative);
+      wake();
+    },
+    rates(i, a) {
+      idle = i;
+      active = a;
+      applyRates();
+    },
+    visible(v) {
+      if (v === shown) return;
+      shown = v;
+      if (v) {
+        loop.start();
+        loop.markActive();
+      } else loop.stop();
+    },
+  };
+}
+
+declare global {
+  interface Window {
+    naviAndroid?: NaviAndroid;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  const canvas = document.getElementById('fairy') as HTMLCanvasElement;
+  const fairy = createFairy(canvas, { size: 200 });
+  fairy.setTint(emotionColor(0, 0, 0, 0));
+  const loop = createLoop({
+    idleFps: DEFAULTS.idleFps,
+    activeFps: DEFAULTS.activeFps,
+    render: (t, dt) => fairy.draw(t, dt),
+  });
+  window.naviAndroid = createBridge({ fairy, loop, canvas });
+  loop.start();
+}

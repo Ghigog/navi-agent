@@ -16,6 +16,8 @@ const targets = [
   // Headless core (ADR 0002). packages: 'external' because bundling ws's CJS into ESM breaks its
   // require of node builtins; node_modules is on disk wherever it runs.
   { entryPoints: ['src/core/main.ts'], outfile: 'dist/core/main.js', platform: 'node', format: 'esm', packages: 'external' },
+  // The Android overlay's WebView page (EPIC-9); Gradle consumes this directory as an asset.
+  { entryPoints: ['src/renderer/android-fairy.ts'], outfile: 'android/app/src/main/assets/fairy/android-fairy.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/chat.ts'], outfile: 'dist/renderer/chat.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/settings.ts'], outfile: 'dist/renderer/settings.js', platform: 'browser', format: 'esm' },
@@ -33,6 +35,9 @@ await cp('src/renderer/marker.html', 'dist/renderer/marker.html');
 // Same reasoning for bubble.html's script — it is small enough to stay inline even though, unlike
 // marker.html, it does have a preload (naviBubble) to talk to.
 await cp('src/renderer/bubble.html', 'dist/renderer/bubble.html');
+
+await mkdir('android/app/src/main/assets/fairy', { recursive: true });
+await cp('src/renderer/android-fairy.html', 'android/app/src/main/assets/fairy/android-fairy.html');
 
 for (const t of targets) {
   const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'] };
