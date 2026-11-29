@@ -1,0 +1,213 @@
+/**
+ * The wire protocol of docs/adr/0002-core-and-surfaces.md § 3: one typed definition of every
+ * frame, shared by core and every surface, plus the validation of whatever arrives off the wire.
+ *
+ * Pure: no Electron, no sockets, no clock. `ChatEvent` stays where it is (the renderer imports it
+ * from there) and is only referenced here.
+ */
+
+import type { ChatEvent } from '../main/conversation.js';
+import type { ActivityEvent } from './activity.js';
+
+export const PROTOCOL_VERSION = 1;
+/** Core supports the current version and the one before it (ADR § 3). */
+export const MIN_PROTOCOL_VERSION = PROTOCOL_VERSION - 1;
+
+export const CLOSE_BAD_FRAME = 4000;
+export const CLOSE_AUTH = 4001;
+export const CLOSE_UNSUPPORTED_VERSION = 4002;
+
+export type CloseCode = typeof CLOSE_BAD_FRAME | typeof CLOSE_AUTH | typeof CLOSE_UNSUPPORTED_VERSION;
+export interface Close {
+  code: CloseCode;
+  reason: string;
+}
+
+/** `listening` is the desktop's local mic state, never core's; two members are new (ADR § 3). */
+export type WireEvent =
+  | Exclude<ChatEvent, { type: 'listening' }>
+  | { type: 'user'; text: string; from: string }
+  | { type: 'confirmClosed'; id: number; by: string };
+
+export type SurfaceKind = 'desktop' | 'telegram' | 'android';
+const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];
+
+/** What the surface saw when the user sent a message (e.g. the cursor sample). Opaque to the protocol. */
+export type SendContext = Record<string, unknown>;
+
+// ── surface → core ──────────────────────────────────────────────────────────────────────────
+
+export interface HelloFrame {
+  t: 'hello';
+  v: number;
+  token: string;
+  surface: { id: string; kind: SurfaceKind };
+  capabilities: string[];
+  lastSeq: number;
+  epoch: string;
+}
+export interface SendFrame { t: 'send'; text: string; context?: SendContext }
+export interface CancelFrame { t: 'cancel'; turn?: number; halt?: boolean }
+export interface AnswerFrame { t: 'answer'; id: number; yes: boolean }
+export interface FeedbackFrame { t: 'feedback'; turn: number; up: boolean }
+export interface ResultFrame { t: 'result'; callId: string; ok: boolean; data?: unknown; reason?: string }
+export interface AckFrame { t: 'ack'; seq: number }
+export interface PresenceFrame { t: 'presence'; foreground: boolean }
+export interface ActivityFrame { t: 'activity'; event: ActivityEvent }
+export interface CapsFrame { t: 'caps'; capabilities: string[] }
+export interface ClearLogsFrame { t: 'clear_logs' }
+
+export type SurfaceFrame =
+  | HelloFrame | SendFrame | CancelFrame | AnswerFrame | FeedbackFrame | ResultFrame
+  | AckFrame | PresenceFrame | ActivityFrame | CapsFrame | ClearLogsFrame;
+
+// ── core → surface ──────────────────────────────────────────────────────────────────────────
+
+export interface HelloOkFrame {
+  t: 'hello_ok';
+  v: number;
+  core: string;
+  epoch: string;
+  head: number;
+  resume: 'replay' | 'snapshot';
+}
+export interface EventFrame { t: 'event'; seq: number; at: number; turn: number; event: WireEvent }
+export interface CallFrame {
+  t: 'call';
+  callId: string;
+  tool: string;
+  args: unknown;
+  needs: string;
+  context?: SendContext;
+  deadlineMs: number;
+}
+export interface PingFrame { t: 'ping' }
+
+export type CoreFrame = HelloOkFrame | EventFrame | CallFrame | PingFrame;
+
+export function encode(frame: CoreFrame): string {
+  return JSON.stringify(frame);
+}
+
+// ── validation ──────────────────────────────────────────────────────────────────────────────
+
+/** The supported range as a sentence, for the 4002 reason. */
+export function supportedRange(): string {
+  return MIN_PROTOCOL_VERSION === PROTOCOL_VERSION
+    ? `${PROTOCOL_VERSION}`
+    : `${MIN_PROTOCOL_VERSION} to ${PROTOCOL_VERSION}`;
+}
+
+/** Null when `v` is a version core speaks; otherwise the 4002 close. */
+export function checkVersion(v: number): Close | null {
+  if (Number.isInteger(v) && v >= MIN_PROTOCOL_VERSION && v <= PROTOCOL_VERSION) return null;
+  return {
+    code: CLOSE_UNSUPPORTED_VERSION,
+    reason: `Unsupported protocol version ${v}. Core supports versions ${supportedRange()}; this app needs updating.`,
+  };
+}
+
+const bad = (reason: string): Close => ({ code: CLOSE_BAD_FRAME, reason });
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => x !== null && typeof x === 'object' && !Array.isArray(x);
+const str = (x: unknown): x is string => typeof x === 'string';
+const int = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
+const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+
+/** Capabilities are a set of names: anything that is not a non-empty string is dropped. */
+function capabilities(x: unknown): string[] | null {
+  if (!Array.isArray(x)) return null;
+  return [...new Set(x.filter((c): c is string => str(c) && c !== ''))];
+}
+
+function activityEvent(x: unknown): ActivityEvent | null {
+  if (!isObj(x) || !isObj(x.app)) return null;
+  const { bundleId, name } = x.app;
+  if (!str(bundleId) || !str(name) || typeof x.at !== 'number' || !Number.isFinite(x.at)) return null;
+  return { app: { bundleId, name }, at: x.at };
+}
+
+/**
+ * Parse one frame a surface sent. A value off the wire is a value someone typed: every field is
+ * checked against its declared type, optional fields of the wrong type are dropped (as
+ * `applyUpdate` drops them), required ones fail the frame. Unknown extra fields are ignored.
+ * `hello`'s version is not judged here; see `checkVersion`.
+ */
+export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return bad('That was not valid JSON.');
+  }
+  if (!isObj(value)) return bad('A frame must be a JSON object.');
+  const f = value;
+  const need = (what: string): Close => bad(`A ${String(f.t)} frame needs ${what}.`);
+
+  switch (f.t) {
+    case 'hello': {
+      const caps = capabilities(f.capabilities);
+      if (!int(f.v)) return need('an integer v');
+      if (!str(f.token)) return need('a token');
+      if (!isObj(f.surface) || !str(f.surface.id) || f.surface.id === '') return need('a surface id');
+      if (!str(f.surface.kind) || !KINDS.includes(f.surface.kind)) return need('a surface kind of desktop, telegram or android');
+      if (!caps) return need('a capabilities list');
+      if (!int(f.lastSeq) || f.lastSeq < 0) return need('a lastSeq of 0 or more');
+      if (!str(f.epoch)) return need('an epoch');
+      return {
+        t: 'hello', v: f.v, token: f.token,
+        surface: { id: f.surface.id, kind: f.surface.kind as SurfaceKind },
+        capabilities: caps, lastSeq: f.lastSeq, epoch: f.epoch,
+      };
+    }
+    case 'send': {
+      if (!str(f.text)) return need('text as a string');
+      const frame: SendFrame = { t: 'send', text: f.text };
+      if (isObj(f.context)) frame.context = f.context;
+      return frame;
+    }
+    case 'cancel': {
+      const frame: CancelFrame = { t: 'cancel' };
+      if (int(f.turn)) frame.turn = f.turn;
+      if (bool(f.halt)) frame.halt = f.halt;
+      return frame;
+    }
+    case 'answer':
+      if (!int(f.id)) return need('an integer id');
+      if (!bool(f.yes)) return need('yes as true or false');
+      return { t: 'answer', id: f.id, yes: f.yes };
+    case 'feedback':
+      if (!int(f.turn)) return need('an integer turn');
+      if (!bool(f.up)) return need('up as true or false');
+      return { t: 'feedback', turn: f.turn, up: f.up };
+    case 'result': {
+      if (!str(f.callId)) return need('a callId');
+      if (!bool(f.ok)) return need('ok as true or false');
+      const frame: ResultFrame = { t: 'result', callId: f.callId, ok: f.ok };
+      if ('data' in f) frame.data = f.data;
+      if (str(f.reason)) frame.reason = f.reason;
+      return frame;
+    }
+    case 'ack':
+      if (!int(f.seq) || f.seq < 0) return need('a seq of 0 or more');
+      return { t: 'ack', seq: f.seq };
+    case 'presence':
+      if (!bool(f.foreground)) return need('foreground as true or false');
+      return { t: 'presence', foreground: f.foreground };
+    case 'activity': {
+      const event = activityEvent(f.event);
+      return event ? { t: 'activity', event } : need('an event with an app and a time');
+    }
+    case 'caps': {
+      const caps = capabilities(f.capabilities);
+      return caps ? { t: 'caps', capabilities: caps } : need('a capabilities list');
+    }
+    case 'clear_logs':
+      return { t: 'clear_logs' };
+    default:
+      return bad('That frame type is not one I know.');
+  }
+}
+
+export const isClose = (x: SurfaceFrame | Close): x is Close => 'code' in x;
