@@ -179,6 +179,9 @@ The values are yours; never paste them into a chat, a ticket or git.
 | `NAVI_CORE_TOKEN` | The shared token every surface sends to connect. Make a long random one: `openssl rand -hex 32`. |
 | `NAVI_CORE_HOST` | Set it to `tailscale`, so core binds to the Tailscale address (`tailscale ip -4`) and waits for it if the interface is not up yet. Left unset, core binds to `127.0.0.1` only and no other machine can reach it. It never binds `0.0.0.0`. |
 | `NAVI_CORE_PORT` | Optional; default `7420`. |
+| `TELEGRAM_BOT_TOKEN` | Optional. The bot token from @BotFather. Telegram is on only when this and `TELEGRAM_ALLOWED_USER_ID` are both set. |
+| `TELEGRAM_ALLOWED_USER_ID` | Optional. Your numeric Telegram user id; the only person she answers there. |
+| `TELEGRAM_API_URL` | Optional. Bot API base URL override; leave it out. |
 | `OPENAI_API_KEY` | Only if she uses OpenAI. With Ollama (the default) leave it out. |
 
 `NAVI_DATA_DIR` is not in the file: the service unit sets it to `/var/lib/navi`. Core refuses to

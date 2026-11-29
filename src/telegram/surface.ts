@@ -1,0 +1,186 @@
+/**
+ * The Telegram surface (ADR 0002 § 1: the adapter runs inside core). It long-polls the Bot API
+ * for the one allowed owner, turns their messages into `send` frames, and turns the events of the
+ * turns it started into a streamed reply with her mood at the foot. Plain Node, no Electron.
+ */
+
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Surface } from '../core/server.js';
+import { PROTOCOL_VERSION, type CoreFrame, type SurfaceFrame, type WireEvent } from '../shared/protocol.js';
+import { redact } from '../shared/redact.js';
+import type { BotApi, TelegramMessage, TelegramUpdate } from './bot-api.js';
+import { moodLine, sameMood, type Mood } from './mood-line.js';
+import { createReply, type Reply } from './reply.js';
+
+export const SURFACE_ID = 'telegram';
+export const LISTENING_TEXT = "I'm here, and I'm listening.";
+export const POLL_SECONDS = 30;
+export const BACKOFF_START_MS = 1000;
+export const BACKOFF_MAX_MS = 30_000;
+
+export interface TelegramSurfaceOptions {
+  api: BotApi;
+  allowedUserId: number;
+  /** Where `telegram-offset.json` lives. */
+  dataDir: string;
+  log?: (line: string) => void;
+  random?: () => number;
+}
+
+export interface TelegramSurface {
+  /** Hand this to `runtime.onSurface`. */
+  surface: Surface;
+  /** Begin long polling. */
+  start(): void;
+  stop(): Promise<void>;
+}
+
+export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSurface {
+  const { api, allowedUserId, log = () => {}, random } = opts;
+  const offsetFile = join(opts.dataDir, 'telegram-offset.json');
+  const warn = (what: string, err: unknown): void =>
+    log(`telegram: ${what}: ${err instanceof Error ? err.message : String(err)}`);
+
+  let frameHandler: (frame: SurfaceFrame) => void = () => {};
+  let closeHandler: () => void = () => {};
+  const toCore = (frame: SurfaceFrame): void => frameHandler(frame);
+
+  // ── what core says ──────────────────────────────────────────────────────────────────────
+  /** A private chat's id is the user's id, so the owner can be reached before they ever write. */
+  const ownerChat: number = allowedUserId;
+  let reply: Reply | null = null;
+  let text = '';
+  let latest: Mood | null = null;
+  let lastShown: Mood | null = null;
+
+  function onEvent(event: WireEvent): void {
+    switch (event.type) {
+      case 'user':
+        // Only turns this surface started are followed.
+        reply = event.from === SURFACE_ID ? createReply({ api, chatId: ownerChat, log }) : null;
+        text = '';
+        return;
+      case 'emotion':
+        latest = { emotion: event.emotion, relationship: event.relationship };
+        return;
+      case 'start': return reply?.start();
+      case 'delta':
+        text += event.text;
+        return reply?.text(text);
+      case 'done': {
+        const r = reply;
+        reply = null;
+        const foot = r && latest && !sameMood(lastShown, latest) ? moodLine(latest, random) : undefined;
+        if (foot) lastShown = latest;
+        void r?.done(event.text || text, foot);
+        return;
+      }
+      case 'error': {
+        const r = reply;
+        reply = null;
+        void r?.error(event.message);
+        return;
+      }
+      default: return;
+    }
+  }
+
+  const surface: Surface = {
+    hello: {
+      t: 'hello', v: PROTOCOL_VERSION, token: '', surface: { kind: 'telegram', id: SURFACE_ID },
+      capabilities: [], lastSeq: 0, epoch: '',
+    },
+    address: 'telegram',
+    send(frame: CoreFrame) {
+      if (frame.t === 'event') onEvent(frame.event);
+    },
+    close: () => { void stop(); },
+    onFrame: (h) => { frameHandler = h; },
+    onClose: (h) => { closeHandler = h; },
+  };
+
+  // ── what the owner says ─────────────────────────────────────────────────────────────────
+  const refuse = (senderId: number | undefined, chatId: number | undefined): void => {
+    log(`telegram: ignored ${JSON.stringify(redact({ sender: senderId ?? null, chat: chatId ?? null }))}`);
+  };
+
+  async function onMessage(m: TelegramMessage): Promise<void> {
+    if (m.from?.id !== allowedUserId || m.chat.type !== 'private') return refuse(m.from?.id, m.chat.id);
+    const body = m.text?.trim() ?? '';
+    if (body === '') return;
+    if (body === '/start' || body.startsWith('/start ') || body.startsWith('/start@')) {
+      await api.sendMessage({ chat_id: m.chat.id, text: LISTENING_TEXT });
+      return;
+    }
+    toCore({ t: 'send', text: body });
+  }
+
+  async function onUpdate(u: TelegramUpdate): Promise<void> {
+    if (u.message) return onMessage(u.message);
+    if (u.callback_query) {
+      const q = u.callback_query;
+      if (q.from.id !== allowedUserId || q.message?.chat.type !== 'private') refuse(q.from.id, q.message?.chat.id);
+    }
+  }
+
+  // ── the poller ──────────────────────────────────────────────────────────────────────────
+  let abort: AbortController | null = null;
+  let loop: Promise<void> = Promise.resolve();
+
+  const readOffset = (): number => {
+    try {
+      const n = (JSON.parse(readFileSync(offsetFile, 'utf8')) as { offset?: unknown }).offset;
+      return typeof n === 'number' && Number.isInteger(n) ? n : 0;
+    } catch { return 0; }
+  };
+  const writeOffset = (offset: number): void => {
+    try {
+      mkdirSync(dirname(offsetFile), { recursive: true });
+      const tmp = `${offsetFile}.tmp`;
+      writeFileSync(tmp, JSON.stringify({ offset }));
+      renameSync(tmp, offsetFile);
+    } catch (err) { warn('could not save the update offset', err); }
+  };
+
+  async function poll(signal: AbortSignal): Promise<void> {
+    let offset = readOffset();
+    let backoff = BACKOFF_START_MS;
+    while (!signal.aborted) {
+      try {
+        const updates = await api.getUpdates({ offset, timeout: POLL_SECONDS, signal });
+        backoff = BACKOFF_START_MS;
+        for (const u of updates) {
+          offset = u.update_id + 1;
+          try { await onUpdate(u); } catch (err) { warn('could not handle an update', err); }
+          writeOffset(offset);
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        warn(`poll failed, retrying in ${backoff / 1000}s`, err);
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, backoff);
+          signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+        });
+        backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
+      }
+    }
+  }
+
+  async function stop(): Promise<void> {
+    abort?.abort();
+    abort = null;
+    await loop;
+    closeHandler();
+  }
+
+  return {
+    surface,
+    start() {
+      if (abort) return;
+      abort = new AbortController();
+      loop = poll(abort.signal);
+    },
+    stop,
+  };
+}
