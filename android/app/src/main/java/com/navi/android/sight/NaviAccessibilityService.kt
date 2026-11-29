@@ -9,6 +9,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.navi.android.NaviApp
 import com.navi.android.core.ToolHandler
+import com.navi.android.core.ToolOutcome
+import com.navi.android.pointing.PointTo
 import com.navi.android.overlay.Box
 
 /** Navi's eyes: the UI tree, the foreground app, and what is being touched (so she sidesteps it). */
@@ -19,12 +21,33 @@ class NaviAccessibilityService : AccessibilityService() {
     private val tick = object : Runnable {
         override fun run() { if (observer.tick(System.currentTimeMillis())) ui.postDelayed(this, TICK_MS) }
     }
+    @Volatile private var current: PointTo? = null
     private val release = Runnable { app.avoid(null) }
 
     override fun onServiceConnected() {
         observer = SightObserver(app.sight, send = { app.send(it) })
         app.tools.register("ui", "observe_ui", ToolHandler { run { observer.observeUi(rootNode(), rootInActiveWindow?.packageName?.toString()) } })
         app.tools.register("ui", "act_on_ui", ToolHandler { observer.actOnUi() })
+        registerPointing()
+    }
+
+    /** Built per call: the overlay's size is only known while she is on screen. */
+    private fun registerPointing() {
+        fun pointing(): PointTo? = app.overlayMetrics?.let { m ->
+            PointTo(
+                app.sight,
+                { rootInActiveWindow?.let { AndroidNode(it) to it.packageName?.toString() } },
+                m.screenW, m.screenH, m.density, m.fairySize,
+                flyTo = { app.flyTo(it) }, showPointer = { app.pointer(it) },
+            ).also { current = it }
+        }
+        app.onFairyPosition { current?.onFairyPosition(it) }
+        app.tools.register("pointing", "point_to", ToolHandler { call ->
+            pointing()?.pointHandler?.handle(call) ?: ToolOutcome.Failed("I'm not on screen right now, so I can't point.")
+        })
+        app.tools.register("pointing", "guide_through", ToolHandler {
+            ToolOutcome.Failed(PointTo.GUIDE_REFUSAL)
+        })
     }
 
     private fun rootNode(): SourceNode? = rootInActiveWindow?.let { AndroidNode(it) }
