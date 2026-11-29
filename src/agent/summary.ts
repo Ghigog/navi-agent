@@ -11,8 +11,7 @@
  * does not exist, which is strictly better than an episode containing a model's apology.
  */
 
-import type OpenAI from 'openai';
-import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import type { ChatCompletionMessageParam, Provider } from './client.js';
 import { NOTHING, SUMMARY_SYSTEM, SUMMARY_WINDOW, summaryUser } from '../prompt/memory.js';
 
 /** Longer than the sentiment budget: this is prose, and nobody is waiting for it. */
@@ -65,7 +64,7 @@ export function parseSummary(raw: string): string {
 }
 
 export interface SummariseOptions {
-  client: OpenAI;
+  provider: Provider;
   model: string;
   messages: readonly ChatCompletionMessageParam[];
   timeoutMs?: number;
@@ -82,33 +81,28 @@ export async function summariseSession(opts: SummariseOptions): Promise<string> 
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
 
   try {
-    const request = opts.client.chat.completions.create(
-      {
-        model: opts.model,
-        messages: [
-          { role: 'system', content: SUMMARY_SYSTEM },
-          { role: 'user', content: summaryUser(transcript) },
-        ],
-        stream: false,
-        // Low rather than zero: a summary is prose, and a deterministic one of the same session
-        // twice is not a property anything here needs.
-        temperature: 0.2,
-        max_tokens: MAX_TOKENS,
-      },
-      { signal: timer.signal },
-    );
+    const request = opts.provider.complete({
+      system: SUMMARY_SYSTEM,
+      user: summaryUser(transcript),
+      model: opts.model,
+      // Low rather than zero: a summary is prose, and a deterministic one of the same session
+      // twice is not a property anything here needs.
+      temperature: 0.2,
+      maxTokens: MAX_TOKENS,
+      signal: timer.signal,
+    });
 
     // Raced rather than only signalled. This runs on the way out — the chat window closing, the
     // app quitting — so the bound has to hold whether or not the transport honours an abort. A
     // client that ignores the signal would otherwise leave a promise nobody ever settles sitting
     // in the middle of a shutdown.
-    const res = await Promise.race([
+    const reply = await Promise.race([
       request,
       new Promise<null>((resolve) => timer.signal.addEventListener('abort', () => resolve(null), { once: true })),
     ]);
-    if (res === null) return '';
+    if (reply === null) return '';
 
-    return parseSummary(res.choices[0]?.message?.content ?? '');
+    return parseSummary(reply);
   } catch {
     // Unreachable, timed out, cancelled, or shaped unlike a completion. Remember nothing.
     return '';

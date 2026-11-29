@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type OpenAI from 'openai';
+import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 import { assemble } from '../src/prompt/builder.js';
 import {
   DRAFT_IS_NOT_SEND,
@@ -119,27 +119,13 @@ describe('a turn taken in the worst possible mood', () => {
     const registry = new ToolRegistry();
     registry.register(TOOL);
 
-    const turns: Array<Array<Record<string, unknown>>> = [
-      [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'look_near_cursor', arguments: '{}' } }] } }] }],
-      [{ choices: [{ delta: { content: 'Fine. A terminal.' } }] }],
-    ];
-    let n = 0;
-    const client = {
-      chat: {
-        completions: {
-          create: async () => {
-            const chunks = turns[n++] ?? [];
-            return (async function* () {
-              for (const c of chunks) yield c;
-            })();
-          },
-        },
-      },
-    };
+    const { provider } = fakeProvider({
+      turns: [[toolCallEvent('look_near_cursor')], [textEvent('Fine. A terminal.')]],
+    });
 
     const settings: Settings = { ...DEFAULTS };
     const turn = await takeTurn({
-      provider: { client: client as unknown as OpenAI, model: 'm', remote: false },
+      provider,
       registry,
       settings,
       messages: [{ role: 'user', content: "what's this?" }],

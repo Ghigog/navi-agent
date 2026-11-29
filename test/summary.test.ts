@@ -7,25 +7,30 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type OpenAI from 'openai';
-import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import type { ChatCompletionMessageParam, CompleteRequest, Provider } from '../src/agent/client.js';
 import { MIN_MESSAGES, parseSummary, summariseSession, transcriptOf } from '../src/agent/summary.js';
 import { SUMMARY_WINDOW } from '../src/prompt/memory.js';
 
-function fakeClient(reply: string | (() => never)) {
-  const bodies: Array<Record<string, unknown>> = [];
-  const client = {
-    chat: {
-      completions: {
-        create: async (body: Record<string, unknown>) => {
-          bodies.push(body);
-          if (typeof reply === 'function') reply();
-          return { choices: [{ message: { role: 'assistant', content: reply } }] };
-        },
-      },
+function fakeProvider(complete: (req: CompleteRequest) => Promise<string>): Provider {
+  return {
+    id: 'fake',
+    model: 'main',
+    remote: false,
+    async *stream() {
+      throw new Error('not used');
     },
+    complete,
   };
-  return { client: client as unknown as OpenAI, bodies };
+}
+
+function fakeClient(reply: string | (() => never)) {
+  const bodies: CompleteRequest[] = [];
+  const client = fakeProvider(async (req) => {
+    bodies.push(req);
+    if (typeof reply === 'function') reply();
+    return reply as string;
+  });
+  return { client, bodies };
 }
 
 const exchange = (n: number): ChatCompletionMessageParam[] =>
@@ -94,16 +99,16 @@ describe('parseSummary', () => {
 describe('summariseSession', () => {
   it('summarises a real session', async () => {
     const { client, bodies } = fakeClient('They planned the database migration.');
-    const text = await summariseSession({ client, model: 'm', messages: exchange(6) });
+    const text = await summariseSession({ provider: client, model: 'm', messages: exchange(6) });
 
     expect(text).toBe('They planned the database migration.');
-    // Not streamed: nobody is waiting for it, and there is nothing to show while it arrives.
-    expect(bodies[0]?.['stream']).toBe(false);
+    expect(bodies[0]?.model).toBe('m');
+    expect(bodies[0]?.temperature).toBe(0.2);
   });
 
   it('does not call the model for a session too short to have been about anything', async () => {
     const { client, bodies } = fakeClient('should not happen');
-    const text = await summariseSession({ client, model: 'm', messages: exchange(MIN_MESSAGES - 1) });
+    const text = await summariseSession({ provider: client, model: 'm', messages: exchange(MIN_MESSAGES - 1) });
 
     expect(text).toBe('');
     expect(bodies).toHaveLength(0);
@@ -113,16 +118,14 @@ describe('summariseSession', () => {
     const { client } = fakeClient(() => {
       throw new Error('fetch failed');
     });
-    await expect(summariseSession({ client, model: 'm', messages: exchange(6) })).resolves.toBe('');
+    await expect(summariseSession({ provider: client, model: 'm', messages: exchange(6) })).resolves.toBe('');
   });
 
   it('gives up rather than holding a quit open forever', async () => {
-    const client = {
-      chat: { completions: { create: () => new Promise(() => {}) } },
-    } as unknown as OpenAI;
+    const client = fakeProvider(() => new Promise(() => {}));
 
     const start = Date.now();
-    const text = await summariseSession({ client, model: 'm', messages: exchange(6), timeoutMs: 30 });
+    const text = await summariseSession({ provider: client, model: 'm', messages: exchange(6), timeoutMs: 30 });
     expect(text).toBe('');
     expect(Date.now() - start).toBeLessThan(2000);
   });

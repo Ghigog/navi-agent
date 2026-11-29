@@ -98,8 +98,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
   };
 
   const result = await run({
-    client: opts.provider.client,
-    model: opts.provider.model,
+    provider: opts.provider,
     systemPrompt: render,
     messages: opts.messages,
     registry: opts.registry,

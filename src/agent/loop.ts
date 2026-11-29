@@ -18,10 +18,8 @@
  *           Control flow travels as tool calls. Text is only ever text.
  */
 
-import type OpenAI from 'openai';
-import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
+import type { ChatCompletionMessageParam, Provider } from './client.js';
 import type { ToolRegistry, ToolResult } from './tools.js';
-import type { ToolSchema } from '../prompt/types.js';
 
 export interface AgentEvents {
   /** A chunk of user-visible reply text. Passed through verbatim — never rewritten. */
@@ -41,8 +39,7 @@ export interface TurnFlags {
 }
 
 export interface RunOptions {
-  client: OpenAI;
-  model: string;
+  provider: Provider;
   /**
    * The system prompt, or a function of the turn's flags.
    *
@@ -73,13 +70,6 @@ export interface RunResult {
 }
 
 export const DEFAULT_MAX_ITERATIONS = 6;
-
-export function toOpenAITools(schemas: readonly ToolSchema[]): ChatCompletionTool[] {
-  return schemas.map((s) => ({
-    type: 'function',
-    function: { name: s.name, description: s.description, parameters: s.parameters },
-  }));
-}
 
 /**
  * Parses a tool call's arguments.
@@ -132,54 +122,46 @@ export function imageMessage(name: string, result: ToolResult): ChatCompletionMe
 
 export async function run(opts: RunOptions): Promise<RunResult> {
   const maxIterations = opts.maxIterations ?? DEFAULT_MAX_ITERATIONS;
-  const tools = toOpenAITools(opts.registry.schemas());
+  const tools = opts.registry.schemas();
 
   const renderSystem =
     typeof opts.systemPrompt === 'function' ? opts.systemPrompt : (): string => opts.systemPrompt as string;
 
   const flags: TurnFlags = { cursorAnchored: false };
 
-  const messages: ChatCompletionMessageParam[] = [
-    { role: 'system', content: renderSystem(flags) },
-    ...opts.messages,
-  ];
+  // The system prompt is not part of the history: it is passed fresh to every stream call, so a
+  // re-render (below) reaches the next request without touching the transcript.
+  const messages: ChatCompletionMessageParam[] = [...opts.messages];
+  let system = renderSystem(flags);
 
   let text = '';
 
   for (let iteration = 0; iteration < maxIterations; iteration++) {
-    const stream = await opts.client.chat.completions.create(
-      {
-        model: opts.model,
-        messages,
-        stream: true,
-        ...(tools.length > 0 ? { tools } : {}),
-      },
-      opts.signal ? { signal: opts.signal } : {},
-    );
-
     let content = '';
     const calls = new Map<number, { id: string; name: string; args: string }>();
 
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta;
-      if (!delta) continue;
+    const events = opts.provider.stream({
+      system,
+      messages,
+      tools,
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
 
-      if (delta.content) {
-        content += delta.content;
+    for await (const ev of events) {
+      if (ev.type === 'text') {
+        content += ev.text;
         // Straight through to the UI. No tag stripping, no personality rewriting, no
         // buffering to look for control sequences (NAV-84, NAV-86).
-        opts.events?.onText?.(delta.content);
+        opts.events?.onText?.(ev.text);
+        continue;
       }
-
-      for (const tc of delta.tool_calls ?? []) {
-        const existing = calls.get(tc.index) ?? { id: '', name: '', args: '' };
-        calls.set(tc.index, {
-          id: tc.id ?? existing.id,
-          name: tc.function?.name ?? existing.name,
-          // Arguments arrive as a stream of JSON fragments and must be concatenated in order.
-          args: existing.args + (tc.function?.arguments ?? ''),
-        });
-      }
+      const existing = calls.get(ev.index) ?? { id: '', name: '', args: '' };
+      calls.set(ev.index, {
+        id: ev.id ?? existing.id,
+        name: ev.name ?? existing.name,
+        // Arguments arrive as a stream of JSON fragments and must be concatenated in order.
+        args: existing.args + ev.argsDelta,
+      });
     }
 
     text += content;
@@ -221,8 +203,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       if (result.imageBase64 !== undefined && result.imageBase64 !== '') {
         if (result.cursorAnchored === true && !flags.cursorAnchored) {
           flags.cursorAnchored = true;
-          // In place, so the explanation and the image reach the model in the same request.
-          messages[0] = { role: 'system', content: renderSystem(flags) };
+          // Re-rendered, so the explanation and the image reach the model in the same request.
+          system = renderSystem(flags);
         }
         messages.push(imageMessage(call.name, result));
       }
