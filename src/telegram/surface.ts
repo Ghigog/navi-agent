@@ -83,7 +83,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         const r = reply;
         reply = null;
         ownTurn = false;
-        const foot = latest && !sameMood(lastShown, latest) ? moodLine(latest, random) : undefined;
+        const foot = r && latest && !sameMood(lastShown, latest) ? moodLine(latest, random) : undefined;
         if (foot) lastShown = latest;
         void r?.done(event.text || text, foot);
         return;
