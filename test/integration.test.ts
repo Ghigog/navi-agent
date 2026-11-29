@@ -1,22 +1,29 @@
 /**
- * One exchange, end to end, over real HTTP.
+ * One exchange, end to end, over real HTTP and the real core socket.
  *
  * Everything else stubs the client, which means the OpenAI SDK, the SSE framing and the
  * classifier's round trip are never actually exercised — and those are exactly where a port
  * that typechecks still fails to work. This stands up an OpenAI-compatible server on
- * localhost, points the real `createProvider` at it, and runs a turn through it.
+ * localhost, points the real `createProvider` at it, and sends the message the way the desktop
+ * does: through core-link to a real loopback core (ADR 0002), not into a conversation in-process.
  *
- * It stays offline: the server is this process, on an ephemeral port.
+ * It stays offline: the provider is this process, core is on loopback, both on ephemeral ports.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { createConversation, type ChatEvent } from '../src/main/conversation.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ChatEvent } from '../src/main/conversation.js';
+import { createCoreLink } from '../src/main/core-link.js';
+import { createRuntime } from '../src/core/runtime.js';
+import { createCoreServer, type CoreServer } from '../src/core/server.js';
+import { createEmotionStore } from '../src/core/stores/index.js';
 import { createProvider } from '../src/agent/client.js';
 import { ToolRegistry } from '../src/agent/tools.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
-import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 
 interface Request {
   model: string;
@@ -61,45 +68,65 @@ beforeAll(async () => {
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-describe('one exchange over HTTP', () => {
+const TOKEN = 'integration-token';
+
+describe('one exchange over HTTP and the core socket', () => {
   it('classifies, prompts, streams the reply, and moves the relationship', async () => {
     const settings: Settings = { ...DEFAULTS, ollamaBaseUrl: baseUrl, ollamaModel: 'llama3.2:3b' };
-    let state: EmotionState = { ...NEUTRAL };
-    const events: ChatEvent[] = [];
-
-    const conversation = createConversation({
+    const dir = mkdtempSync(join(tmpdir(), 'navi-integration-'));
+    const emotion = createEmotionStore(dir);
+    const runtime = createRuntime({
       settings: () => settings,
       createProvider,
       registry: new ToolRegistry(),
-      emotion: {
-        load: () => state,
-        record: (outcome: TurnOutcome) => {
-          const result = evaluate(state, outcome);
-          state = result.state;
-          return result;
-        },
-      },
-      emit: (event) => events.push(event),
+      emotion,
+      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+    });
+    const core: CoreServer = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
+
+    const events: ChatEvent[] = [];
+    let live = false;
+    let resume = { lastSeq: 0, epoch: '' };
+    const link = createCoreLink({
+      url: `ws://127.0.0.1:${core.port}`,
+      token: TOKEN,
+      capabilities: [],
+      onEvent: (frame) => events.push(frame.event as ChatEvent),
+      onCall: () => {},
+      onState: (state) => { live = state === 'live'; },
+      store: { load: () => null, save: (point) => { resume = point; } },
     });
 
-    await conversation.send('thank you, that helped a lot');
+    try {
+      const until = async (done: () => boolean): Promise<void> => {
+        const deadline = Date.now() + 8000;
+        while (!done()) {
+          if (Date.now() > deadline) throw new Error(`timed out; events ${JSON.stringify(events)}`);
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      };
+      await until(() => live);
+      link.send('thank you, that helped a lot');
+      await until(() => events.some((e) => e.type === 'done'));
 
-    // Two calls: the mood reading, then the turn itself.
-    expect(requests).toHaveLength(2);
-    expect(requests[0]?.stream).toBe(false);
-    expect(requests[0]?.messages[0]?.content).toContain('You are a text classifier');
-    expect(requests[1]?.stream).toBe(true);
-    expect(requests[1]?.messages[0]?.content).toContain('You are Navi');
+      // Two calls: the mood reading, then the turn itself.
+      expect(requests).toHaveLength(2);
+      expect(requests[0]?.stream).toBe(false);
+      expect(requests[0]?.messages[0]?.content).toContain('You are a text classifier');
+      expect(requests[1]?.stream).toBe(true);
+      expect(requests[1]?.messages[0]?.content).toContain('You are Navi');
 
-    // The reply reached the UI in pieces, in order, unmodified.
-    expect(events.filter((e) => e.type === 'delta').map((e) => e.text)).toEqual(DELTAS);
-    expect(events.at(-1)).toEqual({ type: 'done', text: 'She is outside.', cancelled: false });
+      // The reply reached the surface in pieces, in order, unmodified.
+      expect(events.filter((e) => e.type === 'delta').map((e) => e.text)).toEqual(DELTAS);
+      expect(events.at(-1)).toEqual({ type: 'done', text: 'She is outside.', cancelled: false });
+      expect(resume.lastSeq).toBeGreaterThan(0);
 
-    // And being thanked landed: +15, once.
-    expect(state.loveScore).toBe(15);
-    expect(conversation.history()).toEqual([
-      { role: 'user', content: 'thank you, that helped a lot' },
-      { role: 'assistant', content: 'She is outside.' },
-    ]);
+      // And being thanked landed: +15, once, in core's own store.
+      expect(emotion.load().loveScore).toBe(15);
+    } finally {
+      link.close();
+      await core.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -45,7 +45,7 @@ export interface CoreLink {
 
 const FIRST_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
-const SURFACE_ID = 'desktop';
+export const SURFACE_ID = 'desktop';
 
 /** 1 s doubling to 30 s, shaved by up to a fifth so a fleet of surfaces does not retry in step. */
 export function backoffDelay(attempt: number, random: () => number): number {
