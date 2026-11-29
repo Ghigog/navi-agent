@@ -433,6 +433,8 @@ app.whenReady().then(() => {
    * `clearActiveRemark` writes to the durable log already reflects it.
    */
   ipcMain.on('bubble:action', (_e, id: unknown) => {
+    // Core is told first; the local resolution below stays until core owns remarks (NAV-128).
+    if (id === 'ack' || id === 'dismiss' || id === 'mute') link?.remarkAction(id);
     if (id === 'mute' && activeRemark !== null) {
       outcomeLog = saveOutcomeLog(muteSubject(outcomeLog, activeRemark.subject));
     }
