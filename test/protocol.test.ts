@@ -44,6 +44,7 @@ describe('parseSurfaceFrame', () => {
     expect(parse({ t: 'cancel', turn: 'x', halt: true })).toEqual({ t: 'cancel', halt: true });
     expect(parse({ t: 'answer', id: 3, yes: true })).toEqual({ t: 'answer', id: 3, yes: true });
     expect(parse({ t: 'answer', id: 3, yes: 'true' })).toMatchObject({ code: 4000 });
+    expect(parse({ t: 'remark_action', action: 'dismiss' })).toEqual({ t: 'remark_action', action: 'dismiss' });
     expect(parse({ t: 'feedback', turn: 2, up: false })).toEqual({ t: 'feedback', turn: 2, up: false });
     expect(parse({ t: 'result', callId: 'c-1', ok: false, reason: 'denied' })).toEqual({ t: 'result', callId: 'c-1', ok: false, reason: 'denied' });
     expect(parse({ t: 'result', callId: 'c-1', ok: true, data: { a: 1 } })).toEqual({ t: 'result', callId: 'c-1', ok: true, data: { a: 1 } });
