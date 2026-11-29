@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sight_on">What Navi sees: on</string>
+    <string name="sight_off">What Navi sees: off</string>
+    <string name="sight_action_turn_off">What Navi sees: on — turn off</string>
+    <string name="sight_action_turn_on">What Navi sees: off — turn on</string>
+    <string name="pause_action">Pause</string>
+    <string name="resume_action">Resume</string>
+    <string name="paused_text">Paused — Navi sees nothing until you resume</string>
+    <string name="deny_list_action">Deny list</string>
+    <string name="deny_title">Apps Navi never looks at</string>
+    <string name="deny_hint">Package name, e.g. com.example.bank</string>
+    <string name="deny_add">Add</string>
+    <string name="deny_remove">Remove %1$s</string>
+    <string name="deny_default">%1$s (built in)</string>
+</resources>
