@@ -10,10 +10,20 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.PendingIntent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import com.navi.android.safety.DenyListActivity
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.navi.android.bubble.BubbleController
+import com.navi.android.bubble.BubblePolicy
+import com.navi.android.bubble.BubbleWindow
+import com.navi.android.bubble.MainTimer
+import com.navi.android.bubble.PresenceReporter
+import com.navi.android.chat.ChatPanel
 import com.navi.android.core.Event
+import com.navi.android.core.Presence
+import com.navi.android.core.RemarkAction
 import com.navi.android.core.LinkState
 import com.navi.android.fairy.FairyWindow
 import com.navi.android.overlay.FairyController
@@ -23,7 +33,17 @@ class NaviService : Service() {
     private lateinit var window: FairyWindow
     private lateinit var controller: FairyController
     private lateinit var app: NaviApp
-    private val onEvent: (Event) -> Unit = { window.event(it.eventJson) }
+    private lateinit var chat: ChatPanel
+    private lateinit var bubbleWindow: BubbleWindow
+    private lateinit var bubble: BubbleController
+    private lateinit var presence: PresenceReporter
+    private val onEvent: (Event) -> Unit = { e ->
+        window.event(e.eventJson)
+        if (e.type == "emotion") org.json.JSONObject(e.eventJson).optJSONObject("tint")?.let {
+            bubbleWindow.setTint(it.optInt("r"), it.optInt("g"), it.optInt("b"))
+        }
+        BubblePolicy.forEvent(e)?.let { spec -> Handler(Looper.getMainLooper()).post { bubble.show(spec) } }
+    }
     private val onState: (LinkState, String?) -> Unit = { s, _ -> window.linkState(s) }
 
     private val screen = object : BroadcastReceiver() {
@@ -37,6 +57,11 @@ class NaviService : Service() {
         app = application as NaviApp
         window = FairyWindow(this)
         controller = FairyController(app, window)
+        bubbleWindow = BubbleWindow(this)
+        val timer = MainTimer()
+        bubble = BubbleController(bubbleWindow, timer) { action, id -> app.send(RemarkAction(action, id)) }
+        bubbleWindow.onPress = bubble::press
+        presence = PresenceReporter(timer, bubbleWindow::inUse) { app.send(Presence(true)) }
         val channel = NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         app.sight.onChanged { refreshNotification() }
@@ -45,7 +70,11 @@ class NaviService : Service() {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         controller.start()
+        chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
+        app.onRemark { r -> Handler(Looper.getMainLooper()).post { bubble.show(BubblePolicy.forRemark(r)) } }
+        app.onFairyPosition { bubbleWindow.follow(it, window.sizePx.toFloat()) }
+        presence.start()
         app.onLinkState(onState)
         window.linkState(app.linkState)
         app.connect()
@@ -63,7 +92,10 @@ class NaviService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(screen)
+        presence.stop()
+        bubble.end()
         app.disconnect()
+        chat.stop()
         controller.stop()
         super.onDestroy()
     }
