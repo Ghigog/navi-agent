@@ -13,6 +13,9 @@ const targets = [
   { entryPoints: ['src/main/bubble-preload.ts'], outfile: 'dist/preload/bubble.cjs', platform: 'node', format: 'cjs' },
   { entryPoints: ['src/main/settings-preload.ts'], outfile: 'dist/preload/settings.cjs', platform: 'node', format: 'cjs' },
   { entryPoints: ['src/main/onboarding-preload.ts'], outfile: 'dist/preload/onboarding.cjs', platform: 'node', format: 'cjs' },
+  // Headless core (ADR 0002). packages: 'external' because bundling ws's CJS into ESM breaks its
+  // require of node builtins; node_modules is on disk wherever it runs.
+  { entryPoints: ['src/core/main.ts'], outfile: 'dist/core/main.js', platform: 'node', format: 'esm', packages: 'external' },
   { entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/chat.ts'], outfile: 'dist/renderer/chat.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/settings.ts'], outfile: 'dist/renderer/settings.js', platform: 'browser', format: 'esm' },

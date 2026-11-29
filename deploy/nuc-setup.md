@@ -146,9 +146,7 @@ The NUC is ready.
 
 ## 8. Installing navi-core
 
-*Pending navi-core.* The steps below follow ADR 0002 (`docs/adr/0002-core-and-surfaces.md`, § 9).
-The build command, `deploy/navi-core.service` and `import-userdata` ship with the navi-core
-tickets (NAV-133 and NAV-134), so none of this runs until those land. Come back here then.
+The steps follow ADR 0002 (`docs/adr/0002-core-and-surfaces.md`, § 9).
 
 ### Install the app
 
@@ -159,11 +157,17 @@ a few shell files. Fetch into it as `navi`, not as root:
 sudo -u navi git -C /opt/navi init -b main
 sudo -u navi git -C /opt/navi remote add origin https://github.com/Ghigog/navi-agent
 sudo -u navi git -C /opt/navi pull origin main
-sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'   # build command: confirmed by NAV-134
+sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'
 ls /opt/navi/dist/core/main.js                                  # the file the service runs
 ```
 
-To update later: the same `pull`, `npm ci` and `build`, then `sudo systemctl restart navi-core`.
+To update later:
+
+```bash
+sudo -u navi git -C /opt/navi pull origin main
+sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'
+sudo systemctl restart navi-core
+```
 
 ### Configure `core.env`
 
@@ -173,11 +177,13 @@ The values are yours; never paste them into a chat, a ticket or git.
 | Key | What it is |
 |---|---|
 | `NAVI_CORE_TOKEN` | The shared token every surface sends to connect. Make a long random one: `openssl rand -hex 32`. |
-| `NAVI_CORE_HOST` | Bind address. Optional; by default core binds to the Tailscale address (`tailscale ip -4`) and never `0.0.0.0`. |
+| `NAVI_CORE_HOST` | Set it to `tailscale`, so core binds to the Tailscale address (`tailscale ip -4`) and waits for it if the interface is not up yet. Left unset, core binds to `127.0.0.1` only and no other machine can reach it. It never binds `0.0.0.0`. |
 | `NAVI_CORE_PORT` | Optional; default `7420`. |
-| the model provider's API key | Named by NAV-125; the key name is added here then. |
-| `TELEGRAM_BOT_TOKEN` | From @BotFather. |
-| `TELEGRAM_CHAT_ID` | Your own chat id; core ignores every other chat. |
+| `OPENAI_API_KEY` | Only if she uses OpenAI. With Ollama (the default) leave it out. |
+
+`NAVI_DATA_DIR` is not in the file: the service unit sets it to `/var/lib/navi`. Core refuses to
+start, with one line in the journal, if `NAVI_CORE_TOKEN` is missing. The Telegram and calendar
+keys of ADR 0002 § 9 are added here when those parts of core exist.
 
 Then lock it down. systemd reads the file as root before it drops to `navi`, so `navi` itself does
 not need to read it:
@@ -213,7 +219,7 @@ Then on the NUC, with the service stopped so nothing races the import:
 
 ```bash
 sudo systemctl stop navi-core
-sudo -u navi env NAVI_DATA_DIR=/var/lib/navi node /opt/navi/dist/core/main.js import-userdata /tmp/navi-userdata
+sudo -u navi env NAVI_DATA_DIR=/var/lib/navi node /opt/navi/dist/core/main.js import-userdata /tmp/navi-userdata   # arrives with NAV-134
 sudo systemctl start navi-core
 rm -rf /tmp/navi-userdata
 ```
