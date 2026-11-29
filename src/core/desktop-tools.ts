@@ -1,0 +1,35 @@
+/**
+ * The schemas of the desktop-only tools (ADR 0002 § 5) and the capability each needs. They are read
+ * from the real tool factories so there is one definition; the stub dependencies never run, because
+ * core only offers the schema and a desktop surface executes the call (src/main/tool-host.ts).
+ *
+ * Plain Node: no Electron.
+ */
+
+import { createGuidanceTool } from '../agent/guidance.js';
+import { createScreenTools } from '../agent/screen.js';
+import { createUiTools } from '../agent/ui.js';
+import type { ToolSchema } from '../prompt/types.js';
+
+const never = (): never => { throw new Error('runs on the desktop, not in core'); };
+const stub = <T>(): T => new Proxy({}, { get: () => never }) as T;
+
+const NEEDS: Record<string, string> = {
+  look_at_screen: 'screen',
+  look_near_cursor: 'screen',
+  point_to: 'pointing',
+  guide_through: 'pointing',
+  observe_ui: 'ui',
+  act_on_ui: 'ui',
+};
+
+const tools = [
+  ...createScreenTools(stub()).tools,
+  createGuidanceTool(stub()),
+  ...createUiTools(stub()),
+];
+
+export const DESKTOP_TOOLS: Array<{ schema: ToolSchema; needs: string }> = tools.map((t) => ({
+  schema: t.schema,
+  needs: NEEDS[t.schema.name] ?? never(),
+}));
