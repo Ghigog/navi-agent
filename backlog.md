@@ -180,6 +180,11 @@ headless environment can perform.
   yourself. The budgets are tested; whether the recalled line is the *right* line is a judgement
   only use will settle.
 - The stop key, from an application that has the focus.
+- navi-core (section 6), one step each, none of them an acceptance criterion: install and enable the
+  service on the NUC (NAV-134); copy the userData over and import it (NAV-133); create a Telegram bot
+  and set its token and chat id (NAV-131); tap an approval on a real phone (NAV-132); stop core and
+  watch the desktop go to sleep (NAV-129); ask about the screen from the phone (NAV-130); relaunch
+  the cut-over desktop (NAV-135).
 
 ---
 
@@ -2069,27 +2074,34 @@ to its sections. Each ticket is sized for one 60-minute run, its acceptance crit
 (`npm test`, no display, no network, no model), and **the app keeps working after every one of
 them**: nothing is cut over until NAV-135.
 
-| Order | Ticket | Subject | Needs |
-|---|---|---|---|
-| 1 | **NAV-120** | Data dir and file-backed secrets for the stores | — |
-| 2 | **NAV-121** | Move core modules to `src/core`; electron-import boundary test | 120 |
-| 3 | **NAV-122** | Protocol types, version and frame codec | 121 |
-| 4 | **NAV-123** | Durable bounded event log, resume and snapshot | 122 |
-| 5 | **NAV-124** | Core WebSocket server: handshake, constant-time token, bind host | 122 |
-| 6 | **NAV-125** | Headless core runtime: assembly, turn queue, commands | 123, 124 |
-| 7 | **NAV-126** | Surface registry, presence and capability tool routing | 125 |
-| 8 | **NAV-127** | Confirm table, once-only answers, durable audit log | 126 |
-| 9 | **NAV-128** | Judgement loop, interruption gate and unprompted delivery in core | 127 |
-| 10 | **NAV-129** | Desktop core-link: reconnect, resume, events to the chat window | 125 |
-| 11 | **NAV-130** | Desktop serves tool calls, presence, activity and cursor context | 126, 129 |
-| 12 | **NAV-131** | Telegram adapter: long-poll, owner allowlist, mood header | 126 |
-| 13 | **NAV-132** | Telegram approvals and reminders | 127, 131 |
-| 14 | **NAV-133** | `import-userdata` | 120 |
-| 15 | **NAV-134** | systemd unit and nuc-setup section 8 | 125, 133 |
-| 16 | **NAV-135** | Cutover: the desktop drops its local stores | 128, 130, 132, 134 |
+| Order | Ticket | Subject | Needs | Parallel with |
+|---|---|---|---|---|
+| 1 | **NAV-120** | Data dir and file-backed secrets for the stores | — | — |
+| 2 | **NAV-121** | Move core modules to `src/core`; electron-import boundary test | 120 | — |
+| 3 | **NAV-122** | Protocol types, version and frame codec | 121 | 133 |
+| 4 | **NAV-123** | Durable bounded event log, resume and snapshot | 122 | 124 |
+| 5 | **NAV-124** | Core WebSocket server: handshake, constant-time token, bind host | 122 | 123 |
+| 6 | **NAV-125** | Headless core runtime: assembly, turn queue, commands | 123, 124 | 133 |
+| 7 | **NAV-126** | Surface registry, presence and capability tool routing | 125 | 133 |
+| 8 | **NAV-127** | Confirm table, once-only answers, durable audit log | 126 | 131, 133 |
+| 9 | **NAV-128** | Judgement loop, interruption gate and unprompted delivery in core | 127 | 129, 130, 131, 132, 133 |
+| 10 | **NAV-129** | Desktop core-link: reconnect, resume, events to the chat window | 125 | 126, 127, 128, 131, 132, 133 |
+| 11 | **NAV-130** | Desktop serves tool calls, presence, activity and cursor context | 126, 129 | 127, 128, 131, 132, 133 |
+| 12 | **NAV-131** | Telegram adapter: long-poll, owner allowlist, mood header | 126 | 127, 128, 129, 130, 133 |
+| 13 | **NAV-132** | Telegram approvals and reminders | 127, 131 | 128, 129, 130, 133 |
+| 14 | **NAV-133** | `import-userdata` | 120 | 121–132 |
+| 15 | **NAV-134** | systemd unit and nuc-setup section 8 | 125, 133 | 126–132 |
+| 16 | **NAV-135** | Cutover: the desktop drops its local stores | 128, 130, 132, 134 | — |
 
 The Android overlay is deliberately absent: it is a later surface and needs only the protocol.
-129–130 and 131–132 are independent chains and can run in parallel.
+Three chains are independent once their inputs exist and can run in parallel: the desktop chain
+(129, 130), the Telegram chain (131, 132) and the core delivery chain (127, 128); 122–124 split into
+123 and 124 after 122; 133 needs only 120 and can run beside anything after it. "Parallel with" is a
+hint about file overlap, not a licence to skip a "Needs" column entry. NAV-135 runs alone, last.
+
+Hand checks on the NUC, a real Telegram bot token or a real phone are **not** acceptance criteria of
+these tickets: each is a one-step *Needs human* item under its ticket, and the list is collected
+under "What a human still owes" below.
 
 ### NAV-120: Data dir and file-backed secrets for the stores (Backlog)
 **User Story:**
@@ -2137,6 +2149,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] `src/main` contains only files the table marks Electron (plus the split `index.ts`).
 - [ ] The boundary test passes, and fails when a deliberate `import 'electron'` is added.
 - [ ] The existing suite passes unchanged apart from import paths.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-122: Protocol types, version and frame codec (Backlog)
 **User Story:**
@@ -2158,6 +2171,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A round trip of every frame type survives encode and parse.
 - [ ] Malformed JSON, an unknown `t`, a non-string `token`, and a 65 KB frame are each refused.
 - [ ] `negotiate` accepts `1` and `0` when current is `1`, refuses `2` and `-1`.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-123: Durable bounded event log, resume and snapshot (Backlog)
 **User Story:**
@@ -2180,6 +2194,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
       another epoch, gets a snapshot.
 - [ ] Trimming keeps the newest 2,000 events and never splits a turn's `done`.
 - [ ] An undelivered reminder appears in the snapshot; an acked one does not.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-124: Core WebSocket server: handshake, token, bind host (Backlog)
 **User Story:**
@@ -2203,6 +2218,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A frame before `hello`, and a late `hello`, close the socket.
 - [ ] A test spying on `console` proves no token string appears in any output.
 - [ ] `resolveHost` tests: env override, Tailscale interface present, absent, and never `0.0.0.0`.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-125: Headless core runtime: assembly, turn queue, commands (Backlog)
 **User Story:**
@@ -2224,6 +2240,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
       with increasing `seq`, on every connected surface.
 - [ ] A fourth queued `send` gets an `error` event; `cancel` ends the running turn.
 - [ ] Core refuses to start with no `NAVI_CORE_TOKEN`.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-126: Surface registry, presence and capability tool routing (Backlog)
 **User Story:**
@@ -2245,6 +2262,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] With two capable surfaces, the originator is chosen, else the more recently present.
 - [ ] A timeout and a mid-call disconnect each fail once; a late `result` changes nothing.
 - [ ] The `context` of the `send` appears unchanged in the `call` frame.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-127: Confirm table, once-only answers, durable audit log (Backlog)
 **User Story:**
@@ -2264,6 +2282,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] Two simultaneous answers for one id: the gate sees exactly one, the other gets `confirmClosed`.
 - [ ] Expiry resolves `false`; a restart resolves open confirms `false`.
 - [ ] The audit file survives reopening and stays within its bound.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-128: Judgement loop, interruption gate and unprompted delivery (Backlog)
 **User Story:**
@@ -2284,6 +2303,7 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A gated remark is never delivered, whatever the presence.
 - [ ] Delivery order: present surface, then fallback, then held and visible in the next snapshot.
 - [ ] A reminder fired with nothing connected is in the next resume.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-129: Desktop core-link (Backlog)
 **User Story:**
@@ -2304,6 +2324,12 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] Against a fake core: a dropped socket reconnects with growing delays and resumes from `lastSeq`.
 - [ ] `lost` yields the dimmed state and message, never an empty error; `live` restores it.
 - [ ] Incoming events do not call any focus API (spy on the window).
+- [ ] The header's mood, tint and relationship come from the latest `emotion` event, not a local
+      store; a replayed or snapshot repaint updates it without raising or focusing a window.
+- [ ] `lost` disables the input and keeps the typed draft, which is still there after `live`.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** On the Mac, stop core and see the fairy dim and the "can't reach home" line appear.
 
 ### NAV-130: Desktop serves tool calls, presence, activity and cursor context (Backlog)
 **User Story:**
@@ -2324,6 +2350,11 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A fake `call` for `look_near_cursor` returns a result built from the supplied `context`.
 - [ ] Losing Screen Recording sends `caps` without `screen`, and a `screen` call then fails plainly.
 - [ ] The heartbeat starts and stops with foreground changes (fake timers).
+- [ ] An arriving `call` or unprompted event never calls `focus()` or raises a window (spy); an
+      unprompted remark goes to the inactive bubble.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** Ask "what's near my cursor?" from a real phone and see the marker ring appear.
 
 ### NAV-131: Telegram adapter (Backlog)
 **User Story:**
@@ -2343,6 +2374,14 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A fake update from the owner yields one reply with the header; one from another chat yields nothing.
 - [ ] After a restart the stored offset prevents re-answering.
 - [ ] A network error backs off and resumes without throwing.
+- [ ] The header line is built from the latest `emotion` event (mood and relationship), so a mood
+      change between two replies changes the next header.
+- [ ] While core is unreachable the adapter sends nothing and does not throw; when it returns the
+      queued update is answered once.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** Create a bot with BotFather, put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in
+`/etc/navi/core.env`, and message it from the phone.
 
 ### NAV-132: Telegram approvals and reminders (Backlog)
 **User Story:**
@@ -2361,6 +2400,11 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] A callback answers the confirm once; a second tap changes nothing and shows it closed.
 - [ ] A confirm answered on the desktop has its Telegram buttons removed.
 - [ ] A reminder delivered here is not delivered again on catch-up.
+- [ ] The Yes/No keyboard is built with exactly the two buttons, and a callback from another chat is
+      ignored.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** Trigger a real approval and tap Yes on the phone.
 
 ### NAV-133: `import-userdata` (Backlog)
 **User Story:**
@@ -2380,6 +2424,9 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] From a fixture userData, every file lands and loads through its store.
 - [ ] A corrupt file is skipped with a named reason, the rest still import.
 - [ ] A second run changes nothing; without `--force` an existing `emotion.json` is kept.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** `scp` the Mac's userData folder to the NUC and run the import once.
 
 ### NAV-134: systemd unit and nuc-setup section 8 (Backlog)
 **User Story:**
@@ -2400,6 +2447,10 @@ The Android overlay is deliberately absent: it is a later surface and needs only
       `EnvironmentFile=/etc/navi/core.env` and `NAVI_DATA_DIR=/var/lib/navi`.
 - [ ] A test asserts every path in `nuc-setup.md` section 8 matches the fixed-points table.
 - [ ] `--check` exits non-zero with a plain reason for a missing token and an unwritable data dir.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** On the NUC, run the section 8 commands as written and
+`systemctl enable --now navi-core`; confirm `systemctl status navi-core` shows active.
 
 ### NAV-135: Cutover: the desktop drops its local stores (Backlog)
 **User Story:**
@@ -2420,6 +2471,9 @@ The Android overlay is deliberately absent: it is a later surface and needs only
 - [ ] No module under `src/main` imports a core store (boundary test).
 - [ ] An integration test drives a full exchange desktop → core → desktop over loopback.
 - [ ] `npm test` and `npm run typecheck` pass.
+
+**Needs human:** Quit and relaunch the desktop against the NUC and confirm she is the same Navi
+(mood and Love Meter match the phone).
 
 ---
 
