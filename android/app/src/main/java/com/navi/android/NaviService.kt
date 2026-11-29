@@ -8,7 +8,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.PendingIntent
 import android.content.pm.ServiceInfo
+import com.navi.android.safety.DenyListActivity
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.navi.android.chat.ChatPanel
@@ -39,6 +41,7 @@ class NaviService : Service() {
         controller = FairyController(app, window)
         val channel = NotificationChannel(CHANNEL, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        app.sight.onChanged { refreshNotification() }
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
@@ -51,7 +54,15 @@ class NaviService : Service() {
         app.connect()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val sight = app.sight
+        when (intent?.action) {
+            ACTION_TOGGLE_SIGHT -> sight.sightOn = !sight.sightOn
+            ACTION_PAUSE -> sight.pause()
+            ACTION_RESUME -> sight.resume()
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         unregisterReceiver(screen)
@@ -63,12 +74,42 @@ class NaviService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun notification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL)
+    private fun refreshNotification() =
+        getSystemService(NotificationManager::class.java).notify(1, notification())
+
+    private fun action(name: String, label: Int, request: Int) = NotificationCompat.Action(
+        0, getString(label),
+        PendingIntent.getService(
+            this, request, Intent(this, NaviService::class.java).setAction(name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        ),
+    )
+
+    private fun notification(): Notification {
+        val sight = app.sight
+        val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.star_on)
             .setContentTitle(getString(R.string.notification_title))
             .setOngoing(true)
-            .build()
+        if (sight.paused) {
+            builder.setContentText(getString(R.string.paused_text))
+                .addAction(action(ACTION_RESUME, R.string.resume_action, 3))
+        } else {
+            builder.setContentText(getString(if (sight.sightOn) R.string.sight_on else R.string.sight_off))
+                .addAction(action(ACTION_TOGGLE_SIGHT, if (sight.sightOn) R.string.sight_action_turn_off else R.string.sight_action_turn_on, 1))
+                .addAction(action(ACTION_PAUSE, R.string.pause_action, 2))
+        }
+        val editor = PendingIntent.getActivity(
+            this, 4, Intent(this, DenyListActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return builder.addAction(NotificationCompat.Action(0, getString(R.string.deny_list_action), editor)).build()
+    }
 
-    private companion object { const val CHANNEL = "navi" }
+    private companion object {
+        const val CHANNEL = "navi"
+        const val ACTION_TOGGLE_SIGHT = "com.navi.android.TOGGLE_SIGHT"
+        const val ACTION_PAUSE = "com.navi.android.PAUSE"
+        const val ACTION_RESUME = "com.navi.android.RESUME"
+    }
 }
