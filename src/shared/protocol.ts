@@ -60,10 +60,12 @@ export interface PresenceFrame { t: 'presence'; foreground: boolean }
 export interface ActivityFrame { t: 'activity'; event: ActivityEvent }
 export interface CapsFrame { t: 'caps'; capabilities: string[] }
 export interface ClearLogsFrame { t: 'clear_logs' }
+/** Ask core for what it holds (memory, notes, emotion, the last prompt); answered by one `reply` with the same id. */
+export interface QueryFrame { t: 'query'; id: number; name: string; args?: unknown }
 
 export type SurfaceFrame =
   | HelloFrame | SendFrame | CancelFrame | AnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame
-  | AckFrame | PresenceFrame | ActivityFrame | CapsFrame | ClearLogsFrame;
+  | AckFrame | PresenceFrame | ActivityFrame | CapsFrame | ClearLogsFrame | QueryFrame;
 
 // ── core → surface ──────────────────────────────────────────────────────────────────────────
 
@@ -86,8 +88,9 @@ export interface CallFrame {
   deadlineMs: number;
 }
 export interface PingFrame { t: 'ping' }
+export interface ReplyFrame { t: 'reply'; id: number; ok: boolean; data?: unknown; reason?: string }
 
-export type CoreFrame = HelloOkFrame | EventFrame | CallFrame | PingFrame;
+export type CoreFrame = HelloOkFrame | EventFrame | CallFrame | PingFrame | ReplyFrame;
 
 export function encode(frame: CoreFrame): string {
   return JSON.stringify(frame);
@@ -212,6 +215,13 @@ export function parseSurfaceFrame(raw: string): SurfaceFrame | Close {
     }
     case 'clear_logs':
       return { t: 'clear_logs' };
+    case 'query': {
+      if (!int(f.id)) return need('an integer id');
+      if (!str(f.name) || f.name === '') return need('a name');
+      const frame: QueryFrame = { t: 'query', id: f.id, name: f.name };
+      if ('args' in f) frame.args = f.args;
+      return frame;
+    }
     default:
       return bad('That frame type is not one I know.');
   }

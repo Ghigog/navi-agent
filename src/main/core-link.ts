@@ -41,9 +41,12 @@ export interface CoreLink {
   remarkAction(action: RemarkAction): void;
   result(callId: string, outcome: { ok: boolean; data?: unknown; reason?: string }): void;
   caps(list: string[]): void;
+  /** Ask core for what it holds. Rejects when the link is not live, core refuses, or the link drops first. */
+  query<T = unknown>(name: string, args?: unknown): Promise<T>;
   close(): void;
 }
 
+const QUERY_TIMEOUT_MS = 10_000;
 const FIRST_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
 export const SURFACE_ID = 'desktop';
@@ -83,6 +86,12 @@ export function createCoreLink(opts: CoreLinkOptions): CoreLink {
   let everLive = false;
   let point: ResumePoint = { lastSeq: 0, epoch: '' };
   let capabilities = [...opts.capabilities];
+  let queryId = 0;
+  const queries = new Map<number, { resolve(data: unknown): void; reject(err: Error): void }>();
+  const failQueries = (message: string): void => {
+    for (const q of [...queries.values()]) q.reject(new Error(message));
+    queries.clear();
+  };
 
   const transmit = (frame: SurfaceFrame): void => {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
@@ -125,6 +134,7 @@ export function createCoreLink(opts: CoreLinkOptions): CoreLink {
       if (ws !== socket) return;
       ws = null;
       live = false;
+      failQueries('Core is not connected.');
       if (e.code === CLOSE_AUTH || e.code === CLOSE_UNSUPPORTED_VERSION) reason = e.reason || `Core closed the link (${e.code}).`;
       scheduleReconnect(reason);
     };
@@ -153,6 +163,14 @@ export function createCoreLink(opts: CoreLinkOptions): CoreLink {
       case 'call':
         if (live) opts.onCall(frame);
         break;
+      case 'reply': {
+        const q = queries.get(frame.id);
+        if (!q) break;
+        queries.delete(frame.id);
+        if (frame.ok) q.resolve(frame.data);
+        else q.reject(new Error(frame.reason ?? 'Core could not answer.'));
+        break;
+      }
       case 'ping':
         break;
     }
@@ -173,9 +191,23 @@ export function createCoreLink(opts: CoreLinkOptions): CoreLink {
       sendLive(frame);
     },
     caps: (list) => { capabilities = [...list]; sendLive({ t: 'caps', capabilities }); },
+    query: <T>(name: string, args?: unknown) => new Promise<T>((resolve, reject) => {
+      if (!live) return reject(new Error('Core is not connected.'));
+      const id = queryId++;
+      const timer = setTimer(() => {
+        queries.delete(id);
+        reject(new Error('Core did not answer in time.'));
+      }, QUERY_TIMEOUT_MS);
+      queries.set(id, {
+        resolve: (data) => { clearTimer(timer); resolve(data as T); },
+        reject: (err) => { clearTimer(timer); reject(err); },
+      });
+      transmit(args === undefined ? { t: 'query', id, name } : { t: 'query', id, name, args });
+    }),
     close: () => {
       closed = true;
       live = false;
+      failQueries('Core is not connected.');
       if (timer !== null) clearTimer(timer);
       const s = ws;
       ws = null;

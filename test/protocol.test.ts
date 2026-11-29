@@ -53,6 +53,8 @@ describe('parseSurfaceFrame', () => {
     expect(parse({ t: 'presence', foreground: true })).toEqual({ t: 'presence', foreground: true });
     expect(parse({ t: 'caps', capabilities: ['screen'] })).toEqual({ t: 'caps', capabilities: ['screen'] });
     expect(parse({ t: 'clear_logs' })).toEqual({ t: 'clear_logs' });
+    expect(parse({ t: 'query', id: 1, name: 'notes:get' })).toEqual({ t: 'query', id: 1, name: 'notes:get' });
+    expect(isClose(parse({ t: 'query', id: 1, name: '' }))).toBe(true);
   });
 
   it('parses activity and rejects a malformed one', () => {
