@@ -77,9 +77,10 @@ export interface ScreenTools {
   tools: Tool[];
   /**
    * Takes the cursor sample this turn will be anchored on. Call it the instant a message is
-   * accepted, before anything async (NAV-99).
+   * accepted, before anything async (NAV-99). A surface that already took the sample (a call
+   * from core carries it) passes it in; otherwise the live cursor is read now.
    */
-  freeze(): void;
+  freeze(sample?: Point): void;
 }
 
 /**
@@ -204,8 +205,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
 
   return {
     tools: [lookAtScreen, lookNearCursor, pointTo],
-    freeze() {
-      anchor = { ...deps.cursor() };
+    freeze(sample) {
+      anchor = { ...(sample ?? deps.cursor()) };
     },
   };
 }
