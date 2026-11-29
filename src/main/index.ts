@@ -23,7 +23,7 @@ import { createSettingsWindow, type SettingsWindow } from './settings-window.js'
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, permissions, request } from './permissions.js';
 import { blockers, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
-import { hasApiKey } from '../shared/providers.js';
+import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
@@ -486,7 +486,7 @@ app.whenReady().then(() => {
    * Everything the guide shows, in one call, so the checklist cannot render a provider state
    * and a permission state read a second apart.
    */
-  const onboardingState = async (): Promise<OnboardingState & { ollamaModels: string[] }> => {
+  const onboardingState = async (): Promise<OnboardingState & { ollamaModels: string[]; hasApiKey: Record<string, boolean> }> => {
     const s = load();
     const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
     return {
@@ -494,6 +494,7 @@ app.whenReady().then(() => {
       permissions: { ...permissions(), helperAccessibility: await helperAccessibilityStatus(helper?.status) },
       wantsVoiceInput: s.voiceInput,
       ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],
+      hasApiKey: Object.fromEntries(PROVIDERS.map((p) => [p.id, hasApiKey(s, p.id)])),
     };
   };
 
