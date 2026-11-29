@@ -21,10 +21,15 @@ import { toViews } from './mcp/view.js';
 import { createBotApi } from '../telegram/bot-api.js';
 import { readTelegramSettings } from '../telegram/settings.js';
 import { createTelegramSurface } from '../telegram/surface.js';
+import { judgementProvider } from '../agent/judgement.js';
+import { createPresence } from './presence/index.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
-import { createEmotionStore, createMcpStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
+import {
+  createCalendarCacheStore, createEmotionStore, createInterruptionStore, createMcpStore, createMemoryStore,
+  createNotesStore, createOutcomeLogStore, createSettingsStore,
+} from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
 export const SHUTDOWN_MS = 10_000;
@@ -45,6 +50,9 @@ async function main(): Promise<void> {
   const memoryStore = createMemoryStore(dir);
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
+  const interruptionStore = createInterruptionStore(dir);
+  const outcomeLogStore = createOutcomeLogStore(dir);
+  const calendarStore = createCalendarCacheStore(dir);
 
   const registry = new ToolRegistry();
   let reminders: ReturnType<typeof createReminders> | null = null;
@@ -83,13 +91,36 @@ async function main(): Promise<void> {
     onStatus: (statuses) => runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) }),
   });
 
+  const presence = createPresence({
+    clock: {
+      now: Date.now,
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    },
+    settings: settings.load,
+    interruption: interruptionStore,
+    outcomeLog: outcomeLogStore,
+    calendar: calendarStore.load,
+    recall: (query) => recall(memoryStore.load(), query).lines,
+    notes: (query) => searchNotes(notesStore.load(), query).map((n) => n.text),
+    emotion: emotion.load,
+    model: judgementProvider,
+  });
+
   runtime = createRuntime({
+    presence,
+    onClearLogs: () => { calendarStore.clear(); },
     settings: settings.load,
     createProvider,
     registry,
     emotion,
     onTurn: () => { void mcp.beginTurn(); },
-    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, mcp: { store: mcpStore, manager: mcp } }),
+    query: createQueries({ memory: memoryStore, notes: notesStore, emotion,
+      mcp: { store: mcpStore, manager: mcp },
+      presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
+    }),
     memory: {
       recall: (query) => {
         const result = recall(memoryStore.load(), query);
@@ -117,6 +148,7 @@ async function main(): Promise<void> {
     log,
   });
   reminders.start();
+  presence.start();
 
   const telegramSettings = readTelegramSettings();
   const telegram = telegramSettings
@@ -143,6 +175,7 @@ async function main(): Promise<void> {
     stopping = true;
     log(`navi-core: ${signal}, shutting down`);
     reminders?.stop();
+    presence.stop();
     await telegram?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
     await mcp.close();
