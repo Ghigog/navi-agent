@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.navi.android.core.CoreLink
 import com.navi.android.core.Event
+import com.navi.android.core.Remark
 import com.navi.android.core.LinkState
 import com.navi.android.core.PrefsResumeStore
 import com.navi.android.core.SurfaceFrame
@@ -29,6 +30,7 @@ class NaviApp : Application() {
         SightPolicy(PrefsPolicyStore.of(this), DefaultDenyList.load(this)).also { SightCapabilities.bind(it, tools) }
     }
     private val eventListeners = CopyOnWriteArrayList<(Event) -> Unit>()
+    private val remarkListeners = CopyOnWriteArrayList<(Remark) -> Unit>()
     private val stateListeners = CopyOnWriteArrayList<(LinkState, String?) -> Unit>()
     @Volatile var linkState: LinkState = LinkState.CONNECTING
         private set
@@ -57,6 +59,8 @@ class NaviApp : Application() {
     internal fun publishFairyPosition(p: Vec) = positionListeners.forEach { it(p) }
 
     fun onEvent(listener: (Event) -> Unit) { eventListeners += listener }
+    fun onRemark(listener: (Remark) -> Unit) { remarkListeners += listener }
+
     fun onLinkState(listener: (LinkState, String?) -> Unit) { stateListeners += listener }
     fun removeEventListener(listener: (Event) -> Unit) { eventListeners -= listener }
     fun removeLinkListener(listener: (LinkState, String?) -> Unit) { stateListeners -= listener }
@@ -80,6 +84,7 @@ class NaviApp : Application() {
             store = PrefsResumeStore(getSharedPreferences("navi_resume", Context.MODE_PRIVATE)),
             tools = tools,
             onEvent = { e -> eventListeners.forEach { it(e) } },
+            onRemark = { r -> remarkListeners.forEach { it(r) } },
             onState = { s, r -> linkState = s; stateListeners.forEach { it(s, r) } },
         ).also { it.start() }
     }
