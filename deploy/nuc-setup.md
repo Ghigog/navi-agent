@@ -146,5 +146,90 @@ The NUC is ready.
 
 ## 8. Installing navi-core
 
-*Filled in once navi-core exists: cloning into `/opt/navi`, what goes in `core.env`, and
-enabling the `navi-core` service.*
+*Pending navi-core.* The steps below follow ADR 0002 (`docs/adr/0002-core-and-surfaces.md`, § 9).
+The build command, `deploy/navi-core.service` and `import-userdata` ship with the navi-core
+tickets (NAV-133 and NAV-134), so none of this runs until those land. Come back here then.
+
+### Install the app
+
+`/opt/navi` is the `navi` user's home from section 5, so it is owned by `navi` and already holds
+a few shell files. Fetch into it as `navi`, not as root:
+
+```bash
+sudo -u navi git -C /opt/navi init -b main
+sudo -u navi git -C /opt/navi remote add origin https://github.com/Ghigog/navi-agent
+sudo -u navi git -C /opt/navi pull origin main
+sudo -u navi sh -c 'cd /opt/navi && npm ci && npm run build'   # build command: confirmed by NAV-134
+ls /opt/navi/dist/core/main.js                                  # the file the service runs
+```
+
+To update later: the same `pull`, `npm ci` and `build`, then `sudo systemctl restart navi-core`.
+
+### Configure `core.env`
+
+Edit `/etc/navi/core.env` (`sudo nano /etc/navi/core.env`), one `KEY=value` per line, no quotes.
+The values are yours; never paste them into a chat, a ticket or git.
+
+| Key | What it is |
+|---|---|
+| `NAVI_CORE_TOKEN` | The shared token every surface sends to connect. Make a long random one: `openssl rand -hex 32`. |
+| `NAVI_CORE_HOST` | Bind address. Optional; by default core binds to the Tailscale address (`tailscale ip -4`) and never `0.0.0.0`. |
+| `NAVI_CORE_PORT` | Optional; default `7420`. |
+| the model provider's API key | Named by NAV-125; the key name is added here then. |
+| `TELEGRAM_BOT_TOKEN` | From @BotFather. |
+| `TELEGRAM_CHAT_ID` | Your own chat id; core ignores every other chat. |
+
+Then lock it down. systemd reads the file as root before it drops to `navi`, so `navi` itself does
+not need to read it:
+
+```bash
+sudo chmod 600 /etc/navi/core.env
+sudo ls -l /etc/navi/core.env   # -rw------- 1 root navi
+```
+
+### The service
+
+`deploy/navi-core.service` ships in the repo (the unit is shown in ADR 0002 § 9). It runs
+`/usr/bin/node /opt/navi/dist/core/main.js` as `User=navi`, with `WorkingDirectory=/opt/navi`,
+`EnvironmentFile=/etc/navi/core.env` and `NAVI_DATA_DIR=/var/lib/navi`, and starts after
+Tailscale.
+
+```bash
+sudo install -m 644 /opt/navi/deploy/navi-core.service /etc/systemd/system/navi-core.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now navi-core
+```
+
+### Bring over today's data
+
+Once, so the Love Meter and memory survive. On your Mac, copy the desktop app's `userData` folder
+over Tailscale (the path is the one the Electron app uses on your Mac):
+
+```bash
+scp -r "$HOME/Library/Application Support/<the app's userData folder>" <you>@navi:/tmp/navi-userdata
+```
+
+Then on the NUC, with the service stopped so nothing races the import:
+
+```bash
+sudo systemctl stop navi-core
+sudo -u navi env NAVI_DATA_DIR=/var/lib/navi node /opt/navi/dist/core/main.js import-userdata /tmp/navi-userdata
+sudo systemctl start navi-core
+rm -rf /tmp/navi-userdata
+```
+
+It refuses to overwrite an existing `emotion.json` unless you add `--force`. The calendar sign-in
+does not travel (it is tied to your Mac), so reconnect the calendar once from the desktop.
+
+### Ready check
+
+```bash
+systemctl is-active navi-core                          # active
+systemctl is-enabled navi-core                         # enabled
+sudo -u navi test -w /var/lib/navi && echo writable    # writable
+sudo ss -ltnp | grep 7420                              # listening on the 100.x address, not 0.0.0.0
+journalctl -u navi-core -n 30 --no-pager               # no errors; no token or key in the log
+```
+
+Then connect the desktop fairy to `ws://<the 100.x address>:7420` with your token. When it
+answers, navi-core is home.
