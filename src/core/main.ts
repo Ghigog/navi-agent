@@ -16,10 +16,12 @@ import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/mem
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
+import { createMcpManager } from './mcp/index.js';
+import { toViews } from './mcp/view.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
-import { createEmotionStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
+import { createEmotionStore, createMcpStore, createMemoryStore, createNotesStore, createSettingsStore } from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
 export const SHUTDOWN_MS = 10_000;
@@ -39,6 +41,7 @@ async function main(): Promise<void> {
   const emotion = createEmotionStore(dir);
   const memoryStore = createMemoryStore(dir);
   const notesStore = createNotesStore(dir);
+  const mcpStore = createMcpStore(dir);
 
   const registry = new ToolRegistry();
   let reminders: ReturnType<typeof createReminders> | null = null;
@@ -69,12 +72,21 @@ async function main(): Promise<void> {
     },
   })) registry.register(tool);
 
-  const runtime = createRuntime({
+  // The manager needs the runtime's gate and the runtime needs the manager's queries: tie them late.
+  let runtime!: ReturnType<typeof createRuntime>;
+  const mcp = createMcpManager({
+    registry,
+    gate: { attempt: (action) => runtime.gate.attempt(action) },
+    onStatus: (statuses) => runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) }),
+  });
+
+  runtime = createRuntime({
     settings: settings.load,
     createProvider,
     registry,
     emotion,
-    query: createQueries({ memory: memoryStore, notes: notesStore, emotion }),
+    onTurn: () => { void mcp.beginTurn(); },
+    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, mcp: { store: mcpStore, manager: mcp } }),
     memory: {
       recall: (query) => {
         const result = recall(memoryStore.load(), query);
@@ -102,6 +114,7 @@ async function main(): Promise<void> {
     log,
   });
   reminders.start();
+  void mcp.sync(mcpStore.load());
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {
@@ -110,6 +123,7 @@ async function main(): Promise<void> {
     log(`navi-core: ${signal}, shutting down`);
     reminders?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
+    await mcp.close();
     await server.close();
     process.exit(0);
   };

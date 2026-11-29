@@ -42,7 +42,7 @@ export interface Runtime {
   /** Pass to `createCoreServer` as `onSurface`. */
   onSurface(surface: Surface): Resume;
   /** An event with no turn behind it, such as a reminder coming due. */
-  emit(event: ChatEvent): void;
+  emit(event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
   /**
@@ -77,7 +77,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     for (const s of surfaces) s.send(frame);
   };
 
-  const emit = (event: ChatEvent): void => {
+  const emit = (event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void => {
     // `listening` is the desktop's own mic state, never core's (protocol.ts).
     if (event.type !== 'listening') broadcast(event);
   };
