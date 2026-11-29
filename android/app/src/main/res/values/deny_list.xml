@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Banking and payment apps Navi never reads. The owner adds more in the deny-list editor. -->
+    <string-array name="default_deny_list">
+        <item>com.chase.sig.android</item>
+        <item>com.infonow.bofa</item>
+        <item>com.wf.wellsfargomobile</item>
+        <item>com.citi.citimobile</item>
+        <item>com.usaa.mobile.android.usaa</item>
+        <item>com.capitalone.mobile.wallet</item>
+        <item>com.konylabs.capitalone</item>
+        <item>com.usbank.mobilebanking</item>
+        <item>com.pnc.ecommerce.mobile</item>
+        <item>com.ally.MobileBanking</item>
+        <item>com.schwab.mobile</item>
+        <item>com.fidelity.android</item>
+        <item>com.paypal.android.p2pmobile</item>
+        <item>com.venmo</item>
+        <item>com.squareup.cash</item>
+        <item>com.revolut.revolut</item>
+        <item>com.monzo.android</item>
+        <item>com.starlingbank.android</item>
+        <item>com.barclays.android.barclaysmobilebanking</item>
+        <item>com.lloydsbank.mobile</item>
+        <item>uk.co.hsbc.hsbcukmobilebanking</item>
+        <item>com.natwest.mobilebanking</item>
+        <item>de.comdirect.android</item>
+        <item>com.db.pbc.mibanco</item>
+        <item>com.n26.android</item>
+        <item>nl.ing.mobilebanking</item>
+        <item>com.td</item>
+        <item>com.rbc.mobile.android</item>
+        <item>com.google.android.apps.walletnfcrel</item>
+        <item>com.coinbase.android</item>
+    </string-array>
+</resources>

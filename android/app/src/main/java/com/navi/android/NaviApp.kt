@@ -11,6 +11,10 @@ import com.navi.android.core.PrefsResumeStore
 import com.navi.android.core.ToolHost
 import com.navi.android.overlay.Box
 import com.navi.android.overlay.Vec
+import com.navi.android.safety.DefaultDenyList
+import com.navi.android.safety.PrefsPolicyStore
+import com.navi.android.safety.SightCapabilities
+import com.navi.android.safety.SightPolicy
 import com.navi.android.setup.Settings
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -20,6 +24,11 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class NaviApp : Application() {
     val tools = ToolHost()
+
+    /** What Navi may see. Every reader asks `sight.canRead(pkg)` before reading. */
+    val sight: SightPolicy by lazy {
+        SightPolicy(PrefsPolicyStore.of(this), DefaultDenyList.load(this)).also { SightCapabilities.bind(it, tools) }
+    }
     private val eventListeners = CopyOnWriteArrayList<(Event) -> Unit>()
     private val remarkListeners = CopyOnWriteArrayList<(Remark) -> Unit>()
     private val stateListeners = CopyOnWriteArrayList<(LinkState, String?) -> Unit>()
