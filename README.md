@@ -70,6 +70,21 @@ download, because nothing but `npm start` needs it — keep it that way: a suite
 display, a network or a running Ollama is a suite that goes red for reasons that are not about
 the code.
 
+## Running her on Android
+
+A sideloaded Kotlin app in `android/` puts the same fairy over your other apps as a client of
+`navi-core` (reached over Tailscale); nothing about who she is lives on the phone. The fairy is
+`src/renderer/android-fairy.ts` inside a transparent WebView, so build the bundle first:
+
+```
+npm run build                                    # copies the fairy into android/app/src/main/assets
+cd android && ./gradlew testDebugUnitTest assembleDebug   # needs JDK 17 and the Android SDK
+```
+
+Install `android/app/build/outputs/apk/debug/app-debug.apk`, open Navi, enter core's
+`host:7420` and its token, and allow "display over other apps" and notifications. Later tools
+register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
+
 ## Documentation
 
 - [`HANDOFF.md`](HANDOFF.md) — start here. What is built, what is not, and what will mislead you.
