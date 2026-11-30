@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates every app icon from navilogofinal.png. Re-run after changing the logo; the outputs
+"""Generates every app icon from navilogofinal.png (the pearl-and-hairline-wings logo from the
+Navi redesign). Re-run after changing the logo; the outputs
 are committed, so nothing at build time needs Python. Needs Pillow (`pip install pillow`).
 
     python3 scripts/make_icons.py
@@ -93,7 +94,9 @@ def android() -> None:
     densities = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
     art = fairy()
     silhouette = Image.new("RGBA", art.size, (255, 255, 255, 0))
-    silhouette.putalpha(art.getchannel("A").point(lambda a: 255 if a > 40 else 0))
+    # Only the opaque parts: the wing outlines and the pearl. The translucent wing fill and glow
+    # would otherwise merge into one solid blob in a themed (single-colour) icon.
+    silhouette.putalpha(art.getchannel("A").point(lambda a: 255 if a > 200 else 0))
     for name, k in densities.items():
         out = RES / f"mipmap-{name}"
         out.mkdir(parents=True, exist_ok=True)

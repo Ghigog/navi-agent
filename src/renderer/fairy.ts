@@ -4,15 +4,35 @@
  * ADR 0001 measured this against FairyVisuals.gd's 520 lines of Godot drawing: mean frame
  * 0.208 ms, p99 0.6 ms, ~28x headroom against a 60fps budget on CPU raster with no GPU.
  * Rendering was never a reason to stay in Godot.
+ *
+ * The look is the redesign's: a pearl of light with four hairline wings, a small soft halo and a
+ * few sparks drifting up. Mood is carried by the light rather than a wash of colour over the
+ * screen, and she settles (dims, slows) when nothing has needed her for a while.
  */
 
 import { type Rgb } from '../shared/emotion.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS } from '../shared/emoji.js';
 
-export const PARTICLE_COUNT = 48;
+export const PARTICLE_COUNT = 14;
 
-/** How far out from her centre the pointing arrow sits — just past the aura, still in-window. */
+/** How far out from her centre the pointing arrow sits — just past the halo, still in-window. */
 export const POINTER_TIP = 58;
+
+/**
+ * She settles after this long with nothing happening: dimmer, slower wings, slower breath.
+ * Anything that stirs her (a hover, a summons, a mood change, work, a flight) wakes her at once.
+ */
+export const DOZE_AFTER_MS = 45_000;
+
+/** Opacity while fully settled. Low enough to read past, high enough to find. */
+export const DOZING_OPACITY = 0.6;
+
+/**
+ * Design units to CSS pixels. The geometry below is the redesign's (a 100-unit box centred on
+ * her core, see the Navi redesign canvas) drawn at 1.6x, so her halo ends just inside the
+ * pointing arrow's tip.
+ */
+const K = 1.6;
 
 // The tint is computed in shared/emotion.ts so the main process can derive it too, without
 // pulling the canvas renderer into its bundle. Re-exported here because this is where callers
@@ -38,15 +58,46 @@ export interface Fairy {
    * changes; the main process decides that, because it is the side that remembers the last one.
    */
   showEmoji(char: string): void;
+  /** Something wants her attention (a hover, a summons): wake her if she has settled. */
+  stir(): void;
   readonly particleCount: number;
 }
 
-interface Particle {
-  a: number;
-  r: number;
-  speed: number;
+interface Spark {
+  /** Where it is born, in design units from her core. */
+  x: number;
+  y: number;
+  /** Sideways drift over its life, design units. */
+  dx: number;
   size: number;
+  /** 0..1 through its life. */
   life: number;
+}
+
+/** A wing: its angle from straight up, its length and half-width, all in design units. */
+const WINGS = [
+  { angle: -34, len: 26, half: 7, lower: false },
+  { angle: 34, len: 26, half: 7, lower: false },
+  { angle: -116, len: 17, half: 4.6, lower: true },
+  { angle: 116, len: 17, half: 4.6, lower: true },
+] as const;
+
+const DEG = Math.PI / 180;
+
+/**
+ * The emotion tint, split into a hue she glows in and how strongly she glows. `emotionColor`
+ * darkens the whole colour as fondness drops, which painted straight onto a light would make
+ * her muddy; here the hue stays luminous and the darkness becomes a fainter glow instead.
+ */
+export function lightFor(tint: Rgb): { hue: Rgb; glow: number } {
+  const peak = Math.max(tint.r, tint.g, tint.b);
+  if (peak < 8) return { hue: { r: 200, g: 205, b: 220 }, glow: 0.35 };
+  // Lifted towards white a little, so a pure primary still reads as light rather than paint.
+  const lift = (v: number): number => Math.round(255 * (0.25 + 0.75 * (v / peak)));
+  return {
+    hue: { r: lift(tint.r), g: lift(tint.g), b: lift(tint.b) },
+    glow: Math.max(0.35, Math.min(1, peak / 255)),
+  };
 }
 
 export interface FairyOptions {
@@ -81,103 +132,189 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   const cx = size / 2;
   const cy = size / 2;
 
-  const particles: Particle[] = Array.from({ length: PARTICLE_COUNT }, () => ({
-    a: rand() * Math.PI * 2,
-    r: 8 + rand() * 26,
-    speed: 0.15 + rand() * 0.5,
-    size: 0.6 + rand() * 1.9,
+  const sparks: Spark[] = Array.from({ length: PARTICLE_COUNT }, () => ({
+    x: (rand() - 0.5) * 10,
+    y: (rand() - 0.5) * 9,
+    dx: (rand() - 0.5) * 16,
+    size: 0.5 + rand() * 0.6,
     life: rand(),
   }));
 
-  let tint: Rgb = opts.tint ?? { r: 102, g: 178, b: 255 };
+  let tint: Rgb = opts.tint ?? { r: 168, g: 204, b: 255 };
   let statusLight: StatusLight | null = null;
   let pointer: { x: number; y: number } | null = null;
   /** The emoji currently playing, with the timestamp it started at. */
   let emoji: { char: string; startedAt: number } | null = null;
 
+  /** Set by anything that wakes her; turned into a timestamp on the next frame. */
+  let stirred = true;
+  let lastStir = 0;
+  /** 0 = fully settled, 1 = fully awake. Eased, so she never snaps between the two. */
+  let awake = 1;
+  let flutterPhase = 0;
+  let breathPhase = 0;
+
+  const rgba = (c: Rgb, a: number): string => `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
+
   function draw(t: number, dt: number): void {
+    const c = ctx!;
     // A newly-requested emoji starts on the first frame that draws it, whatever the loop's clock
     // happens to be at.
     if (emoji !== null && emoji.startedAt === Number.NEGATIVE_INFINITY) emoji.startedAt = t;
-
-    ctx!.clearRect(0, 0, size, size);
-    const { r, g, b } = tint;
-    const breathe = 1 + Math.sin(t * 0.0022) * 0.06;
-
-    // Aura
-    const aura = ctx!.createRadialGradient(cx, cy, 2, cx, cy, 42 * breathe);
-    aura.addColorStop(0, `rgba(${r},${g},${b},0.55)`);
-    aura.addColorStop(0.5, `rgba(${r},${g},${b},0.16)`);
-    aura.addColorStop(1, `rgba(${r},${g},${b},0)`);
-    ctx!.fillStyle = aura;
-    ctx!.beginPath();
-    ctx!.arc(cx, cy, 42 * breathe, 0, Math.PI * 2);
-    ctx!.fill();
-
-    // Wings — two arcs flapping out of phase
-    const flap = Math.sin(t * 0.011);
-    ctx!.save();
-    ctx!.globalCompositeOperation = 'lighter';
-    for (const dir of [-1, 1]) {
-      ctx!.save();
-      ctx!.translate(cx, cy);
-      ctx!.rotate(dir * (0.5 + flap * 0.42));
-      ctx!.beginPath();
-      ctx!.ellipse(dir * 12, -4, 15, 7.5, 0, 0, Math.PI * 2);
-      ctx!.fillStyle = `rgba(255,255,255,${0.16 + Math.abs(flap) * 0.2})`;
-      ctx!.fill();
-      ctx!.restore();
+    if (stirred) {
+      lastStir = t;
+      stirred = false;
     }
-    ctx!.restore();
 
-    // Orbiting particles
-    ctx!.save();
-    ctx!.globalCompositeOperation = 'lighter';
-    for (const p of particles) {
-      p.a += p.speed * dt * 0.001;
-      p.life += dt * 0.0006;
-      if (p.life > 1) p.life -= 1;
-      const wob = Math.sin(t * 0.003 + p.a * 3) * 3;
-      const px = cx + Math.cos(p.a) * (p.r + wob);
-      const py = cy + Math.sin(p.a) * (p.r + wob) * 0.8;
-      const alpha = 0.25 + Math.sin(p.life * Math.PI) * 0.6;
-      ctx!.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-      ctx!.beginPath();
-      ctx!.arc(px, py, p.size, 0, Math.PI * 2);
-      ctx!.fill();
+    // Settling. Work, a flight or an emoji keep her awake for as long as they last.
+    const busy = statusLight !== null || pointer !== null || emoji !== null;
+    const target = busy || t - lastStir < DOZE_AFTER_MS ? 1 : 0;
+    // Waking is quick (a quarter second); settling takes a few seconds so it is never noticed.
+    const ease = Math.min(1, dt / (target > awake ? 250 : 3000));
+    awake += (target - awake) * ease;
+
+    flutterPhase += dt * (0.0017 + 0.0114 * awake);
+    breathPhase += dt * (0.00084 + 0.00053 * awake);
+    const breathe = 1.03 - 0.03 * Math.cos(breathPhase);
+
+    const { hue, glow } = lightFor(tint);
+
+    c.clearRect(0, 0, size, size);
+    c.save();
+    c.globalAlpha = DOZING_OPACITY + (1 - DOZING_OPACITY) * awake;
+
+    // Halo: small and soft, so the text under her stays readable.
+    const haloR = 36 * K * breathe;
+    const halo = c.createRadialGradient(cx, cy, 0, cx, cy, haloR);
+    halo.addColorStop(0, rgba(hue, 0.34 * glow));
+    halo.addColorStop(0.42, rgba(hue, 0.12 * glow));
+    halo.addColorStop(1, rgba(hue, 0));
+    c.fillStyle = halo;
+    c.beginPath();
+    c.arc(cx, cy, haloR, 0, Math.PI * 2);
+    c.fill();
+
+    // Wings: hairline teardrops that shimmer by narrowing, the lower pair half a beat behind.
+    for (const w of WINGS) {
+      const squash = 0.8 + 0.2 * Math.cos(flutterPhase + (w.lower ? Math.PI / 2 : 0));
+      const len = w.len * K;
+      const half = w.half * K;
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(w.angle * DEG);
+      c.scale(squash, 1);
+
+      const fill = c.createLinearGradient(0, 0, 0, -len);
+      fill.addColorStop(0, rgba(hue, 0.5));
+      fill.addColorStop(0.55, 'rgba(255,255,255,0.16)');
+      fill.addColorStop(1, 'rgba(255,255,255,0.04)');
+      // A thin-film edge: cyan on one side, pink on the other.
+      const edge = c.createLinearGradient(-half, 0, half, 0);
+      edge.addColorStop(0, 'rgba(159,243,255,0.7)');
+      edge.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+      edge.addColorStop(1, 'rgba(255,196,238,0.7)');
+
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.bezierCurveTo(-half, -len * 0.23, -half * 0.93, -len * 0.77, 0, -len);
+      c.bezierCurveTo(half * 0.93, -len * 0.77, half, -len * 0.23, 0, 0);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      // A faint dark under-edge: invisible on a dark desktop, and what keeps her wings from
+      // vanishing over a white page.
+      c.lineWidth = (w.lower ? 1.3 : 1.4) * K;
+      c.strokeStyle = 'rgba(28,36,64,0.16)';
+      c.stroke();
+      c.lineWidth = (w.lower ? 0.5 : 0.55) * K;
+      c.strokeStyle = edge;
+      c.stroke();
+      c.restore();
     }
-    ctx!.restore();
 
-    // Core
-    const core = ctx!.createRadialGradient(cx, cy, 0, cx, cy, 9 * breathe);
-    core.addColorStop(0, 'rgba(255,255,255,0.98)');
-    core.addColorStop(0.45, `rgba(${r},${g},${b},0.92)`);
-    core.addColorStop(1, `rgba(${r},${g},${b},0)`);
-    ctx!.fillStyle = core;
-    ctx!.beginPath();
-    ctx!.arc(cx, cy, 9 * breathe, 0, Math.PI * 2);
-    ctx!.fill();
+    // Status ring (pale = thinking, amber = acting on the machine, grey = away). Drawn as a
+    // dashed orbit that turns while it pulses: far more visible than a dot, and NAV-91 needs the
+    // amber one seen whenever a write is in flight.
+    if (statusLight) {
+      const alpha = statusLight.pulsing ? 0.55 + Math.abs(Math.sin(t * 0.006)) * 0.45 : 0.9;
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(-16 * DEG);
+      c.setLineDash([5 * K, 3.4 * K]);
+      c.lineDashOffset = statusLight.pulsing ? -t * 0.02 : 0;
+      c.lineWidth = 0.8 * K;
+      c.lineCap = 'round';
+      c.strokeStyle = rgba(statusLight, alpha);
+      c.beginPath();
+      c.ellipse(0, 0, 15 * K, 5 * K, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
 
-    // The pointing arrow (NAV-103). Drawn on the far edge of her aura, aimed the way she is
-    // travelling, and fading out as she arrives — an arrow at the destination points at itself.
+    // Pearl: a white heart, the mood hue at its rim, and one specular glint.
+    const coreR = 8.5 * K * breathe;
+    const core = c.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+    core.addColorStop(0, 'rgba(255,255,255,1)');
+    core.addColorStop(0.38, 'rgba(255,255,255,1)');
+    core.addColorStop(0.72, rgba(hue, 0.95));
+    core.addColorStop(1, rgba(hue, 0));
+    c.fillStyle = core;
+    c.beginPath();
+    c.arc(cx, cy, coreR, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.beginPath();
+    c.arc(cx - 2.3 * K, cy - 2.6 * K, 1.4 * K, 0, Math.PI * 2);
+    c.fill();
+
+    // Sparks drift up and fade. In flight they stream out behind her instead, like a wake.
+    const life = 5500 + 4500 * (1 - awake);
+    // How much of a flight is under way, 0..1, and which way the wake streams.
+    let flight = 0;
+    let wakeX = 0;
+    let wakeY = 0;
+    if (pointer) {
+      const d = Math.hypot(pointer.x, pointer.y);
+      flight = Math.min(1, d / 120);
+      if (d > 0) {
+        wakeX = (-pointer.x / d) * 22 * flight;
+        wakeY = (-pointer.y / d) * 22 * flight;
+      }
+    }
+    for (const s of sparks) {
+      s.life += dt / life;
+      if (s.life > 1) s.life -= 1;
+      const e = 1 - (1 - s.life) * (1 - s.life);
+      const px = cx + (s.x + (s.dx * (1 - flight) + wakeX) * e) * K;
+      const py = cy + (s.y + (wakeY - 30 * (1 - flight)) * e) * K;
+      const a = s.life < 0.18 ? (s.life / 0.18) * 0.9 : 0.9 * (1 - (s.life - 0.18) / 0.82);
+      c.fillStyle = rgba(hue, a * glow);
+      c.beginPath();
+      c.arc(px, py, s.size * K, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+
+    // The pointing arrow (NAV-103): a slim dart just past the halo, aimed the way she is
+    // travelling, fading out as she arrives — an arrow at the destination points at itself.
     if (pointer) {
       const distance = Math.hypot(pointer.x, pointer.y);
       const strength = Math.min(1, distance / 120);
       if (strength > 0.02) {
         const angle = Math.atan2(pointer.y, pointer.x);
-        ctx!.save();
-        ctx!.translate(cx, cy);
-        ctx!.rotate(angle);
-        ctx!.globalAlpha = strength;
-        ctx!.fillStyle = `rgba(${r},${g},${b},0.9)`;
-        ctx!.beginPath();
-        ctx!.moveTo(POINTER_TIP, 0);
-        ctx!.lineTo(POINTER_TIP - 11, -6.5);
-        ctx!.lineTo(POINTER_TIP - 8, 0);
-        ctx!.lineTo(POINTER_TIP - 11, 6.5);
-        ctx!.closePath();
-        ctx!.fill();
-        ctx!.restore();
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(angle);
+        c.globalAlpha = strength;
+        c.fillStyle = rgba(hue, 0.9);
+        c.beginPath();
+        c.moveTo(POINTER_TIP, 0);
+        c.lineTo(POINTER_TIP - 14, -6);
+        c.lineTo(POINTER_TIP - 9.5, 0);
+        c.lineTo(POINTER_TIP - 14, 6);
+        c.closePath();
+        c.fill();
+        c.restore();
       }
     }
 
@@ -200,25 +337,16 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
         // Drifts up as it goes, which is what makes it read as escaping rather than blinking.
         const rise = EMOJI_RISE + (age / EMOJI_TOTAL_MS) * 10;
 
-        ctx!.save();
-        ctx!.globalAlpha = Math.max(0, Math.min(1, scale));
-        ctx!.translate(cx, cy - rise);
-        ctx!.scale(Math.max(0, scale), Math.max(0, scale));
-        ctx!.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-        ctx!.textAlign = 'center';
-        ctx!.textBaseline = 'middle';
-        ctx!.fillText(emoji.char, 0, 0);
-        ctx!.restore();
+        c.save();
+        c.globalAlpha = Math.max(0, Math.min(1, scale));
+        c.translate(cx, cy - rise);
+        c.scale(Math.max(0, scale), Math.max(0, scale));
+        c.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(emoji.char, 0, 0);
+        c.restore();
       }
-    }
-
-    // Status light above the core (amber = tool running, purple = thinking)
-    if (statusLight) {
-      const pulse = statusLight.pulsing ? 0.5 + Math.abs(Math.sin(t * 0.006)) * 0.5 : 1;
-      ctx!.fillStyle = `rgba(${statusLight.r},${statusLight.g},${statusLight.b},${pulse.toFixed(3)})`;
-      ctx!.beginPath();
-      ctx!.arc(cx, cy - 22, 3.2, 0, Math.PI * 2);
-      ctx!.fill();
     }
   }
 
@@ -226,20 +354,27 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     draw,
     setTint: (c) => {
       tint = c;
+      stirred = true;
     },
     setStatusLight: (c) => {
       statusLight = c;
+      stirred = true;
     },
     setPointer: (relative) => {
       pointer = relative;
+      stirred = true;
     },
     showEmoji: (char) => {
       // Started from the next frame's clock rather than `performance.now()`: the loop's `t` is
       // its own timeline, and mixing the two makes the animation start part-way through.
       emoji = { char, startedAt: Number.NEGATIVE_INFINITY };
+      stirred = true;
+    },
+    stir: () => {
+      stirred = true;
     },
     get particleCount() {
-      return particles.length;
+      return sparks.length;
     },
   };
 }
