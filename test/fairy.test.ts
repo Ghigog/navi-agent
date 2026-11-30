@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFairy, POINTER_TIP } from '../src/renderer/fairy.js';
+import { createFairy, DOZE_AFTER_MS, DOZING_OPACITY, lightFor, POINTER_TIP } from '../src/renderer/fairy.js';
 
 /**
  * A canvas with just enough surface for `createFairy`'s constructor path, so the sizing rules
@@ -61,6 +61,11 @@ function recordingCanvas() {
   };
   const ctx: Record<string, unknown> = {
     createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    setLineDash: record('setLineDash'),
+    bezierCurveTo: record('bezierCurveTo'),
+    quadraticCurveTo: record('quadraticCurveTo'),
+    stroke: record('stroke'),
     clearRect: record('clearRect'),
     beginPath: record('beginPath'),
     closePath: record('closePath'),
@@ -76,13 +81,13 @@ function recordingCanvas() {
     scale: record('scale'),
   };
   const canvas = { width: 0, height: 0, style: {} as Record<string, string>, getContext: () => ctx };
-  return { canvas: canvas as unknown as HTMLCanvasElement, calls };
+  return { canvas: canvas as unknown as HTMLCanvasElement, calls, ctx };
 }
 
 describe('the pointing arrow (NAV-103)', () => {
-  /** The arrow is the only thing in a frame that starts a path with `moveTo`. */
+  /** The arrow is the only path in a frame that starts at its tip; the wings start at her core. */
   const arrowFrames = (calls: Array<{ op: string; args: unknown[] }>) =>
-    calls.filter((c) => c.op === 'moveTo');
+    calls.filter((c) => c.op === 'moveTo' && c.args[0] === POINTER_TIP);
 
   it('draws nothing when she is not pointing', () => {
     const { canvas, calls } = recordingCanvas();
@@ -125,5 +130,50 @@ describe('the pointing arrow (NAV-103)', () => {
     fairy.setPointer(null);
     fairy.draw(16, 16);
     expect(arrowFrames(calls)).toHaveLength(1);
+  });
+});
+
+describe('settling', () => {
+  /** Runs frames at 60fps from `from` to `to`, as the loop would. */
+  function run(fairy: ReturnType<typeof createFairy>, from: number, to: number) {
+    for (let t = from; t <= to; t += 16) fairy.draw(t, 16);
+  }
+
+  it('dims once nothing has needed her for a while, and wakes when stirred', () => {
+    const { canvas, ctx } = recordingCanvas();
+    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+
+    run(fairy, 0, 1000);
+    expect(ctx['globalAlpha']).toBeCloseTo(1, 2);
+
+    run(fairy, 1000, DOZE_AFTER_MS + 20_000);
+    expect(ctx['globalAlpha']).toBeCloseTo(DOZING_OPACITY, 2);
+
+    fairy.stir();
+    run(fairy, DOZE_AFTER_MS + 20_000, DOZE_AFTER_MS + 21_500);
+    expect(ctx['globalAlpha']).toBeCloseTo(1, 2);
+  });
+
+  it('never settles while she is working', () => {
+    // NAV-91: the amber light must be plain whenever a write is in flight.
+    const { canvas, ctx } = recordingCanvas();
+    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    fairy.setStatusLight({ r: 255, g: 191, b: 0, pulsing: true });
+
+    run(fairy, 0, DOZE_AFTER_MS + 20_000);
+    expect(ctx['globalAlpha']).toBeCloseTo(1, 2);
+  });
+});
+
+describe('lightFor', () => {
+  it('keeps the hue luminous and moves darkness into a fainter glow', () => {
+    const bright = lightFor({ r: 0, g: 0, b: 255 });
+    const dim = lightFor({ r: 0, g: 0, b: 115 });
+    expect(dim.hue).toEqual(bright.hue);
+    expect(dim.glow).toBeLessThan(bright.glow);
+  });
+
+  it('never goes fully dark, so she can always be found', () => {
+    expect(lightFor({ r: 0, g: 0, b: 0 }).glow).toBeGreaterThan(0);
   });
 });

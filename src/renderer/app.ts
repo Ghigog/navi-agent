@@ -46,7 +46,10 @@ loop.start();
 // She is working: a pale pulse at her core for as long as the turn runs.
 const WORKING_LIGHT = { r: 190, g: 210, b: 255, pulsing: true };
 
-window.navi?.onSummoned(() => loop.markActive());
+window.navi?.onSummoned(() => {
+  fairy.stir();
+  loop.markActive();
+});
 window.navi?.onTint((c) => {
   fairy.setTint(c);
   loop.markActive();
@@ -78,7 +81,10 @@ window.navi?.onActing((acting) => {
 
 // A cursor arriving over the fairy is motion worth spending frames on.
 window.navi?.onClickThrough((on) => {
-  if (!on) loop.markActive();
+  if (on) return;
+  // The cursor is over her: wake her if she had settled.
+  fairy.stir();
+  loop.markActive();
 });
 
 // The main process only lets a click reach this window while the cursor is actually over her
@@ -91,6 +97,7 @@ canvas.addEventListener('contextmenu', (event) => {
 });
 
 canvas.addEventListener('click', () => {
+  fairy.stir();
   window.navi?.requestChat();
   loop.markActive();
 });
