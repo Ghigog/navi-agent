@@ -2,7 +2,7 @@
   "name": "navi",
   "version": "0.1.0",
   "private": true,
-  "description": "Navi \u2014 a desktop AI companion. Electron + TypeScript port (NAV-94).",
+  "description": "Navi — a desktop AI companion. Electron + TypeScript port (NAV-94).",
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {
@@ -10,7 +10,7 @@
     "core": "node build.mjs && node dist/core/main.js",
     "dev": "node build.mjs --watch",
     "start": "npm run build && electron .",
-    "package:mac": "npm run build && electron-builder --mac dir",
+    "package:mac": "npm run build && electron-builder --mac",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
@@ -42,13 +42,39 @@
     },
     "mac": {
       "category": "public.app-category.utilities",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "artifactName": "Navi-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Navi listens when you hold her push-to-talk key, so she can hear what you say."
+      }
     },
     "win": {
       "icon": "build/icon.ico"
     },
     "linux": {
       "icon": "build/icon.png"
+    },
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
+      }
+    ],
+    "dmg": {
+      "title": "Navi"
     }
   }
 }
