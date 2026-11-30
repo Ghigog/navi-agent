@@ -64,6 +64,7 @@ function recordingCanvas() {
     createLinearGradient: () => ({ addColorStop: () => {} }),
     setLineDash: record('setLineDash'),
     bezierCurveTo: record('bezierCurveTo'),
+    quadraticCurveTo: record('quadraticCurveTo'),
     stroke: record('stroke'),
     clearRect: record('clearRect'),
     beginPath: record('beginPath'),

@@ -74,13 +74,32 @@ interface Spark {
   life: number;
 }
 
-/** A wing: its angle from straight up, its length and half-width, all in design units. */
+/**
+ * Her wings, one side's worth (the other is mirrored): the angle out from straight up that the
+ * wing rests at, its length and greatest half-width, in design units. The lower pair beats a
+ * little behind the upper, as an insect's hindwings do.
+ */
 const WINGS = [
-  { angle: -34, len: 26, half: 7, lower: false },
-  { angle: 34, len: 26, half: 7, lower: false },
-  { angle: -116, len: 17, half: 4.6, lower: true },
-  { angle: 116, len: 17, half: 4.6, lower: true },
+  { angle: 40, len: 27, half: 8.5, lag: 0 },
+  { angle: 118, len: 18, half: 6, lag: 0.7 },
 ] as const;
+
+/** How far behind the wing its motion-blur echo trails, in radians of the beat. */
+const ECHO_LAG = 0.85;
+
+/**
+ * One wing, pointing up from her core with its leading edge on the left: a rounded paddle,
+ * widest towards the tip, with a straighter leading edge and a fuller trailing one. Pointed,
+ * symmetric shapes read as petals rather than wings.
+ */
+function wingPath(c: CanvasRenderingContext2D, len: number, half: number): void {
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.bezierCurveTo(-0.25 * half, -0.3 * len, -0.75 * half, -0.7 * len, -0.55 * half, -0.95 * len);
+  c.bezierCurveTo(-0.35 * half, -1.08 * len, 0.55 * half, -1.05 * len, 0.85 * half, -0.8 * len);
+  c.bezierCurveTo(1.15 * half, -0.5 * len, 0.55 * half, -0.12 * len, 0, 0);
+  c.closePath();
+}
 
 const DEG = Math.PI / 180;
 
@@ -151,7 +170,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   let lastStir = 0;
   /** 0 = fully settled, 1 = fully awake. Eased, so she never snaps between the two. */
   let awake = 1;
-  let flutterPhase = 0;
+  let beatPhase = 0;
   let breathPhase = 0;
 
   const rgba = (c: Rgb, a: number): string => `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
@@ -173,9 +192,21 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     const ease = Math.min(1, dt / (target > awake ? 250 : 3000));
     awake += (target - awake) * ease;
 
-    flutterPhase += dt * (0.0017 + 0.0114 * awake);
+    // Flutter comes in bursts: a flurry of quick beats, then a slower glide with the wings held
+    // wider. Two slow waves multiplied make the bursts irregular without any randomness.
+    const wave = Math.sin(t * 0.0013) * Math.sin(t * 0.00071 + 1);
+    const flurry = awake * Math.max(0, Math.min(1, wave * 1.6 + 0.35));
+    const beatHz = 1.2 + awake * 1.8 + flurry * 5;
+    beatPhase += (dt / 1000) * beatHz * Math.PI * 2;
+    const amp = 0.35 + awake * 0.2 + flurry * 0.45;
+
     breathPhase += dt * (0.00084 + 0.00053 * awake);
     const breathe = 1.03 - 0.03 * Math.cos(breathPhase);
+
+    // She hovers rather than hangs: a slow drift, and a small lift on each downstroke.
+    const hover = 0.4 + 0.6 * awake;
+    const bx = cx + Math.sin(t * 0.0013) * 1.4 * hover;
+    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * hover;
 
     const { hue, glow } = lightFor(tint);
 
@@ -185,51 +216,69 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
 
     // Halo: small and soft, so the text under her stays readable.
     const haloR = 36 * K * breathe;
-    const halo = c.createRadialGradient(cx, cy, 0, cx, cy, haloR);
+    const halo = c.createRadialGradient(bx, by, 0, bx, by, haloR);
     halo.addColorStop(0, rgba(hue, 0.34 * glow));
     halo.addColorStop(0.42, rgba(hue, 0.12 * glow));
     halo.addColorStop(1, rgba(hue, 0));
     c.fillStyle = halo;
     c.beginPath();
-    c.arc(cx, cy, haloR, 0, Math.PI * 2);
+    c.arc(bx, by, haloR, 0, Math.PI * 2);
     c.fill();
 
-    // Wings: hairline teardrops that shimmer by narrowing, the lower pair half a beat behind.
+    // Wings. Each beat sweeps the wing forward around its root while it turns edge-on (so it
+    // narrows), with a faint echo trailing behind it: at these speeds that reads as a blur of
+    // movement, which is what makes her flutter rather than flap.
     for (const w of WINGS) {
-      const squash = 0.8 + 0.2 * Math.cos(flutterPhase + (w.lower ? Math.PI / 2 : 0));
       const len = w.len * K;
       const half = w.half * K;
-      c.save();
-      c.translate(cx, cy);
-      c.rotate(w.angle * DEG);
-      c.scale(squash, 1);
+      for (const side of [-1, 1]) {
+        for (const echo of [true, false]) {
+          const theta = beatPhase - w.lag - (echo ? ECHO_LAG : 0);
+          const sweep = amp * 13 * Math.sin(theta);
+          const squash = 1 - amp * 0.62 * (0.5 - 0.5 * Math.cos(theta));
+          // A glint as the wing turns flat to you.
+          const sheen = (echo ? 0.3 : 1) * (0.7 + 0.4 * squash);
 
-      const fill = c.createLinearGradient(0, 0, 0, -len);
-      fill.addColorStop(0, rgba(hue, 0.5));
-      fill.addColorStop(0.55, 'rgba(255,255,255,0.16)');
-      fill.addColorStop(1, 'rgba(255,255,255,0.04)');
-      // A thin-film edge: cyan on one side, pink on the other.
-      const edge = c.createLinearGradient(-half, 0, half, 0);
-      edge.addColorStop(0, 'rgba(159,243,255,0.7)');
-      edge.addColorStop(0.5, 'rgba(255,255,255,0.85)');
-      edge.addColorStop(1, 'rgba(255,196,238,0.7)');
+          c.save();
+          c.translate(bx, by);
+          c.rotate(side * (w.angle + sweep) * DEG);
+          c.scale(side * squash, 1);
 
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.bezierCurveTo(-half, -len * 0.23, -half * 0.93, -len * 0.77, 0, -len);
-      c.bezierCurveTo(half * 0.93, -len * 0.77, half, -len * 0.23, 0, 0);
-      c.closePath();
-      c.fillStyle = fill;
-      c.fill();
-      // A faint dark under-edge: invisible on a dark desktop, and what keeps her wings from
-      // vanishing over a white page.
-      c.lineWidth = (w.lower ? 1.3 : 1.4) * K;
-      c.strokeStyle = 'rgba(28,36,64,0.16)';
-      c.stroke();
-      c.lineWidth = (w.lower ? 0.5 : 0.55) * K;
-      c.strokeStyle = edge;
-      c.stroke();
-      c.restore();
+          const fill = c.createLinearGradient(0, 0, 0, -len);
+          fill.addColorStop(0, rgba(hue, 0.5 * sheen));
+          fill.addColorStop(0.6, `rgba(255,255,255,${(0.17 * sheen).toFixed(3)})`);
+          fill.addColorStop(1, `rgba(255,255,255,${(0.07 * sheen).toFixed(3)})`);
+          wingPath(c, len, half);
+          c.fillStyle = fill;
+          c.fill();
+
+          if (!echo) {
+            // A faint dark under-edge: invisible on a dark desktop, and what keeps her wings
+            // from vanishing over a white page.
+            c.lineWidth = 1.4 * K;
+            c.strokeStyle = 'rgba(28,36,64,0.16)';
+            c.stroke();
+            // A thin-film edge: cyan on the leading side, pink on the trailing one.
+            const edge = c.createLinearGradient(-half, 0, half, 0);
+            edge.addColorStop(0, 'rgba(159,243,255,0.75)');
+            edge.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+            edge.addColorStop(1, 'rgba(255,196,238,0.75)');
+            c.lineWidth = 0.55 * K;
+            c.strokeStyle = edge;
+            c.stroke();
+            // Two veins.
+            c.beginPath();
+            c.moveTo(0, 0);
+            c.quadraticCurveTo(0.1 * half, -0.5 * len, 0.05 * half, -0.9 * len);
+            c.moveTo(0, 0);
+            c.quadraticCurveTo(0.5 * half, -0.4 * len, 0.7 * half, -0.72 * len);
+            c.lineWidth = 0.35 * K;
+            c.strokeStyle = 'rgba(255,255,255,0.22)';
+            c.stroke();
+          }
+          c.restore();
+        }
+      }
     }
 
     // Status ring (pale = thinking, amber = acting on the machine, grey = away). Drawn as a
@@ -238,7 +287,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     if (statusLight) {
       const alpha = statusLight.pulsing ? 0.55 + Math.abs(Math.sin(t * 0.006)) * 0.45 : 0.9;
       c.save();
-      c.translate(cx, cy);
+      c.translate(bx, by);
       c.rotate(-16 * DEG);
       c.setLineDash([5 * K, 3.4 * K]);
       c.lineDashOffset = statusLight.pulsing ? -t * 0.02 : 0;
@@ -253,18 +302,18 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
 
     // Pearl: a white heart, the mood hue at its rim, and one specular glint.
     const coreR = 8.5 * K * breathe;
-    const core = c.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+    const core = c.createRadialGradient(bx, by, 0, bx, by, coreR);
     core.addColorStop(0, 'rgba(255,255,255,1)');
     core.addColorStop(0.38, 'rgba(255,255,255,1)');
     core.addColorStop(0.72, rgba(hue, 0.95));
     core.addColorStop(1, rgba(hue, 0));
     c.fillStyle = core;
     c.beginPath();
-    c.arc(cx, cy, coreR, 0, Math.PI * 2);
+    c.arc(bx, by, coreR, 0, Math.PI * 2);
     c.fill();
     c.fillStyle = 'rgba(255,255,255,0.9)';
     c.beginPath();
-    c.arc(cx - 2.3 * K, cy - 2.6 * K, 1.4 * K, 0, Math.PI * 2);
+    c.arc(bx - 2.3 * K, by - 2.6 * K, 1.4 * K, 0, Math.PI * 2);
     c.fill();
 
     // Sparks drift up and fade. In flight they stream out behind her instead, like a wake.
@@ -285,8 +334,8 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       s.life += dt / life;
       if (s.life > 1) s.life -= 1;
       const e = 1 - (1 - s.life) * (1 - s.life);
-      const px = cx + (s.x + (s.dx * (1 - flight) + wakeX) * e) * K;
-      const py = cy + (s.y + (wakeY - 30 * (1 - flight)) * e) * K;
+      const px = bx + (s.x + (s.dx * (1 - flight) + wakeX) * e) * K;
+      const py = by + (s.y + (wakeY - 30 * (1 - flight)) * e) * K;
       const a = s.life < 0.18 ? (s.life / 0.18) * 0.9 : 0.9 * (1 - (s.life - 0.18) / 0.82);
       c.fillStyle = rgba(hue, a * glow);
       c.beginPath();
