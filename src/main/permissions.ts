@@ -7,9 +7,11 @@
  * *silently* by default, which is the whole reason this file and the checklist exist.
  */
 
+import { existsSync } from 'node:fs';
 import { shell, systemPreferences } from 'electron';
 import type { PermissionKind, Permissions, PermissionState } from '../shared/onboarding.js';
 import { SETTINGS_PANES } from '../shared/onboarding.js';
+import { helperBinaryPath } from './helper.js';
 
 /** Only macOS gates any of this. Elsewhere there is nothing to grant and nothing to nag about. */
 const GATED = process.platform === 'darwin';
@@ -75,7 +77,10 @@ export async function helperAccessibilityStatus(query?: () => Promise<{ trusted:
  * reason. Accessibility has a prompt that only opens the pane. So: request what can be
  * requested, and open System Settings for the rest, which is a next step either way.
  */
-export async function request(kind: PermissionKind): Promise<PermissionState> {
+export async function request(
+  kind: PermissionKind,
+  requestTrust?: () => Promise<{ trusted: boolean }>,
+): Promise<PermissionState> {
   if (!GATED) return 'not-required';
 
   if (kind === 'microphone') {
@@ -90,10 +95,17 @@ export async function request(kind: PermissionKind): Promise<PermissionState> {
   }
 
   if (kind === 'helperAccessibility') {
-    // Nothing in this process can raise the dialog or answer for a different executable — only
-    // the helper can ask macOS whether *it* is trusted, and there is no prompt-only API for that
-    // the way plain Accessibility has one. Open the pane and say `'unknown'` rather than guess;
-    // the checklist re-reads the real status from `helperAccessibilityStatus` afterward.
+    // Only the helper can ask macOS for *its own* trust, and asking with the prompt option is
+    // what puts it in the Accessibility list at all. Then reveal the binary so the + button has
+    // something to pick, and open the pane. A helper that is not running or not built is not a
+    // denial: still reveal and open, and say `'unknown'`.
+    try {
+      await requestTrust?.();
+    } catch {
+      // Falls through to the same reveal-and-open.
+    }
+    const bin = helperBinaryPath();
+    if (existsSync(bin)) shell.showItemInFolder(bin);
     openPane(kind);
     return 'unknown';
   }

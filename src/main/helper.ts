@@ -30,6 +30,8 @@ export interface HelperHandle {
   port: UiPort;
   /** Whether the helper itself is accessibility-trusted — not the same grant as the Electron app's own. */
   status(): Promise<{ trusted: boolean }>;
+  /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
+  requestTrust(): Promise<{ trusted: boolean }>;
   stop(): void;
 }
 
@@ -161,6 +163,9 @@ export function startHelper(): HelperHandle {
     port,
     async status() {
       return (await call('status')) as { trusted: boolean };
+    },
+    async requestTrust() {
+      return (await call('request_trust')) as { trusted: boolean };
     },
     stop() {
       child?.kill();

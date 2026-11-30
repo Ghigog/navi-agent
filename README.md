@@ -77,7 +77,10 @@ For voice, `./setup_models.sh` fetches the whisper and piper models into `bin/`,
 For computer use (NAV-90), `./build_helper.sh` compiles the native accessibility helper and
 drops it at `bin/navi-helper`. It also needs Accessibility granted to it in System Settings ›
 Privacy & Security › Accessibility, as its own row separate from Navi's own grant — there is no
-API to do that from code, and the checklist tells you when it is missing.
+API to grant it from code. The checklist's "Add navi-helper" button makes the helper ask macOS
+for trust, which adds it to the list switched off, then opens a Finder window with the binary
+selected and the Accessibility pane; if it is still not listed, click + and choose it. Turn it
+on and the checklist picks it up without a relaunch.
 
 CI runs the four commands above on every push and pull request
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), NAV-82). It skips the Electron binary

@@ -91,7 +91,7 @@ function renderPermissions(state: OnboardingState): void {
     body.append(title, why);
 
     const action = document.createElement('button');
-    action.textContent = status === 'granted' ? 'Granted' : 'Open Settings';
+    action.textContent = status === 'granted' ? 'Granted' : kind === 'helperAccessibility' ? 'Add navi-helper' : 'Open Settings';
     action.disabled = status === 'granted';
     action.addEventListener('click', () => {
       void window.naviOnboarding?.request(kind).then(refresh);

@@ -26,6 +26,9 @@ public final class Dispatcher {
     case "status":
       return .success(request.id, .object(["trusted": .bool(isProcessTrusted())]))
 
+    case "request_trust":
+      return .success(request.id, .object(["trusted": .bool(requestProcessTrust())]))
+
     case "list_windows":
       return .success(request.id, .object(["windows": toJSONValue(windows.listWindows())]))
 
