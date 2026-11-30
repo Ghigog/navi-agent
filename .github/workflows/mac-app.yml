@@ -12,13 +12,16 @@ name: Mac app
 on:
   push:
     branches: [main]
+  # On a PR that touches the packaging, build without publishing, so a broken .dmg is caught first.
+  pull_request:
+    paths: [package.json, package-lock.json, bin/**, build/**, .github/workflows/mac-app.yml]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: mac-app
+  group: mac-app-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,6 +48,7 @@ jobs:
         run: npm run build && npx electron-builder --mac --publish never
 
       - name: Publish the release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
