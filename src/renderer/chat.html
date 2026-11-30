@@ -154,7 +154,8 @@
     background: rgba(255, 168, 61, 0.16);
   }
 
-  #settings {
+  #settings,
+  #quit {
     -webkit-app-region: no-drag;
     flex: none;
     border: 0;
@@ -165,7 +166,8 @@
     color: var(--dim, #8b91a4);
     background: transparent;
   }
-  #settings:hover {
+  #settings:hover,
+  #quit:hover {
     color: #e9e9ef;
     background: rgba(255, 255, 255, 0.08);
   }
@@ -263,6 +265,7 @@
     <div id="mood">…</div>
     <div id="provider">…</div>
     <button id="settings" type="button" title="Settings (⌘,)" aria-label="Settings">⚙</button>
+    <button id="quit" type="button" title="Quit Navi" aria-label="Quit Navi">⏻</button>
   </header>
   <div id="transcript"><div id="empty">Say something to her.</div></div>
   <footer>

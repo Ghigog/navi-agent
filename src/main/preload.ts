@@ -29,4 +29,6 @@ contextBridge.exposeInMainWorld('navi', {
   onActing: (fn: (acting: boolean) => void) => ipcRenderer.on('acting', (_e, acting: boolean) => fn(acting)),
   /** Clicking her opens the chat window. The hotkey should not be the only way in. */
   requestChat: () => ipcRenderer.send('chat:open'),
+  /** Right-click or Ctrl-click on her body: the main process pops up the native menu. */
+  requestMenu: () => ipcRenderer.send('fairy:menu'),
 });

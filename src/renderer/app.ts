@@ -22,6 +22,7 @@ declare global {
       onActing(fn: (acting: boolean) => void): void;
       onEmoji(fn: (char: string) => void): void;
       requestChat(): void;
+      requestMenu(): void;
     };
   }
 }
@@ -82,6 +83,13 @@ window.navi?.onClickThrough((on) => {
 
 // The main process only lets a click reach this window while the cursor is actually over her
 // body, so this cannot fire from a click on the transparent aura around her.
+// Right-click and Ctrl-click both fire contextmenu on macOS, and reach her under the same gate.
+canvas.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  window.navi?.requestMenu();
+  loop.markActive();
+});
+
 canvas.addEventListener('click', () => {
   window.navi?.requestChat();
   loop.markActive();

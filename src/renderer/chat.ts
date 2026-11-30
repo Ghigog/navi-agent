@@ -25,6 +25,7 @@ declare global {
       confirm(id: number, said: boolean): void;
       hide(): void;
       openSettings(): void;
+      quit(): void;
       onEvent(fn: (event: ChatEvent | WireEvent) => void): void;
       onCoreStatus(fn: (status: { state: CoreState }) => void): void;
       onFocus(fn: () => void): void;
@@ -243,6 +244,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.getElementById('settings')?.addEventListener('click', () => window.naviChat?.openSettings());
+document.getElementById('quit')?.addEventListener('click', () => window.naviChat?.quit());
 
 // The conventional shortcut, handled here because a frameless overlay app has no menu bar to
 // hang it on.

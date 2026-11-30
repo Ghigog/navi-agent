@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('naviChat', {
   confirm: (id: number, said: boolean) => ipcRenderer.send('chat:confirm', { id, said }),
   hide: () => ipcRenderer.send('chat:hide'),
   openSettings: () => ipcRenderer.send('settings:open'),
+  /** The header's Quit button. She can be relaunched, so there is no confirmation. */
+  quit: () => ipcRenderer.send('app:quit'),
   onEvent: (fn: (event: unknown) => void) =>
     ipcRenderer.on('chat:event', (_e, event: unknown) => fn(event)),
   /** Which core she is on, or that she is reconnecting to it (EPIC-4). */
