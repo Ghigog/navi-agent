@@ -126,8 +126,18 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
     win.setBounds(chatBounds(fairy, size, workArea));
   };
 
+  // While collapsed the fairy keeps moving (follow.ts) and the marker rides on her; the full-size
+  // bubble stays where show() put it.
+  const followMarker = (): void => place(MARKER_SIZE);
+  let following: BrowserWindow | null = null;
+  const stopFollowing = (): void => {
+    following?.removeListener('move', followMarker);
+    following = null;
+  };
+
   const vanish = (): void => {
     clearTimers();
+    stopFollowing();
     anchor = null;
     if (!win.isDestroyed()) win.hide();
   };
@@ -136,6 +146,9 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
     if (win.isDestroyed()) return;
     win.webContents.send('bubble:collapse');
     place(MARKER_SIZE);
+    stopFollowing();
+    following = anchor;
+    following?.on('move', followMarker);
     // The marker is a dot to notice, not a thing to click; click-through so it never blocks
     // whatever is underneath, the same reason `marker.ts`'s cursor ring is click-through.
     win.setIgnoreMouseEvents(true);
@@ -146,6 +159,7 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
   const show = (nextAnchor: BrowserWindow, message: BubbleMessage): void => {
     if (win.isDestroyed()) return;
     clearTimers();
+    stopFollowing();
     anchor = nextAnchor;
     place(BUBBLE_SIZE);
     win.webContents.send('bubble:show', {
