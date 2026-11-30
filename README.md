@@ -335,6 +335,9 @@ click reach the overlay while the cursor is over her body, so the transparent au
 button. Enter sends, Shift+Enter is a newline, and Escape stops a reply in progress or closes
 the window when there is nothing to stop.
 
+Right-clicking (or Ctrl-clicking) her opens a menu with Chat, Settings and Quit, and the chat
+window's header has a ⏻ Quit button beside ⚙, so she can be closed without Cmd+Q.
+
 The header carries her current emotion and relationship, tinted with the same colour she is,
 and says whether what you type stays on this machine.
 

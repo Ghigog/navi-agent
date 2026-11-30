@@ -11,7 +11,7 @@
  * `overlay.ts`, `chat-window.ts` and `settings-window.ts`. Keep decisions out of here.
  */
 
-import { app, clipboard, globalShortcut, ipcMain, screen, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, screen, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
 import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
+import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, permissions, request } from './permissions.js';
@@ -402,6 +403,17 @@ app.whenReady().then(() => {
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  registerQuit(ipcMain, app);
+  ipcMain.on('fairy:menu', () => {
+    if (!win) return;
+    Menu.buildFromTemplate(
+      fairyMenuTemplate({
+        openChat: () => chat?.show(win!),
+        openSettings: () => settings?.show(),
+        quit: () => app.quit(),
+      }),
+    ).popup({ window: win });
+  });
   ipcMain.on('chat:open', () => {
     if (win) chat?.show(win);
   });
