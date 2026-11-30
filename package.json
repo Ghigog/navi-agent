@@ -2,7 +2,7 @@
   "name": "navi",
   "version": "0.1.0",
   "private": true,
-  "description": "Navi — a desktop AI companion. Electron + TypeScript port (NAV-94).",
+  "description": "Navi \u2014 a desktop AI companion. Electron + TypeScript port (NAV-94).",
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {
@@ -41,7 +41,14 @@
       "output": "release"
     },
     "mac": {
-      "category": "public.app-category.utilities"
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.icns"
+    },
+    "win": {
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "icon": "build/icon.png"
     }
   }
 }
