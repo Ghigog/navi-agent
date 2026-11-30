@@ -1,0 +1,61 @@
+# The Mac app: every push to main builds Navi.app into a .dmg on a Mac runner and publishes it as
+# the latest GitHub release, so installing her is a download, not a terminal session.
+#
+# Stable link: https://github.com/Ghigog/navi-agent/releases/latest/download/Navi-arm64.dmg
+#
+# arm64 only, because bin/'s committed binaries (navi-helper, whisper-cli) are. Ad-hoc signed,
+# not notarised: that needs an Apple Developer ID, so the first open goes through
+# System Settings › Privacy & Security › Open Anyway.
+
+name: Mac app
+
+on:
+  push:
+    branches: [main]
+  # On a PR that touches the packaging, build without publishing, so a broken .dmg is caught first.
+  pull_request:
+    paths: [package.json, package-lock.json, bin/**, build/**, .github/workflows/mac-app.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmg:
+    name: build and publish Navi.dmg
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the app
+        run: npm run build && npx electron-builder --mac --publish never
+
+      - name: Publish the release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}-build.${{ github.run_number }}"
+          gh release create "$tag" release/Navi-arm64.dmg \
+            --target "${{ github.sha }}" \
+            --title "Navi ${version} (build ${{ github.run_number }})" \
+            --notes "Built from ${{ github.sha }}. Download Navi-arm64.dmg, open it, and drag Navi into Applications." \
+            --latest

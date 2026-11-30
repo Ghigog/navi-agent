@@ -19,7 +19,18 @@ be right the first time every time. The one line a mood may never cross is hones
 her terse, reluctant or unwilling, and it may never make her invent a fact or misreport your
 screen. See [`mission_statement.md`](mission_statement.md) § "The position" (NAV-97).
 
-## Running her
+## Installing her on a Mac
+
+Download [Navi-arm64.dmg](https://github.com/Ghigog/navi-agent/releases/latest/download/Navi-arm64.dmg),
+open it, and drag Navi into Applications. The first time, macOS blocks her because she is not
+notarised: open System Settings › Privacy & Security and click Open Anyway. After that she opens
+like any other app.
+
+Every push to main rebuilds the .dmg (`.github/workflows/mac-app.yml`), bundling `bin/`'s
+helper and voice binaries into the app. `npm run package:mac` builds the same thing locally into
+`release/`. Apple Silicon only, because the committed binaries are.
+
+## Running her from source
 
 ```
 npm install
@@ -29,7 +40,7 @@ npm run build
 npm start         # needs a display; macOS for the overlay behaviour
 ```
 
-`npm start` is the only way to run Navi. She is an Electron + TypeScript app
+`npm start` runs her from source. She is an Electron + TypeScript app
 ([ADR 0001](docs/adr/0001-platform-electron.md)); the Godot 4 original was deleted by NAV-105
 once the port reached parity, and lives on only in git history.
 
