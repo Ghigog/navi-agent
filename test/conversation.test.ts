@@ -124,6 +124,24 @@ describe('createConversation', () => {
     expect(conversation.history()[0]?.role).toBe('user');
   });
 
+  it("notes an attached image as text on a model that can't see, instead of sending it", async () => {
+    const { provider, streams } = makeProvider({ acceptsImages: async () => false, turns: [[textEvent('ok')]] });
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: fakeStore().store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+    });
+    await conversation.send('look', [{ mime: 'image/png', data: 'QUJD' }]);
+
+    expect(streams[0]?.messages.at(-1)?.content).toEqual([
+      { type: 'text', text: 'look' },
+      { type: 'text', text: "[image — this model can't see images]" },
+    ]);
+  });
+
   it('sends images as parts and shows earlier pictures to the model as [image]', async () => {
     const { conversation, bodies } = setup({ replies: ['a', 'b'] });
     await conversation.send('look', [{ mime: 'image/png', data: 'QUJD' }]);

@@ -26,7 +26,7 @@ function registry(): ToolRegistry {
  */
 export function providerLoopCases(
   name: string,
-  opts: { settings: (url: string) => Settings; path: string; model: string; deps: (url: string) => { baseUrl?: string } },
+  opts: { settings: (url: string) => Settings; path: string; model: string; deps: (url: string) => NonNullable<Parameters<typeof createProvider>[1]> },
 ): void {
   let server: FakeServer | undefined;
   afterEach(async () => {

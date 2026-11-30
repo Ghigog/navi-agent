@@ -29,6 +29,7 @@ export function fakeProvider(
     complete?: (req: CompleteRequest) => Promise<string>;
     model?: string;
     remote?: boolean;
+    acceptsImages?: () => Promise<boolean>;
   } = {},
 ) {
   const streams: RecordedStream[] = [];
@@ -38,6 +39,7 @@ export function fakeProvider(
     id: 'fake',
     model: opts.model ?? 'm',
     remote: opts.remote ?? false,
+    ...(opts.acceptsImages ? { acceptsImages: opts.acceptsImages } : {}),
     stream(req) {
       const messages = structuredClone(req.messages);
       streams.push({

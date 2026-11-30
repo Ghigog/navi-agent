@@ -307,6 +307,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
       const controller = new AbortController();
       inFlight = controller;
+      // Only asked when there is a picture to send.
+      const canSee = images.length === 0 || (await provider.acceptsImages?.(controller.signal)) !== false;
       const before = messages.length;
       forgetImages();
       messages.push({
@@ -315,7 +317,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ? asked
           : [
               { type: 'text', text: asked },
-              ...images.map((img) => ({ type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.data}` } })),
+              ...images.map((img) =>
+                canSee
+                  ? { type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.data}` } }
+                  : { type: 'text' as const, text: "[image — this model can't see images]" },
+              ),
             ],
       });
       deps.emit({ type: 'start' });
