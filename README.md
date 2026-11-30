@@ -56,6 +56,10 @@ First launch opens a guided setup: pick a model provider — Ollama locally, or 
 and work through the macOS permissions, which are shown live with links to the right System
 Settings panes. Reopen it any time from Settings.
 
+The app icons — `build/icon.{png,icns,ico}` for the desktop and the Android launcher icons —
+are generated from `navilogofinal.png` by `python3 scripts/make_icons.py` (needs Pillow) and
+committed; re-run it after changing the logo.
+
 For voice, `./setup_models.sh` fetches the whisper and piper models into `bin/`, and
 `./install_piper.sh` installs piper itself. Both halves of voice are off until you turn them on.
 

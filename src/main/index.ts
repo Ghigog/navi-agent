@@ -162,6 +162,8 @@ let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
 app.whenReady().then(() => {
   const current = load();
+  // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
+  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build', 'icon.png'));
 
   win = createOverlay();
   // One poll, two readers. Click-through and following both act on the cursor, and two timers
