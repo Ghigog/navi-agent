@@ -1,0 +1,43 @@
+/**
+ * Asking for navi-helper's Accessibility grant (NAV-90 follow-up): the helper has to ask macOS
+ * itself before it shows up in the list, then Navi reveals the binary and opens the pane.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const shell = vi.hoisted(() => ({ showItemInFolder: vi.fn(), openExternal: vi.fn() }));
+vi.mock('electron', () => ({ shell, systemPreferences: {} }));
+vi.mock('node:fs', () => ({ existsSync: () => true }));
+vi.mock('../src/main/helper.js', () => ({ helperBinaryPath: () => '/app/bin/navi-helper' }));
+
+Object.defineProperty(process, 'platform', { value: 'darwin' });
+const { request } = await import('../src/main/permissions.js');
+
+describe("request('helperAccessibility')", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks the helper for trust exactly once', async () => {
+    const requestTrust = vi.fn().mockResolvedValue({ trusted: false });
+    await request('helperAccessibility', requestTrust);
+    expect(requestTrust).toHaveBeenCalledTimes(1);
+  });
+
+  it('reveals the binary and opens the Accessibility pane', async () => {
+    await request('helperAccessibility', async () => ({ trusted: false }));
+    expect(shell.showItemInFolder).toHaveBeenCalledWith('/app/bin/navi-helper');
+    expect(shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('Privacy_Accessibility'));
+  });
+
+  it('reports unknown, not denied, when the request rejects', async () => {
+    const state = await request('helperAccessibility', () => Promise.reject(new Error('helper exited')));
+    expect(state).toBe('unknown');
+    expect(shell.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reveals and opens when there is no helper to ask', async () => {
+    const state = await request('helperAccessibility');
+    expect(state).toBe('unknown');
+    expect(shell.showItemInFolder).toHaveBeenCalledTimes(1);
+    expect(shell.openExternal).toHaveBeenCalledTimes(1);
+  });
+});

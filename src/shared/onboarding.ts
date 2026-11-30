@@ -86,7 +86,7 @@ export const PERMISSION_COPY: Record<PermissionKind, { title: string; why: strin
   },
   helperAccessibility: {
     title: 'Accessibility for navi-helper',
-    why: 'Lets her read what is on screen as real buttons and fields, and click or type for you, instead of only describing and pointing.',
+    why: 'Lets her read what is on screen as real buttons and fields, and click or type for you, instead of only describing and pointing. If navi-helper is not in the list, click + and choose it from the Finder window Navi just opened.',
   },
 };
 

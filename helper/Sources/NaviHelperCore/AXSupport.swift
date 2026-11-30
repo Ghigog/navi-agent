@@ -78,6 +78,14 @@ func isProcessTrusted() -> Bool {
   AXIsProcessTrustedWithOptions(nil)
 }
 
+/// Same question, but with the prompt option: this is what makes macOS show its dialog and add
+/// this executable to the Accessibility list. Only for `request_trust` — `status` is polled and
+/// must never raise a dialog.
+func requestProcessTrust() -> Bool {
+  let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+  return AXIsProcessTrustedWithOptions(options)
+}
+
 /// A registry lookup finding an entry says nothing about whether the element still exists — the
 /// dictionary just holds a reference, and the app on the other end of it may have quit since.
 /// `AXError.invalidUIElement` is the specific, documented signal for "this element is gone"; a

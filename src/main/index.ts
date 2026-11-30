@@ -477,7 +477,7 @@ app.whenReady().then(() => {
   ipcMain.handle('onboarding:request', (_e, kind: unknown) => {
     const kinds: PermissionKind[] = ['screen', 'accessibility', 'microphone', 'helperAccessibility'];
     if (typeof kind !== 'string' || !kinds.includes(kind as PermissionKind)) return 'unknown';
-    return request(kind as PermissionKind);
+    return request(kind as PermissionKind, helper?.requestTrust);
   });
   ipcMain.handle('onboarding:open', (_e, url: unknown) => {
     // Only the two links the guide offers. An IPC channel that opens any URL the renderer names
