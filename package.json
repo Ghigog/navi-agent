@@ -52,6 +52,7 @@
         }
       ],
       "identity": "-",
+      "hardenedRuntime": false,
       "artifactName": "Navi-${arch}.${ext}",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Navi listens when you hold her push-to-talk key, so she can hear what you say."
