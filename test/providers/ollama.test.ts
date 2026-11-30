@@ -7,7 +7,14 @@ import { ToolRegistry } from '../../src/agent/tools.js';
 
 providerLoopCases('the Ollama provider', {
   settings: (u) => baseSettings({ provider: 'ollama', ollamaBaseUrl: u, ollamaModel: 'llama3.2:3b' }),
-  deps: () => ({}),
+  // The loop cases send an image, so the provider asks /api/show first; answer it as a vision
+  // model without touching the fake server's scripted chat replies.
+  deps: () => ({
+    fetch: (async (input, init) =>
+      String(input).endsWith('/api/show')
+        ? new Response(JSON.stringify({ capabilities: ['completion', 'vision'] }))
+        : fetch(input, init)) as typeof fetch,
+  }),
   path: '/v1/chat/completions',
   model: 'llama3.2:3b',
 });
@@ -25,5 +32,39 @@ describe('createProvider for Ollama', () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe('Ollama acceptsImages', () => {
+  const ask = async (reply: Parameters<typeof startFakeServer>[0][number]) => {
+    const server = await startFakeServer([reply]);
+    try {
+      const provider = createProvider(baseSettings({ provider: 'ollama', ollamaBaseUrl: server.url, ollamaModel: 'llama3.2:3b' }));
+      const answer = await provider.acceptsImages!();
+      await provider.acceptsImages!();
+      return { answer, requests: server.requests };
+    } finally {
+      await server.close();
+    }
+  };
+  const show = (body: unknown) => ({ raw: JSON.stringify(body), contentType: 'application/json' });
+
+  it('is false for a model whose capabilities lack vision, asking once', async () => {
+    const { answer, requests } = await ask(show({ capabilities: ['completion'] }));
+    expect(answer).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ method: 'POST', path: '/api/show', body: { model: 'llama3.2:3b' } });
+  });
+
+  it('is true when capabilities include vision', async () => {
+    expect((await ask(show({ capabilities: ['completion', 'vision'] }))).answer).toBe(true);
+  });
+
+  it('is true when Ollama reports no capabilities (older versions)', async () => {
+    expect((await ask(show({ details: {} }))).answer).toBe(true);
+  });
+
+  it('is false when the request fails', async () => {
+    expect((await ask({ raw: 'nope', status: 500 })).answer).toBe(false);
   });
 });

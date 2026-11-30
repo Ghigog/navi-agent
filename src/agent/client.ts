@@ -46,6 +46,11 @@ export interface Provider {
   stream(req: StreamRequest): AsyncIterable<StreamEvent>;
   /** One non-streamed reply, resolved to its text. */
   complete(req: CompleteRequest): Promise<string>;
+  /**
+   * Whether the active model can take image input. Left out, it is treated as true, so a
+   * provider only implements this when it can know otherwise.
+   */
+  acceptsImages?(signal?: AbortSignal): Promise<boolean>;
 }
 
 export { createProvider } from './providers/index.js';

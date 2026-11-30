@@ -127,6 +127,11 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   const renderSystem =
     typeof opts.systemPrompt === 'function' ? opts.systemPrompt : (): string => opts.systemPrompt as string;
 
+  // Asked once per turn, and only when an image is about to be sent.
+  let canSee: Promise<boolean> | undefined;
+  const acceptsImages = (): Promise<boolean> =>
+    (canSee ??= opts.provider.acceptsImages?.(opts.signal) ?? Promise.resolve(true));
+
   const flags: TurnFlags = { cursorAnchored: false };
 
   // The system prompt is not part of the history: it is passed fresh to every stream call, so a
@@ -196,11 +201,22 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
       opts.events?.onToolStart?.(call.name, parsed.args);
       const result = await opts.registry.run(call.name, parsed.args);
+      const hasImage = result.imageBase64 !== undefined && result.imageBase64 !== '';
+      if (hasImage && !(await acceptsImages())) {
+        // Never a pretend success, and never an image_url the endpoint would reject with a 400.
+        opts.events?.onToolEnd?.(call.name, false);
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Tell the user plainly that you can't see the screen on this model.`,
+        });
+        continue;
+      }
       opts.events?.onToolEnd?.(call.name, result.isError !== true);
 
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
 
-      if (result.imageBase64 !== undefined && result.imageBase64 !== '') {
+      if (hasImage) {
         if (result.cursorAnchored === true && !flags.cursorAnchored) {
           flags.cursorAnchored = true;
           // Re-rendered, so the explanation and the image reach the model in the same request.

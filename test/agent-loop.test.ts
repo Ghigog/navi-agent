@@ -27,7 +27,10 @@ interface Call {
 }
 
 /** A provider that replays a scripted list of turns, one per stream call. */
-function fakeProvider(turns: Script[]): { provider: Provider; calls: Call[] } {
+function fakeProvider(
+  turns: Script[],
+  acceptsImages?: () => Promise<boolean>,
+): { provider: Provider; calls: Call[] } {
   const calls: Call[] = [];
   let n = 0;
   const provider: Provider = {
@@ -39,6 +42,7 @@ function fakeProvider(turns: Script[]): { provider: Provider; calls: Call[] } {
       for (const e of turns[n++] ?? []) yield e;
     },
     complete: async () => '',
+    ...(acceptsImages ? { acceptsImages } : {}),
   };
   return { provider, calls };
 }
@@ -289,4 +293,50 @@ describe('an image from a tool (NAV-103)', () => {
 
     expect(calls[1]!.system).toBe('sys');
   });
+
+  describe('on a model that cannot accept images', () => {
+    it('drops the capture, tells the model, reports the tool failed, and still speaks', async () => {
+      const acceptsImages = vi.fn(async () => false);
+      const { provider, calls } = fakeProvider(
+        [toolCallChunks('look_near_cursor', '{}'), textChunks("I can't see the screen on this model.")],
+        acceptsImages,
+      );
+      const ended: Array<[string, boolean]> = [];
+      const registry = registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA' }));
+
+      const result = await run({ ...base, provider, registry, events: { onToolEnd: (n, ok) => ended.push([n, ok]) } });
+
+      expect(result.text).toBe("I can't see the screen on this model.");
+      expect(result.exhausted).toBe(false);
+      expect(ended).toEqual([['look_near_cursor', false]]);
+      expect(JSON.stringify(calls)).not.toContain('image_url');
+      const tool = calls[1]!.messages.find((m) => m.role === 'tool');
+      expect(tool?.content).toContain('llama3.2:3b');
+      expect(tool?.content).toContain('cannot accept images');
+      expect(acceptsImages).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask when no image is produced', async () => {
+      const acceptsImages = vi.fn(async () => false);
+      const { provider } = fakeProvider([toolCallChunks('capture_near_cursor', '{"reason":"x"}'), textChunks('ok')], acceptsImages);
+      await run({ ...base, provider, registry: registryWith(echoTool()) });
+      expect(acceptsImages).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([['true', async () => true], ['absent', undefined]])(
+    'still sends the image when acceptsImages is %s',
+    async (_label, acceptsImages) => {
+      const { provider, calls } = fakeProvider([toolCallChunks('look_near_cursor', '{}'), textChunks('ok')], acceptsImages);
+      const ended: boolean[] = [];
+      await run({
+        ...base,
+        provider,
+        registry: registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA' })),
+        events: { onToolEnd: (_n, ok) => ended.push(ok) },
+      });
+      expect(JSON.stringify(calls[1])).toContain('image_url');
+      expect(ended).toEqual([true]);
+    },
+  );
 });
