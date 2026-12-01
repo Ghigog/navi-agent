@@ -10,6 +10,7 @@
  */
 
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
+import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -33,6 +34,8 @@ declare global {
       onTranscript(fn: (text: string) => void): void;
       audio(wav: Uint8Array | null): void;
       voiceError(message: string): void;
+      /** A reply that was a JSON object and was not drawn: recorded as a diagnostic, never shown. */
+      stray(text: string): void;
       advanceGuide(): void;
     };
   }
@@ -46,6 +49,10 @@ const mood = document.getElementById('mood') as HTMLDivElement;
 const provider = document.getElementById('provider') as HTMLDivElement;
 const dot = document.getElementById('dot') as HTMLDivElement;
 
+const model = createChatModel();
+/** The bubble of the message just sent, until core takes it: a refusal takes it back out. */
+let sentBubble: HTMLDivElement | null = null;
+let headerTimer: ReturnType<typeof setTimeout> | null = null;
 let busy = false;
 /** Open confirm cards by id, so a `confirmClosed` from another surface can withdraw one. */
 const openConfirms = new Map<number, HTMLDivElement>();
@@ -217,7 +224,8 @@ function send(): void {
   if (text === '' || busy) return;
   input.value = '';
   input.style.height = 'auto';
-  bubble('user', text);
+  sentBubble = bubble('user', text);
+  model.sent(text);
   window.naviChat?.send(text);
 }
 
@@ -280,6 +288,70 @@ window.naviChat?.onCoreStatus(({ state }) => {
 
 window.naviChat?.onFocus(() => input.focus());
 
+/** Draws what the model decided. */
+function run(ops: ChatOp[]): void {
+  for (const op of ops) {
+    switch (op.op) {
+      case 'busy':
+        setBusy(op.on);
+        if (!op.on) reply = null;
+        break;
+      case 'reply':
+        reply ??= bubble('navi', '');
+        reply.textContent = op.text;
+        if (atBottom()) transcript.scrollTop = transcript.scrollHeight;
+        break;
+      case 'approval':
+        // Only on a reply she actually gave: nothing to approve of about silence or a cancelled turn.
+        if (reply !== null) attachApproval(reply);
+        break;
+      case 'stopped':
+        bubble('note', 'stopped');
+        break;
+      case 'header':
+        if (headerTimer !== null) clearTimeout(headerTimer);
+        headerTimer = null;
+        status.textContent = op.text;
+        if (op.clearAfterMs !== undefined) {
+          headerTimer = setTimeout(() => {
+            status.textContent = '';
+          }, op.clearAfterMs);
+        }
+        break;
+      case 'restore':
+        sentBubble?.remove();
+        sentBubble = null;
+        input.value = input.value === '' ? op.text : `${op.text}\n${input.value}`;
+        input.style.height = 'auto';
+        input.style.height = `${input.scrollHeight}px`;
+        break;
+      case 'receipts':
+        drawReceipts(reply, op.items);
+        break;
+      case 'stray':
+        window.naviChat?.stray(op.text);
+        break;
+    }
+  }
+}
+
+/** The small marks under her message: what her skills really did, struck through when one failed. */
+function drawReceipts(under: HTMLDivElement | null, items: { label: string; struck: boolean }[]): void {
+  const row = document.createElement('div');
+  row.className = 'receipts';
+  for (const item of items) {
+    const mark = document.createElement('span');
+    mark.className = item.struck ? 'receipt failed' : 'receipt';
+    mark.textContent = item.label;
+    row.append(mark);
+  }
+  if (under !== null) under.append(row);
+  else {
+    empty.remove();
+    transcript.append(row);
+  }
+}
+
 window.naviChat?.onEvent((event) => {
   switch (event.type) {
     case 'provider':
@@ -298,50 +370,19 @@ window.naviChat?.onEvent((event) => {
       break;
 
     case 'start':
-      setBusy(true);
-      status.textContent = 'thinking…';
-      reply = null;
-      break;
-
     case 'delta':
-      reply ??= bubble('navi', '');
-      reply.textContent += event.text;
-      if (atBottom()) transcript.scrollTop = transcript.scrollHeight;
-      break;
-
-    case 'tool':
-      status.textContent =
-        event.state === 'start'
-          ? `${event.name}…`
-          : event.state === 'fail'
-            ? `${event.name} failed`
-            : `${event.name} done`;
-      break;
-
+    case 'action':
     case 'done':
-      // A turn can finish having said nothing at all — a small model that called a tool and
-      // then stopped. Saying so beats an empty pause the user has to interpret.
-      if (event.cancelled) bubble('note', 'stopped');
-      else if (event.text === '') bubble('note', 'she had nothing to say');
-      // Only on a reply she actually gave: there is nothing to approve of about silence, and
-      // approving a cancelled turn would score an interruption.
-      else if (reply !== null) attachApproval(reply);
-      reply = null;
-      setBusy(false);
-      break;
-
     case 'error':
-      // An empty one is core ending a turn with nothing to show (NAV-156).
-      if (event.message !== '') bubble('error', event.message);
-      reply = null;
-      setBusy(false);
-      break;
-
     case 'state':
-      // Nothing is shown for a failure yet (NAV-157 draws it). `busy` leaves the running turn be.
-      if (event.state === 'busy') break;
-      reply = null;
-      if (busy) setBusy(false);
+    case 'presence':
+      // Everything about a turn, and about her state, is decided in `chat-model.ts`: no text is
+      // ever drawn for a failure, and a stray JSON reply is never drawn at all.
+      if (event.type === 'start') {
+        sentBubble = null;
+        reply = null;
+      }
+      run(model.handle(event));
       break;
 
     case 'reminder':

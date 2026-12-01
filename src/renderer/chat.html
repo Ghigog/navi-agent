@@ -198,6 +198,27 @@
     align-self: flex-start;
     background: rgba(255, 255, 255, 0.07);
   }
+  /* Receipts: what her skills really did. Interface chrome, not her speech. */
+  .receipts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 11px;
+    opacity: 0.6;
+  }
+  .receipt::before {
+    content: '✓ ';
+  }
+  .receipt.failed {
+    text-decoration: line-through;
+  }
+  .receipt.failed::before {
+    content: '✗ ';
+    text-decoration: none;
+    display: inline-block;
+  }
+
   .msg.error {
     align-self: stretch;
     color: #ffc2c2;

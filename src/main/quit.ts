@@ -19,10 +19,12 @@ export function fairyMenuTemplate(actions: {
   openChat: () => void;
   openSettings: () => void;
   quit: () => void;
+  /** A diagnostic has not been looked at (NAV-157): Settings gets a dot. */
+  settingsUnseen?: boolean;
 }): MenuItemConstructorOptions[] {
   return [
     { label: 'Chat with Navi', click: () => actions.openChat() },
-    { label: 'Settings…', click: () => actions.openSettings() },
+    { label: actions.settingsUnseen ? 'Settings… ●' : 'Settings…', click: () => actions.openSettings() },
     { type: 'separator' },
     { label: 'Quit Navi', click: () => actions.quit() },
   ];

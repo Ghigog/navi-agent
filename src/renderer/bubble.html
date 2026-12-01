@@ -99,7 +99,19 @@
   const text = document.getElementById('text');
   const buttons = document.getElementById('buttons');
 
+  // Last line of defence (NAV-157): text that is really a JSON object was never hers to say.
+  function strayJson(value) {
+    const t = String(value).trim();
+    if (t[0] !== '{' && t[0] !== '[') return false;
+    try { JSON.parse(t); return true; } catch { return false; }
+  }
+
   window.naviBubble.onShow((message) => {
+    if (strayJson(message.text)) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
     document.body.classList.remove('collapsed');
     text.textContent = message.text;
     buttons.replaceChildren(

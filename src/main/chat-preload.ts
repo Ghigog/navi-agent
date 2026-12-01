@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('naviChat', {
   audio: (wav: Uint8Array | null) => ipcRenderer.send('voice:audio', wav),
   /** Something went wrong with the microphone. Shown in the transcript, never thrown. */
   voiceError: (message: string) => ipcRenderer.send('voice:error', message),
+  /** A reply that was a JSON object and was not drawn (NAV-157): recorded as a diagnostic. */
+  stray: (text: string) => ipcRenderer.send('chat:stray', text),
   /** What she heard. Rendered as the user's own message, because that is what it is. */
   onTranscript: (fn: (text: string) => void) =>
     ipcRenderer.on('voice:transcript', (_e, text: string) => fn(text)),

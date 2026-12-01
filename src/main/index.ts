@@ -55,6 +55,9 @@ import { createUiTools } from '../agent/ui.js';
 import { createScreenPort } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
+import type { Diagnostic } from '../core/stores/diagnostics-store.js';
+import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
+import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
 import { describe, NEUTRAL, tintFor, type EmotionState } from '../shared/emotion.js';
@@ -90,6 +93,7 @@ let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
+let diagnostics: DiagnosticsHub | null = null;
 /** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
 let link: CoreLink | null = null;
 let core: ResolvedCore | null = null;
@@ -154,6 +158,16 @@ function sendWake(reason: WakeArgs['reason']): void {
   void askCore('wake', { reason }).catch(() => undefined);
 }
 
+/**
+ * Something failed on this machine. Nothing is said for her: it goes to Diagnostics in Settings,
+ * and the chat is told her state (if the failure changes it), which carries no text (NAV-157).
+ */
+function fail(kind: FailureKind, error: unknown): void {
+  diagnostics?.record(kind, error);
+  const event = stateEvent(kind);
+  if (event) chat?.send('chat:event', event);
+}
+
 /** Core's decisions, in the shape the "what Navi sees" panel renders. */
 function toJudgement(d: DecisionEntry): JudgementLogEntry {
   return {
@@ -213,6 +227,11 @@ app.whenReady().then(() => {
   // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
   bubble = createBubbleWindow({ onCollapse: () => { activeRemarkId = null; } });
   settings = createSettingsWindow();
+  diagnostics = createDiagnosticsHub({
+    dir: join(app.getPath('userData'), 'diagnostics'),
+    settings: load,
+    fromCore: () => askCore<Diagnostic[]>('diagnostics:list'),
+  });
   onboarding = createOnboardingWindow();
 
   // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
@@ -265,7 +284,7 @@ app.whenReady().then(() => {
       paths: speakerPaths(s.voiceName),
       play,
       cleanup: (file) => unlink(file).catch(() => undefined),
-      onError: (message) => chat?.send('chat:event', { type: 'error', message }),
+      onError: (message) => fail('voice_failed', message),
       speed: s.voiceSpeed,
     });
   speaker = buildSpeaker(current);
@@ -352,12 +371,6 @@ app.whenReady().then(() => {
         pendingConfirmations.delete(id);
         resolve(false);
       }
-      chat?.send('chat:event', {
-        type: 'error',
-        message:
-          'Stopped. Navi will not touch anything on your machine until you start her again in ' +
-          'Settings. You can still talk to her.',
-      });
     });
     if (!ok) console.warn(`could not register kill switch ${settings.killHotkey} — another app owns it`);
     return ok;
@@ -431,16 +444,25 @@ app.whenReady().then(() => {
   });
   ipcMain.on('chat:hide', () => chat?.hide());
   registerQuit(ipcMain, app);
-  ipcMain.on('fairy:menu', () => {
+  ipcMain.on('fairy:menu', async () => {
+    if (!win) return;
+    const settingsUnseen = await diagnostics?.hasUnseen().catch(() => false);
     if (!win) return;
     Menu.buildFromTemplate(
       fairyMenuTemplate({
         openChat: () => chat?.show(win!),
         openSettings: () => settings?.show(),
         quit: () => app.quit(),
+        settingsUnseen: settingsUnseen === true,
       }),
     ).popup({ window: win });
   });
+  // A reply that was really a JSON object (NAV-157) was not drawn; it is recorded for Settings.
+  ipcMain.on('chat:stray', (_e, text: unknown) => {
+    if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
+  });
+  ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
+  ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
   ipcMain.on('chat:open', () => {
     if (win) chat?.show(win);
   });
@@ -471,11 +493,11 @@ app.whenReady().then(() => {
       const { text, error } = await transcriber.transcribe(file);
 
       if (error !== undefined) {
-        chat?.send('chat:event', { type: 'error', message: error });
+        fail('voice_failed', error);
         return;
       }
       if (text === '') {
-        chat?.send('chat:event', { type: 'error', message: 'Navi did not catch that.' });
+        fail('voice_failed', 'No speech was recognised in the recording.');
         return;
       }
 
@@ -491,7 +513,7 @@ app.whenReady().then(() => {
 
   ipcMain.on('voice:error', (_e, message: unknown) => {
     setListening(false);
-    if (typeof message === 'string') chat?.send('chat:event', { type: 'error', message });
+    if (typeof message === 'string') fail('voice_failed', message);
   });
 
   /**
@@ -807,6 +829,8 @@ app.whenReady().then(() => {
   const stateOf = (resolved: ResolvedCore) => (state: LinkState, reason?: string): void => {
     if (state === 'live') {
       report(resolved.mode);
+      // The link is back: any state word the chat was holding for a drop goes.
+      chat?.send('chat:event', { type: 'presence', state: 'ready' });
       // Core may be new, or away while this ran: hand it what its loop obeys and the calendar it cannot read.
       sendPresenceSettings(load());
       sendModelSettings(load());
@@ -814,7 +838,7 @@ app.whenReady().then(() => {
     } else if (state === 'reconnecting') {
       report('reconnecting');
     }
-    if (reason) chat?.send('chat:event', { type: 'error', message: reason });
+    if (reason) fail(classifyHere(reason, load()), reason);
   };
   void resolveCore({
     configured: { url: current.coreUrl, token: current.coreToken },
@@ -840,10 +864,7 @@ app.whenReady().then(() => {
       store: createResumeStore(join(app.getPath('userData'), 'core-resume.json')),
     });
   }, (err: unknown) => {
-    chat?.send('chat:event', {
-      type: 'error',
-      message: `Navi's core is not running: ${err instanceof Error ? err.message : String(err)}`,
-    });
+    fail(classifyHere(err, load()), err);
   });
 });
 

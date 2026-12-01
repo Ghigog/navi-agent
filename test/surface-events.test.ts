@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSurfaceEvents } from '../src/main/surface-events.js';
+import { FAILURE_KINDS, stateEvent } from '../src/shared/failures.js';
 import type { EventFrame, WireEvent } from '../src/shared/protocol.js';
 
 let seq = 0;
@@ -105,5 +106,17 @@ describe('surface events', () => {
     const servers = [{ name: 'files', state: 'connected', tools: 7 }];
     events.handle(frame({ type: 'mcp', servers } as unknown as WireEvent));
     expect(settings.send).toHaveBeenCalledWith('mcp:servers', servers);
+  });
+
+  it('says nothing and shows no bubble for any failure (NAV-157)', () => {
+    for (const kind of FAILURE_KINDS) {
+      const { events, bubble, out } = setup(true);
+      const state = stateEvent(kind);
+      events.handle(frame({ type: 'start' }));
+      if (state) events.handle(frame(state));
+      events.handle(frame({ type: 'error', message: '' }));
+      expect(bubble).not.toHaveBeenCalled();
+      expect(out.push).not.toHaveBeenCalled();
+    }
   });
 });

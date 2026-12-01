@@ -61,6 +61,7 @@ export function createShim(deps: ShimDeps) {
     onTranscript: noop,
     audio: noop,
     voiceError: noop,
+    stray: noop,
     advanceGuide: noop,
   };
 

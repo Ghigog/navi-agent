@@ -232,4 +232,44 @@ describe('telegram surface', () => {
     message(OWNER, 'hello');
     await vi.waitFor(() => expect(fake.callsTo('editMessageText').at(-1)?.params.text).toMatch(/^Hello owner/), { timeout: 5000 });
   }, 10_000);
+
+  describe('asleep (NAV-157)', () => {
+    const asleep = (extra: object = {}): WireEvent =>
+      ({ type: 'state', state: 'asleep', kind: 'model_unreachable', ...extra }) as WireEvent;
+    const reactions = () => fake.callsTo('setMessageReaction');
+
+    it('reacts once to a refused message, once per outage, and says nothing else', async () => {
+      const { sent, push } = setup();
+      message(OWNER, 'hi');
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      push(asleep({ accepted: false, from: 'telegram' }));
+      await vi.waitFor(() => expect(reactions()).toHaveLength(1));
+      expect(reactions()[0]?.params).toMatchObject({ chat_id: CHAT, message_id: 1, reaction: [{ type: 'emoji', emoji: '💤' }] });
+
+      // The same outage: a second refused message and a failed turn get nothing.
+      push(asleep({ accepted: false, from: 'telegram' }));
+      push({ type: 'user', text: 'again', from: 'telegram' });
+      push(asleep());
+      await sleep(150);
+      expect(reactions()).toHaveLength(1);
+
+      // Ready ends the outage; the next one is marked again.
+      push({ type: 'presence', state: 'ready' });
+      push(asleep({ accepted: false, from: 'telegram' }));
+      await vi.waitFor(() => expect(reactions()).toHaveLength(2));
+      expect(fake.callsTo('sendMessage')).toHaveLength(0);
+      expect(fake.callsTo('editMessageText')).toHaveLength(0);
+    });
+
+    it('ignores a refusal of another surface\'s message, and a dazed turn', async () => {
+      const { sent, push } = setup();
+      message(OWNER, 'hi');
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      push(asleep({ accepted: false, from: 'desktop' }));
+      push({ type: 'user', text: 'hi', from: 'telegram' });
+      push({ type: 'state', state: 'dazed', kind: 'muddled' });
+      await sleep(150);
+      expect(reactions()).toHaveLength(0);
+    });
+  });
 });
