@@ -87,6 +87,6 @@ describe('core on start', () => {
     expect(warmed.messages).toEqual([turn.messages[0]]);
     expect(warmed.messages[0]!.content).toContain('Call me Sam.');
     expect(warmed.tools).toEqual(turn.tools);
-    expect(warmed.tools.map((t) => t.function.name)).toContain('notes');
+    expect(warmed.tools.map((t) => t.function.name)).toContain('save_note');
   }, 20_000);
 });

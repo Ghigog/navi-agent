@@ -1,5 +1,5 @@
 /**
- * The seven model-facing tools (NAV-154).
+ * The eight model-facing tools (NAV-154, reshaped by NAV-173).
  *
  * The test that matters is R7's: a merged call must do exactly what the old call did — reach the
  * same handler with the same arguments, get the same policy decision, and leave the same audit
@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeTools, MODEL_TOOLS, respell, route } from '../src/agent/merged-tools.js';
+import { mergeTools, MODEL_TOOLS, repeatOf, respell, route, tidyWhen } from '../src/agent/merged-tools.js';
 import { offeredTools } from '../src/agent/loop.js';
 import { createNoteTools } from '../src/agent/notes.js';
 import { createMemoryTools } from '../src/agent/recall.js';
@@ -96,14 +96,15 @@ const ROWS: Row[] = [
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
   ['look', { where: 'window' }, 'observe_ui', {}],
   ['point_to', { x: 500, y: 500 }, 'point_to', { x: 500, y: 500 }],
-  ['notes', { action: 'save', text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
-  ['notes', { action: 'list' }, 'list_notes', { query: '' }],
-  ['notes', { action: 'search', query: 'parser' }, 'list_notes', { query: 'parser' }],
-  ['notes', { action: 'remove_reminder', id: 'ID' }, 'remove_reminder', { id: 'ID' }],
+  ['save_note', { text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
+  ['find_notes', {}, 'list_notes', { query: '' }],
+  ['find_notes', { query: 'parser' }, 'list_notes', { query: 'parser' }],
+  ['set_reminder', { stop: 'ID' }, 'remove_reminder', { id: 'ID' }],
   ['set_reminder', { text: 'Call mum', when: 'in 20 minutes' }, 'set_reminder', { text: 'Call mum', when: 'in 20 minutes' }],
+  ['set_reminder', { text: 'Stretch', every: 'day', at: '3pm' }, 'set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }],
   ['set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }, 'set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }],
-  ['remember', { kind: 'fact', text: 'They work on Navi.' }, 'remember', { fact: 'They work on Navi.' }],
-  ['remember', { kind: 'preference', text: 'short answers', liked: true }, 'note_preference', { about: 'short answers', liked: true }],
+  ['save_memory', { text: 'They work on Navi.' }, 'remember', { fact: 'They work on Navi.' }],
+  ['save_memory', { text: 'short answers', liked: true }, 'note_preference', { about: 'short answers', liked: true }],
   ['guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }, 'guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }],
   ['act_on_ui', { op: 'click', handle: 'el_1' }, 'act_on_ui', { op: 'click', handle: 'el_1' }],
   ['act_on_ui', { op: 'type', text: 'hello' }, 'act_on_ui', { op: 'type', text: 'hello' }],
@@ -130,7 +131,8 @@ describe('through the registry, every result starts with its status (NAV-155)', 
     expect(result.content).toMatch(/^DONE\.(\n|$)/);
   });
 
-  it.each(MODEL_TOOLS.map((n) => [n]))('%s with no arguments says FAILED, naming the field, and runs nothing', async (name) => {
+  // find_notes with nothing lists everything, which is what it is for.
+  it.each(MODEL_TOOLS.filter((n) => n !== 'find_notes').map((n) => [n]))('%s with no arguments says FAILED, naming the field, and runs nothing', async (name) => {
     const s = registered();
     const result = await s.registry.run(name, {});
     // point_to and act_on_ui have required fields too; every merged tool does.
@@ -153,16 +155,17 @@ describe('through the registry, every result starts with its status (NAV-155)', 
   it('a wrong enum or type names the field', async () => {
     const s = registered();
     expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window".');
-    expect((await s.registry.run('remember', { kind: 'fact', text: 7 })).content).toBe('FAILED: the "text" field must be text.');
+    expect((await s.registry.run('save_memory', { text: 7 })).content).toBe('FAILED: the "text" field must be text.');
+    expect((await s.registry.run('set_reminder', { text: 'x', every: 'fortnight' })).content).toBe('FAILED: the "every" field must be one of "day", "week", "month".');
     expect(s.reached).toEqual([]);
   });
 
   it('marks as changes exactly the calls that change something', () => {
     const s = registered();
-    const changed = ROWS.filter(([n, a]) => s.registry.changes(n, a)).map(([n, a]) => `${n}:${String(a['action'] ?? a['kind'] ?? a['op'] ?? '')}`);
+    const changed = ROWS.filter(([n, a]) => s.registry.changes(n, a)).map(([n]) => n);
     expect(changed).toEqual([
-      'notes:save', 'notes:remove_reminder', 'set_reminder:', 'set_reminder:',
-      'remember:fact', 'remember:preference', 'act_on_ui:click', 'act_on_ui:type', 'act_on_ui:key',
+      'save_note', 'set_reminder', 'set_reminder', 'set_reminder', 'set_reminder',
+      'save_memory', 'save_memory', 'act_on_ui', 'act_on_ui', 'act_on_ui',
     ]);
   });
 });
@@ -192,10 +195,11 @@ describe('every merged action does what the old tool did', () => {
   });
 
   it('covers every action of every closed choice', () => {
-    const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? a['action'] ?? a['kind'] ?? '')}`));
+    const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? '')}`));
     for (const where of ['cursor', 'screen', 'window']) expect(covered).toContain(`look:${where}`);
-    for (const action of ['save', 'list', 'search', 'remove_reminder']) expect(covered).toContain(`notes:${action}`);
-    for (const kind of ['fact', 'preference']) expect(covered).toContain(`remember:${kind}`);
+    // Every old tool is reached by some row, so every route is checked against the old call.
+    const reached = new Set(ROWS.map(([, , old]) => old));
+    for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference']) expect(reached).toContain(old);
     for (const name of MODEL_TOOLS) expect(ROWS.some(([n]) => n === name)).toBe(true);
   });
 
@@ -210,20 +214,17 @@ describe('every merged action does what the old tool did', () => {
 });
 
 describe('the merged schemas', () => {
-  it('are seven, in order, over the full set of today\'s tools', () => {
+  it('are eight, in order, over the full set of today\'s tools', () => {
     expect(stand().merged.map((t) => t.schema.name)).toEqual([...MODEL_TOOLS]);
-    expect(MODEL_TOOLS).toHaveLength(7);
+    expect(MODEL_TOOLS).toEqual(['look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'guide_through', 'act_on_ui']);
   });
 
   it('use an enum for every closed choice', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
     expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window']);
-    expect(props('notes')['action']?.enum).toEqual(['save', 'list', 'search', 'remove_reminder']);
-    expect(props('remember')['kind']?.enum).toEqual(['fact', 'preference']);
     expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'type', 'focus', 'key', 'scroll']);
-    expect((props('set_reminder')['repeat'] as { properties?: Record<string, { enum?: string[] }> }).properties?.['every']?.enum)
-      .toEqual(['day', 'week', 'month']);
+    expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
 
   it('keep the guard that looking is only for when the user asks about their screen', () => {
@@ -234,7 +235,7 @@ describe('the merged schemas', () => {
   it('never mention a tool name the model is not given', () => {
     const merged = stand().merged;
     const text = JSON.stringify(merged.map((t) => t.schema));
-    for (const old of ['look_at_screen', 'look_near_cursor', 'observe_ui', 'save_note', 'list_notes', 'note_preference']) {
+    for (const old of ['look_at_screen', 'look_near_cursor', 'observe_ui', 'list_notes', 'remove_reminder', 'note_preference']) {
       expect(text).not.toContain(old);
     }
   });
@@ -255,20 +256,40 @@ describe('routing', () => {
     const s = stand();
     const run = (name: string, args: Record<string, unknown>) => s.merged.find((t) => t.schema.name === name)!.run(args);
     expect(await run('look', {})).toMatchObject({ isError: true, content: expect.stringMatching(/"cursor", "screen", "window"/) });
-    expect(await run('notes', { action: 'delete' })).toMatchObject({ isError: true });
-    expect(await run('remember', { text: 'x' })).toMatchObject({ isError: true });
+    expect(await run('set_reminder', { when: 'tomorrow' })).toMatchObject({ isError: true, content: 'the "text" field is missing' });
     expect(s.reached).toEqual([]);
   });
 
-  it('takes the old field names for remember, since a model may half-remember them', () => {
-    expect(route('remember', { kind: 'fact', fact: 'They use vim.' })).toEqual({ tool: 'remember', args: { fact: 'They use vim.' } });
-    expect(route('remember', { kind: 'preference', about: 'emoji', liked: false }))
+  it('takes the old field names for save_memory, since a model may half-remember them', () => {
+    expect(route('save_memory', { kind: 'fact', fact: 'They use vim.' })).toEqual({ tool: 'remember', args: { fact: 'They use vim.' } });
+    expect(route('save_memory', { kind: 'preference', about: 'emoji', liked: false }))
       .toEqual({ tool: 'note_preference', args: { about: 'emoji', liked: false } });
+    expect(route('save_memory', { text: 'emoji', liked: 'false' })).toEqual({ tool: 'note_preference', args: { about: 'emoji', liked: false } });
+  });
+
+  it('puts a reminder\'s words where they belong, without working anything out', () => {
+    // The shapes gemma4:e2b sent on the harness (NAV-173).
+    expect(route('set_reminder', { text: 'x', every: 'week', on: 'Friday', when: '3pm' }))
+      .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'week', on: 'Friday', at: '3pm' } } });
+    expect(route('set_reminder', { text: 'x', every: 'month', at: '1st of the month' }))
+      .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'month', on: '1' } } });
+    expect(route('set_reminder', { text: 'x', repeat: 'week', when: 'Friday', at: '3pm' }))
+      .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'week', on: 'Friday', at: '3pm' } } });
+    expect(route('set_reminder', { text: 'x', when: 'tomorrow', at: '3pm' })).toEqual({ tool: 'set_reminder', args: { text: 'x', when: 'tomorrow at 3pm' } });
+    expect(repeatOf('day', 'monday', '8am')).toEqual({ every: 'day', at: '8am' });
+    expect(tidyWhen('20 minutes from now')).toBe('in 20 minutes');
+    expect(tidyWhen('20 minutes')).toBe('in 20 minutes');
+    expect(tidyWhen('tomorrow at 3pm')).toBe('tomorrow at 3pm');
+  });
+
+  it('stops a repeating reminder only when given an id', () => {
+    expect(route('set_reminder', { stop: 'r1' })).toEqual({ tool: 'remove_reminder', args: { id: 'r1' } });
+    expect(route('set_reminder', { text: 'x', when: 'tomorrow', stop: '' })).toEqual({ tool: 'set_reminder', args: { text: 'x', when: 'tomorrow' } });
   });
 
   it('respells old names in results, once', () => {
     expect(respell('Use look_at_screen instead. Use list_notes to find it. remove_reminder.'))
-      .toBe('Use look (where "screen") instead. Use notes (action "list") to find it. notes (action "remove_reminder").');
+      .toBe('Use look (where "screen") instead. Use find_notes to find it. set_reminder (stop).');
     expect(respell('remember and point_to stay as they are')).toBe('remember and point_to stay as they are');
   });
 
@@ -277,7 +298,7 @@ describe('routing', () => {
       save: () => { throw new Error(); }, remind: () => { throw new Error(); }, search: () => [],
       upcoming: () => [], repeating: () => [], remove: () => {},
     });
-    expect(mergeTools(notesOnly).map((t) => t.schema.name)).toEqual(['notes', 'set_reminder']);
+    expect(mergeTools(notesOnly).map((t) => t.schema.name)).toEqual(['save_note', 'find_notes', 'set_reminder']);
   });
 });
 
@@ -287,7 +308,7 @@ describe('a text-only model', () => {
   it('is not offered look, until NAV-160; everything else stays', async () => {
     const schemas = stand().merged.map((t) => t.schema);
     expect((await offeredTools(provider(false), schemas)).map((t) => t.name))
-      .toEqual(['point_to', 'notes', 'set_reminder', 'remember', 'guide_through', 'act_on_ui']);
+      .toEqual(['point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'guide_through', 'act_on_ui']);
     expect((await offeredTools(provider(true), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
   });
 });
@@ -316,7 +337,7 @@ describe('in core, as registered on desktop', () => {
     return { registry, runtime };
   }
 
-  it('registry.schemas() returns the seven', () => {
+  it('registry.schemas() returns the eight', () => {
     expect(core().registry.schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS]);
   });
 

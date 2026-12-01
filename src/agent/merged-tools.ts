@@ -1,26 +1,30 @@
 /**
- * The tools the model chooses among (NAV-154): seven, plainly described.
+ * The tools the model chooses among (NAV-154, reshaped by NAV-173): eight, each doing one thing.
  *
- * A small model picks well among five to eight tools and badly among twelve, so the model-facing
- * registry merges today's tools into seven. Only the model-facing registry changes (risk R7): the
- * protocol's capability names, the safety policy tables, the confirm card, the audit log and the
- * Android tool host all key on the old names, so each merged tool is a thin router that calls the
- * existing tool *by its old name* with the arguments it always took. `look { where: "window" }`
- * runs today's `observe_ui` — in core that is the routed tool, so the surface still receives a
- * `call` frame for `observe_ui`, and `act_on_ui` still asks the same gate on the desktop.
+ * NAV-154 merged eleven tools into seven, two of them multi-action (`notes { action }`,
+ * `remember { kind }`). On `gemma4:e2b` those two were almost never called: she answered "write
+ * this down" with "Done, I've saved it" and no call. NAV-173 measured why — mostly the wording of
+ * the DONE/FAILED rule, then the multi-action shape — and split the common actions back into
+ * single-purpose tools with flat arguments, which a 2B model fills in correctly.
  *
- * | Model sees                              | Runs              | With                 |
- * | --------------------------------------- | ----------------- | -------------------- |
- * | look { where: "screen" }                | look_at_screen    | {}                   |
- * | look { where: "cursor" }                | look_near_cursor  | {}                   |
- * | look { where: "window" }                | observe_ui        | {}                   |
- * | notes { action: "save", text, tags }    | save_note         | { text, tags }       |
- * | notes { action: "list" }                | list_notes        | { query: "" }        |
- * | notes { action: "search", query }       | list_notes        | { query }            |
- * | notes { action: "remove_reminder", id } | remove_reminder   | { id }               |
- * | remember { kind: "fact", text }         | remember          | { fact: text }       |
- * | remember { kind: "preference", ... }    | note_preference   | { about: text, liked }|
- * | point_to, set_reminder, guide_through, act_on_ui | the same name | the same args    |
+ * Only the model-facing registry changes (risk R7): the protocol's capability names, the safety
+ * policy tables, the confirm card, the audit log and the Android tool host all key on the old
+ * names, so each tool here is a thin router that calls the existing tool *by its old name* with
+ * the arguments it always took. `look { where: "window" }` runs today's `observe_ui`.
+ *
+ * | Model sees                                  | Runs              | With                       |
+ * | ------------------------------------------- | ----------------- | -------------------------- |
+ * | look { where: "screen" }                    | look_at_screen    | {}                         |
+ * | look { where: "cursor" }                    | look_near_cursor  | {}                         |
+ * | look { where: "window" }                    | observe_ui        | {}                         |
+ * | save_note { text, tags }                    | save_note         | { text, tags }             |
+ * | find_notes { query }                        | list_notes        | { query }                  |
+ * | set_reminder { text, when }                 | set_reminder      | { text, when }             |
+ * | set_reminder { text, every, on, at }        | set_reminder      | { text, repeat: {…} }      |
+ * | set_reminder { stop }                       | remove_reminder   | { id: stop }               |
+ * | save_memory { text }                        | remember          | { fact: text }             |
+ * | save_memory { text, liked }                 | note_preference   | { about: text, liked }     |
+ * | point_to, guide_through, act_on_ui          | the same name     | the same args              |
  *
  * What comes back is the old tool's result, with any old tool name in its text rewritten to the
  * new spelling, so a result never tells the model to call a tool it was not given.
@@ -30,19 +34,20 @@ import type { ToolSchema } from '../prompt/types.js';
 import { ONLY_WHEN_ASKED } from './screen.js';
 import type { Tool, ToolResult } from './tools.js';
 
-/** Where a merged call goes: the old tool's name and the arguments it takes. */
+/** Where a call goes: the old tool's name and the arguments it takes. */
 export interface Route {
   tool: string;
   args: Record<string, unknown>;
 }
 
-/** The seven model-facing names, in the order they are registered. */
-export const MODEL_TOOLS = ['look', 'point_to', 'notes', 'set_reminder', 'remember', 'guide_through', 'act_on_ui'] as const;
+/** The eight model-facing names, in the order they are registered. */
+export const MODEL_TOOLS = [
+  'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'guide_through', 'act_on_ui',
+] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
 export const LOOK_WHERE = ['cursor', 'screen', 'window'] as const;
-export const NOTES_ACTIONS = ['save', 'list', 'search', 'remove_reminder'] as const;
-export const REMEMBER_KINDS = ['fact', 'preference'] as const;
+export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
 export const UI_OPS = ['click', 'type', 'focus', 'key', 'scroll'] as const;
 
 const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], string> = {
@@ -51,13 +56,14 @@ const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], string> = {
   window: 'observe_ui',
 };
 
-/** Every old tool a merged tool may reach, by merged tool. Pass-throughs reach their own name. */
+/** Every old tool a model-facing tool may reach. Pass-throughs reach their own name. */
 export const ROUTES_TO: Record<ModelTool, readonly string[]> = {
   look: ['look_near_cursor', 'look_at_screen', 'observe_ui'],
   point_to: ['point_to'],
-  notes: ['save_note', 'list_notes', 'remove_reminder'],
-  set_reminder: ['set_reminder'],
-  remember: ['remember', 'note_preference'],
+  save_note: ['save_note'],
+  find_notes: ['list_notes'],
+  set_reminder: ['set_reminder', 'remove_reminder'],
+  save_memory: ['remember', 'note_preference'],
   guide_through: ['guide_through'],
   act_on_ui: ['act_on_ui'],
 };
@@ -67,10 +73,9 @@ const NEW_SPELLING: Record<string, string> = {
   look_at_screen: 'look (where "screen")',
   look_near_cursor: 'look (where "cursor")',
   observe_ui: 'look (where "window")',
-  save_note: 'notes (action "save")',
-  list_notes: 'notes (action "list")',
-  remove_reminder: 'notes (action "remove_reminder")',
-  note_preference: 'remember (kind "preference")',
+  list_notes: 'find_notes',
+  remove_reminder: 'set_reminder (stop)',
+  note_preference: 'save_memory (with liked)',
 };
 const OLD_NAMES = new RegExp(`\\b(${Object.keys(NEW_SPELLING).join('|')})\\b`, 'g');
 
@@ -79,7 +84,7 @@ export function respell(text: string): string {
   return text.replace(OLD_NAMES, (name) => NEW_SPELLING[name] ?? name);
 }
 
-const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
 const choices = (list: readonly string[]): string => list.map((c) => `"${c}"`).join(', ');
 
 /** A closed choice. `ToolSchema`'s property type has no `enum`, but the providers pass it through as JSON Schema. */
@@ -94,8 +99,75 @@ function pick(args: Record<string, unknown>, keys: readonly string[]): Record<st
 }
 
 /**
- * Where a merged call goes, or the error to hand back to the model. Pure, so the table test can
- * check every action against it without running anything.
+ * The user's words for a one-off time, tidied the way a small model mangles them: "20 minutes"
+ * and "20 minutes from now" both mean "in 20 minutes", which is the form `resolveWhen` reads.
+ * Nothing is calculated here; it only restores the words the user said.
+ */
+export function tidyWhen(when: string): string {
+  const w = when.trim().replace(/\s+from now$/i, '').replace(/\s+later$/i, '');
+  if (/^(\d+|an?|one|two|three|four|five|ten|twenty|thirty|half an?)\s*(min|mins|minutes?|hours?|hrs?|days?|weeks?)$/i.test(w)) {
+    return `in ${w}`;
+  }
+  return w;
+}
+
+/** `liked` as a model may send it: a boolean, or the word for one. */
+function likedOf(v: unknown): boolean | undefined {
+  if (typeof v === 'boolean') return v;
+  if (v === 'true' || v === 'yes') return true;
+  if (v === 'false' || v === 'no') return false;
+  return undefined;
+}
+
+const TIME_OF_DAY = /\d\s*(am|pm)\b|\d:\d\d|\b(noon|midday|midnight|morning|afternoon|evening|night)\b/i;
+
+/**
+ * The repeat object from the flat fields, putting each of her words where it belongs: she often
+ * writes the time of day in `when` ("3pm") or the day of the month in `at` ("1st of the month").
+ * Only moves words between fields; `resolveRepeat` still reads them and refuses what it cannot.
+ */
+export function repeatOf(every: string, on?: string, at?: string, when?: string): Record<string, string> {
+  let day = on;
+  let time = at;
+  for (const said of [when, at]) {
+    if (said === undefined) continue;
+    const [before, after] = said.split(/\s+at\s+/i) as [string, string | undefined];
+    if (after !== undefined && time === undefined) time = after;
+    const part = after !== undefined ? before : said;
+    if (TIME_OF_DAY.test(part)) time ??= part;
+    else if (every !== 'day') day ??= part;
+  }
+  if (time !== undefined && !TIME_OF_DAY.test(time)) time = undefined;
+  if (every === 'month' && day !== undefined) day = /(\d{1,2})/.exec(day)?.[1] ?? day;
+  if (every === 'day') day = undefined;
+  return { every, ...(day === undefined ? {} : { on: day }), ...(time === undefined ? {} : { at: time }) };
+}
+
+function reminderRoute(args: Record<string, unknown>): Route | { error: string } {
+  const what = text(args['text']);
+  const stop = text(args['stop']) ?? text(args['id']);
+  if (stop !== undefined) return { tool: 'remove_reminder', args: { id: stop } };
+  if (what === undefined) return { error: 'the "text" field is missing' };
+
+  // The nested shape the old tool takes, passed through as it is.
+  const nested = args['repeat'];
+  if (nested !== null && typeof nested === 'object' && Object.keys(nested).length > 0) {
+    return { tool: 'set_reminder', args: { text: what, repeat: nested } };
+  }
+
+  const when = text(args['when']);
+  const at = text(args['at']);
+  // `repeat: "week"` is how she most often half-remembers `every`.
+  const every = text(args['every']) ?? (typeof nested === 'string' ? text(nested) : undefined);
+  if (every !== undefined) return { tool: 'set_reminder', args: { text: what, repeat: repeatOf(every, text(args['on']), at, when) } };
+
+  const words = when === undefined ? at ?? '' : at === undefined || when.includes(at) ? when : `${when} at ${at}`;
+  return { tool: 'set_reminder', args: { text: what, when: tidyWhen(words) } };
+}
+
+/**
+ * Where a call goes, or the error to hand back to the model. Pure, so the table test can check
+ * every action against it without running anything.
  */
 export function route(name: string, args: Record<string, unknown>): Route | { error: string } {
   switch (name) {
@@ -105,27 +177,23 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       if (!tool) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
       return { tool, args: {} };
     }
-    case 'notes': {
-      switch (args['action']) {
-        case 'save': return { tool: 'save_note', args: pick(args, ['text', 'tags']) };
-        case 'list': return { tool: 'list_notes', args: { query: '' } };
-        case 'search': return { tool: 'list_notes', args: { query: text(args['query']) ?? '' } };
-        case 'remove_reminder': return { tool: 'remove_reminder', args: pick(args, ['id']) };
-        default: return { error: `notes needs "action": one of ${choices(NOTES_ACTIONS)}.` };
-      }
-    }
-    case 'remember': {
+    case 'save_note':
+      return { tool: 'save_note', args: pick(args, ['text', 'tags']) };
+    case 'find_notes':
+      return { tool: 'list_notes', args: { query: text(args['query']) ?? '' } };
+    case 'set_reminder':
+      return reminderRoute(args);
+    case 'save_memory': {
       // `text` is the field; the old names are taken too, because a model that half-remembers a
       // schema should still have its words kept.
-      const said = text(args['text']) ?? text(args['fact']) ?? text(args['about']);
-      switch (args['kind']) {
-        case 'fact': return { tool: 'remember', args: { fact: said ?? '' } };
-        case 'preference': return { tool: 'note_preference', args: { about: said ?? '', liked: args['liked'] } };
-        default: return { error: `remember needs "kind": one of ${choices(REMEMBER_KINDS)}.` };
+      const said = text(args['text']) ?? text(args['fact']) ?? text(args['about']) ?? '';
+      const liked = likedOf(args['liked']);
+      if (liked !== undefined || args['kind'] === 'preference') {
+        return { tool: 'note_preference', args: { about: said, liked: liked ?? true } };
       }
+      return { tool: 'remember', args: { fact: said } };
     }
     case 'point_to':
-    case 'set_reminder':
     case 'guide_through':
     case 'act_on_ui':
       return { tool: name, args };
@@ -135,14 +203,14 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
 }
 
 /**
- * Whether a merged call changes something the user owns, which earns it a receipt (NAV-155).
- * Looking, pointing and walking through are not changes; listing notes is not either.
+ * Whether a call changes something the user owns, which earns it a receipt (NAV-155). Looking,
+ * pointing, walking through and finding notes are not changes.
  */
-export function changes(name: string, args: Record<string, unknown>): boolean {
+export function changes(name: string, _args: Record<string, unknown>): boolean {
   switch (name) {
-    case 'notes': return args['action'] === 'save' || args['action'] === 'remove_reminder';
+    case 'save_note':
     case 'set_reminder':
-    case 'remember':
+    case 'save_memory':
     case 'act_on_ui':
       return true;
     default:
@@ -150,104 +218,85 @@ export function changes(name: string, args: Record<string, unknown>): boolean {
   }
 }
 
-const LOOK: ToolSchema = {
-  name: 'look',
-  description:
-    'Use this when the user asks about something on their screen: "cursor" for the thing under ' +
-    'their pointer ("this", "here"), "screen" for the whole screen, "window" for the buttons and ' +
-    'fields of the window they are in. It returns a picture for "cursor" and "screen", and a list ' +
-    'of the window\'s elements with handles for act_on_ui for "window".' + ONLY_WHEN_ASKED,
-  parameters: {
-    type: 'object',
-    properties: {
-      where: oneOf(LOOK_WHERE, 'What to look at.'),
-    },
-    required: ['where'],
-  },
-};
-
-const NOTES: ToolSchema = {
-  name: 'notes',
-  description:
-    'Use this when the user wants something written down in their own words, wants to see or ' +
-    'search what they saved, or wants a repeating reminder stopped. It returns what was saved, ' +
-    'the matching notes and reminders with their ids, or what was removed.',
-  parameters: {
-    type: 'object',
-    properties: {
-      action: oneOf(NOTES_ACTIONS, 'What to do.'),
-      text: { type: 'string', description: 'For "save": the note, in the user\'s own words.' },
-      tags: { type: 'string', description: 'For "save": optional comma-separated labels.' },
-      query: { type: 'string', description: 'For "search": words to look for.' },
-      id: { type: 'string', description: 'For "remove_reminder": the id in square brackets that "list" shows.' },
-    },
-    required: ['action'],
-  },
-};
-
-const REMEMBER: ToolSchema = {
-  name: 'remember',
-  description:
-    'Use this when the user tells you something lasting about themselves ("fact"), or says ' +
-    'plainly that they liked or disliked how you did something ("preference"). It returns what ' +
-    'was kept.',
-  parameters: {
-    type: 'object',
-    properties: {
-      kind: oneOf(REMEMBER_KINDS, 'What sort of thing it is.'),
-      text: {
-        type: 'string',
-        description:
-          'For "fact": one short third-person sentence, e.g. "They work on an app called Navi." ' +
-          'For "preference": what it was about, in a few words.',
-      },
-      liked: { type: 'boolean', description: 'For "preference": true if they liked it, false if not.' },
-    },
-    required: ['kind', 'text'],
-  },
-};
-
-/** New wording for the tools that keep their name; their parameters are the old tool's own. */
-const PASS_THROUGH: Record<'point_to' | 'set_reminder' | 'guide_through' | 'act_on_ui', string> = {
-  point_to:
-    'Use this when the user asks you to show, point out or find one thing on their screen. It ' +
-    'returns where on the screen you are now pointing.',
-  set_reminder:
-    'Use this when the user wants reminding at a time, passing the time exactly as they said it, ' +
-    'or `repeat` instead for every day, week or month. It returns the time you set, or tells you ' +
-    'to ask them when they meant if it was vague.',
-  guide_through:
-    'Use this when the user asks you to walk them through something on screen step by step, ' +
-    'sending every step in one call. It returns how many steps were shown.',
-  act_on_ui:
-    'Use this when the user asks you to click, type, focus, press a key or scroll in an app, ' +
-    'using a handle from look with "window" where you have one. It returns what was done, or ' +
-    'why not; the user is always asked first.',
-};
-
-/** Respells every `description` in a parameter tree, so no field points at a tool she was not given. */
-function respellDescriptions(node: unknown): void {
-  if (node === null || typeof node !== 'object') return;
-  const obj = node as Record<string, unknown>;
-  if (typeof obj['description'] === 'string') obj['description'] = respell(obj['description']);
-  for (const v of Object.values(obj)) respellDescriptions(v);
-}
-
-function passThroughSchema(old: ToolSchema, description: string): ToolSchema {
-  const parameters = structuredClone(old.parameters) as ToolSchema['parameters'];
-  respellDescriptions(parameters.properties);
-  // `op` is a closed choice, so it is an enum rather than a list in a sentence.
-  if (old.name === 'act_on_ui') {
-    const op = (parameters.properties as Record<string, Record<string, unknown>>)['op'];
-    if (op) op['enum'] = [...UI_OPS];
-  }
-  return { ...old, description, parameters };
-}
+const obj = (properties: Record<string, unknown>, required: string[] = []): ToolSchema['parameters'] =>
+  ({ type: 'object', properties, required }) as ToolSchema['parameters'];
+const str = (description: string) => ({ type: 'string', description });
+const num = (description: string) => ({ type: 'number', description });
 
 /**
- * The seven model-facing tools over `underlying`, the existing tools by their old names. A merged
- * tool is offered when at least one tool it reaches is present; an action whose tool is absent
- * says so, as any unknown tool does.
+ * The schemas. Each description says when to use the tool and nothing it does not need to
+ * choose; every closed choice is an enum (NAV-173: the tools are about half the static prefix).
+ */
+const SCHEMAS: Record<ModelTool, ToolSchema> = {
+  look: {
+    name: 'look',
+    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here".' + ONLY_WHEN_ASKED,
+    parameters: obj({
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here", "screen" for the whole screen, "window" for its buttons and fields.'),
+    }, ['where']),
+  },
+  point_to: {
+    name: 'point_to',
+    description: 'Fly to one thing on the screen and point at it.',
+    parameters: obj({ x: num('0 (left) to 1000 (right).'), y: num('0 (top) to 1000 (bottom).') }, ['x', 'y']),
+  },
+  save_note: {
+    name: 'save_note',
+    description: 'Save a note. Use when they say "note that", "write this down", "jot down" or "save that".',
+    parameters: obj({ text: str('The note, in their words.') }, ['text']),
+  },
+  find_notes: {
+    name: 'find_notes',
+    description: 'Look up their notes and reminders. Use when they ask what they wrote down, noted or have coming up.',
+    parameters: obj({ query: str('Words to look for, or empty for all.') }),
+  },
+  set_reminder: {
+    name: 'set_reminder',
+    description: 'Remind the user of something later, or stop a repeating reminder.',
+    parameters: obj({
+      text: str('What to remind them of.'),
+      when: str('One-off: their words, e.g. "in 20 minutes", "tomorrow at 3pm".'),
+      every: oneOf(REPEAT_EVERY, 'For a repeating reminder: how often.'),
+      on: str('For a repeating reminder: weekday, or day of the month like "1".'),
+      at: str('For a repeating reminder: time of day, e.g. "8am".'),
+      stop: str('Only to stop a repeating reminder: its id from find_notes.'),
+    }),
+  },
+  save_memory: {
+    name: 'save_memory',
+    description: 'Save something to your memory of them. Use when they say "remember that", tell you a lasting fact or preference, or say they liked or disliked how you answered.',
+    parameters: obj({
+      text: str('One short sentence, e.g. "Their sister is Maya."'),
+      liked: { type: 'boolean', description: 'Only for feedback on you: true if they liked it.' },
+    }, ['text']),
+  },
+  guide_through: {
+    name: 'guide_through',
+    description: 'Walk the user through steps on screen, all steps in one call.',
+    parameters: obj({
+      steps: str('JSON array of {"text","x","y"}, x and y 0 to 1000.'),
+    }, ['steps']),
+  },
+  act_on_ui: {
+    name: 'act_on_ui',
+    description: 'Click, type, press a key or scroll on something you found with look "window", when they ask you to. Never to send, post or create anything.',
+    parameters: obj({
+      op: oneOf(UI_OPS, 'What to do.'),
+      handle: str('Element handle from look "window".'),
+      text: str('For "type".'),
+      x: num('For "click" with no handle.'),
+      y: num('For "click" with no handle.'),
+      combo: str('For "key", e.g. "cmd+a".'),
+      dx: num('For "scroll".'),
+      dy: num('For "scroll".'),
+    }, ['op']),
+  },
+};
+
+/**
+ * The model-facing tools over `underlying`, the existing tools by their old names. A tool is
+ * offered when at least one tool it reaches is present; an action whose tool is absent says so,
+ * as any unknown tool does.
  */
 export function mergeTools(underlying: readonly Tool[]): Tool[] {
   const byName = new Map(underlying.map((t) => [t.schema.name, t]));
@@ -261,23 +310,10 @@ export function mergeTools(underlying: readonly Tool[]): Tool[] {
     return { ...result, content: respell(result.content) };
   };
 
-  const schemaFor = (name: ModelTool): ToolSchema | null => {
-    switch (name) {
-      case 'look': return LOOK;
-      case 'notes': return NOTES;
-      case 'remember': return REMEMBER;
-      default: {
-        const old = byName.get(name);
-        return old ? passThroughSchema(old.schema, PASS_THROUGH[name]) : null;
-      }
-    }
-  };
-
   const merged: Tool[] = [];
   for (const name of MODEL_TOOLS) {
     if (!ROUTES_TO[name].some((t) => byName.has(t))) continue;
-    const schema = schemaFor(name);
-    if (schema) merged.push({ schema, run: (args) => dispatch(name, args), changes: (args) => changes(name, args) });
+    merged.push({ schema: SCHEMAS[name], run: (args) => dispatch(name, args), changes: (args) => changes(name, args) });
   }
   return merged;
 }

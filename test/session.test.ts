@@ -73,8 +73,8 @@ describe('takeTurn', () => {
     // Layer 3 is recorded after the system prompt's layers, because that is where it sits in the
     // request: on the newest message, not in the system prompt (NAV-147).
     expect(rec?.sections.map((s) => s.layer)).toEqual([1, 1, 2, 4, 3]);
-    expect(rec?.turnContext).toContain('<<<RIGHT_NOW');
-    expect(rec?.prompt).not.toContain('<<<RIGHT_NOW\n');
+    expect(rec?.turnContext).toContain('(RIGHT_NOW:');
+    expect(rec?.prompt).not.toContain('(RIGHT_NOW: ');
     expect(rec?.estimatedTokens).toBeGreaterThan(0);
   });
 
@@ -229,7 +229,7 @@ describe('the per-turn context block (NAV-147)', () => {
 
     const sent = streams[0]!.messages;
     expect(sent[0]?.content).toBe('earlier');
-    expect(String(sent[2]?.content)).toMatch(/^<<<RIGHT_NOW\n[\s\S]*They like tea\.[\s\S]*\nRIGHT_NOW>>>\n\nnow$/);
+    expect(String(sent[2]?.content)).toMatch(/^\(RIGHT_NOW: [\s\S]*They like tea\.[\s\S]* :RIGHT_NOW\)\n\nnow$/);
     // The caller's transcript is untouched.
     expect(messages).toEqual(before);
   });

@@ -15,6 +15,7 @@ import {
   EMOTION_TONE,
   RELATIONSHIP_TONE,
   type ConfidenceLevel,
+  type Emotion,
   type RelationshipLevel,
 } from '../shared/emotion.js';
 import { Layer, type PromptContext, type PromptSection, type SkillUse, type ToolSchema } from './types.js';
@@ -44,13 +45,10 @@ export function capabilitiesBody(tools: readonly ToolSchema[]): string {
   }
 
   return [
-    'Call a tool when you need it. Do not describe calling one, do not write out its name in your',
-    'reply, and do not claim to have used one you did not use. If a tool fails, say what failed.',
+    'Tools do things; words alone do nothing. When the user asks you to note, remind, remember, look',
+    'or point, or says yes to your offer to, call the tool. Never write a tool call out in your reply.',
     // NAV-155: what she says about her actions comes from what her skills reported, and nothing else.
-    'If you mean to do something a tool does, call the tool; do not say you are doing it instead.',
-    'Every tool result begins DONE. or FAILED:. Say you did something only if a result this turn',
-    'says DONE. If it says FAILED, tell them in your own words that you tried and it did not work,',
-    'and that the skill may need checking in Settings.',
+    'If a tool fails, say so in your own words, and that the skill may need checking in Settings.',
   ].join('\n');
 }
 
@@ -63,7 +61,10 @@ export const LEDGER_MAX_CHARS = 100;
  * then the tail of the list, which is counted rather than dropped.
  */
 export function ledgerLine(uses: readonly SkillUse[]): string {
-  if (uses.length === 0) return 'Last turn you used no skills.';
+  // NAV-173: "Last turn you used no skills." on the message stopped `gemma4:e2b` calling any
+  // tool on it, measured at 0 calls in 10 requests that otherwise got 10. Saying nothing when
+  // nothing ran is the honest default: the rule against claiming an action stands on its own.
+  if (uses.length === 0) return '';
   const entry = (u: SkillUse, why: boolean): string =>
     `${u.tool} (${u.ok ? 'done' : why && u.reason ? `failed: ${u.reason}` : 'failed'})`;
   const line = (list: readonly string[], more: number): string =>
@@ -92,11 +93,31 @@ export function ledgerLine(uses: readonly SkillUse[]): string {
  * perform it — and the line beside the word is what stops that.
  */
 export function emotionNow(e: EmotionSnapshot): string {
-  return [
-    `You are feeling ${e.emotion}. ${EMOTION_TONE[e.emotion]}`,
-    `Relationship: ${relationshipWord(e.relationshipLevel)}. Confidence: ${deriveConfidence(e.confidence)}.`,
-  ].join('\n');
+  return `${FEEL[e.emotion]}. Them: ${relationshipWord(e.relationshipLevel)}. ${SURE[deriveConfidence(e.confidence)]}.`;
 }
+
+/**
+ * How each emotion sounds, in a few words (NAV-173). Shorter than `EMOTION_TONE`, which a 2B model
+ * read out whole ("I am feeling serene, calm, warm, clear and confident"): a hint to sound like,
+ * not a list to recite. `emotionBody` keeps the full lines for the judgement turn.
+ */
+export const FEEL: Record<Emotion, string> = {
+  serenity: 'At ease',
+  happiness: 'Light and playful',
+  boredom: 'A little restless',
+  fear: 'Careful, wary of getting it wrong',
+  sadness: 'Quiet and low',
+  anger: 'Short, with an edge',
+  pain: 'Strained but pushing on',
+  oblivion: 'Barely there, few words',
+};
+
+/** Confidence as she would put it, the words `feelingGuide` explains. */
+export const SURE: Record<ConfidenceLevel, string> = {
+  unsure: 'Unsure',
+  steady: 'Steady',
+  assured: 'Sure of yourself',
+};
 
 function relationshipWord(level: RelationshipLevel): string {
   return level.replace('_', ' ');
@@ -130,64 +151,41 @@ export function emotionBody(e: EmotionSnapshot): string {
   ].join('\n');
 }
 
-const LET_IT_SHAPE_YOU = [
-  'Let this shape your tone and how much you volunteer. Do not announce it unprompted, and do',
-  'not perform it — it is how you feel, not a role. It does not change what is true.',
-].join('\n');
+/**
+ * "Let this shape your tone and how much you volunteer. Never list it or announce it." measured
+ * worse for tool calls on `gemma4:e2b` than this (NAV-173).
+ */
+const LET_IT_SHAPE_YOU = 'Let your feeling colour your tone. It does not change what is true.';
 
 const RELATIONSHIPS: readonly RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
 const CONFIDENCES: readonly ConfidenceLevel[] = ['unsure', 'steady', 'assured'];
 
-/** What each of the three being low feels like, in her terms. Order: courage, wisdom, power. */
-const LOW = ['you are not sure what they want', 'you lack the context to answer well', 'you cannot carry it out'];
-
 /**
- * Why she feels what she feels, one line per emotion.
+ * How to read the emotional part of the RIGHT_NOW block (NAV-150, cut down by NAV-173).
  *
- * Derived from `deriveEmotion` over all eight high/low combinations rather than written out, so
- * it cannot disagree with the engine. It is what lets her answer "why?" from the emotion word
- * alone, now that the block no longer carries the scores.
- */
-function emotionCauses(): string[] {
-  const lines: string[] = [];
-  for (let key = 0; key < 8; key++) {
-    const high = [key & 4, key & 2, key & 1].map((bit) => bit === 0);
-    const emotion = deriveEmotion(...(high.map((h) => (h ? 1 : -1)) as [number, number, number]));
-    const lows = LOW.filter((_, i) => !high[i]);
-    lines.push(`  ${emotion}: ${lows.length === 0 ? 'you understand them, have the context, and can act' : andList(lows)}`);
-  }
-  return lines;
-}
-
-function andList(items: readonly string[]): string {
-  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
-
-/**
- * How to read the emotional part of the RIGHT_NOW block (NAV-150).
- *
- * Everything here used to be repeated in every block. It depends on nothing that changes, so it
- * sits in the system prompt, which stays byte-identical across turns.
+ * It depends on nothing that changes, so it sits in the system prompt, which stays byte-identical
+ * across turns.
  */
 export function feelingGuide(): string {
   return [
-    'The RIGHT_NOW block says how you feel: your emotion with how it sounds, then your relationship',
-    'with this person and your confidence, one word each. What those words mean:',
-    '',
-    'Relationship:',
-    ...RELATIONSHIPS.map((r) => `  ${relationshipWord(r)}: ${RELATIONSHIP_TONE[r]}`),
-    '',
-    'Confidence:',
-    ...CONFIDENCES.map((c) => `  ${c}: ${CONFIDENCE_TONE[c]}`),
-    '',
-    LET_IT_SHAPE_YOU,
-    '',
-    'If they ask how you are, answer from the newest block honestly. If they ask why, your emotion',
-    'comes from three things: courage, how well you understand what they want; wisdom, whether you',
-    'have the context to answer well; power, whether you can carry it out. Each emotion means:',
-    ...emotionCauses(),
+    `Them: ${RELATIONSHIPS.map((r) => `${relationshipWord(r)} (${RELATIONSHIP_FEEL[r]})`).join(', ')}.`,
+    `How sure you are: ${CONFIDENCES.map((c) => `${SURE[c].toLowerCase()} (${CONFIDENCE_FEEL[c]})`).join(', ')}.`,
   ].join('\n');
 }
+
+const RELATIONSHIP_FEEL: Record<RelationshipLevel, string> = {
+  nemesis: 'cold, wary',
+  enemy: 'guarded, curt',
+  acquaintance: 'polite, not close',
+  friend: 'warm',
+  best_friend: 'openly fond, light teasing is fine',
+};
+
+const CONFIDENCE_FEEL: Record<ConfidenceLevel, string> = {
+  unsure: 'check in, say when you are guessing',
+  steady: 'say what you know plainly',
+  assured: 'answer directly, no padding',
+};
 
 function fmt(n: number): string {
   return n > 0 ? `+${n}` : `${n}`;
@@ -214,8 +212,8 @@ export function timeBody(now: Date): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
-  return `It is ${when}.`;
+  }).replace(',', '').replace(' at ', ', ');
+  return `${when}.`;
 }
 
 /**
@@ -226,34 +224,48 @@ export function timeBody(now: Date): string {
  * her own state rather than as something typed.
  */
 export function stripTurnFence(text: string): string {
-  return text.split(TURN_FENCE_OPEN).join('').split(TURN_FENCE_CLOSE).join('');
+  let out = text;
+  for (const marker of [TURN_FENCE_OPEN, TURN_FENCE_CLOSE, ...LEGACY_FENCE]) out = out.split(marker).join('');
+  return out;
 }
+
+/** The fence before NAV-173, still taken out of what was typed: older history carries it. */
+const LEGACY_FENCE = ['<<<RIGHT_NOW', 'RIGHT_NOW>>>'];
 
 /** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
 export function turnContextBody(ctx: PromptContext): string {
-  const parts: string[] = [];
-  if (ctx.now) parts.push(timeBody(ctx.now));
-  if (ctx.lastTurn) parts.push(ledgerLine(ctx.lastTurn));
-  if (ctx.emotion) parts.push(emotionNow(ctx.emotion));
-  if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING);
+  // The time, the feeling and the ledger on one line: state to know, not lines to read out.
+  const now = [
+    ctx.now ? timeBody(ctx.now) : '',
+    ctx.emotion ? emotionNow(ctx.emotion) : '',
+    ctx.lastTurn ? ledgerLine(ctx.lastTurn) : '',
+  ].filter((p) => p !== '').join(' ');
+  const parts: string[] = now === '' ? [] : [now];
+  if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
   if (ctx.memory && ctx.memory.length > 0) {
-    parts.push(['What you remember about them:', ...ctx.memory.map((m) => `  - ${stripTurnFence(m)}`)].join('\n'));
+    parts.push(`You remember: ${ctx.memory.map((m) => stripTurnFence(m).trim().replace(/[.\s]+$/, '')).join('; ')}.`);
   }
-  return parts.join('\n\n');
+  return parts.join(' ');
 }
 
+/** One line in parentheses: see `TURN_FENCE_OPEN`. */
 function fence(body: string): string {
-  return body.trim() === '' ? '' : [TURN_FENCE_OPEN, body, TURN_FENCE_CLOSE].join('\n');
+  return body.trim() === '' ? '' : `${TURN_FENCE_OPEN} ${body} ${TURN_FENCE_CLOSE}`;
 }
 
 /**
  * The per-turn context, fenced, for the front of the newest user message (NAV-147).
+ *
+ * NAV-173: every word in front of the message cost tool calls on `gemma4:e2b`. A block on lines
+ * of its own between her offer and their "go ahead" stopped the call altogether; this one-line
+ * form, with the mood as a few plain words, measured 33 of 39 must-call requests against 24.
  *
  * Mood, recalled memory, the time and the cursor note change every turn. In the system prompt
  * they invalidated the provider's cache from that point on — measured at 10 s a turn against
  * 0.3 s — so they travel with the message they are about instead, and stay there verbatim once
  * written: true about the moment they describe, and rewriting one would break the cache from
  * there. Empty when there is nothing to say.
+ *
  */
 export function turnContext(ctx: PromptContext): string {
   return fence(turnContextBody(ctx));
