@@ -342,6 +342,8 @@ export interface RoundTiming {
   promptReadMs: number | null;
   loadMs: number | null;
   outputTokens: number | null;
+  /** Tool calls the round made. */
+  calls: readonly ModelCall[];
 }
 
 export interface Spread {
@@ -366,17 +368,19 @@ export function spread(values: ReadonlyArray<number | null>): Spread {
 }
 
 /**
- * Generation speed over many rounds. The provider reports tokens but not how long writing them
- * took, so that is what is left of each round after loading and reading the prompt.
+ * Generation speed over many rounds, timed as the text streamed in: from the first token to the
+ * end, so a wait for a busy model is not counted as writing. A round with a tool call is left out,
+ * since a call arrives whole.
  */
 export function tokensPerSecond(rounds: readonly RoundTiming[]): number | null {
   let tokens = 0;
   let ms = 0;
   for (const r of rounds) {
-    if (r.outputTokens === null || r.outputTokens < 2 || r.promptReadMs === null) continue;
-    const writing = r.totalMs - (r.loadMs ?? 0) - r.promptReadMs;
+    if (r.calls.length > 0 || r.firstOutputMs === null || r.outputTokens === null || r.outputTokens < 2) continue;
+    const writing = r.totalMs - r.firstOutputMs;
     if (writing <= 0) continue;
-    tokens += r.outputTokens;
+    // The first token had already arrived when the clock started.
+    tokens += r.outputTokens - 1;
     ms += writing;
   }
   return ms === 0 ? null : tokens / (ms / 1000);

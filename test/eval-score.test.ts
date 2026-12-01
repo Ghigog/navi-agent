@@ -278,15 +278,21 @@ describe('timing figures', () => {
   });
 
   const round = (over: Partial<RoundTiming>): RoundTiming => ({
-    firstOutputMs: 100, totalMs: 1000, promptTokens: 10, promptReadMs: 200, loadMs: 0, outputTokens: 20, ...over,
+    firstOutputMs: 500, totalMs: 1500, promptTokens: 10, promptReadMs: 200, loadMs: 0, outputTokens: 21, calls: [], ...over,
   });
 
-  it('gets tokens per second from what is left after loading and reading', () => {
-    expect(tokensPerSecond([round({}), round({ totalMs: 1800, loadMs: 400, outputTokens: 30 })])).toBe(25);
+  it('gets tokens per second from how fast the text streamed in', () => {
+    // 20 tokens in 1 s and 30 in 1 s; the wait before the first token does not count.
+    expect(tokensPerSecond([round({}), round({ firstOutputMs: 9000, totalMs: 10000, outputTokens: 31 })])).toBe(25);
   });
 
-  it('has no speed to give when the provider reports none', () => {
+  it('leaves out rounds it cannot time', () => {
+    const untimed = [
+      round({ outputTokens: null }), round({ outputTokens: 1 }), round({ firstOutputMs: null }),
+      round({ totalMs: 500 }), round({ calls: [call('save_note', {})] }),
+    ];
     expect(tokensPerSecond([])).toBeNull();
-    expect(tokensPerSecond([round({ outputTokens: null }), round({ promptReadMs: null }), round({ totalMs: 100 })])).toBeNull();
+    expect(tokensPerSecond(untimed)).toBeNull();
+    expect(tokensPerSecond([...untimed, round({})])).toBe(20);
   });
 });

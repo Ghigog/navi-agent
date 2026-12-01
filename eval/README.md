@@ -10,6 +10,9 @@ npm run eval -- --model gemma4:e2b --conversation                     # the cach
 npm run eval -- --help
 ```
 
+Run it with nothing else using the model: a queued request counts the wait in its first token, and
+another program's prompt can push hers out of the cache.
+
 It drives `takeTurn` with the real prompt, tool schemas and provider. The handlers are stubs
 (`registry.ts`): nothing is saved, set, captured or pointed at. Cold samples and the cache check
 unload the model from Ollama, which affects anything else using it; `--cold 0` leaves it alone.
@@ -33,7 +36,7 @@ when answering it in words alone would be an unbacked claim.
 | first token | From calling `takeTurn` to the model's first text or tool call |
 | cold | The model unloaded first, so it includes loading it and reading the whole prompt |
 | warm | After one unscored turn; the static prefix is cached |
-| tokens per second | Output tokens over each request's time less loading and prompt reading (Ollama only) |
+| tokens per second | Output tokens over the time the text streamed in; requests with a tool call are left out (Ollama only) |
 | false tool call | Expected none, called one |
 | missed | Expected a tool, called nothing |
 | wrong tool | Called something, none of it what was expected, or a tool that was not offered |
