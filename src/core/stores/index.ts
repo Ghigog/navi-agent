@@ -6,3 +6,4 @@ export { createSettingsStore, type SettingsStore } from './settings-store.js';
 export { createInterruptionStore, type InterruptionStore } from './interruption-store.js';
 export { createOutcomeLogStore, type OutcomeLogStore } from './outcome-log-store.js';
 export { createCalendarCacheStore, type CalendarCacheStore } from './calendar-cache-store.js';
+export { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from './diagnostics-store.js';

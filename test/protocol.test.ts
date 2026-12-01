@@ -95,7 +95,7 @@ describe('checkVersion', () => {
   it('closes 4002 naming the supported range for v 7', () => {
     const r = checkVersion(7);
     expect(r?.code).toBe(4002);
-    expect(r?.reason).toContain('0 to 1');
+    expect(r?.reason).toContain('1 to 2');
   });
 });
 

@@ -131,12 +131,37 @@ describe('telegram surface', () => {
     expect(fake.callsTo('editMessageText')).toHaveLength(1);
   }, 10_000);
 
-  it('sends an error in place of the reply', async () => {
+  it.each([
+    { type: 'state', state: 'asleep', kind: 'model_unreachable', accepted: false, from: 'telegram' },
+    { type: 'state', state: 'dazed', kind: 'muddled' },
+    { type: 'error', message: 'The model is unreachable.' },
+  ] as const)('shows nothing for a failed turn: %o', async (event) => {
     const { push } = setup();
     push({ type: 'user', text: 'hi', from: 'telegram' });
     push({ type: 'start' });
-    push({ type: 'error', message: 'The model is unreachable.' });
-    await vi.waitFor(() => expect(fake.callsTo('editMessageText').at(-1)?.params.text).toBe('The model is unreachable.'));
+    push(event);
+    await vi.waitFor(() => expect(fake.callsTo('deleteMessage')).toHaveLength(1));
+    expect(fake.callsTo('sendMessage').map((c) => c.params.text)).toEqual(['…']);
+    expect(fake.callsTo('editMessageText')).toEqual([]);
+  });
+
+  it('sends nothing at all for a message that was never taken', async () => {
+    const { push } = setup();
+    push({ type: 'state', state: 'asleep', kind: 'no_key', accepted: false, from: 'telegram' });
+    await sleep(100);
+    expect(fake.calls.filter((c) => c.method !== 'getUpdates')).toEqual([]);
+  });
+
+  it('keeps the words she got out, and carries on through a busy refusal', async () => {
+    const { push } = setup();
+    push({ type: 'user', text: 'hi', from: 'telegram' });
+    push({ type: 'start' });
+    push({ type: 'delta', text: 'Half a' });
+    push({ type: 'state', state: 'busy', kind: 'busy', accepted: false, from: 'telegram' });
+    push({ type: 'delta', text: ' thought' });
+    push({ type: 'state', state: 'asleep', kind: 'model_unreachable' });
+    await vi.waitFor(() => expect(fake.callsTo('editMessageText').at(-1)?.params.text).toBe('Half a thought'));
+    expect(fake.callsTo('deleteMessage')).toEqual([]);
   });
 
   it('does not follow turns other surfaces started', async () => {

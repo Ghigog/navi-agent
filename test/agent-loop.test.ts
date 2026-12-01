@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionMessageParam, Provider, StreamEvent } from '../src/agent/client.js';
-import { ANSWER_IN_WORDS, DEFAULT_MAX_ITERATIONS, MUDDLED, parseToolArgs, run } from '../src/agent/loop.js';
+import { ANSWER_IN_WORDS, DEFAULT_MAX_ITERATIONS, parseToolArgs, run } from '../src/agent/loop.js';
 import { toOpenAITools } from '../src/agent/providers/chat-completions.js';
 import type { ToolSchema } from '../src/prompt/types.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
@@ -357,12 +357,13 @@ describe('a tool call written out as text (small local models)', () => {
     expect(calls[1]!.system).toContain(ANSWER_IN_WORDS);
   });
 
-  it('says it got muddled rather than showing JSON twice', async () => {
-    const { provider } = fakeProvider([textChunks(leaked), textChunks(leaked)]);
+  it('ends muddled with nothing said when it happens twice', async () => {
+    const { provider, calls } = fakeProvider([textChunks(leaked), textChunks(leaked), textChunks('never asked for')]);
     const seen: string[] = [];
     const result = await run({ ...base, provider, registry: registryWith(echoTool()), events: { onText: (t) => seen.push(t) } });
-    expect(seen.join('')).toBe(MUDDLED);
-    expect(result.text).toBe(MUDDLED);
+    expect(seen).toEqual([]);
+    expect(result).toMatchObject({ text: '', muddled: leaked, exhausted: false });
+    expect(calls).toHaveLength(2);
   });
 
   it('still shows a reply that merely starts with a brace', async () => {

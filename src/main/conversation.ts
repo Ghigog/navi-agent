@@ -22,12 +22,14 @@
 import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
+import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
 import { summariseSession } from '../agent/summary.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
 import { cutPoint, overContext } from '../shared/history.js';
 import type { Provider } from '../agent/client.js';
 import { providerById } from '../shared/providers.js';
+import { classify as classifyFailure, stateEvent, type FailureKind, type StateEvent } from '../shared/failures.js';
 import type { ToolRegistry } from '../agent/tools.js';
 import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
@@ -55,7 +57,13 @@ export type ChatEvent =
    */
   | { type: 'action'; tool: string; ok: boolean }
   | { type: 'done'; text: string; cancelled: boolean }
+  /**
+   * Only ever with an empty message from core, to a surface too old to know `state` (NAV-156).
+   * The desktop's own main process still sends its microphone and helper problems this way.
+   */
   | { type: 'error'; message: string }
+  /** She could not think, or ended a turn with nothing to say (NAV-156). Carries no text. */
+  | StateEvent
   | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; confidence: ConfidenceLevel }
   /**
    * The talk key went down or up (NAV-104). Emitted by the main process rather than by a turn:
@@ -143,6 +151,8 @@ export interface ConversationDeps {
    * the user is still reading.
    */
   onTrim?(): void;
+  /** Told why a turn failed, with the raw error, before the `state` event is emitted (NAV-156). */
+  onFailure?(kind: FailureKind, error: unknown): void;
   /** Injectable so a test can fix the appraisal without also faking a second model call. */
   classify?: typeof appraise;
 }
@@ -176,20 +186,6 @@ export interface Conversation {
   /** Re-announces the current provider and emotion. Called when the chat window opens. */
   describeState(): void;
   history(): readonly ChatCompletionMessageParam[];
-}
-
-/**
- * Turns a provider failure into something a person can act on.
- *
- * The offline path is the daily driver, so the overwhelmingly common failure is Ollama not
- * running. "fetch failed" is a true description of that and a useless one.
- */
-export function explain(err: unknown, settings: Settings): string {
-  const message = err instanceof Error ? err.message : String(err);
-  if (settings.provider === 'ollama' && /fetch failed|econnrefused|connection error/i.test(message)) {
-    return `Could not reach Ollama at ${settings.ollamaBaseUrl}. Is it running?`;
-  }
-  return message;
 }
 
 export function createConversation(deps: ConversationDeps): Conversation {
@@ -235,6 +231,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
     // Counted from the front, so it moves with the front.
     summarised = Math.max(0, summarised - cut);
     return true;
+  };
+
+  /** Reports a failure: the detail to whoever keeps it, and a state with no text to the surfaces. */
+  const fail = (kind: FailureKind, error: unknown, refused: { accepted?: false } = {}): void => {
+    deps.onFailure?.(kind, error);
+    const event = stateEvent(kind, refused);
+    if (event) deps.emit(event);
   };
 
   /**
@@ -321,7 +324,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         provider = deps.createProvider(settings);
       } catch (err) {
         // No key on the cloud path, and nothing has been said to her yet. Nothing to unwind.
-        deps.emit({ type: 'error', message: explain(err, settings) });
+        fail(classifyFailure(err, settings), err, { accepted: false });
         return;
       }
 
@@ -426,7 +429,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
           sentimentDimensionsApplied: true,
         });
         emitEmotion(post.state);
-        deps.emit({ type: 'done', text: result.text, cancelled: false });
+        if (result.muddled !== undefined) {
+          lastShape = null;
+          fail('muddled', result.muddled);
+        } else if (result.exhausted && result.text === '') {
+          lastShape = null;
+          fail('out_of_turns', `Stopped after ${DEFAULT_MAX_ITERATIONS} round trips with no reply. Skills tried: ${toolsUsed.join(', ') || 'none'}.`);
+        } else {
+          deps.emit({ type: 'done', text: result.text, cancelled: false });
+        }
         replied = true;
       } catch (err) {
         if (controller.signal.aborted) {
@@ -440,7 +451,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
           // A turn that never reached the model is not a turn. Roll the exchange back so a
           // retry does not send the message twice.
           messages.splice(before);
-          deps.emit({ type: 'error', message: explain(err, settings) });
+          // With nothing said and nothing done, the message can simply be sent again.
+          fail(classifyFailure(err, settings), err, streamed === '' && toolsUsed.length === 0 ? { accepted: false } : {});
         }
       } finally {
         // After the reply, never before the next request: the slow read a cut costs is then paid

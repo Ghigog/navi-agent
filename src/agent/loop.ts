@@ -65,6 +65,11 @@ export interface RunResult {
   messages: ChatCompletionMessageParam[];
   /** True when the loop stopped because it hit maxIterations rather than because it finished. */
   exhausted: boolean;
+  /**
+   * Set when the turn ended because a tool call was written out as text a second time (NAV-156).
+   * Holds what was written, which was never shown, for diagnostics.
+   */
+  muddled?: string;
 }
 
 export const DEFAULT_MAX_ITERATIONS = 6;
@@ -148,9 +153,6 @@ export async function offeredTools<T extends { name: string }>(
 export const ANSWER_IN_WORDS =
   'Your last reply was a tool call written out as text, and the user never saw it. Reply to the ' +
   'user now in plain words, as yourself. Do not write JSON and do not mention any tool.';
-
-/** What she says if it happens twice in one turn: true, and not a blob of JSON. */
-export const MUDDLED = 'Sorry, I got my words in a knot there. Say that again?';
 
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
 export function looksLikeWrittenCall(text: string): boolean {
@@ -244,9 +246,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         system = `${opts.systemPrompt}\n\n${ANSWER_IN_WORDS}`;
         continue;
       }
-      // Twice: say so plainly rather than show the user a blob of JSON.
-      content = MUDDLED;
-      held = MUDDLED;
+      // Twice: the turn ends here with nothing more said (NAV-156).
+      return { text, messages, exhausted: false, muddled: held };
     }
     if (holding) opts.events?.onText?.(held);
 

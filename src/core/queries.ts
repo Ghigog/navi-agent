@@ -13,7 +13,7 @@ import type { McpManager } from './mcp/index.js';
 import { mergeSave, toViews } from './mcp/view.js';
 import { coerceCache } from '../shared/calendar.js';
 import { muteActivity, unmuteActivity, unmuteSubject } from '../shared/outcome-log.js';
-import type { CalendarCacheStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SettingsStore } from './stores/index.js';
+import type { CalendarCacheStore, DiagnosticsStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SettingsStore } from './stores/index.js';
 
 /** The only settings a surface may change through `presence:settings`. */
 const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
@@ -34,13 +34,15 @@ export interface QueryStores {
   memory: MemoryStore;
   notes: NotesStore;
   emotion: EmotionStore;
+  /** Optional: a core that keeps no failures answers no `diagnostics:` queries. */
+  diagnostics?: DiagnosticsStore;
   /** Optional: a core without MCP answers no `mcp:` queries. */
   mcp?: { store: McpStore; manager: McpManager };
   /** Optional: a core without presence answers no `outcomes:`, `presence:` or `calendar:` queries. */
   presence?: { outcomes: OutcomeLogStore; settings: SettingsStore; calendar: CalendarCacheStore };
 }
 
-export function createQueries({ memory, notes, emotion, mcp, presence }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   const needPresence = (): NonNullable<QueryStores['presence']> => {
     if (!presence) throw new Error('This core has no presence.');
@@ -106,6 +108,10 @@ export function createQueries({ memory, notes, emotion, mcp, presence }: QuerySt
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();
+      case 'diagnostics:list': {
+        if (!diagnostics) throw new Error('This core keeps no diagnostics.');
+        return diagnostics.list();
+      }
       default: throw new Error(`Core does not know the query ${name}.`);
     }
   };
