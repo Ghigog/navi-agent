@@ -265,6 +265,30 @@
 </header>
 
 <main>
+  <section id="brain-section">
+    <h2 id="brain-question"></h2>
+    <div class="segmented" id="brain-home" role="group">
+      <button type="button" data-home="here" aria-pressed="true"></button>
+      <button type="button" data-home="elsewhere" aria-pressed="false"></button>
+    </div>
+    <p class="note" id="brain-home-note"></p>
+    <div id="brain-elsewhere" hidden>
+      <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
+      <input type="password" id="brain-token" placeholder="Token, if she wants one" spellcheck="false" autocomplete="off" style="margin-top: 8px" />
+      <div class="row" style="margin-top: 10px">
+        <button id="brain-use">Use this</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top: 10px">
+      <button class="plain" id="brain-check" type="button">Check her home</button>
+      <span class="note" id="brain-check-note" style="margin: 0"></span>
+    </div>
+    <h3 style="margin-top: 14px">What she keeps, and where it goes</h3>
+    <ul class="note" id="keeps-list"></ul>
+    <p class="note" id="keeps-nothing"></p>
+    <p class="note" id="brain-moving"></p>
+  </section>
+
   <section>
     <h2>Where I think</h2>
     <p class="note">

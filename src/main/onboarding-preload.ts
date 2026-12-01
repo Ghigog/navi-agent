@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('naviOnboarding', {
   request: (kind: string) => ipcRenderer.invoke('onboarding:request', kind),
   /** Opens a URL in the user's browser. Used for the Ollama download page. */
   open: (url: string) => ipcRenderer.invoke('onboarding:open', url),
+  /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
+  brainCheck: () => ipcRenderer.invoke('brain:check'),
+  brainFacts: () => ipcRenderer.invoke('brain:facts'),
   /** Marks first run done and closes the window. */
   finish: () => ipcRenderer.send('onboarding:finish'),
 });

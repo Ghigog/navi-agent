@@ -15,6 +15,10 @@
  * a save from here cannot erase one it could not see.
  */
 
+import {
+  BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainStatement, describeBrainCheck, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY,
+  seenValue, unseenLeaves, type BrainCheckResult, type BrainFacts,
+} from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { factTokens, FACT_BUDGET, MAX_EPISODES, type Memory } from '../shared/memory.js';
 import { upcoming, type Notes } from '../shared/notes.js';
@@ -68,6 +72,8 @@ declare global {
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       wake(): Promise<void>;
+      brainCheck(): Promise<BrainCheckResult>;
+      brainFacts(): Promise<BrainFacts>;
       openOnboarding(): void;
       close(): void;
     };
@@ -181,6 +187,7 @@ function render(view: SettingsView): void {
 
   quietStart.value = minutesToClock(s.quietHoursStart);
   quietEnd.value = minutesToClock(s.quietHoursEnd);
+  void renderBrain(view);
 }
 
 function cloudKeySetting(): string {
@@ -1033,3 +1040,76 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void loadDiagnostics();
 });
 void loadDiagnostics();
+
+// Where her brain lives, and what leaves this computer (NAV-165).
+const brainHomeButtons = [...document.querySelectorAll<HTMLButtonElement>('#brain-home button')];
+const brainElsewhere = $('brain-elsewhere');
+const brainCheckNote = $('brain-check-note');
+/** "Somewhere else" was pressed and no address has been entered yet, so nothing is saved. */
+let pickingElsewhere = false;
+let lastFacts: BrainFacts | null = null;
+
+$('brain-question').textContent = BRAIN_QUESTION;
+for (const button of brainHomeButtons) {
+  button.textContent = BRAIN_ANSWERS[button.dataset['home'] === 'elsewhere' ? 'elsewhere' : 'here'].title;
+  button.addEventListener('click', () => {
+    if (button.dataset['home'] === 'here') {
+      pickingElsewhere = false;
+      void save(brainChoicePatch('here') ?? {});
+    } else {
+      pickingElsewhere = true;
+      if (current) void renderBrain(current);
+    }
+  });
+}
+
+async function renderBrain(view: SettingsView): Promise<void> {
+  const facts = await window.naviSettings?.brainFacts();
+  if (!facts) return;
+  lastFacts = facts;
+  const home = facts.home === 'elsewhere' || pickingElsewhere ? 'elsewhere' : 'here';
+  for (const button of brainHomeButtons) button.setAttribute('aria-pressed', String(button.dataset['home'] === home));
+  $('brain-home-note').textContent = BRAIN_ANSWERS[home].detail;
+  brainElsewhere.hidden = home !== 'elsewhere';
+  $('brain-moving').textContent = MOVING_COPY;
+
+  // Her model is set where she lives: shown, not editable, when that is somewhere else.
+  const readOnly = modelFieldsReadOnly(facts.home);
+  $('model-editable').hidden = readOnly;
+  $('model-elsewhere').hidden = !readOnly;
+  if (readOnly) {
+    $<HTMLInputElement>('brain-provider').value = facts.model?.label ?? 'Not known yet';
+    $<HTMLInputElement>('brain-model').value = facts.model?.model ?? 'Not known yet';
+    $('brain-model-note').textContent = MODEL_SET_ELSEWHERE_COPY;
+  }
+
+  const statement = brainStatement(facts);
+  const list = $('keeps-list');
+  list.replaceChildren();
+  for (const line of [...statement.keeps, ...statement.leaves]) {
+    const item = document.createElement('li');
+    item.textContent = line.text;
+    list.append(item);
+  }
+  $('keeps-nothing').textContent = statement.nothingLeaves ?? '';
+
+  // Shown again, once, whenever a change makes a new way out apply.
+  const fresh = unseenLeaves(facts, view.settings.seenLeaves);
+  $('keeps-new').hidden = fresh.length === 0;
+}
+
+$('keeps-seen').addEventListener('click', () => {
+  if (lastFacts) void save({ seenLeaves: seenValue(lastFacts) });
+});
+$('keeps-memory').addEventListener('click', () => showTab('memory'));
+
+$('brain-check').addEventListener('click', async () => {
+  brainCheckNote.textContent = 'Checking…';
+  try {
+    const result = await window.naviSettings?.brainCheck();
+    brainCheckNote.textContent = result ? describeBrainCheck(result) : '';
+  } catch {
+    // Not connected to her brain; the home says so in its own words, not as an error.
+    brainCheckNote.textContent = 'She is not reachable from here yet.';
+  }
+});

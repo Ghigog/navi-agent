@@ -7,6 +7,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import {
+  BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainHome, brainStatement, describeBrainCheck, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY,
+  TOO_SLOW_COPY, type ModelInfo,
+} from '../src/shared/brain.js';
 import { PROVIDERS, type ProviderEntry } from '../src/shared/providers.js';
 import {
   blockers,
@@ -168,5 +172,39 @@ describe('the copy the user reads', () => {
         /^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_/,
       );
     }
+  });
+});
+
+// NAV-165: where her brain lives. The user is never asked which machine is which.
+describe('where her brain lives', () => {
+  const local: ModelInfo = { provider: 'ollama', label: 'Ollama', kind: 'local', model: 'm' };
+  const hosted: ModelInfo = { provider: 'openai', label: 'OpenAI', kind: 'cloud', model: 'm' };
+
+  it('covers both answers', () => {
+    expect(Object.keys(BRAIN_ANSWERS)).toEqual(['here', 'elsewhere']);
+    expect(BRAIN_ANSWERS.here.title).toBe('On this computer');
+    expect(BRAIN_ANSWERS.elsewhere.title).toBe('Somewhere else');
+    expect(brainHome(brainChoicePatch('here')?.coreUrl ?? '')).toBe('here');
+    expect(brainHome(brainChoicePatch('elsewhere', 'ws://100.64.0.2:7420')?.coreUrl ?? '')).toBe('elsewhere');
+  });
+
+  it('never names a machine in any copy', () => {
+    const everything = [
+      BRAIN_QUESTION, BRAIN_ANSWERS.here.title, BRAIN_ANSWERS.here.detail, BRAIN_ANSWERS.elsewhere.title, BRAIN_ANSWERS.elsewhere.detail,
+      MOVING_COPY, MODEL_SET_ELSEWHERE_COPY, TOO_SLOW_COPY,
+      ...(['ok', 'too_slow', 'unreachable'] as const).map((verdict) =>
+        describeBrainCheck({ kind: 'local', verdict, loadMs: 1, firstTokenMs: 1, tokensPerSecond: 1 })),
+      describeBrainCheck({ kind: 'hosted', verdict: 'ok', reachable: true }),
+      describeBrainCheck({ kind: 'hosted', verdict: 'unreachable', reachable: false }),
+      ...[false, true].flatMap((telegram) => (['here', 'elsewhere'] as const).flatMap((home) => [local, hosted].flatMap((model) => {
+        const s = brainStatement({ home, model, telegram });
+        return [...s.keeps, ...s.leaves].map((l) => l.text).concat(s.nothingLeaves ?? []);
+      }))),
+    ];
+    for (const text of everything) expect(text).not.toMatch(/NUC|Mac|server/i);
+  });
+
+  it('points moving her at import-userdata and attempts no move itself', () => {
+    expect(MOVING_COPY).toContain('import-userdata');
   });
 });

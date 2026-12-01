@@ -6,7 +6,9 @@
  * Plain Node: no Electron, and a test walks this file's import graph to keep it so.
  */
 
+import { checkBrain } from '../agent/brain-check.js';
 import { createProvider } from '../agent/client.js';
+import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
 import { mergeTools } from '../agent/merged-tools.js';
@@ -39,7 +41,22 @@ export const MCP_WARM_WAIT_MS = 5000;
 
 const log = (line: string): void => console.log(line);
 
+/** Set once the Telegram surface is up; `brain:info` tells surfaces so the statement can say it. */
+let telegramOn = false;
+
+/** `npm run core -- --check`: time her model here, say so plainly, and exit. Needs no token. */
+async function runCheck(): Promise<void> {
+  const loaded = createSettingsStore(dataDir()).load();
+  const result = await checkBrain(loaded, { createProvider });
+  log(describeBrainCheck(result));
+  if (result.kind === 'local' && result.tokensPerSecond !== null) {
+    log(`navi-core: ${result.tokensPerSecond.toFixed(1)} tokens a second, first token in ${result.firstTokenMs?.toFixed(0)} ms, load ${result.loadMs?.toFixed(0) ?? 'unknown'} ms.`);
+  }
+  process.exit(result.verdict === 'ok' ? 0 : 1);
+}
+
 async function main(): Promise<void> {
+  if (process.argv.includes('--check')) return runCheck();
   const token = process.env.NAVI_CORE_TOKEN ?? '';
   if (token === '') {
     log('navi-core: NAVI_CORE_TOKEN is not set; refusing to start.');
@@ -137,6 +154,7 @@ async function main(): Promise<void> {
     query: createQueries({ memory: memoryStore, notes: notesStore, emotion, diagnostics,
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
+      brain: { createProvider, telegram: () => telegramOn },
     }),
     memory: {
       recall: (query) => {
@@ -181,6 +199,7 @@ async function main(): Promise<void> {
   if (telegram) {
     runtime.onSurface(telegram.surface);
     telegram.start();
+    telegramOn = true;
     log('navi-core: Telegram is on');
   } else {
     log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');

@@ -6,6 +6,8 @@
  * Plain Node: no Electron.
  */
 
+import { checkBrain, type BrainCheckDeps } from '../agent/brain-check.js';
+import { modelInfoOf } from '../shared/brain.js';
 import { lastPrompt } from '../prompt/inspector.js';
 import { deleteNote } from '../shared/notes.js';
 import { forget, recall, remember } from '../shared/memory.js';
@@ -40,9 +42,11 @@ export interface QueryStores {
   mcp?: { store: McpStore; manager: McpManager };
   /** Optional: a core without presence answers no `outcomes:`, `presence:` or `calendar:` queries. */
   presence?: { outcomes: OutcomeLogStore; settings: SettingsStore; calendar: CalendarCacheStore };
+  /** Optional: a core without a provider factory answers no `brain:check`. */
+  brain?: BrainCheckDeps & { telegram?: () => boolean };
 }
 
-export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence, brain }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   const needPresence = (): NonNullable<QueryStores['presence']> => {
     if (!presence) throw new Error('This core has no presence.');
@@ -105,6 +109,14 @@ export function createQueries({ memory, notes, emotion, diagnostics, mcp, presen
         // Echo back which model is now answering, never a key.
         const saved = needPresence().settings.save(patch);
         return { provider: saved.provider };
+      }
+      // Her model as this core has it. Built field by field in `modelInfoOf`: never a key.
+      case 'model:info': return modelInfoOf(needPresence().settings.load());
+      // What else the statement of what leaves the computer depends on.
+      case 'brain:info': return { telegram: brain?.telegram?.() ?? false };
+      case 'brain:check': {
+        if (!brain) throw new Error('This core cannot check its speed.');
+        return checkBrain(needPresence().settings.load(), brain);
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();

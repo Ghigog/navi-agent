@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
   /** Core's failures and this app's, newest first (NAV-157). `seen` marks them looked at. */
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),
+  /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
+  brainCheck: () => ipcRenderer.invoke('brain:check'),
+  brainFacts: () => ipcRenderer.invoke('brain:facts'),
   wake: () => ipcRenderer.invoke('diagnostics:wake'),
   copy: (text: string) => ipcRenderer.invoke('clipboard:write', text),
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
