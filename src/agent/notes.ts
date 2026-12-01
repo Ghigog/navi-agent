@@ -1,7 +1,7 @@
 /**
  * The note and reminder tools (NAV-100).
  *
- * Three tools over one store. The interesting one is `set_reminder`, and what makes it work is
+ * Four tools over one store. The interesting one is `set_reminder`, and what makes it work is
  * that the time is resolved **here**, at write time, rather than stored as words and worked out
  * later. Asking a 3B local model to do date arithmetic against a clock at the moment a reminder
  * is due — with nobody watching — is how a reminder quietly fails. Resolving now means the
@@ -12,15 +12,18 @@
  * machine, so they are outside NAV-91's computer-use confirmation flow by design.
  */
 
-import { describeWhen, resolveWhen } from '../shared/when.js';
+import { describeRepeat, describeWhen, nextOccurrence, resolveRepeat, resolveWhen, type Repeat } from '../shared/when.js';
 import type { Note } from '../shared/notes.js';
 import type { Tool, ToolResult } from './tools.js';
 
 export interface NoteWriter {
   save(text: string, tags: readonly string[]): Note;
-  remind(text: string, due: number): Note;
+  /** With `repeat`, `due` is the first occurrence. */
+  remind(text: string, due: number, repeat?: Repeat): Note;
   search(query: string): Note[];
   upcoming(): Note[];
+  repeating(): Note[];
+  remove(id: string): void;
 }
 
 /** A note longer than this is a document. She is not a document store. */
@@ -30,6 +33,31 @@ function line(note: Note, now: number): string {
   const when = note.due === undefined ? new Date(note.at).toISOString().slice(0, 10) : describeWhen(note.due, now);
   const kind = note.due === undefined ? '' : note.firedAt === undefined ? 'reminder, ' : 'reminder, done, ';
   return `- (${kind}${when}) ${note.text}`;
+}
+
+/** Nested fields reach the model in the native schema; the description carries them into the prompt. */
+const REPEAT_PARAMETER = {
+  type: 'object',
+  description:
+    'Only for a reminder that repeats, instead of `when`: {"every": "day" | "week" | "month", ' +
+    '"on": weekday names for week (e.g. "friday") or the day of the month for month (e.g. "31"), ' +
+    'omitted for day, "at": time of day such as "15:00", "3pm" or "afternoon" (9am if omitted)}.',
+  properties: {
+    every: { type: 'string', enum: ['day', 'week', 'month'], description: 'How often.' },
+    on: { type: 'string', description: 'Week: weekday names, comma-separated. Month: day of the month, 1 to 31.' },
+    at: { type: 'string', description: 'Time of day: "15:00", "3pm", "noon", "morning", "afternoon" or "evening".' },
+  },
+  required: ['every'],
+  additionalProperties: false,
+};
+
+/** Models fill an optional argument they are not using with nothing, in several spellings. */
+const unused = (value: unknown): boolean =>
+  value === undefined || value === null || value === '' ||
+  (typeof value === 'object' && Object.keys(value).length === 0);
+
+function repeatLine(note: Note, now: number): string {
+  return `- [${note.id}] (${describeRepeat(note.repeat!)}, next ${describeWhen(note.due!, now)}) ${note.text}`;
 }
 
 export function createNoteTools(writer: NoteWriter, now: () => number = Date.now): Tool[] {
@@ -69,20 +97,44 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
         'Remind the user about something at a particular time. Pass on the time exactly as they ' +
         'said it — "in 20 minutes", "tomorrow at 3pm", "friday" — and do not work out a date ' +
         'yourself. If they were vague, this will tell you so, and you should ask them when they ' +
-        'actually mean rather than picking a time for them.',
+        'actually mean rather than picking a time for them. For something every day, week or ' +
+        'month, fill in `repeat` and leave `when` out.',
       parameters: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'What to remind them about.' },
-          when: { type: 'string', description: 'When, in the user\'s own words. Not a date you calculated.' },
+          when: {
+            type: 'string',
+            description: 'When, in the user\'s own words. Not a date you calculated. Needed unless `repeat` is given.',
+          },
+          repeat: REPEAT_PARAMETER,
         },
-        required: ['text', 'when'],
+        required: ['text'],
       },
     },
     async run(args): Promise<ToolResult> {
       const text = typeof args['text'] === 'string' ? args['text'].trim() : '';
       const whenText = typeof args['when'] === 'string' ? args['when'].trim() : '';
       if (text === '') return { content: 'Nothing to be reminded of: `text` was empty.', isError: true };
+
+      if (!unused(args['repeat'])) {
+        if (whenText !== '') {
+          return {
+            content: 'No reminder set: give `when` or `repeat`, not both. For a repeating one put the time of day in `repeat.at`.',
+            isError: true,
+          };
+        }
+        const checked = resolveRepeat(args['repeat']);
+        if (!checked.ok) return { content: `No reminder set: ${checked.reason}.`, isError: true };
+
+        const first = nextOccurrence(checked.repeat, now());
+        writer.remind(text, first, checked.repeat);
+        return {
+          content:
+            `Repeating reminder set ${describeRepeat(checked.repeat)}, first ${describeWhen(first, now())}: ${text}. ` +
+            'Tell them the schedule you have set.',
+        };
+      }
 
       const resolved = resolveWhen(whenText, now());
       if (!resolved.ok) {
@@ -118,18 +170,45 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
       const query = typeof args['query'] === 'string' ? args['query'] : '';
       const t = now();
       const found = writer.search(query);
-      const ahead = writer.upcoming();
+      // Repeating ones have a section of their own, with the schedule and the id that removes them.
+      const repeats = writer.repeating();
+      const notes = found.filter((n) => n.repeat === undefined);
+      const ahead = writer.upcoming().filter((n) => n.repeat === undefined);
 
-      if (found.length === 0 && ahead.length === 0) {
+      if (notes.length === 0 && ahead.length === 0 && repeats.length === 0) {
         return { content: 'They have not saved any notes or reminders yet.' };
       }
 
       const parts: string[] = [];
-      if (found.length > 0) parts.push(['Notes:', ...found.map((n) => line(n, t))].join('\n'));
+      if (notes.length > 0) parts.push(['Notes:', ...notes.map((n) => line(n, t))].join('\n'));
       if (ahead.length > 0) parts.push(['Coming up:', ...ahead.map((n) => line(n, t))].join('\n'));
+      if (repeats.length > 0) parts.push(['Repeating reminders:', ...repeats.map((n) => repeatLine(n, t))].join('\n'));
       return { content: parts.join('\n\n') };
     },
   };
 
-  return [saveNote, setReminder, listNotes];
+  const removeReminder: Tool = {
+    schema: {
+      name: 'remove_reminder',
+      description:
+        'Stop a repeating reminder for good. Use it only when they ask for one to stop. Takes the ' +
+        'id that list_notes shows beside it.',
+      parameters: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'The id in square brackets from list_notes.' } },
+        required: ['id'],
+      },
+    },
+    async run(args): Promise<ToolResult> {
+      const id = typeof args['id'] === 'string' ? args['id'].trim().replace(/^\[|\]$/g, '') : '';
+      const note = writer.repeating().find((n) => n.id === id);
+      if (!note) {
+        return { content: 'Nothing removed: no repeating reminder has that id. Use list_notes to find it.', isError: true };
+      }
+      writer.remove(note.id);
+      return { content: `Removed the repeating reminder: ${note.text}` };
+    },
+  };
+
+  return [saveNote, setReminder, listNotes, removeReminder];
 }

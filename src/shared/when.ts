@@ -190,6 +190,127 @@ function future(when: number, now: number): Resolution {
 }
 
 /**
+ * A reminder that repeats (NAV-168). Closed fields the model fills in: nothing reads "every" out of
+ * the user's words (NAV-83). `at` is local time, 24-hour "HH:MM".
+ */
+export type Repeat =
+  | { every: 'day'; at: string }
+  | { every: 'week'; on: Weekday[]; at: string }
+  /** A day the month does not have means its last day: the 31st is 30 April and 28 or 29 February. */
+  | { every: 'month'; on: number; at: string };
+
+/** In `Date.getDay()` order. */
+export const WEEKDAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+export type Weekday = (typeof WEEKDAY_NAMES)[number];
+
+export type RepeatResolution = { ok: true; repeat: Repeat } | { ok: false; reason: string };
+
+/**
+ * Checks the fields of a `repeat` object, or says what is wrong with them. Used for what the model
+ * sends and for what is read back off disk, so both are held to one shape.
+ */
+export function resolveRepeat(fields: unknown): RepeatResolution {
+  const no = (reason: string): RepeatResolution => ({ ok: false, reason });
+  if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) {
+    return no('`repeat` must be an object with `every`, and optionally `on` and `at`');
+  }
+  const extra = Object.keys(fields).find((key) => !['every', 'on', 'at'].includes(key));
+  if (extra !== undefined) return no(`\`repeat\` takes only \`every\`, \`on\` and \`at\`, not \`${extra}\``);
+
+  const { every, on, at: atField } = fields as { every?: unknown; on?: unknown; at?: unknown };
+  const absent = (v: unknown): boolean => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+  let hour = DEFAULT_HOUR;
+  let minute = 0;
+  if (!absent(atField)) {
+    const lower = typeof atField === 'string' ? atField.toLowerCase() : '';
+    const part = partOfDay(lower);
+    const clock = clockTime(lower) ?? (part === null ? null : { hour: part, minute: 0 });
+    if (clock === null) return no(`could not read "${String(atField)}" as a time of day — ask them what time they mean`);
+    ({ hour, minute } = clock);
+  }
+  const at = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+
+  if (every === 'day') {
+    if (!absent(on)) return no('a daily reminder takes no `on` — for particular weekdays use `every: "week"`');
+    return { ok: true, repeat: { every, at } };
+  }
+
+  if (every === 'week') {
+    if (absent(on)) return no('a weekly reminder needs `on`: ask them which day of the week');
+    const names = (Array.isArray(on) ? on : String(on).split(/,|\s|\band\b/))
+      .map((v) => String(v).trim().toLowerCase())
+      .filter((v) => v !== '');
+    const days = new Set<number>();
+    for (const name of names) {
+      const day = WEEKDAYS[name] ?? WEEKDAYS[name.replace(/s$/, '')];
+      if (day === undefined) return no(`"${name}" is not a day of the week`);
+      days.add(day);
+    }
+    if (days.size === 0) return no('a weekly reminder needs `on`: ask them which day of the week');
+    return { ok: true, repeat: { every, on: [...days].sort((a, b) => a - b).map((d) => WEEKDAY_NAMES[d]!), at } };
+  }
+
+  if (every === 'month') {
+    if (absent(on)) return no('a monthly reminder needs `on`: ask them which day of the month');
+    const match = /^\s*(\d{1,2})(?:st|nd|rd|th)?\s*$/i.exec(String(on));
+    const day = match ? Number(match[1]) : NaN;
+    if (!(day >= 1 && day <= 31)) return no(`"${String(on)}" is not a day of the month (1 to 31)`);
+    return { ok: true, repeat: { every, on: day, at } };
+  }
+
+  return no('`repeat.every` must be "day", "week" or "month"');
+}
+
+/**
+ * The first occurrence strictly after `after`.
+ *
+ * Built from calendar parts in local time, never by adding 24 hours, so "Fridays at two" stays at
+ * two across a clock change. A time the spring change skips fires an hour later that day; a time
+ * the autumn change repeats fires once, the first time round.
+ */
+export function nextOccurrence(repeat: Repeat, after: number): number {
+  const [hour, minute] = repeat.at.split(':').map(Number) as [number, number];
+  const from = new Date(after);
+  const year = from.getFullYear();
+  const month = from.getMonth();
+
+  // Each search starts one period back: a skipped time just before midnight lands on the next day.
+  if (repeat.every === 'month') {
+    for (let i = -1; ; i++) {
+      const days = new Date(year, month + i + 1, 0).getDate();
+      const candidate = new Date(year, month + i, Math.min(repeat.on, days), hour, minute).getTime();
+      if (candidate > after) return candidate;
+    }
+  }
+
+  for (let i = -1; ; i++) {
+    const candidate = new Date(year, month, from.getDate() + i, hour, minute);
+    // The weekday of the intended date, read at noon where no clock change can move it.
+    const weekday = WEEKDAY_NAMES[new Date(year, month, from.getDate() + i, 12).getDay()]!;
+    if (repeat.every === 'week' && !repeat.on.includes(weekday)) continue;
+    if (candidate.getTime() > after) return candidate.getTime();
+  }
+}
+
+/** The schedule as Navi should say it back: "every Friday at 2:00 PM". */
+export function describeRepeat(repeat: Repeat): string {
+  const [hour, minute] = repeat.at.split(':').map(Number) as [number, number];
+  const time = new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+  if (repeat.every === 'day') return `every day at ${time}`;
+  if (repeat.every === 'week') {
+    const names = repeat.on.map((d) => d[0]!.toUpperCase() + d.slice(1));
+    const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
+    return `every ${list} at ${time}`;
+  }
+  const n = repeat.on;
+  const suffix = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th';
+  const short = n > 28 ? ' (the last day in shorter months)' : '';
+  return `every month on the ${n}${suffix}${short} at ${time}`;
+}
+
+/**
  * How Navi should say a time back.
  *
  * She always says it, because saying it is the check: resolving at write time means a

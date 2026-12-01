@@ -11,7 +11,7 @@ import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
 import { ToolRegistry } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
-import { addNote, addReminder, searchNotes, upcoming } from '../shared/notes.js';
+import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
 import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
@@ -63,14 +63,19 @@ async function main(): Promise<void> {
       notesStore.save(result.store);
       return result.note;
     },
-    remind: (text, due) => {
-      const result = addReminder(notesStore.load(), text, due);
+    remind: (text, due, repeat) => {
+      const result = addReminder(notesStore.load(), text, due, Date.now(), repeat);
       notesStore.save(result.store);
       reminders?.refresh();
       return result.note;
     },
     search: (query) => searchNotes(notesStore.load(), query),
     upcoming: () => upcoming(notesStore.load()),
+    repeating: () => repeating(notesStore.load()),
+    remove: (id) => {
+      notesStore.save(deleteNote(notesStore.load(), id));
+      reminders?.refresh();
+    },
   })) registry.register(tool);
 
   for (const tool of createMemoryTools({
