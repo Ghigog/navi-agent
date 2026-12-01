@@ -39,7 +39,7 @@ window, or a home with more memory, would reopen them. **Later:** NAV-177, think
 animations.
 
 **Where the model stands.** `gemma4:e2b` is the default and passes 43 of 56 harness cases
-(`eval/results/gemma4-e2b-2026-12-01-9.json`). No model that fits 16 GB did better overall. She
+(`eval/results/gemma4-e2b-2026-12-01-7.json`). No model that fits 16 GB did better overall. She
 sometimes claims an action without calling the skill, rarely edits her memory unprompted, and
 sounds assistant-flat. Do not spend a session trying to fix this by wording alone.
 

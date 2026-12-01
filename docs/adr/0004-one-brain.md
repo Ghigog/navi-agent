@@ -54,7 +54,7 @@ time was the most expensive thing in the turn.
   cold read is paid before the first message (NAV-151).
 - **Ten model-facing tools, plus two that appear when needed.** `look`, `point_to`, `save_note`,
   `find_notes`, `set_reminder`, `save_memory`, `forget_memory`, `recall`, `guide_through` and
-  `start_goal` are always offered (the tool list in `eval/results/gemma4-e2b-2026-12-01-9.json`).
+  `start_goal` are always offered (the tool list in `eval/results/gemma4-e2b-2026-12-01-7.json`).
   `act_on_ui` is withheld until a look has succeeded in the turn (NAV-174); `step_done` and
   `step_blocked` are offered only while a goal is in hand; `use_connector` is one tool for every
   MCP server (NAV-162). They route to the old names underneath, so the safety policy, the audit log
@@ -122,7 +122,7 @@ halved.
 3,101 and cut it to 1,458, with the system string going from 6,516 to 1,662 characters
 (`gemma4-e2b-2026-11-30-3.json`, `gemma4-e2b-2026-12-01.json`). The frozen memory snapshot made it
 1,625 tokens (NAV-171) and the withheld `act_on_ui` made it 1,383 (NAV-174). The latest run's
-system string is 2,011 characters with ten tools (`gemma4-e2b-2026-12-01-9.json`); no token
+system string is 2,011 characters with ten tools (`gemma4-e2b-2026-12-01-7.json`); no token
 count was recorded for it. Cold first token on `gemma4:e2b` fell from 15.3 s with the large prefix
 (`gemma4-e2b-2026-11-30.json`) to 7.1 s (`gemma4-e2b-2026-12-01.json`).
 
@@ -136,8 +136,10 @@ cases were added.
 | `…2026-12-01-3.json`, with memory tools | 39 of 49 | 5 of 26 | 4 of 25 | 3 of 20 | 0 of 10 | 598 ms |
 | `…2026-12-01-5.json`, after NAV-174 | 40 of 52 | 7 of 28 | 6 of 27 | 0 of 20 | 0 of 10 | 550 ms |
 | `…2026-12-01-6.json`, same, second run | 40 of 52 | 7 of 28 | 6 of 27 | 1 of 20 | 0 of 10 | 621 ms |
-| `…2026-12-01-7.json`, with goals | 43 of 56 | 9 of 32 | 8 of 30 | 0 of 20 | 0 of 10 | 691 ms |
-| `…2026-12-01-9.json`, current branch | 43 of 56 | 6 of 32 | 5 of 30 | 1 of 20 | 0 of 10 | 1,039 ms (p90 2,120 ms) |
+| `…2026-12-01-7.json`, with goals, the current branch | 43 of 56 | 9 of 32 | 8 of 30 | 0 of 20 | 0 of 10 | 691 ms |
+
+`…2026-12-01-8.json` and `-9.json` are not the app's behaviour: they are the temperature experiment
+(0.2 and 0.5 instead of the default), 42 and 43 of 56, not kept (NAV-174).
 
 Written-out JSON calls are 0 in every run above. The first token in the last row is slower than in
 the first rows, and NAV-175 found part of why: the mood read evicts the reply's cached prefix in
@@ -160,8 +162,8 @@ build of it was not tried. Later, once the owner said a few seconds of waiting i
 
 ## What this does not do
 
-- **On `gemma4:e2b` the harness sits at 43 of 56** (`gemma4-e2b-2026-12-01-9.json`). It missed
-  6 of 32 tool calls and made 5 unbacked claims in 30 cases that required a call. Two of the memory
+- **On `gemma4:e2b` the harness sits at 43 of 56** (`gemma4-e2b-2026-12-01-7.json`). It missed
+  9 of 32 tool calls and made 8 unbacked claims in 30 cases that required a call. Two of the memory
   failures are specific: she claims to forget without calling `forget_memory`, and in
   `memory-recall-trip` she has invented a remembered trip instead of calling `recall`
   (NAV-171, NAV-174). Fabricating a fact is the one line mood may never cross, and a model this
@@ -188,8 +190,11 @@ build of it was not tried. Later, once the owner said a few seconds of waiting i
 - **Her voice passes the checks and is assistant-flat.** Voice failures are 0 of 10 and she no
   longer recites the date or lists her mood words, but she often sounds like a helpful assistant
   rather than like Navi (NAV-173). The harness cannot measure that.
-- **Warm first word is about a second, not 0.3 s.** The median is 1,039 ms in the latest run, and
-  the mood read costs a floor of about half a second by decision (R6).
+- **Warm first word is not 0.3 s.** The reply's own warm first token is 691 ms median in the
+  harness (`gemma4-e2b-2026-12-01-7.json`), and the mood read runs before it by decision (R6).
+  NAV-175 measured the read pushing the reply's prefix out of Ollama's cache, so the reply re-reads
+  its prompt (0.8 to 4 s against 0.26 s); that is in the app today and not yet fixed. The owner has
+  said a few seconds of waiting is acceptable.
 - **Not verified by eye on a real screen:** the fairy states (asleep, waking, dazed, busy), the
   Settings screens, the purple light, the outline marker for `point_to`, the goal checklist, and
   `look` against the real helper.
