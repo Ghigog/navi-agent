@@ -63,9 +63,23 @@ It is configured by environment variables:
 
 On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
 
-First launch opens a guided setup: pick a model provider — Ollama locally, or an OpenAI key —
-and work through the macOS permissions, which are shown live with links to the right System
-Settings panes. Reopen it any time from Settings.
+First launch opens a guided setup. It asks one question, "Where does Navi's brain live?": on this
+computer, or somewhere else (an address and a token). Then it picks her model, Ollama locally
+or an online provider, and works through the macOS permissions, which are shown live with links
+to the right System Settings panes. Reopen it any time from Settings.
+
+The local default is `gemma4:e2b` (NAV-153), which sees, calls tools and is the fastest model
+that passed the harness; onboarding checks the Ollama version it was measured on (0.40.2) and
+says so when yours is older. Pull it with `ollama pull gemma4:e2b`. A stored `llama3.2:3b` is
+left alone and Settings suggests the new default beside it. A **speed check** times the brain's
+home and says in plain words when it is too slow to think locally (below 10 tokens a second):
+the same check runs headless as `npm run core -- --check`. When the brain is somewhere else,
+Settings shows its model read-only; the model is changed where she lives. The same screen says
+what she remembers and each way it can leave the computer, from the real configuration.
+
+Settings that matter for speed: `ollamaContext` (8192) and `ollamaKeepAlive` (`30m`), forwarded
+to core. She is warmed on launch and on wake, so the first message of the day is not the slow
+one.
 
 The app icons — `build/icon.{png,icns,ico}` for the desktop and the Android launcher icons —
 are generated from `navilogofinal.png` by `python3 scripts/make_icons.py` (needs Pillow) and
@@ -113,6 +127,13 @@ register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
   emotions, the Love Meter, and how each reaches the prompt.
 - [`docs/adr/0001-platform-electron.md`](docs/adr/0001-platform-electron.md) — why Electron, with
   the spike's measurements.
+- [`docs/adr/0004-one-brain.md`](docs/adr/0004-one-brain.md) — one model kept warm, no router or
+  thinker tier: the decision, the measurements, what it does not do, and what would reopen it.
+  Its design and risk assessment are in
+  [`docs/proposal-one-brain.md`](docs/proposal-one-brain.md).
+- [`eval/README.md`](eval/README.md) — the eval harness: `npm run eval -- --model <name>` scores
+  a model as Navi, needs a running Ollama, and is never part of `npm test` or CI. Results are
+  committed under `eval/results/`.
 - [`backlog.md`](backlog.md) — the plan. Opens with Implementation Order, which is the sequence;
   ticket IDs are identity and never sequence.
 - [`done.md`](done.md) — historical index of completed tickets, and an accuracy audit of them.
@@ -120,10 +141,17 @@ register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
 ## Layout
 
 ```
-src/prompt/     the system prompt. All prompt text lives here and nowhere else (NAV-85).
-src/agent/      provider seam, tool registry, the screen tools, the UI tools (NAV-90), the
-                guidance tool, the memory and note tools, the agent loop, turn assembly, and the
-                two cheap side-calls (appraisal, summary).
+src/prompt/     the system prompt. All prompt text lives here and nowhere else (NAV-85). Two
+                renderers: `assembleStatic` (the prefix, identical every turn) and `turnContext`
+                (the one-line block on the newest message). See ADR 0004.
+src/agent/      provider seam (Ollama over its native API, the rest over chat completions), the
+                model-facing tool list (`merged-tools.ts`), the screen tools, the UI tools
+                (NAV-90), the guidance, goal, memory and note tools, the agent loop, turn assembly,
+                warm-up, the brain speed check, and the cheap side-calls (the mood read, summary).
+src/core/       navi-core, her brain (ADR 0002): the runtime, the stores, the protocol server and
+                the abilities she knows she lacks. `npm run core` runs it headless.
+src/telegram/   the Telegram surface.
+eval/           the harness's cases, stub tools and results (`npm run eval`, see eval/README.md).
 src/main/       Electron main process: the five windows, the cursor poll that drives
                 click-through and following, capture, voice, the native helper client (NAV-90),
                 the three stores, the reminder timer, the guidance controller, the safety gate,
@@ -133,8 +161,9 @@ src/renderer/   the fairy canvas and its frame pacing, the chat surface, setting
 src/shared/     pure code used by both sides. No Electron imports — that is what keeps it
                 testable. emotion.ts is the whole Triforce engine (emotions.md); settings,
                 redaction, onboarding readiness, the crop arithmetic, the motion maths, the
-                sentence splitter, the memory budgets, note search, time resolution and the
-                safety policy live here too.
+                sentence splitter, the memory budgets, note search, time resolution, the safety
+                policy, history trimming, goals, failure kinds, the skill light, the eval scorer
+                and the statement of where her brain lives live here too.
 bin/            the local voice binaries, and navi-helper (NAV-90). Models are fetched by
                 setup_models.sh and not tracked; the binaries themselves are.
 helper/         navi-helper's own Swift package — window listing, the accessibility tree,
@@ -142,6 +171,32 @@ helper/         navi-helper's own Swift package — window listing, the accessib
 ```
 
 ## Things that are decided, and will look wrong if you don't know why
+
+**One brain, no router and no thinker tier.** The router flipped the tool list between turns and
+cost a cold prompt read each time; the thinker tier was a second model in memory. Both are gone
+(NAV-148), and a tool is never withheld on a guess about the message. The reasons, the
+measurements and what would bring either back are in [ADR 0004](docs/adr/0004-one-brain.md); do
+not reintroduce one, or tools that take several actions behind one name, without a pair of full
+harness runs that beat the current ones.
+
+**The prompt prefix is byte-identical every turn.** `assembleStatic` has no mood, time, memory
+that changes mid-session, or cursor note; those ride on the newest user message in a short block
+that stays in history unchanged. Putting anything that changes into the prefix turns a half-second
+read into a ten-second one. Memory is a snapshot taken when a conversation opens.
+
+**Every word is hers.** Nothing is ever said for her: no error text reaches a bubble. When she
+cannot think she is asleep on every surface, and Settings › Diagnostics explains why. What she
+says she did comes from what her skills actually did (`DONE` or `FAILED: reason`), and a receipt
+under her message is drawn from the skill, not from her words.
+
+**The mood is read before every reply, and the reply waits for it.** Authenticity outranks speed
+(about half a second). It fails towards `neutral` and never blocks the turn.
+
+**Her brain lives in one place and no copy names a machine.** The user chooses "on this computer"
+or "somewhere else"; `test/onboarding.test.ts` pins that no copy says which machine is which.
+
+**A skill in use is shown by a purple light** (`shared/skill-light.ts`), driven by core's `tool`
+events and never by her words, so the user can tell doing from talking.
 
 **Nothing routes on the user's text.** Tools reach the model as native schemas and the model
 picks. The Godot build had ~150 trigger substrings that chose a skill *before the model was
@@ -341,9 +396,15 @@ window's header has a ⏻ Quit button beside ⚙, so she can be closed without C
 The header carries her current emotion and relationship, tinted with the same colour she is,
 and says whether what you type stays on this machine.
 
-She has nine tools and the model picks between them: `look_at_screen`, `look_near_cursor`,
-`point_to`, `guide_through`, `remember`, `note_preference`, `save_note`, `set_reminder` and
-`list_notes`. Nothing inspects what you typed to choose one.
+She has ten tools always on offer and the model picks between them: `look`, `point_to`,
+`guide_through`, `save_note`, `find_notes`, `set_reminder`, `save_memory`, `forget_memory`,
+`recall` and `start_goal`. `act_on_ui` is offered only after a look has succeeded in the turn,
+`step_done` and `step_blocked` only while a goal is in hand, and `use_connector` is one tool for
+every MCP server. Nothing inspects what you typed to choose one.
+
+A purple ring around her means a skill is running, and it holds steady for a moment after it
+worked (burnt orange if it failed), so you can tell her doing something from her talking. When
+she cannot think she looks asleep, with no text; Settings › Diagnostics says why.
 
 A 👍 or 👎 on any reply tells her plainly how it went. It raises or lowers her confidence — the
 fourth stat, shown in the chat header beside her mood — and records *what* she did that you
@@ -387,3 +448,20 @@ section.
 
 **Ambient presence.** NAV-96: she speaks only when spoken to. Sequenced after the helper, because
 ambient observation widens exactly the prompt-injection surface the gate exists to close.
+
+**What is parked, and why.** NAV-169 (routines), NAV-170 (guided connector setup) and NAV-172
+(procedures she writes down) depend on her starting a goal by herself, and on `gemma4:e2b` she does
+not (0 of 4 on the harness). A goal started by the user from the chat window, or a home with more
+memory, would reopen them (ADR 0004). NAV-177, animations for thinking and for a skill in use,
+is later.
+
+**What has not been seen by eye.** The one-brain work is verified by tests and the harness, not on
+a real screen: the fairy's states (asleep, waking, dazed, busy), the Settings screens (Diagnostics,
+the brain question, the statement of what leaves the computer), the purple skill light, the
+outline marker `point_to` draws, the goal checklist in the chat window, and `look` against the
+real helper with Accessibility granted.
+
+**Her limits, measured.** On `gemma4:e2b` the harness passes 43 of 56 cases. She sometimes claims
+a thing without calling the skill, rarely edits her memory unprompted, and sounds more like an
+assistant than like Navi. No model that fits in 16 GB did better overall; the figures and what
+was tried are in ADR 0004.
