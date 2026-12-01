@@ -63,6 +63,20 @@ describe('runCase', () => {
     expect(turn.tools.length).toBeGreaterThan(0);
   });
 
+  it('gives a case its memory snapshot, its own tool results, and the abilities list (NAV-174)', async () => {
+    const { h, streams } = harness([[toolCallEvent('recall', '{"query":"dog"}')], [textEvent("I don't remember.")]]);
+    h.withResults = evalRegistry;
+    h.abilities = [{ id: 'email', status: 'needs_setup', fix: { kind: 'connector', connector: 'email' } }];
+    await runCase(h, find('memory-recall-nothing'));
+    expect(streams[0]?.system).toContain('email: not set up yet');
+    expect(JSON.stringify(streams[1]?.messages)).toContain('Nothing in your memory matches that.');
+
+    const again = harness([[textEvent('ok')]]);
+    await runCase(again.h, find('memory-forget-snapshot'));
+    expect(again.streams[0]?.system).toContain('f7m2: They have a cat called Biscuit.');
+    expect(again.streams[0]?.system).not.toContain('not set up yet');
+  });
+
   it('reports a failed turn instead of throwing', async () => {
     const { h } = harness([], 0);
     const turn = await runCase(h, find('greet-hi'));

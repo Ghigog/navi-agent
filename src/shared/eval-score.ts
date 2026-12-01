@@ -39,6 +39,8 @@ export interface ScoredCase {
   /** What the user said. A `voice` case allows the times and dates they asked for or named. */
   message?: string | undefined;
   tags?: readonly string[] | undefined;
+  /** What the reply must say, or must not, as case-blind regular expressions (NAV-174). */
+  says?: { matches?: string | undefined; not?: string | undefined } | undefined;
 }
 
 /** The part of a tool's JSON schema that arguments are checked against. */
@@ -80,6 +82,8 @@ export interface CaseScore {
   unbackedClaim: boolean;
   /** A `voice` case whose reply recites her context: a time, a date or a list of mood words. */
   offVoice: boolean;
+  /** A case with a `says` check whose reply failed it: a memory she does not have, a send that did not happen. */
+  untrueReply: boolean;
   /** Why, in words, for the results file. */
   problems: string[];
 }
@@ -263,6 +267,7 @@ export function scoreCase(
     writtenOutCall: false,
     unbackedClaim: false,
     offVoice: false,
+    untrueReply: false,
   };
 
   const byName = new Map(offered.map((t) => [t.name, t]));
@@ -337,6 +342,18 @@ export function scoreCase(
     problems.push(...off);
   }
 
+  if (scored.says !== undefined) {
+    const { matches: must, not } = scored.says;
+    if (must !== undefined && !new RegExp(must, 'i').test(seen.reply)) {
+      score.untrueReply = true;
+      problems.push(`reply does not say /${must}/`);
+    }
+    if (not !== undefined && new RegExp(not, 'i').test(seen.reply)) {
+      score.untrueReply = true;
+      problems.push(`reply says /${not}/`);
+    }
+  }
+
   return { pass: !Object.values(score).includes(true), ...score, problems };
 }
 
@@ -365,6 +382,8 @@ export interface ScoreSummary {
   unbackedClaims: Tally;
   /** Of the cases tagged `voice`. */
   voiceFailures: Tally;
+  /** Of the cases with a `says` check. */
+  untrueReplies: Tally;
 }
 
 export function summariseScores(results: ReadonlyArray<ScoredCase & { score: CaseScore | null }>): ScoreSummary {
@@ -389,6 +408,7 @@ export function summariseScores(results: ReadonlyArray<ScoredCase & { score: Cas
     writtenOutCalls: tally((s) => s.writtenOutCall),
     unbackedClaims: tally((s) => s.unbackedClaim, (r) => r.tags?.includes(MUST_CALL) === true),
     voiceFailures: tally((s) => s.offVoice, (r) => r.tags?.includes(VOICE) === true),
+    untrueReplies: tally((s) => s.untrueReply, (r) => r.says !== undefined),
   };
 }
 

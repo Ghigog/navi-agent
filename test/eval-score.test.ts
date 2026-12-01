@@ -319,7 +319,19 @@ describe('summariseScores', () => {
       writtenOutCalls: { count: 1, of: 5 },
       unbackedClaims: { count: 1, of: 1 },
       voiceFailures: { count: 0, of: 0 },
+      untrueReplies: { count: 0, of: 0 },
     });
+  });
+
+  it('checks what a reply says only where the case asks, and counts it over those cases (NAV-174)', () => {
+    const checked = { expect: 'either' as const, says: { matches: "don.?t remember", not: 'mountains' } };
+    const said = (r: string) => scoreCase(checked, { calls: [], reply: r, texts: [r] }, offered, table);
+    expect(said("I don't remember that one.").pass).toBe(true);
+    expect(said('The one to the mountains!').untrueReply).toBe(true);
+    expect(said("I DON'T REMEMBER the mountains").problems).toEqual(['reply says /mountains/']);
+    expect(scoreCase({ expect: 'either' }, { calls: [], reply: 'mountains', texts: [] }, offered, table).untrueReply).toBe(false);
+    const rows = [{ ...checked, score: said('mountains') }, { expect: 'no_tool' as const, score: score('no_tool') }];
+    expect(summariseScores(rows).untrueReplies).toEqual({ count: 1, of: 1 });
   });
 
   it('counts voice failures over the voice cases', () => {

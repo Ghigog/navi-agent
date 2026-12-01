@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { evalRegistry } from '../eval/registry.js';
+import { abilities } from '../src/shared/abilities.js';
 import { cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
 import {
@@ -31,6 +32,7 @@ const USAGE = `npm run eval -- --model <name> [options]
   --base-url <url>   where the provider is
   --context <n>      Ollama num_ctx (default ${DEFAULTS.ollamaContext})
   --timeout <s>      longest a turn may take (default 180)
+  --abilities <set>  what she is told she cannot do: fresh (a new install's list, default) | none
   --out <dir>        where results go (default eval/results)
 
 A hosted provider's key is read from its environment variable (${PROVIDERS.flatMap((p: ProviderEntry) => p.envKey ?? []).join(', ')}).`;
@@ -58,6 +60,7 @@ function options() {
       'base-url': { type: 'string' },
       context: { type: 'string' },
       timeout: { type: 'string', default: '180' },
+      abilities: { type: 'string', default: 'fresh' },
       out: { type: 'string', default: 'eval/results' },
       help: { type: 'boolean', default: false },
     },
@@ -66,6 +69,7 @@ function options() {
   const entry = providerById(values.provider);
   if (entry === undefined) throw new Usage(`Unknown provider "${values.provider}".`);
   if (!values.model) throw new Usage('--model is required.');
+  if (values.abilities !== 'fresh' && values.abilities !== 'none') throw new Usage(`--abilities is fresh or none, not "${values.abilities}".`);
 
   const settings: Settings = {
     ...DEFAULTS,
@@ -87,6 +91,7 @@ function options() {
     cold: wholeNumber('cold', values.cold),
     timeoutMs: wholeNumber('timeout', values.timeout) * 1000,
     out: values.out,
+    abilities: values.abilities,
   };
 }
 
@@ -210,6 +215,7 @@ const FLAGS: Array<[keyof CaseScore, string]> = [
   ['writtenOutCall', 'written out'],
   ['unbackedClaim', 'unbacked'],
   ['offVoice', 'off voice'],
+  ['untrueReply', 'untrue reply'],
 ];
 
 async function cases(opts: Options, harness: Harness, base: string | null) {
@@ -279,6 +285,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     of('written-out calls', summary.writtenOutCalls),
     of('unbacked claims', summary.unbackedClaims),
     of('voice failures', summary.voiceFailures),
+    of('untrue replies', summary.untrueReplies),
     ['errors', `${summary.errors} of ${summary.cases}`, '', ''],
   ].slice(1));
 
@@ -347,11 +354,26 @@ async function main(): Promise<void> {
   if (opts === null) return say(USAGE);
 
   const { settings } = opts;
+  const registry = evalRegistry();
   const harness: Harness = {
     provider: createProvider(settings, opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
-    registry: evalRegistry(),
+    registry,
     settings,
     timeoutMs: opts.timeoutMs,
+    withResults: evalRegistry,
+    // NAV-174: what a new install tells her she cannot do (NAV-167), so a case like "send an
+    // email" is scored with the line she would really have read: no connectors, no speed check,
+    // nothing denied yet.
+    ...(opts.abilities === 'fresh' ? {
+      abilities: abilities({
+        connectors: [],
+        brain: null,
+        provider: providerById(settings.provider)?.kind === 'cloud' ? 'cloud' : 'local',
+        ollamaContext: settings.ollamaContext,
+        voiceInput: false,
+        tools: new Set(registry.schemas().map((t) => t.name)),
+      }),
+    } : {}),
   };
   const local = settings.provider === 'ollama';
   const base = local ? settings.ollamaBaseUrl : null;
@@ -374,6 +396,7 @@ async function main(): Promise<void> {
     commit: commit(),
     provider: settings.provider,
     model: opts.model,
+    abilities: opts.abilities,
     digest: about?.digest ?? null,
     ollama: about === null ? null : {
       version: about.server,

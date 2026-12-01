@@ -95,12 +95,15 @@ const never = (): never => {
 };
 const unused = <T>(): T => new Proxy({}, { get: () => never }) as T;
 
-export function evalRegistry(): ToolRegistry {
+/** `results` replaces the canned text of the tools it names, for one case (NAV-174). */
+export function evalRegistry(results: Readonly<Record<string, string>> = {}): ToolRegistry {
+  const answer = (name: string): ToolResult =>
+    Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
     ...DESKTOP_TOOLS,
-  ].map(({ schema }) => ({ schema, run: async () => ({ ...(CANNED[schema.name] ?? { content: 'Done.' }) }) }));
+  ].map(({ schema }) => ({ schema, run: async () => answer(schema.name) }));
 
   const registry = new ToolRegistry();
   for (const tool of mergeTools(underlying)) registry.register(tool);
