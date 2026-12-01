@@ -9,6 +9,7 @@
 import { createFairy, emotionColor } from './fairy.js';
 import { createLoop } from './loop.js';
 import { DEFAULTS } from '../shared/settings.js';
+import type { WireEvent } from '../shared/protocol.js';
 
 declare global {
   interface Window {
@@ -21,6 +22,9 @@ declare global {
       onPoint(fn: (relative: { x: number; y: number } | null) => void): void;
       onActing(fn: (acting: boolean) => void): void;
       onEmoji(fn: (char: string) => void): void;
+      onBody(fn: (event: WireEvent) => void): void;
+      onLook(fn: (relative: { x: number; y: number } | null) => void): void;
+      requestWake(): void;
       requestChat(): void;
       requestMenu(): void;
     };
@@ -79,6 +83,16 @@ window.navi?.onActing((acting) => {
   loop.markActive();
 });
 
+// Asleep, waking, thinking, looking and dazed are her body's, and carry no text (NAV-158).
+window.navi?.onBody((event) => {
+  fairy.bodyEvent(event);
+  loop.markActive(6000);
+});
+window.navi?.onLook((relative) => {
+  fairy.setLook(relative);
+  loop.markActive();
+});
+
 // A cursor arriving over the fairy is motion worth spending frames on.
 window.navi?.onClickThrough((on) => {
   if (on) return;
@@ -98,6 +112,12 @@ canvas.addEventListener('contextmenu', (event) => {
 
 canvas.addEventListener('click', () => {
   fairy.stir();
+  // Asleep, a click is a poke, not a request to talk: core makes one wake attempt.
+  if (fairy.body() === 'asleep') {
+    window.navi?.requestWake();
+    loop.markActive();
+    return;
+  }
   window.navi?.requestChat();
   loop.markActive();
 });

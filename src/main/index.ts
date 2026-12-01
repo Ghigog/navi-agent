@@ -203,6 +203,12 @@ app.whenReady().then(() => {
     // The renderer draws the pointing arrow but cannot know which way to aim it; this is the
     // one place that knows both her window's position and where she is going (NAV-103).
     onFlight: (relative) => win?.webContents.send('point', relative),
+    // While she looks at the screen she turns towards the cursor, or the middle of the screen (NAV-158).
+    onLook: (direction) => win?.webContents.send('look', direction),
+    screenCentre: () => {
+      const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+      return { x: x + width / 2, y: y + height / 2 };
+    },
   });
   chat = createChatWindow({
     onVisibility: (open) => {
@@ -281,6 +287,9 @@ app.whenReady().then(() => {
     },
     voice: { enabled: () => load().voiceOutput, out: () => speaker },
     surfaceId: SURFACE_ID,
+    // Asleep she lies where she is; on `ready` she follows again (NAV-158).
+    onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
+    onLooking: (on) => follow?.setLooking(on),
   });
 
   /**
@@ -441,6 +450,8 @@ app.whenReady().then(() => {
       }),
     ).popup({ window: win });
   });
+  // Clicking her while she is asleep is a poke: core makes one wake attempt at once (NAV-156, 158).
+  ipcMain.on('fairy:wake', () => sendWake('poke'));
   ipcMain.on('chat:open', () => {
     if (win) chat?.show(win);
   });

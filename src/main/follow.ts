@@ -16,6 +16,7 @@
  */
 
 import type { Point } from '../shared/geometry.js';
+import { lookDirection } from '../shared/body-motion.js';
 import { centreOn, ease, followTarget, FOLLOW_OFFSET, LERP_SPEED, settled } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
 
@@ -39,11 +40,14 @@ export interface FollowWindow {
  * chat window can be open while something else has also asked her to hold — and a boolean
  * would have whichever ended last decide for both.
  *
+ * `'asleep'` is NAV-158's: while she is asleep she lies where she is, and following resumes on
+ * `ready`. Like the others it ends independently of the rest.
+ *
  * `'guidance'` is NAV-106's, kept separate from `'chat'` because the two end independently: a
  * guided walk-through can run with the chat window open the whole time, and closing the chat
  * window must not resume following out from under a walk-through still in progress.
  */
-export type PauseReason = 'chat' | 'guidance';
+export type PauseReason = 'chat' | 'guidance' | 'asleep';
 
 /** How long she holds a flight target before following again, when a caller does not say. */
 export const DEFAULT_HOLD_MS = 1500;
@@ -69,6 +73,14 @@ export interface FollowOptions {
    * numbers, on the tick that moves her — does the subtraction and sends the answer.
    */
   onFlight?: (relative: Point | null) => void;
+  /**
+   * While a look tool runs (`setLooking`): the unit direction from her body to the cursor, or to
+   * `screenCentre` when there is no cursor sample, on every tick; `null` once when it ends or
+   * when there is nothing to turn towards (NAV-158).
+   */
+  onLook?: (direction: Point | null) => void;
+  /** Where she looks when the cursor is unknown. Defaults to her own position, which is no turn. */
+  screenCentre?: () => Point;
 }
 
 export interface Follow {
@@ -76,6 +88,8 @@ export interface Follow {
   /** False while paused or flying. */
   isFollowing(): boolean;
   isFlying(): boolean;
+  /** True while a look tool is running: `onLook` is called each tick. */
+  setLooking(on: boolean): void;
   /**
    * Suspends following, eases her body onto `point`, holds there, then follows again.
    *
@@ -107,6 +121,7 @@ export function createFollow(opts: FollowOptions): Follow {
 
   const paused = new Set<PauseReason>();
   let flight: Flight | null = null;
+  let looking = false;
 
   // The sub-pixel position, kept separately from the window's own integer bounds. Rounding
   // every frame and easing from the rounded value is what made the Godot build jitter, and is
@@ -139,6 +154,11 @@ export function createFollow(opts: FollowOptions): Follow {
     const dt = last === null ? 0 : t - last;
     last = t;
     if (dt <= 0) return;
+
+    if (looking) {
+      const body = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      opts.onLook?.(lookDirection(body, cursorPoint, opts.screenCentre?.() ?? body));
+    }
 
     if (flight !== null && flight.startedAt === null) flight.startedAt = t;
 
@@ -183,6 +203,11 @@ export function createFollow(opts: FollowOptions): Follow {
     },
     isFollowing: () => flight === null && paused.size === 0,
     isFlying: () => flight !== null,
+    setLooking(on) {
+      if (on === looking) return;
+      looking = on;
+      if (!on) opts.onLook?.(null);
+    },
     flyTo(point, flyOpts) {
       // A second flight replaces the first rather than queueing behind it: the newer target is
       // the one the user just asked about.

@@ -275,4 +275,51 @@ describe('the pointing arrow (NAV-103)', () => {
     expect(seen).toHaveLength(0);
     follow.stop();
   });
+
+  it('stops following while asleep and resumes when she is ready (NAV-158)', () => {
+    const cursor = fakeCursor({ x: 0, y: 0 });
+    const w = fakeWindow({ x: 0, y: 0 });
+    const follow = createFollow({ window: w.win, cursor: cursor.source });
+
+    follow.setPaused('asleep', true);
+    expect(follow.isFollowing()).toBe(false);
+    cursor.moveTo({ x: 600, y: 400 });
+    cursor.tick(120);
+    expect(w.at()).toEqual({ x: 0, y: 0 });
+
+    follow.setPaused('asleep', false);
+    cursor.tick(120);
+    expect(w.at()).toEqual({ x: 600 + FOLLOW_OFFSET.x, y: 400 + FOLLOW_OFFSET.y });
+  });
+
+  it('asleep does not release a pause the chat window still holds', () => {
+    const cursor = fakeCursor({ x: 0, y: 0 });
+    const w = fakeWindow({ x: 0, y: 0 });
+    const follow = createFollow({ window: w.win, cursor: cursor.source });
+    follow.setPaused('chat', true);
+    follow.setPaused('asleep', true);
+    follow.setPaused('asleep', false);
+    expect(follow.isFollowing()).toBe(false);
+  });
+
+  it('while looking, reports the way to the cursor each tick, and null once when it ends', () => {
+    const cursor = fakeCursor({ x: 0, y: 0 });
+    const w = fakeWindow({ x: 0, y: 0 });
+    const looks: Array<Point | null> = [];
+    const follow = createFollow({
+      window: w.win, cursor: cursor.source, onLook: (d) => looks.push(d), screenCentre: () => ({ x: 500, y: 100 }),
+    });
+    cursor.tick(2);
+    expect(looks).toEqual([]);
+    follow.setLooking(true);
+    cursor.moveTo({ x: 100, y: 100 });
+    cursor.tick(1);
+    // Her body is at (100, 100) in the 200px window, the cursor too: nothing to turn towards.
+    expect(looks.length).toBeGreaterThan(0);
+    follow.setLooking(false);
+    expect(looks[looks.length - 1]).toBeNull();
+    const n = looks.length;
+    cursor.tick(3);
+    expect(looks.length).toBe(n);
+  });
 });

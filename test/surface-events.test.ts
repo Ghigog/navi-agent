@@ -26,7 +26,7 @@ describe('surface events', () => {
       events.handle(frame(e));
     }
     expect(chat.send.mock.calls.map((c) => (c[1] as WireEvent).type)).toEqual(['start', 'delta', 'done']);
-    expect(fairy.send.mock.calls).toEqual([['busy', true], ['busy', false]]);
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'busy')).toEqual([['busy', true], ['busy', false]]);
   });
 
   it('tints on every emotion and shows an emoji only when the emotion changes', () => {
@@ -67,11 +67,11 @@ describe('surface events', () => {
     const { events, chat, fairy, bubble, out } = setup(true);
     events.handle(frame({ type: 'start' }));
     events.handle(frame({ type: 'state', state: 'busy', kind: 'busy', accepted: false, from: 'desktop' }));
-    expect(fairy.send.mock.calls).toEqual([['busy', true]]);
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'busy')).toEqual([['busy', true]]);
     expect(out.stop).toHaveBeenCalledTimes(1);
 
     events.handle(frame({ type: 'state', state: 'asleep', kind: 'model_unreachable' }));
-    expect(fairy.send.mock.calls).toEqual([['busy', true], ['busy', false]]);
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'busy')).toEqual([['busy', true], ['busy', false]]);
     expect(out.stop).toHaveBeenCalledTimes(2);
     expect(out.push).not.toHaveBeenCalled();
     expect(bubble).not.toHaveBeenCalled();
@@ -105,5 +105,28 @@ describe('surface events', () => {
     const servers = [{ name: 'files', state: 'connected', tools: 7 }];
     events.handle(frame({ type: 'mcp', servers } as unknown as WireEvent));
     expect(settings.send).toHaveBeenCalledWith('mcp:servers', servers);
+  });
+
+  it('forwards body events to the fairy and reports asleep, ready and looking (NAV-158)', () => {
+    const chat = { send: vi.fn() };
+    const fairy = { send: vi.fn() };
+    const onAsleep = vi.fn();
+    const onLooking = vi.fn();
+    const events = createSurfaceEvents({
+      chat, fairy, bubble: vi.fn(), voice: { enabled: () => false, out: () => null }, surfaceId: 'desktop', onAsleep, onLooking,
+    });
+    const send = (event: WireEvent): void => events.handle(frame(event));
+    send({ type: 'state', state: 'asleep', kind: 'model_unreachable' });
+    send({ type: 'presence', state: 'warming' });
+    expect(onAsleep.mock.calls).toEqual([[true]]);
+    send({ type: 'presence', state: 'ready' });
+    expect(onAsleep.mock.calls).toEqual([[true], [false]]);
+    send({ type: 'start' });
+    send({ type: 'tool', name: 'look', state: 'start' });
+    send({ type: 'tool', name: 'look', state: 'ok' });
+    expect(onLooking.mock.calls).toEqual([[true], [false]]);
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'body')).toHaveLength(6);
+    send(emotion('serenity'));
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'body')).toHaveLength(6);
   });
 });

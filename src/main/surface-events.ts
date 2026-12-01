@@ -11,6 +11,7 @@
 import type { EventFrame, WireEvent } from '../shared/protocol.js';
 import { emojiFor } from '../shared/emoji.js';
 import type { Emotion } from '../shared/emotion.js';
+import { bodyState, INITIAL_BODY, isBodyEvent, reduceBody, type BodyModel } from '../shared/body.js';
 
 /** The slice of a window this module may use: send a message to its renderer. */
 export interface Sender {
@@ -35,6 +36,14 @@ export interface SurfaceEventsDeps {
   voice: { enabled(): boolean; out(): VoiceOut | null };
   /** The id this desktop says hello with; its own messages come back as `user` events and are not repeated. */
   surfaceId: string;
+  /**
+   * Her body, as it matters here (NAV-158): called when she falls asleep or wakes, so following
+   * can stop and resume, and when a look tool starts or ends.
+   */
+  onAsleep?(asleep: boolean): void;
+  onLooking?(looking: boolean): void;
+  /** Injectable clock for the daze. */
+  now?(): number;
 }
 
 export interface SurfaceEvents {
@@ -49,6 +58,26 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
   let lastEmotion: Emotion | null = null;
   let lastProvider: WireEvent | null = null;
   let lastEmotionEvent: WireEvent | null = null;
+  let body: BodyModel = INITIAL_BODY;
+  let asleep = false;
+  let looking = false;
+  const now = deps.now ?? Date.now;
+
+  /** The fairy draws her own body from the same events; main only needs the two facts below. */
+  const track = (event: WireEvent): void => {
+    if (!isBodyEvent(event)) return;
+    deps.fairy.send('body', event);
+    body = reduceBody(body, event, now());
+    const state = bodyState(body, now());
+    if ((state === 'asleep') !== asleep) {
+      asleep = state === 'asleep';
+      deps.onAsleep?.(asleep);
+    }
+    if ((state === 'looking') !== looking) {
+      looking = state === 'looking';
+      deps.onLooking?.(looking);
+    }
+  };
 
   const speak = (event: WireEvent): void => {
     if (!deps.voice.enabled()) return;
@@ -109,6 +138,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       deps.chat.send('chat:event', event);
       speak(event);
       apply(event);
+      track(event);
     },
     replayState() {
       if (lastProvider) deps.chat.send('chat:event', lastProvider);
