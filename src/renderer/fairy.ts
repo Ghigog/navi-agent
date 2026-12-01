@@ -11,6 +11,9 @@
  */
 
 import { type Rgb } from '../shared/emotion.js';
+import { bodyState, INITIAL_BODY, reduceBody, type BodyModel, type BodyState } from '../shared/body.js';
+import { IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
+import type { WireEvent } from '../shared/protocol.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS } from '../shared/emoji.js';
 
 export const PARTICLE_COUNT = 14;
@@ -60,6 +63,12 @@ export interface Fairy {
   showEmoji(char: string): void;
   /** Something wants her attention (a hover, a summons): wake her if she has settled. */
   stir(): void;
+  /** An event from core that may change her body: asleep, waking, thinking, looking, dazed (NAV-158). */
+  bodyEvent(event: WireEvent): void;
+  /** Which way she is looking, as a vector from her centre, while a look tool runs; null for none. */
+  setLook(relative: { x: number; y: number } | null): void;
+  /** Her body state on the last frame drawn. */
+  body(): BodyState;
   readonly particleCount: number;
 }
 
@@ -125,6 +134,8 @@ export interface FairyOptions {
   tint?: Rgb;
   /** Injectable for deterministic tests. */
   random?: () => number;
+  /** Read each frame. Defaults to the system's prefers-reduced-motion. */
+  reducedMotion?: () => boolean;
 }
 
 export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}): Fairy {
@@ -171,6 +182,12 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   /** 0 = fully settled, 1 = fully awake. Eased, so she never snaps between the two. */
   let awake = 1;
   let beatPhase = 0;
+  let body: BodyModel = INITIAL_BODY;
+  let params: BodyParams = IDLE_PARAMS;
+  let state: BodyState = 'idle';
+  let look: { x: number; y: number } | null = null;
+  let lastT = 0;
+  const reduced = opts.reducedMotion ?? ((): boolean => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   let breathPhase = 0;
 
   const rgba = (c: Rgb, a: number): string => `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
@@ -186,8 +203,19 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     }
 
     // Settling. Work, a flight or an emoji keep her awake for as long as they last.
+    lastT = t;
+    state = bodyState(body, t);
+    const reducedMotion = reduced();
+    let dir: { x: number; y: number } | null = null;
+    if (look !== null) {
+      const d = Math.hypot(look.x, look.y);
+      if (d > 0) dir = { x: look.x / d, y: look.y / d };
+    }
+    params = stepBody(params, targetFor(state, dir, reducedMotion), dt, state);
+
     const busy = statusLight !== null || pointer !== null || emoji !== null;
-    const target = busy || t - lastStir < DOZE_AFTER_MS ? 1 : 0;
+    // Asleep she never stirs, whatever else is going on.
+    const target = state !== 'asleep' && (busy || t - lastStir < DOZE_AFTER_MS) ? 1 : 0;
     // Waking is quick (a quarter second); settling takes a few seconds so it is never noticed.
     const ease = Math.min(1, dt / (target > awake ? 250 : 3000));
     awake += (target - awake) * ease;
@@ -196,23 +224,33 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // wider. Two slow waves multiplied make the bursts irregular without any randomness.
     const wave = Math.sin(t * 0.0013) * Math.sin(t * 0.00071 + 1);
     const flurry = awake * Math.max(0, Math.min(1, wave * 1.6 + 0.35));
-    const beatHz = 1.2 + awake * 1.8 + flurry * 5;
+    // The rate scales the whole beat, capped so a quick beat is still a beat at the active rate.
+    const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 5) * params.wingRate);
     beatPhase += (dt / 1000) * beatHz * Math.PI * 2;
-    const amp = 0.35 + awake * 0.2 + flurry * 0.45;
+    const amp = (0.35 + awake * 0.2 + flurry * 0.45) * (0.25 + 0.75 * params.wingOpen);
 
-    breathPhase += dt * (0.00084 + 0.00053 * awake);
+    breathPhase += dt * (0.00084 + 0.00053 * awake) * params.breathRate;
     const breathe = 1.03 - 0.03 * Math.cos(breathPhase);
 
     // She hovers rather than hangs: a slow drift, and a small lift on each downstroke.
     const hover = 0.4 + 0.6 * awake;
-    const bx = cx + Math.sin(t * 0.0013) * 1.4 * hover;
-    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * hover;
+    const shake = state === 'dazed' && body.dazedAt !== null ? wobble(t - body.dazedAt) : { dx: 0, tilt: 0 };
+    const bx = cx + Math.sin(t * 0.0013) * 1.4 * hover + (params.lookX * LOOK_LEAN + shake.dx) * K;
+    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * hover + params.lookY * LOOK_LEAN * K;
 
-    const { hue, glow } = lightFor(tint);
+    const lit = lightFor(tint);
+    // Her colour drains towards a cool grey as she dims, and her glow weakens with it.
+    const GREY = { r: 150, g: 160, b: 185 };
+    const mixC = (a: number, b: number): number => Math.round(a + (b - a) * params.dim);
+    const hue = { r: mixC(lit.hue.r, GREY.r), g: mixC(lit.hue.g, GREY.g), b: mixC(lit.hue.b, GREY.b) };
+    const glow = lit.glow * (1 - 0.4 * params.dim);
 
     c.clearRect(0, 0, size, size);
     c.save();
-    c.globalAlpha = DOZING_OPACITY + (1 - DOZING_OPACITY) * awake;
+    c.globalAlpha = (DOZING_OPACITY + (1 - DOZING_OPACITY) * awake) * params.opacity;
+    c.translate(bx, by);
+    c.rotate(shake.tilt);
+    c.translate(-bx, -by);
 
     // Halo: small and soft, so the text under her stays readable.
     const haloR = 36 * K * breathe;
@@ -229,7 +267,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // narrows), with a faint echo trailing behind it: at these speeds that reads as a blur of
     // movement, which is what makes her flutter rather than flap.
     for (const w of WINGS) {
-      const len = w.len * K;
+      const len = w.len * K * (0.6 + 0.4 * params.wingOpen);
       const half = w.half * K;
       for (const side of [-1, 1]) {
         for (const echo of [true, false]) {
@@ -241,7 +279,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
 
           c.save();
           c.translate(bx, by);
-          c.rotate(side * (w.angle + sweep) * DEG);
+          c.rotate(side * (w.angle * (0.2 + 0.8 * params.wingOpen) + sweep) * DEG);
           c.scale(side * squash, 1);
 
           const fill = c.createLinearGradient(0, 0, 0, -len);
@@ -422,6 +460,16 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     stir: () => {
       stirred = true;
     },
+    bodyEvent: (event) => {
+      const next = reduceBody(body, event, lastT);
+      if (next === body) return;
+      body = next;
+      stirred = true;
+    },
+    setLook: (relative) => {
+      look = relative;
+    },
+    body: () => bodyState(body, lastT),
     get particleCount() {
       return sparks.length;
     },

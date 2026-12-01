@@ -27,6 +27,13 @@ contextBridge.exposeInMainWorld('navi', {
   onEmoji: (fn: (char: string) => void) => ipcRenderer.on('emoji', (_e, char: string) => fn(char)),
   /** True while she is reaching outside her own window (NAV-91). The user must always know. */
   onActing: (fn: (acting: boolean) => void) => ipcRenderer.on('acting', (_e, acting: boolean) => fn(acting)),
+  /** Core's events that change her body: asleep, waking, thinking, looking, dazed (NAV-158). */
+  onBody: (fn: (event: unknown) => void) => ipcRenderer.on('body', (_e, event) => fn(event)),
+  /** Which way to turn while a look tool runs, relative to her centre; null when it ends. */
+  onLook: (fn: (relative: { x: number; y: number } | null) => void) =>
+    ipcRenderer.on('look', (_e, relative) => fn(relative)),
+  /** A click on her while she is asleep: a poke. */
+  requestWake: () => ipcRenderer.send('fairy:wake'),
   /** Clicking her opens the chat window. The hotkey should not be the only way in. */
   requestChat: () => ipcRenderer.send('chat:open'),
   /** Right-click or Ctrl-click on her body: the main process pops up the native menu. */

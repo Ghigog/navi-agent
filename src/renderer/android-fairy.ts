@@ -11,6 +11,7 @@ import { emojiFor } from '../shared/emoji.js';
 import type { Emotion } from '../shared/emotion.js';
 import { DEFAULTS } from '../shared/settings.js';
 import type { WireEvent } from '../shared/protocol.js';
+import { isBodyEvent } from '../shared/body.js';
 
 export type LinkState = 'live' | 'connecting' | 'reconnecting';
 
@@ -23,7 +24,7 @@ export interface NaviAndroid {
 }
 
 export interface BridgeDeps {
-  fairy: Pick<Fairy, 'setTint' | 'setStatusLight' | 'setPointer' | 'showEmoji'>;
+  fairy: Pick<Fairy, 'setTint' | 'setStatusLight' | 'setPointer' | 'showEmoji'> & Partial<Pick<Fairy, 'bodyEvent'>>;
   loop: Pick<Loop, 'start' | 'stop' | 'markActive' | 'setRates'>;
   /** The element that dims; its CSS carries the 0.8s opacity transition. */
   canvas: { style: { opacity: string } };
@@ -70,6 +71,11 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
         event = JSON.parse(json) as WireEvent;
       } catch {
         return;
+      }
+      // Asleep, waking, thinking, looking and dazed are drawn by the fairy from the same events (NAV-158).
+      if (isBodyEvent(event)) {
+        fairy.bodyEvent?.(event);
+        wake();
       }
       switch (event.type) {
         case 'emotion': {
