@@ -12,6 +12,61 @@ before the section "Where to start".
 
 ---
 
+## Current state — 2026-12-01
+
+**Branch `one-brain`. Local only: it is not pushed and there is no pull request.** `npm test`
+(1,609 tests in 99 files) and `npm run typecheck` pass. The decision and its numbers are in
+[ADR 0004](docs/adr/0004-one-brain.md); the design and risk assessment are in
+[`docs/proposal-one-brain.md`](docs/proposal-one-brain.md); every ticket's outcome is in
+`backlog.md` section 8 and "Done and closed".
+
+**Done (NAV-146 to NAV-168 except the parked ones, NAV-171, 173 to 176, and NAV-164):** one model
+kept warm over Ollama's native API; a cache-stable prefix with a one-line per-turn block; no
+router or thinker tier; history trimmed in blocks; warm-up on launch and wake; the eval harness;
+ten model-facing tools; her actions are what actually ran; failures make her asleep on every
+surface with diagnostics in Settings; the fairy shows waiting, sleeping and dazed; the helper's
+OCR and element-at-point, `look` returning text items with ids, `point_to` by id; `use_connector`;
+where her brain lives and what leaves the computer; Hermes-style memory; what she cannot do;
+goals; repeating reminders; the purple skill light.
+
+**Tried and not merged:** NAV-175 (steering the reply from the mood read), on branch
+`worktree-agent-a3bf54789fb53e005`. Why is in ADR 0004 and the ticket.
+
+**Parked by the owner, 2026-12-01:** NAV-169 (routines), NAV-170 (guided connector setup) and
+NAV-172 (procedures). They need her to start a goal by herself, which she does not do (0 of 4
+goal cases on `gemma4:e2b` and on `qwen2.5:7b-instruct`). A goal the user starts from the chat
+window, or a home with more memory, would reopen them. **Later:** NAV-177, thinking and acting
+animations.
+
+**Where the model stands.** `gemma4:e2b` is the default and passes 43 of 56 harness cases
+(`eval/results/gemma4-e2b-2026-12-01-9.json`). No model that fits 16 GB did better overall. She
+sometimes claims an action without calling the skill, rarely edits her memory unprompted, and
+sounds assistant-flat. Do not spend a session trying to fix this by wording alone.
+
+**Nobody has seen it by eye.** The fairy states, the Settings screens, the purple light, the
+outline marker, the goal checklist, and `look` against the real helper with Accessibility
+granted are tested by code only. The same applies to everything under "What a human still owes"
+in `backlog.md`.
+
+**What the next agent should and should not try**
+
+- Do not bring back a router, a thinker tier, or tools that take several actions behind one name.
+  They were measured: the router cost a cold read per flip, and merged action tools made her skip
+  the call (NAV-173).
+- Prompt wording changes are decided on **pairs of full harness runs** (`npm run eval`, needs a
+  running Ollama and nothing else using the model). One run moves by two or three cases on its
+  own, and no wording since NAV-174 has survived a pair.
+- The tool list is at its ceiling: ten always offered. A new skill is a new row in the prefix and
+  a new way to miss, so it replaces or hides another, as `act_on_ui` is hidden until a look.
+- Anything that changes turn to turn goes in the block on the newest user message, never in
+  `assembleStatic`.
+- Never write failure text, or anything else, as her words. A new failure is a `FailureKind` and
+  she goes quiet.
+- Run `npm run eval -- --model gemma4:e2b --conversation` after any prompt or Ollama change; the
+  cache check has not been rerun since the prefix was halved.
+
+---
+
 ## What Navi is
 
 A fairy that floats on the user's desktop in a transparent always-on-top window, follows the
@@ -37,7 +92,7 @@ This is a **companion first, agent second**. See "Decisions already made".
 |---|---|---|
 | 1 | **Companion first.** Emotional state legitimately affects her competence. She is explicitly *not* for reliability-critical work. This is intended behaviour, not a bug. | NAV-97, `mission_statement.md` § "The position" |
 | 2 | Mood may shape tone, hedging and willingness. It must **never** license fabricating facts or misreporting the screen. The honesty rule outranks mood. | NAV-97 |
-| 3 | **A cloud model is the recommended path for the full agent**, because an always-on agent using MCP tools needs a strong tool-calling model, which a local 3B model is not. **Local Ollama stays first-class**, and the offline core — chat, screen questions, memory, notes — still works with no cloud account. Providers are pluggable modules (Anthropic, OpenAI, Ollama) behind one agent loop (`src/agent/providers/`); first run is a local/cloud choice that recommends cloud. Backlog section 5's judgement loop remains a declared cloud-only exception; see its own decisions block for why, and NAV-107 for the number to revisit it against. | NAV-94, NAV-119 |
+| 3 | **Providers are pluggable** (Anthropic, OpenAI, Groq, Ollama) behind one agent loop (`src/agent/providers/`). **Local Ollama is the default and first-class**: `gemma4:e2b`, one model kept warm ([ADR 0004](docs/adr/0004-one-brain.md)). Her own turns never call a cloud model as a favour (NAV-163 was withdrawn); a cloud provider is a choice of brain, with the user told what then leaves the computer (NAV-165). Backlog section 5's judgement loop remains a declared cloud-only exception; see its own decisions block, and NAV-107. *This row used to recommend cloud as the path for the full agent; the one-brain decisions of 2026-11-30 superseded that.* | NAV-94, NAV-119, ADR 0004 |
 | 4 | **Distribution is intended** eventually. Signing, notarisation, auto-update and onboarding are real requirements. | NAV-94 |
 | 5 | **Windows and Linux are wanted eventually.** Not now, but the native helper's interface must be platform-neutral from day one. | NAV-90, NAV-94 |
 | 6 | **Onboarding offers both paths:** bring-your-own cloud key as the fast on-ramp, plus real instructions for setting up Ollama locally. Both first-class. | NAV-92 |
@@ -48,6 +103,7 @@ This is a **companion first, agent second**. See "Decisions already made".
 | 11 | **The idle render loop must be throttled.** The spike passed its resource bar without much room (2.4-2.6% CPU, 356 MB). The fairy does not need 60fps when nothing is happening. | ADR 0001 |
 | 12 | **The Godot app is deleted.** Not deprecated, not kept as a reference. It is in git history and does not need rescuing or comparing against. | NAV-105 |
 | 13 | **She never steals focus.** Anything Navi says unprompted must not take the keyboard, raise a window over what you are doing, or interrupt typing. The reminder path used to violate this (`chat-window.ts:94` calls `app.focus({ steal: true })`); NAV-112 repointed it at `main/bubble-window.ts`, a third window that never calls `focus()` at all. | Owner, 2026-09-19 |
+| 14 | **One brain, kept warm.** No router, no thinker tier. The mood is read before every reply. A failure makes her asleep, never words. She speaks about actions only from what her skills did. Her brain lives in one place, no machine names in copy. She remembers by default and says where it goes. No cloud favour. A few seconds of waiting is fine. A skill in use shows a purple light. | [ADR 0004](docs/adr/0004-one-brain.md), owner 2026-11-30 and 2026-12-01 |
 
 ---
 
@@ -56,7 +112,7 @@ This is a **companion first, agent second**. See "Decisions already made".
 One app, at the root. `src/`, `test/`, `package.json`. `bin/` holds the two voice binaries;
 their models are fetched by `setup_models.sh` and are not tracked.
 
-Four files in `userData` hold what she knows, kept apart on purpose: `settings.json` is the
+Four files in `userData` (and, for a brain running headless, `NAVI_DATA_DIR`) hold what she knows, kept apart on purpose: `settings.json` is the
 user's preferences, `emotion.json` is the relationship, `memory.json` is what she has inferred
 about you and is consolidated and decayed, and `notes.json` is what you asked her to write down
 and is never pruned. Resetting any one of them must not touch the others.
@@ -65,9 +121,12 @@ and is never pruned. Resetting any one of them must not touch the others.
   decisions that will look wrong if you do not know why they were made. It absorbed the port's
   own README when NAV-105 moved the app to the root.
 - **[`backlog.md`](backlog.md)** — the plan. Opens with **Implementation Order**; sections 1, 2
-  and 3 are done, section 4 is down to NAV-90 and the two tickets behind it, and section 5 is
-  unprompted presence, which is where the next work is. **Ticket IDs are identity, not sequence.**
-  New tickets continue from NAV-118.
+  and 3 are done, section 4 is down to NAV-90 and the two tickets behind it, section 5 is
+  unprompted presence, and section 8 is the one-brain work, finished except for the parked
+  tickets. **Ticket IDs are identity, not sequence.** New tickets continue from NAV-178.
+- **[`docs/adr/0004-one-brain.md`](docs/adr/0004-one-brain.md)** and
+  [`docs/proposal-one-brain.md`](docs/proposal-one-brain.md) — why there is one model, what it
+  measured, what it does not do, and the tripwires that reopen it.
 - **[`done.md`](done.md)** — historical index of 114 completed tickets, plus an accuracy audit
   explaining why the full bodies were removed. Bodies remain in git history at `81a2e83`.
 - `mission_statement.md`, `emotions.md` — design docs, current, and worth reading. The mission
@@ -93,15 +152,16 @@ something that looks like a mistake and is not.
 
 ### Step 2 — the state of it, stated plainly
 
-**She is finished, and nobody has watched her work.**
+**She is built, and nobody has watched her work.** (The paragraph below was written in September
+and describes the state then; "Current state" at the top of this file is the current one.)
 
-Everything in the backlog is done except computer use. She follows the cursor; she can see the
+Everything in the backlog was done except computer use. She follows the cursor; she can see the
 screen and the area around the cursor and point at what she saw, or walk you through a sequence
 of points one step at a time; she speaks a sentence at a time and listens on a key; a stranger can
 get from install to a working Navi through a guided first run; she remembers you between sessions
 inside a fixed budget; she takes notes and fires reminders that survive a restart; she can tell
 when she did not understand you; and you can tell her she did well, which raises a stat and
-teaches her what you liked. 476 tests, all offline, typecheck clean, builds.
+teaches her what you liked. 476 tests then, all offline, typecheck clean, builds.
 
 **None of it has been seen working on a real Mac.** The suite runs at dpr 1 with no compositor,
 no transparency, no Spaces, no Screen Recording permission, no microphone and no audio device —
@@ -110,7 +170,7 @@ the same automation gap that let the HiDPI bug reach the first real launch. **Do
 `backlog.md` → "What a human still owes" before building anything on top of this.** The list is
 longer than it was, and every item on it is a thing no headless environment can perform.
 
-### Step 3 — what to build next
+### Step 3 — what to build next (as of September; section 8 has since been built)
 
 **Backlog section 5 — unprompted presence.** Written 2026-09-19 from the *Context-Aware Nudges*
 PRD and the owner's correction to it. Twelve tickets, ordered, each sized for one session. Read
@@ -243,11 +303,11 @@ used to head this list went with the file.
    centred on where the hand wandered while she was thinking. The freeze happens in
    `conversation.send`, before the first `await`.
 
-3. **The system prompt can be rendered more than once in a turn.** `run()` takes `systemPrompt` as
-   a function of the turn's flags and re-renders the system prompt, passed fresh to the next provider
-   `stream` call, when a cursor-anchored crop arrives. A capture happens *during* a turn, so a fixed string would carry NAV-99's
-   anchoring note on every turn or on none. The inspector shows the last render, which is the one
-   she actually answered under.
+3. **The system prompt is rendered once and does not change during a turn.** `assembleStatic` is a
+   pure function of the personality, the offered tool names and the user's own prompt (NAV-147).
+   Anything that changes, including NAV-99's cursor-anchoring note when a capture arrives mid-turn,
+   rides on the newest user message in the per-turn block. Putting it in the system string would
+   be correct and would cost a cold read of the whole prompt. The inspector records both parts.
 
 4. **An image reaches the model as a `user` message, not a tool result.** The chat-completions
    schema has no place for an image on a `role: "tool"` message and both providers ignore one. It
