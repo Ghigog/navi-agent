@@ -52,7 +52,9 @@ export type WireEvent =
   /** Something Navi wrote for the owner to send onward (to whom, if she said). */
   | { type: 'draft'; id: number; text: string; to?: string }
   /** An unprompted remark. */
-  | { type: 'remark'; text: string };
+  | { type: 'remark'; text: string }
+  /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */
+  | { type: 'presence'; state: 'warming' | 'ready' };
 
 export type SurfaceKind = 'desktop' | 'telegram' | 'android';
 const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];
@@ -91,6 +93,13 @@ export interface CapsFrame { t: 'caps'; capabilities: string[] }
 export interface ClearLogsFrame { t: 'clear_logs' }
 /** Ask core for what it holds (memory, notes, emotion, the last prompt); answered by one `reply` with the same id. */
 export interface QueryFrame { t: 'query'; id: number; name: string; args?: unknown }
+
+/**
+ * The args of the `wake` query: the surface's machine woke from sleep (`resume`), or its chat was
+ * opened (`chat`), which core acts on only after a long idle. Answered with an empty `reply`. A
+ * query rather than a frame, so a core that predates it refuses it instead of closing the link.
+ */
+export interface WakeArgs { reason: 'resume' | 'chat' }
 
 export type SurfaceFrame =
   | HelloFrame | SendFrame | CancelFrame | AnswerFrame | DraftAnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame

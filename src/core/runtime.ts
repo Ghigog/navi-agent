@@ -10,6 +10,9 @@
  * sends a `call` frame to a surface that offers the needed capability and waits for its `result`.
  * With no such surface the model is told the tool is unavailable, as a plain tool failure.
  *
+ * Warm-up (NAV-151): `warmUp` primes a local model, and so do a `wake` query and a query that
+ * changes the model or what she is told. A turn that finds one in flight waits for it.
+ *
  * Plain Node: no Electron.
  */
 
@@ -17,9 +20,10 @@ import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
+import { createWarmer } from '../agent/warm.js';
 import type { ToolSchema } from '../prompt/types.js';
 import type { Action, Decision } from '../shared/policy.js';
-import type { DraftAnswerFrame, SendContext, SendImage, SurfaceFrame, WireEvent } from '../shared/protocol.js';
+import type { DraftAnswerFrame, SendContext, SendImage, SurfaceFrame, WakeArgs, WireEvent } from '../shared/protocol.js';
 import { createDesktopSurface } from './desktop-surface.js';
 import type { Presence } from './presence/index.js';
 import type { Resume, Surface } from './server.js';
@@ -46,6 +50,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
   presence?: Pick<Presence, 'attach' | 'interacted' | 'activity' | 'respond' | 'reset'>;
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
+  /** Where a failed warm-up is reported. */
+  log?: (line: string) => void;
 };
 
 export interface Runtime {
@@ -65,6 +71,8 @@ export interface Runtime {
    * surface; the first `answer` wins, and the rest are told with `confirmClosed`.
    */
   gate: Gate;
+  /** Primes a local model with the static prompt and tools. Call once the tools are registered. */
+  warmUp(): void;
   /** True while a surface of kind `desktop` is connected. */
   desktopActive(): boolean;
   endSession(): Promise<void>;
@@ -132,9 +140,28 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   const conversation: Conversation = createConversation({ ...deps, emit });
 
+  const warmer = createWarmer({
+    settings: deps.settings,
+    createProvider: deps.createProvider,
+    registry: deps.registry,
+    onState: (state) => broadcast({ type: 'presence', state }),
+    log: deps.log ?? ((line) => console.error(line)),
+    now,
+  });
+  /** Set while a turn waits on a warm-up: drops that turn. */
+  let abandonWait: (() => void) | null = null;
+
+  /** False if the user cancelled while the turn was waiting. The warm-up carries on. */
+  const afterWarmUp = (warming: Promise<void>): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      abandonWait = () => resolve(false);
+      void warming.then(() => resolve(true));
+    }).finally(() => { abandonWait = null; });
+
   async function drain(): Promise<void> {
     if (running) return;
     running = true;
+    warmer.turnsStarted();
     for (let next = queue.shift(); next; next = queue.shift()) {
       turn++;
       turnContext = next.context ?? {};
@@ -142,13 +169,22 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       gate.beginTurn();
       deps.onTurn?.();
       try {
+        // Only a warm-up that has started: the turn would otherwise read the same prefix twice.
+        const warming = warmer.inFlight();
+        if (warming && !(await afterWarmUp(warming))) {
+          emit({ type: 'done', text: '', cancelled: true });
+          continue;
+        }
         await deps.beginTurn?.();
+        warmer.turnSending();
         await conversation.send(next.text, next.images);
+        warmer.turnFinished();
       } catch (err) {
         emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
       }
     }
     running = false;
+    warmer.turnsDone();
   }
 
   function send(text: string, from: string, context?: SendContext, images?: SendImage[]): void {
@@ -180,6 +216,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       case 'answer': return void confirming.get(frame.id)?.(frame.yes, surface.hello.surface.id);
       case 'cancel':
         if (frame.halt === true) gate.halt();
+        abandonWait?.();
         return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
       case 'remark_action':
@@ -199,11 +236,26 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function answerQuery(surface: Surface, id: number, name: string, args: unknown): Promise<void> {
     try {
+      if (name === 'wake') {
+        wake(args);
+        surface.send({ t: 'reply', id, ok: true });
+        return;
+      }
       if (!deps.query) throw new Error('This core answers no queries.');
-      surface.send({ t: 'reply', id, ok: true, data: await deps.query(name, args) });
+      const before = warmer.key();
+      const data = await deps.query(name, args);
+      if (warmer.key() !== before) warmer.request();
+      surface.send({ t: 'reply', id, ok: true, data });
     } catch (err) {
       surface.send({ t: 'reply', id, ok: false, reason: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  function wake(args: unknown): void {
+    const reason = (args as Partial<WakeArgs> | null | undefined)?.reason;
+    if (reason === 'resume') warmer.request();
+    else if (reason === 'chat') warmer.requestIfIdle();
+    else throw new Error('wake needs a reason of resume or chat.');
   }
 
   function routedTool(schema: ToolSchema, needs: string): Tool {
@@ -252,14 +304,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
           if (call.surface === surface) call.finish({ content: 'The desktop disconnected before it answered.', isError: true });
         }
       });
+      // One that connects part-way through a warm-up missed the start.
+      const midWarmUp = warmer.inFlight() !== null;
       // After hello_ok, which the server sends as soon as this returns.
-      queueMicrotask(() => conversation.describeState());
+      queueMicrotask(() => {
+        conversation.describeState();
+        if (midWarmUp && warmer.inFlight()) broadcast({ type: 'presence', state: 'warming' });
+      });
       return { epoch, head: seq, resume: 'snapshot' };
     },
     emit,
     routedTool,
     confirm,
     gate,
+    warmUp: () => warmer.request(),
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     endSession: () => conversation.endSession(),
   };
