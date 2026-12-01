@@ -344,8 +344,11 @@ describe('a text-only model', () => {
 
   it('is offered look too, since a look returns text (NAV-160)', async () => {
     const schemas = stand().merged.map((t) => t.schema);
-    expect((await offeredTools(provider(false), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
-    expect((await offeredTools(provider(true), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
+    for (const canSee of [false, true]) {
+      expect((await offeredTools(provider(canSee), schemas, undefined, undefined, true)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
+      // Before a look, all but `act_on_ui` (NAV-174).
+      expect((await offeredTools(provider(canSee), schemas)).map((t) => t.name)).toEqual(MODEL_TOOLS.filter((n) => n !== 'act_on_ui'));
+    }
   });
 });
 

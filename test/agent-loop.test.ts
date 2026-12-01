@@ -197,6 +197,35 @@ describe('no substring routing (NAV-83)', () => {
   });
 });
 
+describe('act_on_ui waits for a look (NAV-174)', () => {
+  const named = (name: string, ran: string[]): Tool => ({
+    schema: { name, description: name, parameters: { type: 'object', properties: {}, required: [] } },
+    run: async () => { ran.push(name); return { content: `${name} ok` }; },
+  });
+
+  it('is not offered, and not run, until a look has run this turn', async () => {
+    const ran: string[] = [];
+    const { provider, calls } = fakeProvider([
+      toolCallChunks('act_on_ui', '{"op":"type","text":"hi"}'),
+      toolCallChunks('look', '{"where":"window"}'),
+      toolCallChunks('act_on_ui', '{"op":"click","handle":"h1"}'),
+      textChunks('Clicked it.'),
+    ]);
+    const result = await run({ ...base, provider, registry: registryWith(named('look', ran), named('act_on_ui', ran)) });
+
+    expect(calls.map((c) => c.tools.map((t) => t.name))).toEqual([['look'], ['look'], ['look', 'act_on_ui'], ['look', 'act_on_ui']]);
+    expect(ran).toEqual(['look', 'act_on_ui']);
+    expect(String(result.messages.find((m) => m.role === 'tool')?.content)).toContain('Nothing was done');
+  });
+
+  it('stays held back after a look that failed', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('look', '{}'), textChunks('I could not see.')]);
+    const failing: Tool = { ...named('look', []), run: async () => ({ content: 'blocked', isError: true }) };
+    await run({ ...base, provider, registry: registryWith(failing, named('act_on_ui', [])) });
+    expect(calls[1]!.tools.map((t) => t.name)).toEqual(['look']);
+  });
+});
+
 describe('helpers', () => {
   it('parses an empty argument string as no arguments', () => {
     expect(parseToolArgs('')).toEqual({ ok: true, args: {} });

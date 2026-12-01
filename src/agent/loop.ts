@@ -135,6 +135,26 @@ export function imageMessage(name: string, result: ToolResult, note?: string): C
 }
 
 /**
+ * Offered only once a look has run this turn (NAV-174). `act_on_ui` works on a handle from a look,
+ * so before one it has nothing to act on; offered anyway, `gemma4:e2b` reached for it on "send an
+ * email to Sam", "post in Slack" and "open a GitHub issue", typed the request into nothing, and
+ * said it was sent: 3 of 20 false calls through NAV-173's wordings and with NAV-167's "email: not
+ * set up" in front of her, 0 of 20 in six full runs with it held back. Whether a look ran is the
+ * loop's own state, not a reading of what the user typed (NAV-83).
+ *
+ * The cost: the request after a look carries one more tool, so Ollama re-reads the prompt from the
+ * tools on (2 to 3.5 s on an M1 Air, against 1 to 1.4 s before), and the next turn's first
+ * request reads a little more than usual (about 0.45 s against 0.25 s). Turns with no look pay
+ * nothing, and the static prefix is about 240 tokens shorter.
+ */
+export const AFTER_A_LOOK: readonly string[] = ['act_on_ui'];
+/** The tools that count as a look: the model-facing one and the names underneath it. */
+export const LOOKS: readonly string[] = ['look', 'look_at_screen', 'look_near_cursor', 'observe_ui'];
+
+/** Told to the model when it called a tool that waits for a look, before one. */
+export const LOOK_FIRST = 'Nothing was done: there is nothing to act on until a look this turn finds it. Answer in words';
+
+/**
  * The tools a model is actually offered this turn. A model that cannot take images is not offered
  * the ones that only return a picture: offered them, a small model reaches for a look on "hello"
  * and then explains why it could not see. The system prompt's tool list must use this too, or the
@@ -149,9 +169,15 @@ export async function offeredTools<T extends { name: string }>(
   signal?: AbortSignal,
   /** The turn's own cached answer, when the caller already has one, so the provider is asked once. */
   canSee: () => Promise<boolean> = () => provider.acceptsImages?.(signal) ?? Promise.resolve(true),
+  /**
+   * Whether a look has run this turn. Before one, `AFTER_A_LOOK` is not offered (NAV-174), so a
+   * turn's first request, the warm-up and the prompt all describe the same list.
+   */
+  looked = false,
 ): Promise<T[]> {
-  if (provider.acceptsImages === undefined || !all.some((t) => SIGHT_TOOLS.includes(t.name))) return [...all];
-  return (await canSee()) ? [...all] : all.filter((t) => !SIGHT_TOOLS.includes(t.name));
+  const some = looked ? [...all] : all.filter((t) => !AFTER_A_LOOK.includes(t.name));
+  if (provider.acceptsImages === undefined || !some.some((t) => SIGHT_TOOLS.includes(t.name))) return some;
+  return (await canSee()) ? some : some.filter((t) => !SIGHT_TOOLS.includes(t.name));
 }
 
 /** Told to the model when it wrote a tool call out as text instead of answering. */
@@ -180,7 +206,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   const acceptsImages = (): Promise<boolean> =>
     (canSee ??= opts.provider.acceptsImages?.(opts.signal) ?? Promise.resolve(true));
 
-  let tools = await offeredTools(opts.provider, all, opts.signal, acceptsImages);
+  // Everything that may be offered this turn; `AFTER_A_LOOK` is held back below until a look.
+  let tools = await offeredTools(opts.provider, all, opts.signal, acceptsImages, true);
   let wroteOutACall = false;
 
   // Whether this turn's cursor note has been sent yet. Once is enough: the image message that
@@ -191,6 +218,9 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   let system = opts.systemPrompt;
 
   let text = '';
+
+  // Whether a look has succeeded this turn, which is what offers `AFTER_A_LOOK` (NAV-174).
+  let looked = false;
 
   // Failed calls by tool name this turn, and the tools withdrawn for the rest of it (NAV-155).
   const failures = new Map<string, number>();
@@ -213,7 +243,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     const events = opts.provider.stream({
       system,
       messages,
-      tools: withdrawn.size === 0 ? tools : tools.filter((t) => !withdrawn.has(t.name)),
+      tools: tools.filter((t) => !withdrawn.has(t.name) && (looked || !AFTER_A_LOOK.includes(t.name))),
       ...(opts.onStats ? { onStats: opts.onStats } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
@@ -291,6 +321,14 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         continue;
       }
 
+      if (!looked && AFTER_A_LOOK.includes(call.name)) {
+        // Not offered yet, so not run: asked for from memory of an earlier turn.
+        const content = withStatus(false, LOOK_FIRST);
+        ended(call.name, false, content);
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
+        continue;
+      }
+
       opts.events?.onToolStart?.(call.name, parsed.args);
       let result = await opts.registry.run(call.name, parsed.args);
       const changed = opts.registry.changes(call.name, parsed.args);
@@ -311,6 +349,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       }
       ended(call.name, result.isError !== true, result.content);
       if (changed) opts.events?.onAction?.(call.name, result.isError !== true);
+      if (result.isError !== true && LOOKS.includes(call.name)) looked = true;
 
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
 

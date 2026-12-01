@@ -41,7 +41,8 @@ describe('runCase', () => {
     // The real prompt, with the context block on the newest message, and the real schemas.
     expect(streams[0]?.system).toContain('You are Navi');
     expect(streams[0]?.messages.at(-1)?.content).toContain('(RIGHT_NOW:');
-    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name));
+    // All but `act_on_ui`, which waits for a look (NAV-174).
+    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name).filter((n) => n !== 'act_on_ui'));
 
     const seen = { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply };
     const score = scoreCase(c, seen, turn.tools, file.tools, file.moodWords);
@@ -61,6 +62,20 @@ describe('runCase', () => {
     expect(turn.reply).toBe('All done!');
     expect(turn.rounds.map((r) => r.text)).toEqual([written, 'All done!']);
     expect(turn.tools.length).toBeGreaterThan(0);
+  });
+
+  it('gives a case its memory snapshot, its own tool results, and the abilities list (NAV-174)', async () => {
+    const { h, streams } = harness([[toolCallEvent('recall', '{"query":"dog"}')], [textEvent("I don't remember.")]]);
+    h.withResults = evalRegistry;
+    h.abilities = [{ id: 'email', status: 'needs_setup', fix: { kind: 'connector', connector: 'email' } }];
+    await runCase(h, find('memory-recall-nothing'));
+    expect(streams[0]?.system).toContain('email: not set up yet');
+    expect(JSON.stringify(streams[1]?.messages)).toContain('Nothing in your memory matches that.');
+
+    const again = harness([[textEvent('ok')]]);
+    await runCase(again.h, find('memory-forget-snapshot'));
+    expect(again.streams[0]?.system).toContain('f7m2: They have a cat called Biscuit.');
+    expect(again.streams[0]?.system).not.toContain('not set up yet');
   });
 
   it('reports a failed turn instead of throwing', async () => {

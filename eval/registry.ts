@@ -126,13 +126,16 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
 /**
  * The app's tool registry with nothing behind it. With `goals`, a goal is in hand: the step tools
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
+ * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS): ToolRegistry {
+export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string>> = {}): ToolRegistry {
+  const answer = (name: string): ToolResult =>
+    Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
     ...DESKTOP_TOOLS,
-  ].map(({ schema }) => ({ schema, run: async () => ({ ...(CANNED[schema.name] ?? { content: 'Done.' }) }) }));
+  ].map(({ schema }) => ({ schema, run: async () => answer(schema.name) }));
 
   const registry = new ToolRegistry();
   for (const tool of mergeTools(underlying)) registry.register(tool);

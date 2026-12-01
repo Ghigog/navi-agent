@@ -61,6 +61,15 @@ const evalCase = z.strictObject({
   expect: expectation,
   goal: goalInHand.optional(),
   tags: z.array(z.enum([MUST_CALL, VOICE])).optional(),
+  /** Her memory snapshot for this case, one `id: text` line each, as `snapshotBody` renders it (NAV-174). */
+  memory: z.string().min(1).optional(),
+  /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
+  results: z.record(z.string(), z.string()).optional(),
+  /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */
+  says: z.strictObject({
+    matches: z.string().min(1).refine(isRegExp, 'not a regular expression').optional(),
+    not: z.string().min(1).refine(isRegExp, 'not a regular expression').optional(),
+  }).optional(),
 });
 
 const alias = z.strictObject({

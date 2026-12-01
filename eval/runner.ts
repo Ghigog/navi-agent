@@ -8,6 +8,7 @@
 import type { ChatCompletionMessageParam, Provider, StreamRequest, StreamStats } from '../src/agent/client.js';
 import { takeTurn, type TurnContexts } from '../src/agent/session.js';
 import type { ToolRegistry } from '../src/agent/tools.js';
+import type { Ability } from '../src/shared/abilities.js';
 import { deriveEmotion, NEUTRAL } from '../src/shared/emotion.js';
 import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
 import type { EmotionSnapshot } from '../src/prompt/types.js';
@@ -47,7 +48,11 @@ export interface Harness {
   /** Milliseconds, monotonic. */
   clock?: () => number;
   /** The registry for a case with a goal in hand (NAV-166): the step tools are offered then. */
-  goalRegistry?: (goals: Goals) => ToolRegistry;
+  goalRegistry?: (goals: Goals, results?: Readonly<Record<string, string>>) => ToolRegistry;
+  /** What she is told she cannot do (NAV-167), as the app would tell her; none when absent. */
+  abilities?: readonly Ability[];
+  /** The registry for a case with canned results of its own (NAV-174). */
+  withResults?: (results: Readonly<Record<string, string>>) => ToolRegistry;
 }
 
 const ms = (nanoseconds: number | undefined): number | null =>
@@ -60,6 +65,8 @@ export interface TurnInput {
   now?: Date;
   /** The goal in hand as her one-line block (NAV-166). */
   goal?: string;
+  /** Her memory snapshot for the session (NAV-171). */
+  memory?: string;
   registry?: ToolRegistry;
 }
 
@@ -128,6 +135,8 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       emotion: input.emotion ?? NEUTRAL,
       now: input.now ?? NOW,
       ...(input.contexts ? { contexts: input.contexts } : {}),
+      ...(input.memory ? { memory: input.memory } : {}),
+      ...(harness.abilities ? { abilities: harness.abilities } : {}),
       ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
       events: { onText: (delta) => { streamed += delta; } },
     });
@@ -139,12 +148,16 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
 
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
-  if (c.goal === undefined) return runTurn(harness, { messages });
+  const memory = c.memory ? { memory: c.memory } : {};
+  if (c.goal === undefined) {
+    return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
+  }
   const goals = caseGoals(c.goal);
   return runTurn(harness, {
     messages,
+    ...memory,
     goal: goalLine(goals),
-    ...(harness.goalRegistry ? { registry: harness.goalRegistry(goals) } : {}),
+    ...(harness.goalRegistry ? { registry: harness.goalRegistry(goals, c.results ?? {}) } : {}),
   });
 }
 
