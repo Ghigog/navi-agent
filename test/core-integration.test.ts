@@ -244,7 +244,7 @@ describe('navi-core runtime over a socket', () => {
     await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
     const last = requests[0]!.messages.filter((m) => m.role === 'user').at(-1)!;
     // Native Ollama shape (NAV-146), with the per-turn context block (NAV-147) on the front of the text.
-    expect({ ...last, content: String(last.content).replace(/^<<<RIGHT_NOW\n[\s\S]*?\nRIGHT_NOW>>>\n\n/, '') })
+    expect({ ...last, content: String(last.content).replace(/^\(RIGHT_NOW: [\s\S]*? :RIGHT_NOW\)\n\n/, '') })
       .toEqual({ role: 'user', content: 'what is this?', images: ['QUJD'] });
   });
 

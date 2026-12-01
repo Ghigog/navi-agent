@@ -20,7 +20,7 @@ describe('eval/cases.json', () => {
   it('has about forty cases, covering every category', () => {
     expect(file.cases.length).toBeGreaterThanOrEqual(35);
     expect(new Set(file.cases.map((c) => c.category))).toEqual(new Set(CATEGORIES));
-    expect(file.cases.some((c) => c.id.startsWith('remind-') && JSON.stringify(c.expect).includes('repeat.every'))).toBe(true);
+    expect(file.cases.some((c) => c.id.startsWith('remind-') && JSON.stringify(c.expect).includes('"every"'))).toBe(true);
   });
 
   it('tags the greeting, feeling and insult cases, and no others, for voice', () => {
@@ -44,9 +44,9 @@ describe('eval/cases.json', () => {
   it('gives each name in the table its own call, which core can route', () => {
     for (const [key, alias] of Object.entries(file.tools)) {
       // The arguments the table says tell this name apart, as a model would send them.
-      const args = Object.fromEntries(Object.entries(alias.args ?? {}).map(([k, m]) => [
-        k, 'equals' in m ? m.equals : 'list',
-      ]));
+      // An argument the table says is absent is left out, as a model would leave it.
+      const args = Object.fromEntries(Object.entries(alias.args ?? {}).flatMap(([k, m]) =>
+        'absent' in m ? [] : [[k, 'equals' in m ? m.equals : 'oneOf' in m ? m.oneOf[0] : 'list']]));
       expect(route(alias.name, args), key).not.toHaveProperty('error');
       const satisfied = Object.keys(file.tools).filter((other) => scoreCase(
         { expect: { tool: other } },
@@ -123,9 +123,9 @@ describe('the eval registry', () => {
     const schemas = new Map(registry.schemas().map((s) => [s.name, s.parameters]));
     const calls: Array<[string, Record<string, unknown>]> = [
       ['look', { where: 'cursor' }], ['look', { where: 'screen' }], ['look', { where: 'window' }],
-      ['point_to', {}], ['guide_through', {}], ['act_on_ui', {}], ['set_reminder', {}],
-      ['notes', { action: 'save' }], ['notes', { action: 'list' }], ['notes', { action: 'search' }],
-      ['notes', { action: 'remove_reminder' }], ['remember', { kind: 'fact' }], ['remember', { kind: 'preference' }],
+      ['point_to', {}], ['guide_through', {}], ['act_on_ui', {}], ['set_reminder', { text: 'x', when: 'tomorrow' }],
+      ['save_note', {}], ['find_notes', {}], ['find_notes', { query: 'router' }],
+      ['set_reminder', { stop: 'r1' }], ['save_memory', {}], ['save_memory', { liked: true }],
     ];
     for (const [name, chosen] of calls) {
       const parameters = schemas.get(name)!;
@@ -136,6 +136,6 @@ describe('the eval registry', () => {
       expect(result.content, name).toMatch(/^DONE\./);
     }
     // A reminder's id is what stopping one takes, spelled the way the merged tool reports it.
-    expect((await registry.run('notes', { action: 'list' })).content).toContain('[r1]');
+    expect((await registry.run('find_notes', {})).content).toContain('[r1]');
   });
 });

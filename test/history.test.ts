@@ -204,7 +204,7 @@ describe('history in a conversation (NAV-149)', () => {
     const before = streams[20]!.messages;
     const after = streams[21]!.messages;
     // What survived is resent with the context block it was first sent with.
-    expect(after[0]?.content).toContain('<<<RIGHT_NOW');
+    expect(after[0]?.content).toContain('(RIGHT_NOW:');
     expect(after.slice(0, 19)).toEqual(before.slice(-19));
     expect(after).toHaveLength(21);
     expect(conversation.history()).toHaveLength(22);

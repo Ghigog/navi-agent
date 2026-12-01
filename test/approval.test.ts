@@ -163,8 +163,11 @@ describe('confidence changes how she speaks, and not what is true', () => {
     const unsure = assemble(ctx(CONFIDENCE_MIN));
     const assured = assemble(ctx(CONFIDENCE_MAX));
 
-    expect(unsure).toContain(CONFIDENCE_TONE.unsure);
-    expect(assured).toContain(CONFIDENCE_TONE.assured);
+    // The block names the band; the static prefix says what each band means (NAV-173).
+    expect(unsure).toContain('unsure (check in, say when you are guessing)');
+    expect(assured).toContain('sure of yourself (answer directly, no padding)');
+    expect(turnContext(ctx(CONFIDENCE_MIN))).toContain('Unsure.');
+    expect(turnContext(ctx(CONFIDENCE_MAX))).toContain('Sure of yourself.');
     expect(unsure).not.toBe(assured);
   });
 

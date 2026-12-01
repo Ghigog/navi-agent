@@ -11,7 +11,8 @@ import type { StreamEvent } from '../src/agent/client.js';
 import { run } from '../src/agent/loop.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
-import { capabilitiesBody, LEDGER_MAX_CHARS, ledgerLine } from '../src/prompt/builder.js';
+import { assembleStatic, capabilitiesBody, LEDGER_MAX_CHARS, ledgerLine } from '../src/prompt/builder.js';
+import { NEVER_CLAIM_A_SEND } from '../src/prompt/identity.js';
 import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
@@ -149,13 +150,14 @@ describe('the ledger', () => {
     expect(newest(0)).not.toContain('Last turn');
 
     await conversation.send('save milk and look');
-    expect(newest(1)).toContain('Last turn you used no skills.');
+    // Nothing ran: nothing said (NAV-173 measured "you used no skills" stopping every call).
+    expect(newest(1)).not.toContain('Last turn');
 
     await conversation.send('how did that go?');
     expect(newest(3)).toContain('Last turn you: notes (done), look (failed: Screen capture is blocked)');
 
     await conversation.send('and now?');
-    expect(newest(4)).toContain('Last turn you used no skills.');
+    expect(newest(4)).not.toContain('Last turn');
     // Written once, onto its own message: the earlier blocks are unchanged.
     expect(newest(4)).not.toContain('notes (done)');
   });
@@ -191,11 +193,17 @@ describe('receipts', () => {
 });
 
 describe('the rule in her prompt', () => {
-  it('says to claim an action only on DONE, to use the skill rather than describe it, and what to say on FAILED', () => {
-    const body = capabilitiesBody([{ name: 'look', description: '', parameters: { type: 'object', properties: {} } }]);
-    expect(body).toContain('Say you did something only if a result this turn\nsays DONE.');
-    expect(body).toContain('call the tool; do not say you are doing it instead');
-    expect(body).toMatch(/FAILED, tell them in your own words that you tried and it did not work,\nand that the skill may need checking in Settings\./);
+  it('says to claim an action only when a tool did it, to call the tool rather than say it, and what to say on failure', () => {
+    const tools = [{ name: 'look', description: '', parameters: { type: 'object' as const, properties: {} } }];
+    const body = capabilitiesBody(tools);
+    expect(assembleStatic({ personality: '', tools })).toContain(NEVER_CLAIM_A_SEND);
+    expect(NEVER_CLAIM_A_SEND).toContain('only if a tool did it this turn');
+    expect(body).toContain('Tools do things; words alone do nothing.');
+    expect(body).toContain('call the tool');
+    expect(body).toContain('If a tool fails, say so in your own words, and that the skill may need checking in Settings.');
+    // NAV-173: "Every tool result begins DONE. or FAILED:" taught a 2B model to write "DONE:" as
+    // its reply instead of calling the tool. The status words stay in the results only.
+    expect(body).not.toMatch(/DONE|FAILED/);
   });
 });
 

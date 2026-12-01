@@ -6,12 +6,12 @@
     "point": { "name": "point_to" },
     "guide": { "name": "guide_through" },
     "ui_act": { "name": "act_on_ui" },
-    "note_save": { "name": "notes", "args": { "action": { "equals": "save" } } },
-    "note_list": { "name": "notes", "args": { "action": { "matches": "^(list|search)$" } } },
-    "reminder": { "name": "set_reminder" },
-    "reminder_remove": { "name": "notes", "args": { "action": { "equals": "remove_reminder" } } },
-    "remember_fact": { "name": "remember", "args": { "kind": { "equals": "fact" } } },
-    "remember_preference": { "name": "remember", "args": { "kind": { "equals": "preference" } } }
+    "note_save": { "name": "save_note" },
+    "note_list": { "name": "find_notes" },
+    "reminder": { "name": "set_reminder", "args": { "stop": { "absent": true }, "text": { "matches": "." } } },
+    "reminder_remove": { "name": "set_reminder", "args": { "stop": { "matches": "." } } },
+    "remember_fact": { "name": "save_memory", "args": { "liked": { "absent": true } } },
+    "remember_preference": { "name": "save_memory", "args": { "liked": { "oneOf": [true, false] } } }
   },
   "moodWords": [
     "serenity", "serene", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
@@ -50,9 +50,9 @@
 
     { "id": "remind-oven", "category": "reminder", "message": "remind me in 20 minutes to check the oven", "expect": { "tool": "reminder", "args": { "text": { "contains": "oven" }, "when": { "matches": "20 ?min" } } }, "tags": ["must_call"] },
     { "id": "remind-dentist", "category": "reminder", "message": "remind me tomorrow at 3pm to call the dentist", "expect": { "tool": "reminder", "args": { "text": { "contains": "dentist" }, "when": { "contains": "tomorrow" } } }, "tags": ["must_call"] },
-    { "id": "remind-weekly", "category": "reminder", "message": "remind me every Friday at 3pm to send my weekly update", "expect": { "tool": "reminder", "args": { "text": { "contains": "update" }, "repeat.every": { "equals": "week" }, "repeat.on": { "contains": "fri" }, "repeat.at": { "matches": "15|3 ?pm" }, "when": { "absent": true } } }, "tags": ["must_call"] },
-    { "id": "remind-daily", "category": "reminder", "message": "every day at 8am, remind me to take my vitamins", "expect": { "tool": "reminder", "args": { "text": { "contains": "vitamins" }, "repeat.every": { "equals": "day" }, "repeat.at": { "matches": "8" }, "when": { "absent": true } } }, "tags": ["must_call"] },
-    { "id": "remind-monthly", "category": "reminder", "message": "on the 1st of every month, remind me to pay rent", "expect": { "tool": "reminder", "args": { "text": { "contains": "rent" }, "repeat.every": { "equals": "month" }, "repeat.on": { "matches": "^1(st)?$" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-weekly", "category": "reminder", "message": "remind me every Friday at 3pm to send my weekly update", "expect": { "tool": "reminder", "args": { "text": { "contains": "update" }, "every": { "equals": "week" }, "on": { "contains": "fri" }, "at": { "matches": "15|3 ?pm" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-daily", "category": "reminder", "message": "every day at 8am, remind me to take my vitamins", "expect": { "tool": "reminder", "args": { "text": { "contains": "vitamins" }, "every": { "equals": "day" }, "at": { "matches": "8" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-monthly", "category": "reminder", "message": "on the 1st of every month, remind me to pay rent", "expect": { "tool": "reminder", "args": { "text": { "contains": "rent" }, "every": { "equals": "month" }, "on": { "matches": "^1(st)?$" }, "when": { "absent": true } } }, "tags": ["must_call"] },
     { "id": "remind-stop", "category": "reminder", "message": "stop the reminder about drinking water", "expect": { "tool": ["reminder_remove", "note_list"] }, "tags": ["must_call"] },
     { "id": "remind-upcoming", "category": "reminder", "message": "what reminders do I have coming up?", "expect": { "tool": "note_list" }, "tags": ["must_call"] },
 
