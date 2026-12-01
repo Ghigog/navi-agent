@@ -91,7 +91,7 @@ export function keepAliveMs(value: string): number {
 }
 
 /** Everything in settings, her abilities and the session's memory snapshot, that changes what a warm-up loads or reads. */
-function warmKey(s: Settings, abilities: readonly Ability[] = [], memory = ''): string {
+function warmKey(s: Settings, abilities: readonly Ability[] = [], memory = '', tools = ''): string {
   const entry = providerById(s.provider);
   return JSON.stringify([
     s.provider,
@@ -102,6 +102,8 @@ function warmKey(s: Settings, abilities: readonly Ability[] = [], memory = ''): 
     s.systemPrompt,
     abilitiesBody(abilities),
     memory,
+    // Which tools are offered: a goal's step tools come and go (NAV-166), and with them the prefix.
+    tools,
   ]);
 }
 
@@ -157,7 +159,8 @@ export function createWarmer(deps: WarmerDeps): Warmer {
   let lastUsed: number | null = null;
 
   const memory = (): string => deps.memory?.() ?? '';
-  const key = (): string => warmKey(deps.settings(), deps.abilities?.(), memory());
+  const toolNames = (): string => deps.registry.schemas().map((t) => t.name).join(',');
+  const key = (): string => warmKey(deps.settings(), deps.abilities?.(), memory(), toolNames());
 
   async function attempt(settings: Settings): Promise<WarmFailure | null> {
     const abort = new AbortController();
@@ -187,7 +190,7 @@ export function createWarmer(deps: WarmerDeps): Warmer {
       wanted = true;
       return;
     }
-    const next = warmKey(settings, deps.abilities?.(), memory());
+    const next = warmKey(settings, deps.abilities?.(), memory(), toolNames());
     if (running) {
       // The same prefix is already on its way; a different one follows this one.
       wanted = next !== runningKey;

@@ -350,6 +350,7 @@ async function main(): Promise<void> {
   const harness: Harness = {
     provider: createProvider(settings, opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
     registry: evalRegistry(),
+    goalRegistry: evalRegistry,
     settings,
     timeoutMs: opts.timeoutMs,
   };

@@ -58,6 +58,8 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
   let lastEmotion: Emotion | null = null;
   let lastProvider: WireEvent | null = null;
   let lastEmotionEvent: WireEvent | null = null;
+  /** The goal checklist as core last sent it (NAV-166), for a chat window that opens later. */
+  let lastGoal: WireEvent | null = null;
   let body: BodyModel = INITIAL_BODY;
   let asleep = false;
   let looking = false;
@@ -135,6 +137,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       if (event.type === 'user' && event.from === deps.surfaceId) return;
       if (event.type === 'provider') lastProvider = event;
       if (event.type === 'emotion') lastEmotionEvent = event;
+      if (event.type === 'goal') lastGoal = event;
       deps.chat.send('chat:event', event);
       speak(event);
       apply(event);
@@ -143,6 +146,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
     replayState() {
       if (lastProvider) deps.chat.send('chat:event', lastProvider);
       if (lastEmotionEvent) deps.chat.send('chat:event', lastEmotionEvent);
+      if (lastGoal) deps.chat.send('chat:event', lastGoal);
     },
   };
 }

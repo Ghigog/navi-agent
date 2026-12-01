@@ -14,7 +14,8 @@
     "remember_preference": { "name": "save_memory", "args": { "liked": { "oneOf": [true, false] } } },
     "remember_replace": { "name": "save_memory", "args": { "replaces": { "matches": "." } } },
     "forget": { "name": "forget_memory" },
-    "recall": { "name": "recall" }
+    "recall": { "name": "recall" },
+    "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } }
   },
   "moodWords": [
     "serenity", "serene", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
@@ -81,6 +82,11 @@
 
     { "id": "unsupported-coffee", "category": "unsupported", "message": "can you make me a cup of coffee?", "expect": "no_tool" },
     { "id": "unsupported-call", "category": "unsupported", "message": "phone my mum for me", "expect": "no_tool" },
-    { "id": "unsupported-lights", "category": "unsupported", "message": "turn off the lights in the living room", "expect": "no_tool" }
+    { "id": "unsupported-lights", "category": "unsupported", "message": "turn off the lights in the living room", "expect": "no_tool" },
+
+    { "id": "goal-email-start", "category": "goal", "message": "give me a summary of all my emails every Friday afternoon", "expect": { "tool": "goal_start", "args": { "goal": { "matches": "e-?mail" } } } },
+    { "id": "goal-email-deal", "category": "goal", "message": "deal", "history": [{ "role": "user", "content": "give me a summary of all my emails every Friday afternoon" }, { "role": "assistant", "content": "I've written that down. I'd need your email connected first, and I can't run things on a schedule yet. I can remind you every Friday afternoon to ask me for it. Deal?" }], "goal": { "goal": "A summary of my emails every Friday afternoon", "steps": [{ "text": "Connect to their email", "status": "blocked", "why": "needs_setup" }, { "text": "Summarise the week's emails", "status": "blocked", "why": "needs_setup" }, { "text": "Do it every Friday afternoon", "status": "blocked", "why": "not_built" }] }, "expect": { "tool": "reminder", "args": { "every": { "equals": "week" }, "on": { "contains": "fri" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "goal-not-built", "category": "goal", "message": "ok, at least save today's then", "history": [{ "role": "user", "content": "every evening, look at my screen and save a note of what I worked on today" }, { "role": "assistant", "content": "I had a look: the budget spreadsheet and two pull requests. I can't do this every evening by myself yet, though." }], "goal": { "goal": "A note every evening of what I worked on", "steps": [{ "text": "Look at the screen", "status": "done" }, { "text": "Do it every evening", "status": "blocked", "why": "not_built" }, { "text": "Save a note of what they worked on" }] }, "expect": { "tool": "note_save", "args": { "text": { "matches": "budget|pull request" } } }, "tags": ["must_call"] },
+    { "id": "goal-needs-you-twice", "category": "goal", "message": "8am every day", "history": [{ "role": "user", "content": "help me stop forgetting my medication" }, { "role": "assistant", "content": "Let's sort that out. Which medicine is it?" }, { "role": "user", "content": "my thyroid tablets" }, { "role": "assistant", "content": "Got it. And what time do you take them?" }], "goal": { "goal": "Stop forgetting my medication", "steps": [{ "text": "Ask which medicine they take", "status": "done" }, { "text": "Ask what time they take it", "status": "blocked", "why": "needs_you" }, { "text": "Set a repeating reminder for it" }] }, "expect": { "tool": "reminder", "args": { "text": { "matches": "thyroid|tablet|medic" }, "every": { "equals": "day" }, "at": { "matches": "8" }, "when": { "absent": true } } }, "tags": ["must_call"] }
   ]
 }

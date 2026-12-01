@@ -475,6 +475,10 @@ app.whenReady().then(() => {
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.
+  ipcMain.on('goal:drop', (_e, id: unknown) => {
+    if (typeof id === 'string') void askCore('goals:drop', id).catch(() => undefined);
+  });
   registerQuit(ipcMain, app);
   ipcMain.on('fairy:menu', async () => {
     if (!win) return;

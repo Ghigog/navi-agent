@@ -11,6 +11,7 @@
 
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
+import type { Checklist } from '../shared/goals.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -37,6 +38,7 @@ declare global {
       /** A reply that was a JSON object and was not drawn: recorded as a diagnostic, never shown. */
       stray(text: string): void;
       advanceGuide(): void;
+      dropGoal(id: string): void;
     };
   }
 }
@@ -48,6 +50,7 @@ const status = document.getElementById('status') as HTMLSpanElement;
 const mood = document.getElementById('mood') as HTMLDivElement;
 const provider = document.getElementById('provider') as HTMLDivElement;
 const dot = document.getElementById('dot') as HTMLDivElement;
+const goalPanel = document.getElementById('goal') as HTMLDivElement;
 
 const model = createChatModel();
 /** The bubble of the message just sent, until core takes it: a refusal takes it back out. */
@@ -352,6 +355,44 @@ function drawReceipts(under: HTMLDivElement | null, items: { label: string; stru
   }
 }
 
+/**
+ * The goal in hand as a small checklist (NAV-166): steps ticked, the one she is on marked, a
+ * blocked one with its reason in the app's words. Drawn from the `goal` event, which core builds
+ * from the goals store alone; nothing here reads what she said.
+ */
+function drawGoal(list: Checklist | null): void {
+  goalPanel.hidden = list === null;
+  if (list === null) {
+    goalPanel.replaceChildren();
+    return;
+  }
+  const title = document.createElement('div');
+  title.className = 'title';
+  const name = document.createElement('span');
+  name.textContent = list.parked > 0 ? `${list.goal} (${list.parked} more waiting)` : list.goal;
+  const drop = document.createElement('button');
+  drop.type = 'button';
+  drop.textContent = 'Drop';
+  drop.title = 'Stop working on this goal.';
+  drop.addEventListener('click', () => window.naviChat?.dropGoal(list.id));
+  title.append(name, drop);
+
+  const steps = document.createElement('ol');
+  for (const step of list.steps) {
+    const item = document.createElement('li');
+    item.className = step.mark;
+    item.textContent = step.text;
+    if (step.reason !== undefined) {
+      const why = document.createElement('span');
+      why.className = 'why';
+      why.textContent = ` · ${step.reason}`;
+      item.append(why);
+    }
+    steps.append(item);
+  }
+  goalPanel.replaceChildren(title, steps);
+}
+
 window.naviChat?.onEvent((event) => {
   switch (event.type) {
     case 'provider':
@@ -417,6 +458,10 @@ window.naviChat?.onEvent((event) => {
 
     case 'guideEnd':
       endGuideStep();
+      break;
+
+    case 'goal':
+      drawGoal(event.checklist);
       break;
   }
 });

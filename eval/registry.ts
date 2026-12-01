@@ -13,6 +13,9 @@ import { mergeTools } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+import { createGoalKeeper } from '../src/core/goals.js';
+import type { Ability } from '../src/shared/abilities.js';
+import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
 
 function crc32(bytes: Buffer): number {
   let crc = 0xffffffff;
@@ -95,7 +98,36 @@ const never = (): never => {
 };
 const unused = <T>(): T => new Proxy({}, { get: () => never }) as T;
 
-export function evalRegistry(): ToolRegistry {
+/**
+ * What she cannot do in a run (NAV-166), as on a fresh install: no email or calendar connected, and
+ * no routines in this version. The goal tools read it as the app does; her prompt is not given it.
+ */
+export const EVAL_ABILITIES: readonly Ability[] = [
+  { id: 'email', status: 'needs_setup', fix: { kind: 'connector', connector: 'email' } },
+  { id: 'calendar', status: 'needs_setup', fix: { kind: 'connector', connector: 'calendar' } },
+  { id: 'routines', status: 'not_built' },
+];
+
+/** A case's goal in hand as a store: started as the app starts one, then each step set as the case says. */
+export function caseGoals(goal: { goal: string; steps: Array<{ text: string; status?: StepStatus | undefined; why?: BlockReason | undefined }> }): Goals {
+  const started = reduceGoals(EMPTY_GOALS, { type: 'start', goal: goal.goal, steps: goal.steps.map((s) => s.text), abilities: EVAL_ABILITIES, at: 0 });
+  if (!started.ok) throw new Error(`the case's goal cannot start: ${started.reason}`);
+  const [made] = started.goals.goals;
+  const steps = made!.steps.map((s, i) => {
+    const said = goal.steps[i]!;
+    if (said.status === undefined) return s;
+    const { why: _why, ...rest } = s;
+    const why = said.why ?? (said.status === 'blocked' ? s.why ?? BLOCK_REASONS[0] : undefined);
+    return { ...rest, status: said.status, ...(said.status === 'blocked' && why ? { why } : {}) };
+  });
+  return { ...started.goals, active: made!.id, goals: [{ ...made!, steps, state: 'active' }] };
+}
+
+/**
+ * The app's tool registry with nothing behind it. With `goals`, a goal is in hand: the step tools
+ * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
+ */
+export function evalRegistry(goals: Goals = EMPTY_GOALS): ToolRegistry {
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
@@ -104,5 +136,13 @@ export function evalRegistry(): ToolRegistry {
 
   const registry = new ToolRegistry();
   for (const tool of mergeTools(underlying)) registry.register(tool);
+  let held = goals;
+  createGoalKeeper({
+    store: { load: () => held, save: (next) => (held = next) },
+    registry,
+    abilities: () => EVAL_ABILITIES,
+    emit: () => {},
+    onToolsChanged: () => {},
+  }).register();
   return registry;
 }

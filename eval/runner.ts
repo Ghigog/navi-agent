@@ -13,6 +13,8 @@ import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-sco
 import type { EmotionSnapshot } from '../src/prompt/types.js';
 import type { Settings } from '../src/shared/settings.js';
 import type { ConversationFile, EvalCase } from './schema.js';
+import { goalLine, type Goals } from '../src/shared/goals.js';
+import { caseGoals } from './registry.js';
 
 /** A fixed moment, so the time line of the prompt is the same from run to run. */
 export const NOW = new Date(2026, 10, 30, 10, 0, 0);
@@ -44,6 +46,8 @@ export interface Harness {
   timeoutMs?: number;
   /** Milliseconds, monotonic. */
   clock?: () => number;
+  /** The registry for a case with a goal in hand (NAV-166): the step tools are offered then. */
+  goalRegistry?: (goals: Goals) => ToolRegistry;
 }
 
 const ms = (nanoseconds: number | undefined): number | null =>
@@ -54,6 +58,9 @@ export interface TurnInput {
   contexts?: TurnContexts;
   emotion?: EmotionSnapshot;
   now?: Date;
+  /** The goal in hand as her one-line block (NAV-166). */
+  goal?: string;
+  registry?: ToolRegistry;
 }
 
 export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn> {
@@ -114,9 +121,10 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
   try {
     const result = await takeTurn({
       provider,
-      registry: harness.registry,
+      registry: input.registry ?? harness.registry,
       settings: harness.settings,
       messages: input.messages,
+      ...(input.goal ? { goal: input.goal } : {}),
       emotion: input.emotion ?? NEUTRAL,
       now: input.now ?? NOW,
       ...(input.contexts ? { contexts: input.contexts } : {}),
@@ -130,7 +138,14 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
 }
 
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
-  return runTurn(harness, { messages: [...(c.history ?? []), { role: 'user', content: c.message }] });
+  const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
+  if (c.goal === undefined) return runTurn(harness, { messages });
+  const goals = caseGoals(c.goal);
+  return runTurn(harness, {
+    messages,
+    goal: goalLine(goals),
+    ...(harness.goalRegistry ? { registry: harness.goalRegistry(goals) } : {}),
+  });
 }
 
 export interface ConversationTurn extends Turn {

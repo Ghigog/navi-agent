@@ -63,6 +63,8 @@ export interface TurnOptions {
    * on a first turn.
    */
   lastTurn?: readonly SkillUse[];
+  /** The goal in hand as one line (NAV-166), for the per-turn block. */
+  goal?: string;
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -129,6 +131,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.abilities ? { abilities: opts.abilities } : {}),
     ...(opts.settings.systemPrompt ? { userInstructions: opts.settings.systemPrompt } : {}),
     ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
+    ...(opts.goal ? { goal: opts.goal } : {}),
     now: opts.now ?? new Date(),
   };
 

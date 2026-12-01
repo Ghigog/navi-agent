@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { evalRegistry } from '../eval/registry.js';
 import { CATEGORIES, casesFile, conversationFile } from '../eval/schema.js';
 import { MODEL_TOOLS, route } from '../src/agent/merged-tools.js';
+import { GOAL_TOOLS, START_GOAL, STEP_TOOLS } from '../src/agent/goal-tools.js';
+import { caseGoals } from '../eval/registry.js';
+import { goalLine } from '../src/shared/goals.js';
 import { scoreCase, VOICE, type ArgMatchers, type ParameterSchema } from '../src/shared/eval-score.js';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../eval/${name}`, import.meta.url), 'utf8'));
@@ -47,7 +50,8 @@ describe('eval/cases.json', () => {
       // An argument the table says is absent is left out, as a model would leave it.
       const args = Object.fromEntries(Object.entries(alias.args ?? {}).flatMap(([k, m]) =>
         'absent' in m ? [] : [[k, 'equals' in m ? m.equals : 'oneOf' in m ? m.oneOf[0] : 'list']]));
-      expect(route(alias.name, args), key).not.toHaveProperty('error');
+      // The goal tools route to no old tool (NAV-166); the rest must route.
+      if (!GOAL_TOOLS.includes(alias.name)) expect(route(alias.name, args), key).not.toHaveProperty('error');
       const satisfied = Object.keys(file.tools).filter((other) => scoreCase(
         { expect: { tool: other } },
         { calls: [{ name: alias.name, args: JSON.stringify(args) }], reply: '', texts: [] },
@@ -111,8 +115,22 @@ describe('eval/conversation.json', () => {
 });
 
 describe('the eval registry', () => {
-  it('offers the model what core offers it: the ten merged tools', () => {
-    expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS]);
+  it('offers the model what core offers it: the ten merged tools, then start_goal', () => {
+    expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS, START_GOAL]);
+  });
+
+  it('offers the step tools for a case with a goal in hand, and renders it as one line', () => {
+    for (const c of file.cases.filter((x) => x.goal !== undefined)) {
+      const goals = caseGoals(c.goal!);
+      expect(evalRegistry(goals).schemas().map((s) => s.name), c.id).toEqual([...MODEL_TOOLS, START_GOAL, ...STEP_TOOLS]);
+      const line = goalLine(goals);
+      expect(line, c.id).not.toContain('\n');
+      expect(line, c.id).toMatch(/^Goal: /);
+    }
+    // The ticket's three: the email example, a second step not built, and one that needs them twice.
+    expect(file.cases.filter((c) => c.category === 'goal').map((c) => c.id)).toEqual(
+      ['goal-email-start', 'goal-email-deal', 'goal-not-built', 'goal-needs-you-twice'],
+    );
   });
 
   it('answers every call the table names with a canned result and runs nothing', async () => {

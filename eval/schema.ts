@@ -6,10 +6,11 @@
 import { z } from 'zod';
 import { DIMENSION_MAX, DIMENSION_MIN } from '../src/shared/emotion.js';
 import { MOOD_WORD_LIMIT, MUST_CALL, VOICE } from '../src/shared/eval-score.js';
+import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported',
+  'connector', 'followup', 'unsupported', 'goal',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -39,12 +40,26 @@ const expectation = z.union([
   z.strictObject({ tool: z.union([z.string(), z.array(z.string()).min(1)]), args: args.optional() }),
 ]);
 
+/**
+ * A goal already in hand when the message arrives (NAV-166): it becomes her one-line block, and
+ * the step tools are offered as they are in the app while a goal is in hand.
+ */
+const goalInHand = z.strictObject({
+  goal: z.string().min(1),
+  steps: z.array(z.strictObject({
+    text: z.string().min(1),
+    status: z.enum(['todo', 'ready', 'done', 'blocked']).optional(),
+    why: z.enum(BLOCK_REASONS).optional(),
+  })).min(MIN_STEPS).max(MAX_STEPS),
+});
+
 const evalCase = z.strictObject({
   id: z.string().regex(/^[a-z]+-[a-z0-9-]+$/),
   category: z.enum(CATEGORIES),
   message: z.string().min(1),
   history: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) })).min(1).optional(),
   expect: expectation,
+  goal: goalInHand.optional(),
   tags: z.array(z.enum([MUST_CALL, VOICE])).optional(),
 });
 
