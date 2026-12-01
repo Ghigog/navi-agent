@@ -2758,6 +2758,10 @@ a failure never produces words that are not hers, she goes quiet and Settings ex
 (NAV-156, 157); what she says she did comes from what actually ran (NAV-155); and the user is told
 "her brain lives somewhere", never "Mac" or "NUC" (NAV-165).
 
+Finished tickets of this section are under "Done and closed" at the end of this file, with their
+outcomes; NAV-175 (tried, not merged), the parked NAV-169, 170 and 172, and NAV-177 (later) stay
+here.
+
 Each ticket is sized for one run. Acceptance criteria run offline (`npm test`, no display, no
 network, no model) unless the ticket says **needs a Mac with Ollama**, and the app keeps working
 after every one of them.
@@ -2786,14 +2790,15 @@ after every one of them.
 | 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past — **done** | 147 | 156–165 |
 | 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
 | 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) — **done** | 153, 171 | 166 |
-| 20c | **NAV-175** | The mood read also says what they are asking for (**needs a Mac with Ollama**) | 174 | 176 |
+| 20c | **NAV-175** | The mood read also says what they are asking for (**needs a Mac with Ollama**) — **tried 2026-12-01, not merged** | 174 | 176 |
 | 20d | **NAV-176** | She shines one colour when she uses a skill — **done** | 155 | 175 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped — **done** | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up — **parked** | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
 | 24 | **NAV-169** | Routines — **parked** | 166, 168 | 172 |
 | 25 | **NAV-172** | Procedures she writes down — **parked** | 166, 171 | 169 |
-| 26 | **NAV-164** | ADR 0004 and the documents | 153 | — |
+| 26 | **NAV-164** | ADR 0004 and the documents — **done 2026-12-01** | 153 | — |
+| 27 | **NAV-177** | Thinking and acting are animated — **later** | 158, 176 | — |
 
 **Not doing:** NAV-163 (`ask_for_help`, a cloud model as a favour). Out of scope by the owner's
 decision of 2026-11-30; every skill is handled locally, and where she cannot, she says so.
@@ -2806,6 +2811,165 @@ Phase boundaries, for anyone checking progress by feel: after 151, "hi" answers 
 after 155, tools stop misfiring; after 158, no JSON or error text is ever shown, and a broken Navi looks asleep; after 161, "what's
 this?" is right and points exactly; after 169, "summarise my email every Friday" either
 happens or stops at an honest, named step.
+
+### NAV-175: The mood read also says what they are asking for (Tried 2026-12-01, not merged)
+**Outcome:** **Tried, not merged** (branch `worktree-agent-a3bf54789fb53e005`). A one-line cue naming the skill took the harness from 43 to 45–46 of 56: memory misses 6 → 3, and `recall` is called before answering about the past. Goals stayed at 0–1 of 4 because the read never says "goal". Offering only the matching skill was worse (35 of 56): with one tool on offer she calls nothing more often. The read named the right ask 60 of 75 times, and adding the ask made the mood reading worse (tone 22 → 19 of 24; polite requests read as kind). About fifteen wordings failed to keep both. Also found: with the read run as the app runs it, the read evicts the reply's cached prefix in Ollama, so the reply's prompt read is 0.8–4 s instead of 0.26 s; that cost is in the app today.
+
+**User Story:**
+- **As a:** User
+- **I want:** Navi to use the skill my message calls for, including the rarer ones
+- **So that:** "forget about Biscuit" forgets, and a several-step request becomes a goal
+
+**Context:** Owner decision, 2026-12-01, after NAV-173, 153 and 174: `gemma4:e2b` calls a skill
+when the cue is plain and common and skips the rarer ones (forget, replace, recall, a goal), and
+no wording or other model that fits 16 GB fixed it. The read that already runs before every reply
+(`src/agent/sentiment.ts`) gains a second answer from a closed list: what the message asks for.
+The reply is then steered to that one skill. This is not the removed router: no extra call.
+
+**Requirements:**
+- The closed list covers: chatting; save a note; find a note; set or stop a reminder; remember;
+  forget; replace something remembered; look something up from before; look at the screen; point
+  or act on screen; several steps (a goal); a connector.
+- Two ways to steer, chosen by measurement: a one-line cue in the per-turn block with every skill
+  still offered (the cached prefix is untouched), or offering only the matching skill (the prompt
+  is re-read from the tools on, measured at 2–3.5 s). Speed matters less than truth, but say what
+  each costs.
+- A wrong or missing answer must not leave her worse off than today.
+- The mood answer itself must not get worse; measure it.
+- "Chatting" must not push her to call anything.
+
+**Acceptance Criteria:**
+- [ ] On the harness, two full runs: the memory cases miss at most one, at least three of four
+      goal cases pass, no fabricated memory, false calls at most 1 of 20, nothing passing today
+      regresses.
+- [ ] Warm first word and the read's own time, before and after.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-177: Thinking and acting are animated (Backlog — later)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to visibly think, ruminate and work while I wait
+- **So that:** A couple of seconds of waiting keep me engaged instead of looking like a stall
+
+**Context:** Owner, 2026-12-01: she does not have to be instant; a wait of a couple of seconds is
+"thinking", in character. Later, not now: animations for thinking or ruminating, and for the time
+a skill takes. Today these are a pale ring (thinking) and a purple ring (a skill, NAV-176).
+
+**Requirements:**
+- A thinking animation for the wait before her first word, and a distinct one for a skill in use.
+- Driven by the same events as the rings (the turn's start, the `tool` events), never by her words.
+
+### NAV-170: Guided connector setup, and picking the goal back up (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
+**User Story:**
+- **As a:** User
+- **I want:** Navi to walk me to the exact place to connect my email, and carry on when it's done
+- **So that:** "Want to help me set this up?" leads somewhere
+
+**Context:** She cannot grant herself access to an account; the user has to. Today connectors are
+entries in `mcp.json` and a Google Calendar connection (NAV-108). Needs NAV-162 and NAV-166.
+
+**Requirements:**
+- A small catalogue in `src/shared/connectors.ts`: for each known kind (email, calendar) its
+  name, what it lets her do in one line, and how it is connected (the built-in Google connection,
+  or an MCP server entry with its required fields). Email is read-only.
+- `use_connector` gains `action: "set_up"` with a catalogue kind: it opens Settings at that
+  connector with the fields ready, returns `DONE. Waiting for them to finish in Settings.`, and
+  the goal step (if any) becomes `needs_setup`.
+- When the connector reports connected, core emits an event; the goal step becomes ready and she
+  continues on the user's next message or, if the chat window is open, at once ("Ok, done. Let's
+  see…"), through the existing unprompted path and its interruption gate (NAV-110).
+- A kind not in the catalogue returns `FAILED: there is no connector for that in this version.`
+- Credentials are entered by the user in Settings only; she never asks for them in chat, and her
+  identity says so.
+
+**Acceptance Criteria:**
+- [ ] `set_up` for a catalogue kind opens Settings on that entry and marks the goal step.
+- [ ] A connected event readies the step and triggers exactly one continuation.
+- [ ] An unknown kind is `FAILED` with the stated reason.
+- [ ] The email connector's tools exposed through `use_connector` include no send or delete.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-169: Routines (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
+**User Story:**
+- **As a:** User
+- **I want:** Navi to do something by herself on a schedule and bring me the result
+- **So that:** "Summarise my email every Friday afternoon" happens without my asking
+
+**Context:** The skill the owner's example has her missing. It is local: a schedule (NAV-168), an
+instruction to herself, and the unprompted delivery path that already exists (NAV-128, the
+interruption gate NAV-110). Until this lands, NAV-167 lists routines as `not_built` and she
+offers the repeating reminder instead; when it lands, that line disappears and the same request
+succeeds. Risk R20.
+
+**Requirements:**
+- A `routine` tool: `create { what, repeat }`, `list`, `remove { id }`. `what` is the instruction
+  she will be given, in her own words, one to three sentences; `repeat` is NAV-168's object.
+  Creating one is a confirmable action through the gate (NAV-91) showing the schedule and the
+  instruction.
+- At the scheduled time core runs a turn whose user-role message is fenced as "your own routine,
+  set on <date>: <what>", with her tools, and delivers her reply through the unprompted path
+  (bubble, or Telegram when that is where the user is).
+- **Unattended limits.** A routine turn may read (connectors, notes, memory, `look` is not
+  offered) and may write notes. Anything else that changes something waits for the user through
+  the confirm table, and the routine reports that it is waiting.
+- **Long inputs in pieces.** Connector results are paged (NAV-162's truncation gains a
+  `continue` cursor); her identity tells her to work page by page and keep a running summary in
+  a note. If the whole is beyond what her home can read (NAV-167), she delivers what she covered
+  and says where she stopped.
+- Missed runs follow NAV-168's twelve-hour rule. A routine that fails three times running is
+  paused, with a diagnostic, and she tells the user at the next conversation.
+- Settings lists routines with last run, outcome, and a pause switch.
+
+**Acceptance Criteria:**
+- [ ] `create` goes through the gate; a refusal creates nothing.
+- [ ] A due routine runs one turn with the fenced instruction and delivers through the unprompted
+      path, respecting the interruption gate.
+- [ ] `look` and `act_on_ui` are absent from a routine turn's tools.
+- [ ] A gated write during a routine is held for confirmation and reported as waiting.
+- [ ] Three consecutive failures pause the routine and record a diagnostic.
+- [ ] NAV-167's list no longer contains routines once this tool is registered.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-172: Procedures she writes down (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
+**User Story:**
+- **As a:** User
+- **I want:** Navi to keep how she did something once she has worked it out
+- **So that:** The second time, and every Friday after, she does not rediscover the steps
+
+**Context:** The other half of the Hermes design: skills the agent writes for itself after a task
+of several steps. For a small model this matters more, not less: following six written steps is
+within her reach where inventing them again each time is not.
+
+**Requirements:**
+- When a goal finishes `done` or `partly` (NAV-166), core stores its steps, with the skills and
+  arguments that actually ran, as a procedure in `procedures/` in the data dir: a title, when to
+  use it, and the steps. It is written from the goal record, not composed by the model.
+- The static prefix lists procedure titles only, one line each, capped at ten (the snapshot rule
+  of NAV-171: fixed for the session). A `procedure { title }` tool returns the full steps as a
+  tool result.
+- `goal { start }` accepts `from: <procedure title>` to begin with those steps.
+- A routine (NAV-169) may name a procedure; its turn starts with the steps in hand.
+- A procedure whose run ends blocked or failed is marked stale; a later successful goal with the
+  same title replaces it. The memory viewer lists procedures and can delete them.
+
+**Acceptance Criteria:**
+- [ ] A finished goal produces a procedure whose steps match the tools that ran, in order.
+- [ ] The prefix lists titles only, capped, unchanged within a session.
+- [ ] `goal { start, from }` copies the steps; an unknown title is `FAILED`.
+- [ ] A failed run marks the procedure stale and a later success replaces it.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+## Done and closed
+
+Kept as a record. `done.md` holds the older 114.
+
+Section 8 (one brain, kept warm) closed tickets, in the order they were worked. NAV-175 (tried, not merged) and the parked NAV-169, 170 and 172 stay in section 8.
 
 ### NAV-146: Native Ollama provider: context size, keep-alive, thinking off (Done 2026-11-30)
 **Outcome:** Native `/api/chat` provider, `ollamaContext` and `ollamaKeepAlive`, `onStats`. Confirmed live: `ollama ps` shows 8192 and a 30-minute keep-alive. The desktop forwards both settings to core.
@@ -3679,39 +3843,6 @@ NAV-173 was.
 - [ ] Before and after results committed under `eval/results/`, with each cause named.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-175: The mood read also says what they are asking for (Tried 2026-12-01, not merged)
-**Outcome:** **Tried, not merged** (branch `worktree-agent-a3bf54789fb53e005`). A one-line cue naming the skill took the harness from 43 to 45–46 of 56: memory misses 6 → 3, and `recall` is called before answering about the past. Goals stayed at 0–1 of 4 because the read never says "goal". Offering only the matching skill was worse (35 of 56): with one tool on offer she calls nothing more often. The read named the right ask 60 of 75 times, and adding the ask made the mood reading worse (tone 22 → 19 of 24; polite requests read as kind). About fifteen wordings failed to keep both. Also found: with the read run as the app runs it, the read evicts the reply's cached prefix in Ollama, so the reply's prompt read is 0.8–4 s instead of 0.26 s; that cost is in the app today.
-
-**User Story:**
-- **As a:** User
-- **I want:** Navi to use the skill my message calls for, including the rarer ones
-- **So that:** "forget about Biscuit" forgets, and a several-step request becomes a goal
-
-**Context:** Owner decision, 2026-12-01, after NAV-173, 153 and 174: `gemma4:e2b` calls a skill
-when the cue is plain and common and skips the rarer ones (forget, replace, recall, a goal), and
-no wording or other model that fits 16 GB fixed it. The read that already runs before every reply
-(`src/agent/sentiment.ts`) gains a second answer from a closed list: what the message asks for.
-The reply is then steered to that one skill. This is not the removed router: no extra call.
-
-**Requirements:**
-- The closed list covers: chatting; save a note; find a note; set or stop a reminder; remember;
-  forget; replace something remembered; look something up from before; look at the screen; point
-  or act on screen; several steps (a goal); a connector.
-- Two ways to steer, chosen by measurement: a one-line cue in the per-turn block with every skill
-  still offered (the cached prefix is untouched), or offering only the matching skill (the prompt
-  is re-read from the tools on, measured at 2–3.5 s). Speed matters less than truth, but say what
-  each costs.
-- A wrong or missing answer must not leave her worse off than today.
-- The mood answer itself must not get worse; measure it.
-- "Chatting" must not push her to call anything.
-
-**Acceptance Criteria:**
-- [ ] On the harness, two full runs: the memory cases miss at most one, at least three of four
-      goal cases pass, no fabricated memory, false calls at most 1 of 20, nothing passing today
-      regresses.
-- [ ] Warm first word and the read's own time, before and after.
-- [ ] `npm test` and `npm run typecheck` pass.
-
 ### NAV-176: She shines one colour when she uses a skill (Done 2026-12-01)
 **Outcome:** A purple ring (168,85,247) pulses while any skill runs and holds steady for 1.8 s after it worked; burnt orange for 1.8 s after it failed. Driven by core's existing `tool` events through `src/shared/skill-light.ts`; a refused call sends no start and shows nothing. The gate's light for `act_on_ui` is the same one, so it now shows while the confirm card waits. Purple is the owner's original colour for actions. Unseen on the real fairy.
 
@@ -3739,20 +3870,6 @@ Notes, reminders, memory, looking, goals and connectors run with no light.
 - [ ] Each model-facing skill and `use_connector` produces the light; a turn with no skill never does.
 - [ ] Success and failure differ; the light clears by itself.
 - [ ] `npm test` and `npm run typecheck` pass.
-
-### NAV-177: Thinking and acting are animated (Backlog — later)
-**User Story:**
-- **As a:** User
-- **I want:** Navi to visibly think, ruminate and work while I wait
-- **So that:** A couple of seconds of waiting keep me engaged instead of looking like a stall
-
-**Context:** Owner, 2026-12-01: she does not have to be instant; a wait of a couple of seconds is
-"thinking", in character. Later, not now: animations for thinking or ruminating, and for the time
-a skill takes. Today these are a pale ring (thinking) and a purple ring (a skill, NAV-176).
-
-**Requirements:**
-- A thinking animation for the wait before her first word, and a distinct one for a skill in use.
-- Driven by the same events as the rings (the turn's start, the `tool` events), never by her words.
 
 ### NAV-166: Goals: the steps, and where she stopped (Done 2026-12-01)
 **Outcome:** Reducer and store (`src/shared/goals.ts`, `goals.json`), parking, restart survival, emotion outcomes, resuming on an abilities change, and a checklist in the chat window with a Drop button. The model-facing surface departs from the ticket after NAV-173: `start_goal { goal, steps }` always offered, `step_done` and `step_blocked` only while a goal is in hand, no `offer` or `finish` tools, and the per-turn block is one line. The app ticks or blocks a skill-backed step from the skill's own result and decides `not_built`/`needs_setup` from `abilities.ts`. **On the model (`gemma4-e2b-2026-12-01-7.json`): 0 of 4 goal cases pass and `start_goal` is never called.** She sets a reminder or looks at the screen instead. The checklist is unseen in the real window.
@@ -3809,38 +3926,6 @@ back to her every turn. Needs NAV-155 (truth from results) and NAV-167 (knowing 
 - [ ] The checklist renders from the store alone.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-170: Guided connector setup, and picking the goal back up (Parked 2026-12-01)
-**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
-
-**User Story:**
-- **As a:** User
-- **I want:** Navi to walk me to the exact place to connect my email, and carry on when it's done
-- **So that:** "Want to help me set this up?" leads somewhere
-
-**Context:** She cannot grant herself access to an account; the user has to. Today connectors are
-entries in `mcp.json` and a Google Calendar connection (NAV-108). Needs NAV-162 and NAV-166.
-
-**Requirements:**
-- A small catalogue in `src/shared/connectors.ts`: for each known kind (email, calendar) its
-  name, what it lets her do in one line, and how it is connected (the built-in Google connection,
-  or an MCP server entry with its required fields). Email is read-only.
-- `use_connector` gains `action: "set_up"` with a catalogue kind: it opens Settings at that
-  connector with the fields ready, returns `DONE. Waiting for them to finish in Settings.`, and
-  the goal step (if any) becomes `needs_setup`.
-- When the connector reports connected, core emits an event; the goal step becomes ready and she
-  continues on the user's next message or, if the chat window is open, at once ("Ok, done. Let's
-  see…"), through the existing unprompted path and its interruption gate (NAV-110).
-- A kind not in the catalogue returns `FAILED: there is no connector for that in this version.`
-- Credentials are entered by the user in Settings only; she never asks for them in chat, and her
-  identity says so.
-
-**Acceptance Criteria:**
-- [ ] `set_up` for a catalogue kind opens Settings on that entry and marks the goal step.
-- [ ] A connected event readies the step and triggers exactly one continuation.
-- [ ] An unknown kind is `FAILED` with the stated reason.
-- [ ] The email connector's tools exposed through `use_connector` include no send or delete.
-- [ ] `npm test` and `npm run typecheck` pass.
-
 ### NAV-168: Reminders that repeat (Done 2026-11-30)
 **Outcome:** `repeat` on `set_reminder`, `nextOccurrence`, re-arming, the twelve-hour rule. It added a `remove_reminder` tool, which NAV-154 folds into `notes`.
 
@@ -3873,81 +3958,8 @@ keep is the kind of statement NAV-155 exists to prevent.
 - [ ] A missed occurrence fires once if under twelve hours late and not otherwise.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-169: Routines (Parked 2026-12-01)
-**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
-
-**User Story:**
-- **As a:** User
-- **I want:** Navi to do something by herself on a schedule and bring me the result
-- **So that:** "Summarise my email every Friday afternoon" happens without my asking
-
-**Context:** The skill the owner's example has her missing. It is local: a schedule (NAV-168), an
-instruction to herself, and the unprompted delivery path that already exists (NAV-128, the
-interruption gate NAV-110). Until this lands, NAV-167 lists routines as `not_built` and she
-offers the repeating reminder instead; when it lands, that line disappears and the same request
-succeeds. Risk R20.
-
-**Requirements:**
-- A `routine` tool: `create { what, repeat }`, `list`, `remove { id }`. `what` is the instruction
-  she will be given, in her own words, one to three sentences; `repeat` is NAV-168's object.
-  Creating one is a confirmable action through the gate (NAV-91) showing the schedule and the
-  instruction.
-- At the scheduled time core runs a turn whose user-role message is fenced as "your own routine,
-  set on <date>: <what>", with her tools, and delivers her reply through the unprompted path
-  (bubble, or Telegram when that is where the user is).
-- **Unattended limits.** A routine turn may read (connectors, notes, memory, `look` is not
-  offered) and may write notes. Anything else that changes something waits for the user through
-  the confirm table, and the routine reports that it is waiting.
-- **Long inputs in pieces.** Connector results are paged (NAV-162's truncation gains a
-  `continue` cursor); her identity tells her to work page by page and keep a running summary in
-  a note. If the whole is beyond what her home can read (NAV-167), she delivers what she covered
-  and says where she stopped.
-- Missed runs follow NAV-168's twelve-hour rule. A routine that fails three times running is
-  paused, with a diagnostic, and she tells the user at the next conversation.
-- Settings lists routines with last run, outcome, and a pause switch.
-
-**Acceptance Criteria:**
-- [ ] `create` goes through the gate; a refusal creates nothing.
-- [ ] A due routine runs one turn with the fenced instruction and delivers through the unprompted
-      path, respecting the interruption gate.
-- [ ] `look` and `act_on_ui` are absent from a routine turn's tools.
-- [ ] A gated write during a routine is held for confirmation and reported as waiting.
-- [ ] Three consecutive failures pause the routine and record a diagnostic.
-- [ ] NAV-167's list no longer contains routines once this tool is registered.
-- [ ] `npm test` and `npm run typecheck` pass.
-
-### NAV-172: Procedures she writes down (Parked 2026-12-01)
-**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
-
-**User Story:**
-- **As a:** User
-- **I want:** Navi to keep how she did something once she has worked it out
-- **So that:** The second time, and every Friday after, she does not rediscover the steps
-
-**Context:** The other half of the Hermes design: skills the agent writes for itself after a task
-of several steps. For a small model this matters more, not less: following six written steps is
-within her reach where inventing them again each time is not.
-
-**Requirements:**
-- When a goal finishes `done` or `partly` (NAV-166), core stores its steps, with the skills and
-  arguments that actually ran, as a procedure in `procedures/` in the data dir: a title, when to
-  use it, and the steps. It is written from the goal record, not composed by the model.
-- The static prefix lists procedure titles only, one line each, capped at ten (the snapshot rule
-  of NAV-171: fixed for the session). A `procedure { title }` tool returns the full steps as a
-  tool result.
-- `goal { start }` accepts `from: <procedure title>` to begin with those steps.
-- A routine (NAV-169) may name a procedure; its turn starts with the steps in hand.
-- A procedure whose run ends blocked or failed is marked stale; a later successful goal with the
-  same title replaces it. The memory viewer lists procedures and can delete them.
-
-**Acceptance Criteria:**
-- [ ] A finished goal produces a procedure whose steps match the tools that ran, in order.
-- [ ] The prefix lists titles only, capped, unchanged within a session.
-- [ ] `goal { start, from }` copies the steps; an unknown title is `FAILED`.
-- [ ] A failed run marks the procedure stale and a later success replaces it.
-- [ ] `npm test` and `npm run typecheck` pass.
-
-### NAV-164: ADR 0004 and the documents (Backlog)
+### NAV-164: ADR 0004 and the documents (Done 2026-12-01)
+**Outcome:** `docs/adr/0004-one-brain.md` written from the proposal, the section 8 outcomes and the results files; README, HANDOFF and this file brought up to date. No project CLAUDE.md names the router, so none was changed. Every number in the ADR is cited to a file under `eval/results/`, the proposal or a ticket outcome. The latest run's prefix has a character count and no token count, and the twelve-turn cache check has not been rerun since the prefix was halved; the ADR says both.
 **User Story:**
 - **As a:** The next agent
 - **I want:** The one-brain decision and its numbers written where decisions live
@@ -3963,12 +3975,9 @@ within her reach where inventing them again each time is not.
 - Move this section's finished tickets to "Done and closed" with their outcomes.
 
 **Acceptance Criteria:**
-- [ ] The ADR exists and every number in it traces to a committed results file or the proposal.
-- [ ] `grep -ri "router\|thinker\|two-brain" README.md HANDOFF.md` finds only history.
+- [x] The ADR exists and every number in it traces to a committed results file or the proposal.
+- [x] `grep -ri "router\|thinker\|two-brain" README.md HANDOFF.md` finds only history.
 
-## Done and closed
-
-Kept as a record. `done.md` holds the older 114.
 
 ### NAV-102: Port cursor following and flight (Done)
 **User Story:**
