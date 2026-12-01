@@ -41,7 +41,8 @@ describe('runCase', () => {
     // The real prompt, with the context block on the newest message, and the real schemas.
     expect(streams[0]?.system).toContain('You are Navi');
     expect(streams[0]?.messages.at(-1)?.content).toContain('(RIGHT_NOW:');
-    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name));
+    // All but `act_on_ui`, which waits for a look (NAV-174).
+    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name).filter((n) => n !== 'act_on_ui'));
 
     const seen = { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply };
     const score = scoreCase(c, seen, turn.tools, file.tools, file.moodWords);

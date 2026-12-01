@@ -203,7 +203,7 @@ export function hasWrittenCall(text: string, toolNames: readonly string[]): bool
   if (toolNames.length === 0) return false;
   const names = toolNames.map(escapeRegExp).join('|');
   return (
-    new RegExp(`["'](name|tool|tool_name|function)["']\\s*:\\s*["'](${names})["']`).test(text) ||
+    new RegExp(`["'](name|tool|tool_name|function|action)["']\\s*:\\s*["'](${names})["']`).test(text) ||
     // No space before the bracket: "do you remember (the one…)" is only English.
     new RegExp(`(?<![A-Za-z0-9_])(${names})[({]`).test(text)
   );

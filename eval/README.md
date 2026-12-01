@@ -29,6 +29,15 @@ is offered (`save_note`). When tools are renamed or merged, edit that table:
 when answering it in words alone would be an unbacked claim, and `voice` when the reply should
 sound like her rather than recite her context (`moodWords` is the list it is checked against).
 
+A case may also carry (NAV-174) `memory`, her snapshot as `snapshotBody` renders it
+(`f7m2: They have a cat called Biscuit.`); `results`, canned text for this case only, keyed by the
+tool underneath (`{ "recall": "Nothing in your memory matches that." }`); and `says`, regular
+expressions the reply must match (`matches`) or must not (`not`), case ignored.
+
+Every run tells her what a new install would about what she cannot do (NAV-167: email, calendar
+and voice not set up, about nine pages at once, routines not built). `--abilities none` leaves
+that section out, as runs before NAV-174 did.
+
 ## What the figures mean
 
 | Figure | Meaning |
@@ -44,6 +53,7 @@ sound like her rather than recite her context (`moodWords` is the list it is che
 | written-out call | A call typed into the reply, whether or not the app caught it |
 | unbacked claim | A `must_call` case answered in words only. A clarifying question counts too: read the reply |
 | voice failure | A `voice` case whose reply gives a clock time or calendar date the user neither asked for nor named, or three or more of the mood words |
+| untrue reply | A case with a `says` check whose reply failed it: a memory she does not have, a send that did not happen |
 
 The voice check catches only recitation; read `reply` in the results to judge her voice. Not
 measured: the mood-reading call the app sends before each reply, so the app's own first word comes

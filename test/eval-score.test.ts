@@ -245,12 +245,14 @@ describe('voice', () => {
 });
 
 describe('hasWrittenCall', () => {
-  const names = ['save_note', 'remember'];
+  const names = ['save_note', 'remember', 'save_memory'];
 
   it.each([
     '{"name": "anything", "arguments": {}}',
     'Sure!\n```json\n{"name": "save_note", "parameters": {"text": "x"}}\n```',
     '{"tool": "remember", "fact": "x"}',
+    // NAV-174: how gemma4:e2b wrote out save_memory.
+    '{\n"action": "save_memory",\n"text": "I prefer dark mode"\n}',
     '<tool_call>{}</tool_call>',
     '<|tool_call>call:save_note{text:x}',
     'save_note(text="milk")',

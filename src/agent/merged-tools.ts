@@ -280,10 +280,10 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     description: 'Remind the user of something later, or stop a repeating reminder.',
     parameters: obj({
       text: str('What to remind them of.'),
-      when: str('One-off: their words, e.g. "in 20 minutes", "tomorrow at 3pm".'),
+      when: str('Only for a one-off: their words, e.g. "in 20 minutes", "tomorrow at 3pm".'),
       every: oneOf(REPEAT_EVERY, 'For a repeating reminder: how often.'),
-      on: str('For a repeating reminder: weekday, or day of the month like "1".'),
-      at: str('For a repeating reminder: time of day, e.g. "8am".'),
+      on: str('With every: weekday, or day of the month like "1".'),
+      at: str('With every: time of day, e.g. "8am".'),
       stop: str('Only to stop a repeating reminder: its id from find_notes.'),
     }),
   },
