@@ -2772,7 +2772,7 @@ after every one of them.
 | 6 | **NAV-151** | Warm on launch and wake; keep the model loaded — **done** | 146, 147 | 149, 150 |
 | 7 | **NAV-152** | The eval harness — **done** | — | 146–151 |
 | 8 | **NAV-173** | Her voice, and a prefix half the size (**needs a Mac with Ollama**) — **done** | 150, 152, 154 | 155, 156 |
-| 8b | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**, and the owner's OK to download models) | 173 | — |
+| 8b | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**, and the owner's OK to download models) — **done** | 173 | — |
 | 9 | **NAV-154** | Merge the model-facing tool list — **done** | 148 | 156 |
 | 10 | **NAV-155** | Her actions are what actually ran — **done** | 147, 154 | 156 |
 | 11 | **NAV-156** | Failure kinds, and she goes quiet — **done** | — | 146–155 |
@@ -2780,11 +2780,11 @@ after every one of them.
 | 13 | **NAV-158** | Waiting, sleeping and dazed are shown by the fairy — **done** | 151, 156 | 157 |
 | 14 | **NAV-159** | Helper: OCR and element-at-point (**needs a Mac**) — **done** | — | 146–158 |
 | 15 | **NAV-160** | `look` returns text items with ids — **done** | 154, 159 | 162 |
-| 16 | **NAV-161** | `point_to` takes an id | 160 | 162 |
+| 16 | **NAV-161** | `point_to` takes an id — **done** | 160 | 162 |
 | 17 | **NAV-162** | `use_connector`: MCP without bloating the prefix — **done** | 154 | 160, 161 |
-| 18 | **NAV-165** | Where her brain lives, and what leaves this computer | 146, 156 | 157–162 |
-| 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past | 147 | 156–165 |
-| 20 | **NAV-167** | What she can and cannot do | 154, 165 | 171 |
+| 18 | **NAV-165** | Where her brain lives, and what leaves this computer — **done** | 146, 156 | 157–162 |
+| 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past — **done** | 147 | 156–165 |
+| 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
@@ -3116,7 +3116,9 @@ bad arguments (3 of 3). Voice failures 4 of 10. Speed is fine: warm first token 
 - [ ] Warm first word is no slower than before, and the cold read is reported.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-153: Model bake-off and the new default (Backlog — needs a Mac with Ollama)
+### NAV-153: Model bake-off and the new default (Done 2026-12-01)
+**Outcome:** Bake-off on the M1 Air, Ollama 0.40.2 (results in `eval/results/`). `gemma4:e2b` 38/45, the only candidate under 1 s warm with no written-out calls and few unbacked claims. `gemma4:e4b` (MLX build, ~11.5 GB real, 5 GB swap) removes the `act_on_ui` false calls but makes 8–10 unbacked claims and runs at ~16 tok/s. `qwen3.5:4b` (~12 GB, 2.8 s first token) makes 13/20 false calls. `llama3.2:3b` makes 18/20. **No candidate passes every criterion:** e2b still makes 3/20 false calls against the 5% line. Default is now `gemma4:e2b`; onboarding checks the Ollama version; Settings suggests the new default beside a stored `llama3.2:3b`. The 1.7 vs 6.5 GB gap is Ollama's accounting of the memory-mapped file: real footprint is ~1.25 GB either way. Not tried: the GGUF build of e4b.
+
 **User Story:**
 - **As a:** New user choosing "local"
 - **I want:** The default model to be one that can see, call tools, and answer fast
@@ -3433,7 +3435,9 @@ injection vector than as pixels, so the fencing matters more (risk R9).
 - [ ] Ids from one turn are rejected in the next.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-161: `point_to` takes an id (Backlog)
+### NAV-161: `point_to` takes an id (Done 2026-12-01)
+**Outcome:** Model-facing `point_to` is `{ id }` only, resolved through the turn's item table; the marker outlines the item's rect. The outline window is unseen on a real screen.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to point at exactly the thing she just read
@@ -3495,7 +3499,9 @@ small model chooses among well. Rank 4 in the proposal: it works when it works (
 Withdrawn by the owner. Every skill is handled locally. Where a request is beyond her, she says
 what she would need (NAV-167) and offers what she can do instead (NAV-166).
 
-### NAV-165: Where her brain lives, and what leaves this computer (Backlog)
+### NAV-165: Where her brain lives, and what leaves this computer (Done 2026-12-01)
+**Outcome:** `src/shared/brain.ts`, the `brain:check`, `model:info` and `brain:info` queries, `npm run core -- --check`, the question in onboarding and Settings, read-only model fields for a brain elsewhere, and the generated statement of what leaves this computer. Not run in Electron or against a real model.
+
 **User Story:**
 - **As a:** User
 - **I want:** To be told her brain lives in one place and I can reach her from anywhere
@@ -3547,7 +3553,9 @@ told that by the app, in plain words, where they choose.
 - [ ] Switching from a local to a hosted provider re-shows the statement once.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-171: Memory: a frozen snapshot she curates, and a searchable past (Backlog)
+### NAV-171: Memory: a frozen snapshot she curates, and a searchable past (Done 2026-12-01)
+**Outcome:** Frozen snapshot in the static prefix, `save_memory { text, liked?, replaces? }`, `forget_memory { id }`, `recall { query }`, session transcripts with decay, the session-end nudge, and deletion of all of it in the viewer. A mid-session write shows in her prompt at the next launch, since core only ends a session at shutdown. **On the model (`gemma4-e2b-2026-12-01-3.json`, 39/49):** the old 45 cases are unchanged in total (one memory case lost, one follow-up gained) with the prefix at 1,625 tokens; of the four new memory cases only one `recall` passes. She claims to forget without calling `forget_memory`, and in `memory-recall-trip` she invents a remembered trip instead of calling `recall`.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to know me at the start of every conversation and be able to look things up
@@ -3596,7 +3604,9 @@ is retrieved fresh every turn changes the prompt every turn.
 - [ ] Deleting a session in the viewer removes it from search.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-167: What she can and cannot do (Backlog)
+### NAV-167: What she can and cannot do (Done 2026-12-01)
+**Outcome:** `src/shared/abilities.ts` and a prompt section present only when something is missing (274 characters on a fresh install). The RAM reason is not implemented because nothing measures memory; the speed line appears only after a `brain:check` has been run by hand. The identity rule lives inside the section.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to know her own limits and say them plainly
