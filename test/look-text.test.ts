@@ -50,6 +50,8 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
   const asked: Array<{ x: number; y: number; radius: number; deny: readonly string[] }> = [];
   const ocrFrames: Rect[] = [];
   const marked: Point[] = [];
+  const flights: Point[] = [];
+  const outlined: Rect[] = [];
   let windowReads = 0;
   let cursor: Point = ASKED;
 
@@ -89,8 +91,9 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
     },
     ...(reader ? { reader } : {}),
     cursor: () => cursor,
-    point: async () => {},
+    point: async (p) => { flights.push(p); },
     markAnchor: (p) => marked.push(p),
+    markItem: (r) => outlined.push(r),
   });
 
   const registry = new ToolRegistry();
@@ -99,7 +102,7 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
   // The user moves the mouse after asking; nothing may follow it.
   cursor = { x: 5, y: 5 };
 
-  return { tools, registry, captures, asked, ocrFrames, marked, windowReads: () => windowReads, look: (where: string) => registry.run('look', { where }) };
+  return { tools, registry, captures, asked, ocrFrames, marked, flights, outlined, windowReads: () => windowReads, look: (where: string) => registry.run('look', { where }) };
 }
 
 /** The lines between the fence markers. */
@@ -377,5 +380,47 @@ describe('without the helper\'s accessibility', () => {
     expect(fenced(result.content)).toEqual(['e1 button "Save" — at the cursor']);
     expect(result.imageBase64).toBeUndefined();
     expect(s.captures).toEqual([]);
+  });
+});
+
+describe('point_to takes an id', () => {
+  const helper: FakeHelper = {
+    elementAt: { element: button('Save', box(690, 390)), neighbours: [] },
+    ocr: { lines: [], withheld: 0 },
+  };
+
+  it('flies to the centre of the item\'s rect and outlines it', async () => {
+    const s = stand(helper);
+    await s.look('cursor');
+    const rect = (s.tools.item('e1') as { rect: Rect }).rect;
+    const result = await s.registry.run('point_to', { id: 'e1' });
+    expect(result.isError).toBeUndefined();
+    expect(s.flights).toEqual([{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }]);
+    expect(s.outlined).toEqual([rect]);
+  });
+
+  it('lists the valid ids for an unknown one', async () => {
+    const s = stand(helper);
+    await s.look('cursor');
+    const result = await s.registry.run('point_to', { id: 'e9' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('e1');
+    expect(s.flights).toEqual([]);
+  });
+
+  it('says to look first when nothing was looked at this turn', async () => {
+    const s = stand(helper);
+    const result = await s.registry.run('point_to', { id: 'e1' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('look first');
+    expect(s.flights).toEqual([]);
+  });
+
+  it('has no numeric properties in its model-facing schema', () => {
+    const s = stand(helper);
+    const schema = mergeTools(s.tools.tools).find((t) => t.schema.name === 'point_to')!.schema;
+    const types = Object.values(schema.parameters.properties).map((p) => (p as { type: string }).type);
+    expect(Object.keys(schema.parameters.properties)).toEqual(['id']);
+    expect(types).not.toContain('number');
   });
 });
