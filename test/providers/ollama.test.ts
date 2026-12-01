@@ -288,7 +288,7 @@ describe('the Ollama provider through the agent loop', () => {
         { role: 'system', content: 'sys' },
         { role: 'user', content: 'what is here?' },
         { role: 'assistant', content: '', tool_calls: [{ function: { name: 'look_near_cursor', arguments: { reason: 'here' } } }] },
-        { role: 'tool', content: 'captured.', tool_name: 'look_near_cursor' },
+        { role: 'tool', content: 'DONE.\ncaptured.', tool_name: 'look_near_cursor' },
         { role: 'user', content: expect.stringContaining('Screen capture from look_near_cursor'), images: ['AAAA'] },
       ]);
     } finally {

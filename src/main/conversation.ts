@@ -29,6 +29,7 @@ import { cutPoint, overContext } from '../shared/history.js';
 import type { Provider } from '../agent/client.js';
 import { providerById } from '../shared/providers.js';
 import type { ToolRegistry } from '../agent/tools.js';
+import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
 import {
   containsHedging,
@@ -47,6 +48,12 @@ export type ChatEvent =
   | { type: 'start' }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string; state: 'start' | 'ok' | 'fail' }
+  /**
+   * A receipt (NAV-155): a skill that changes something the user owns (notes, reminders, memory,
+   * `act_on_ui`) finished, and whether it worked. Named as the model called it. Not sent for
+   * looking, pointing or listing. A claim of hers with no receipt beside it is visibly unbacked.
+   */
+  | { type: 'action'; tool: string; ok: boolean }
   | { type: 'done'; text: string; cancelled: boolean }
   | { type: 'error'; message: string }
   | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; confidence: ConfidenceLevel }
@@ -237,6 +244,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
    */
   let lastShape: TurnShape | null = null;
 
+  /**
+   * The ledger (NAV-155): the skills the last turn really called and how each ended, from the
+   * loop's own events. Undefined until a turn has run, so the first turn has no ledger line.
+   */
+  let ledger: SkillUse[] | undefined;
+
   return {
     busy: () => inFlight !== null,
     history: () => messages,
@@ -338,6 +351,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
       let streamed = '';
       // Which tools ran, so approving the turn can say what was approved (NAV-101).
       const toolsUsed: string[] = [];
+      // This turn's ledger, read by the next turn however this one ends: a skill that ran ran.
+      const lastTurn = ledger;
+      const uses: SkillUse[] = [];
+      ledger = uses;
       // The size of the last prompt this turn sent, where the provider says (NAV-149).
       let promptTokens: number | undefined;
       // Set once there is a reply to keep, which is when history may be cut.
@@ -361,6 +378,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           messages,
           contexts,
           emotion: pre.state,
+          ...(lastTurn ? { lastTurn } : {}),
           ...(recalled.lines.length > 0 ? { memory: recalled.lines } : {}),
           signal: controller.signal,
           onStats: (stats) => {
@@ -375,7 +393,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
               toolsUsed.push(name);
               deps.emit({ type: 'tool', name, state: 'start' });
             },
-            onToolEnd: (name, ok) => deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' }),
+            onToolEnd: (name, ok, reason) => {
+              uses.push({ tool: name, ok, ...(!ok && reason ? { reason } : {}) });
+              deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
+            },
+            onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
           },
         });
 

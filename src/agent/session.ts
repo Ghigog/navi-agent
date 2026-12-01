@@ -15,7 +15,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
-import { Layer, type EmotionSnapshot } from '../prompt/types.js';
+import { Layer, type EmotionSnapshot, type SkillUse } from '../prompt/types.js';
 import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
 import type { Provider, StreamRequest } from './client.js';
@@ -51,6 +51,11 @@ export interface TurnOptions {
    * block reaches the model, which is right for a one-off turn and wrong for a conversation.
    */
   contexts?: TurnContexts;
+  /**
+   * The skills the previous turn called and how each ended, for the ledger line (NAV-155). Absent
+   * on a first turn.
+   */
+  lastTurn?: readonly SkillUse[];
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -115,6 +120,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.cursorAnchored ? { cursorAnchored: true } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.settings.systemPrompt ? { userInstructions: opts.settings.systemPrompt } : {}),
+    ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
     now: opts.now ?? new Date(),
   };
 
@@ -145,10 +151,10 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
   let toolsFailed = 0;
   const events: AgentEvents = {
     ...opts.events,
-    onToolEnd(name, ok) {
+    onToolEnd(name, ok, reason) {
       toolsRan++;
       if (!ok) toolsFailed++;
-      opts.events?.onToolEnd?.(name, ok);
+      opts.events?.onToolEnd?.(name, ok, reason);
     },
   };
 

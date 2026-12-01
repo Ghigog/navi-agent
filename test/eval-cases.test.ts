@@ -97,10 +97,15 @@ describe('the eval registry', () => {
 
   it('answers every tool with a canned result and runs nothing', async () => {
     const registry = evalRegistry();
-    for (const { name } of registry.schemas()) {
-      const result = await registry.run(name, {});
+    // The smallest arguments that fit each schema: the registry checks them before a tool runs.
+    const sample = (p: { type?: string; enum?: unknown[] }): unknown =>
+      p.enum?.[0] ?? ({ number: 1, integer: 1, boolean: true, array: [], object: {} } as Record<string, unknown>)[p.type ?? ''] ?? 'x';
+    for (const { name, parameters } of registry.schemas()) {
+      const props = parameters.properties as Record<string, { type?: string; enum?: unknown[] }>;
+      const args = Object.fromEntries((parameters.required ?? []).map((k) => [k, sample(props[k] ?? {})]));
+      const result = await registry.run(name, args);
       expect(result.isError, name).toBeUndefined();
-      expect(result.content, name).not.toBe('');
+      expect(result.content, name).toMatch(/^DONE\./);
     }
   });
 });

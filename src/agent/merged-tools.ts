@@ -134,6 +134,22 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
   }
 }
 
+/**
+ * Whether a merged call changes something the user owns, which earns it a receipt (NAV-155).
+ * Looking, pointing and walking through are not changes; listing notes is not either.
+ */
+export function changes(name: string, args: Record<string, unknown>): boolean {
+  switch (name) {
+    case 'notes': return args['action'] === 'save' || args['action'] === 'remove_reminder';
+    case 'set_reminder':
+    case 'remember':
+    case 'act_on_ui':
+      return true;
+    default:
+      return false;
+  }
+}
+
 const LOOK: ToolSchema = {
   name: 'look',
   description:
@@ -261,7 +277,7 @@ export function mergeTools(underlying: readonly Tool[]): Tool[] {
   for (const name of MODEL_TOOLS) {
     if (!ROUTES_TO[name].some((t) => byName.has(t))) continue;
     const schema = schemaFor(name);
-    if (schema) merged.push({ schema, run: (args) => dispatch(name, args) });
+    if (schema) merged.push({ schema, run: (args) => dispatch(name, args), changes: (args) => changes(name, args) });
   }
   return merged;
 }

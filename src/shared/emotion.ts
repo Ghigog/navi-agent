@@ -220,6 +220,9 @@ export const RELATIONSHIP_TONE: Record<RelationshipLevel, string> = {
   best_friend: 'Playful and openly fond. Light teasing is fine. This is your person.',
 };
 
+/** How much Power a turn whose skill failed costs her (NAV-155). */
+export const FAILED_SKILL_COST = 4;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 /** A dimension is High at exactly zero — see NEUTRAL. */
@@ -362,7 +365,10 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}): Evaluat
   if (powerRelevant) {
     if (analysisFailed) power = -5;
     else if (toolsAvailable && toolSucceeded) power = 7;
-    else if (toolsAvailable) power = 3;
+    // A skill she tried that did not work (NAV-155). It wears her down rather than resetting
+    // her: one stumble after things went well leaves her able, and repeated failures take her
+    // Power low, which is where her frustration comes from.
+    else if (toolsAvailable) power -= FAILED_SKILL_COST;
     else power = -6;
     power = clamp(power, DIMENSION_MIN, DIMENSION_MAX);
     powerScore = power;
