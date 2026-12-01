@@ -80,7 +80,7 @@ describe('one exchange over HTTP and the core socket', () => {
       createProvider,
       registry: new ToolRegistry(),
       emotion,
-      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+      memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
     });
     const core: CoreServer = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
 

@@ -24,7 +24,8 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
-import { summariseSession } from '../agent/summary.js';
+import { nudgeSession, summariseSession } from '../agent/summary.js';
+import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
 import { cutPoint, overContext } from '../shared/history.js';
 import type { Provider } from '../agent/client.js';
@@ -44,6 +45,16 @@ import {
   type Sentiment,
   type TurnOutcome,
 } from '../shared/emotion.js';
+
+/** How much of what a look read goes into the transcript. Enough to find it by, not the whole screen. */
+const LOOK_CHARS = 300;
+
+/** A tool call as one transcript line: its name and how it ended, and what a look read (NAV-160). */
+export function toolLine(name: string, ok: boolean, content: string): string {
+  if (!ok) return `(${name}: ${content.replace(/^FAILED:\s*/, 'failed: ').replace(/\s+/g, ' ').trim()})`;
+  const read = name === 'look' ? content.replace(/^DONE\.\s*/, '').replace(/\s+/g, ' ').trim().slice(0, LOOK_CHARS) : '';
+  return read === '' ? `(${name}: done)` : `(${name}: done) ${read}`;
+}
 
 export type ChatEvent =
   | { type: 'provider'; model: string; remote: boolean }
@@ -111,21 +122,23 @@ export interface EmotionStore {
 }
 
 /**
- * The slice of the memory store a conversation needs (NAV-93).
+ * The slice of the memory store a conversation needs (NAV-93, NAV-171).
  *
- * Retrieval happens here rather than as a tool: a model that had to decide to look something up
- * would have to already know it was there, and on a 3B model it would cost a round trip before
- * an answer that should have been immediate.
+ * Nothing is retrieved per message any more. What she knows of them is a snapshot read once when
+ * a session opens and held, byte for byte, until it ends, which is what lets the provider keep the
+ * prompt cached; the past is searched by her own `recall` tool when she decides to look.
  */
 export interface MemoryStore {
-  /** Everything to inject for this message, already inside its token budget. */
-  recall(query: string): { lines: string[]; used: string[] };
-  /** Marks the retrieved episodes, which is what decay and promotion read. */
-  used(ids: readonly string[]): void;
+  /** Her facts and preferences as they stand, rendered for the system prompt. Read once a session. */
+  snapshot(): string;
   /** Stores a session summary as an episode. Called when a conversation ends. */
   episode(text: string): void;
   /** Records something the user approved or pushed back on (NAV-101). */
   prefer(text: string, liked: boolean): void;
+  /** Keeps a finished session's transcript, where `recall` can find it (NAV-171). */
+  session?(lines: readonly string[]): void;
+  /** Applies what the end-of-session nudge chose to keep, through the same path as her tool. */
+  write?(write: MemoryWrite): void;
 }
 
 export interface ConversationDeps {
@@ -161,14 +174,22 @@ export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
   send(text: string, images?: readonly SendImage[]): Promise<void>;
   /**
-   * Ends the session: summarises what was discussed and stores it as an episode (NAV-93).
+   * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
+   * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
+   * (NAV-171). The next session reads her memory afresh.
    *
-   * Called when the chat window closes and on quit. It is the only model call in the app nobody
+   * Called when the chat window closes and on quit. These are the only model calls in the app nobody
    * is waiting for, which is what makes a summary affordable on a local model at all — and it
    * never throws, because a session that could not be summarised is one that is not remembered
    * rather than one that fails.
    */
   endSession(): Promise<void>;
+  /**
+   * Her memory as this session's system prompt carries it (NAV-171): read from the store the first
+   * time it is asked for in a session and the same string until `endSession`. The warm-up asks
+   * for it too, so it warms the prefix the turns will send.
+   */
+  snapshot(): string;
   /** Stops the turn in flight. Harmless when there is none. */
   cancel(): void;
   busy(): boolean;
@@ -253,30 +274,51 @@ export function createConversation(deps: ConversationDeps): Conversation {
    */
   let ledger: SkillUse[] | undefined;
 
+  /** This session's memory snapshot, once read (NAV-171). Cleared when the session ends. */
+  let frozen: string | undefined;
+  const snapshot = (): string => (frozen ??= deps.memory?.snapshot() ?? '');
+
+  /**
+   * The whole session as it happened, for `recall` (NAV-171): what they said, what she said, which
+   * skills ran and how, and what a look read. Not trimmed with history; kept until the session ends.
+   */
+  const log: string[] = [];
+
   return {
     busy: () => inFlight !== null,
     history: () => messages,
+    snapshot,
 
     async endSession() {
-      if (deps.memory === undefined || messages.length === summarised) return;
-      summarised = messages.length;
-
-      const settings = deps.settings();
-      let provider: Provider;
       try {
-        provider = deps.createProvider(settings);
-      } catch {
-        // No provider means no summary. Nothing to unwind and nothing to tell the user: they
-        // did not ask for this and are not waiting for it.
-        return;
-      }
+        if (deps.memory === undefined) return;
+        // First, and needing no model: a session whose summary times out is still findable.
+        if (log.length > 0) deps.memory.session?.(log.splice(0));
+        if (messages.length === summarised) return;
+        summarised = messages.length;
 
-      const text = await summariseSession({
-        provider,
-        model: settings.sentimentModel === '' ? provider.model : settings.sentimentModel,
-        messages,
-      });
-      if (text !== '') deps.memory.episode(text);
+        const settings = deps.settings();
+        let provider: Provider;
+        try {
+          provider = deps.createProvider(settings);
+        } catch {
+          // No provider means no summary. Nothing to unwind and nothing to tell the user: they
+          // did not ask for this and are not waiting for it.
+          return;
+        }
+
+        const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+        const text = await summariseSession({ provider, model, messages });
+        if (text !== '') deps.memory.episode(text);
+
+        // She remembers by default (NAV-171): one more question nobody is waiting for.
+        const write = deps.memory.write;
+        if (write) {
+          for (const w of await nudgeSession({ provider, model, messages, memory: deps.memory.snapshot() })) write(w);
+        }
+      } finally {
+        frozen = undefined;
+      }
     },
 
     describeState() {
@@ -315,9 +357,6 @@ export function createConversation(deps: ConversationDeps): Conversation {
       deps.onSend?.();
 
       const settings = deps.settings();
-
-      // Before the provider, so that a turn which cannot reach a model has still cost nothing.
-      const recalled = deps.memory?.recall(asked) ?? { lines: [], used: [] };
 
       let provider: Provider;
       try {
@@ -362,6 +401,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       let promptTokens: number | undefined;
       // Set once there is a reply to keep, which is when history may be cut.
       let replied = false;
+      // This exchange for the session transcript, kept only if it happened (NAV-171).
+      const said: string[] = [`User: ${asked}${images.length > 0 ? ' [image]' : ''}`];
 
       try {
         const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
@@ -382,7 +423,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           contexts,
           emotion: pre.state,
           ...(lastTurn ? { lastTurn } : {}),
-          ...(recalled.lines.length > 0 ? { memory: recalled.lines } : {}),
+          ...(deps.memory ? { memory: snapshot() } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
@@ -400,11 +441,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
               uses.push({ tool: name, ok, ...(!ok && reason ? { reason } : {}) });
               deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
             },
+            onToolResult: (name, ok, content) => { said.push(toolLine(name, ok, content)); },
             onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
           },
         });
 
         if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
+        if (result.text !== '') said.push(`Navi: ${result.text}`);
 
         lastShape = {
           tools: toolsUsed,
@@ -414,10 +457,6 @@ export function createConversation(deps: ConversationDeps): Conversation {
           hedged: containsHedging(result.text),
           words: wordsIn(result.text),
         };
-
-        // Marked after the turn rather than at retrieval: an episode that was recalled for a
-        // turn that then failed was not, in any useful sense, used.
-        if (recalled.used.length > 0) deps.memory?.used(recalled.used);
 
         const post = deps.emotion.record({
           ...result.outcome,
@@ -445,6 +484,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           // what is on screen. The turn is not scored: its outcome would be a reading of an
           // interruption, not of how she did.
           if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
+          if (streamed !== '') said.push(`Navi: ${streamed}`);
           deps.emit({ type: 'done', text: streamed, cancelled: true });
           replied = true;
         } else {
@@ -458,6 +498,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // After the reply, never before the next request: the slow read a cut costs is then paid
         // while nobody is waiting.
         const cut = replied && trim(overContext(promptTokens, settings.ollamaContext));
+        if (replied && deps.memory) {
+          log.push(...said);
+          if (log.length > MAX_SESSION_LINES) log.splice(0, log.length - MAX_SESSION_LINES);
+        }
         inFlight = null;
         if (cut) deps.onTrim?.();
       }

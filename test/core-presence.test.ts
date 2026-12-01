@@ -63,7 +63,7 @@ function build() {
     createProvider: () => { throw new Error('no provider'); },
     registry: { schemas: () => [], run: () => { throw new Error('no tools'); } } as never,
     emotion: createEmotionStore(dir),
-    memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+    memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
     presence,
     onClearLogs: () => { calendar.clear(); },
     query: createQueries({

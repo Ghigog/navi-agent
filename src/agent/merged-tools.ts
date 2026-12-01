@@ -1,5 +1,5 @@
 /**
- * The tools the model chooses among (NAV-154, reshaped by NAV-173): eight, each doing one thing.
+ * The tools the model chooses among (NAV-154, reshaped by NAV-173, NAV-171): ten, each doing one thing.
  *
  * NAV-154 merged eleven tools into seven, two of them multi-action (`notes { action }`,
  * `remember { kind }`). On `gemma4:e2b` those two were almost never called: she answered "write
@@ -25,7 +25,14 @@
  * | set_reminder { stop }                       | remove_reminder   | { id: stop }               |
  * | save_memory { text }                        | remember          | { fact: text }             |
  * | save_memory { text, liked }                 | note_preference   | { about: text, liked }     |
+ * | save_memory { …, replaces }                 | the same, with    | { …, replaces }            |
+ * | forget_memory { id }                        | forget_memory     | { id }                     |
+ * | recall { query }                            | recall            | { query }                  |
  * | point_to, guide_through, act_on_ui          | the same name     | the same args              |
+ *
+ * NAV-171 adds replace, remove and search to memory as the smallest flat shapes, after NAV-173
+ * found `remember { action, kind }` was almost never called: replace is one optional field on the
+ * tool she already calls, and remove and search are tools of their own. Ten is the ceiling.
  *
  * What comes back is the old tool's result, with any old tool name in its text rewritten to the
  * new spelling, so a result never tells the model to call a tool it was not given.
@@ -41,9 +48,9 @@ export interface Route {
   args: Record<string, unknown>;
 }
 
-/** The eight model-facing names, in the order they are registered. */
+/** The ten model-facing names, in the order they are registered. */
 export const MODEL_TOOLS = [
-  'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'guide_through', 'act_on_ui',
+  'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'guide_through', 'act_on_ui',
 ] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
@@ -65,6 +72,8 @@ export const ROUTES_TO: Record<ModelTool, readonly string[]> = {
   find_notes: ['list_notes'],
   set_reminder: ['set_reminder', 'remove_reminder'],
   save_memory: ['remember', 'note_preference'],
+  forget_memory: ['forget_memory'],
+  recall: ['recall'],
   guide_through: ['guide_through'],
   act_on_ui: ['act_on_ui'],
 };
@@ -189,11 +198,21 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       // schema should still have its words kept.
       const said = text(args['text']) ?? text(args['fact']) ?? text(args['about']) ?? '';
       const liked = likedOf(args['liked']);
-      if (liked !== undefined || args['kind'] === 'preference') {
-        return { tool: 'note_preference', args: { about: said, liked: liked ?? true } };
+      const replaces = text(args['replaces']);
+      if (replaces !== undefined && liked === undefined && /^\W*p/i.test(replaces)) {
+        // Changing a preference without saying which side: it stays on the side it was (NAV-171).
+        return { tool: 'note_preference', args: { about: said, replaces } };
       }
-      return { tool: 'remember', args: { fact: said } };
+      const also = replaces === undefined ? {} : { replaces };
+      if (liked !== undefined || args['kind'] === 'preference') {
+        return { tool: 'note_preference', args: { about: said, liked: liked ?? true, ...also } };
+      }
+      return { tool: 'remember', args: { fact: said, ...also } };
     }
+    case 'forget_memory':
+      return { tool: 'forget_memory', args: { id: text(args['id']) ?? '' } };
+    case 'recall':
+      return { tool: 'recall', args: { query: text(args['query']) ?? '' } };
     case 'point_to':
     case 'guide_through':
     case 'act_on_ui':
@@ -212,6 +231,7 @@ export function changes(name: string, _args: Record<string, unknown>): boolean {
     case 'save_note':
     case 'set_reminder':
     case 'save_memory':
+    case 'forget_memory':
     case 'act_on_ui':
       return true;
     default:
@@ -269,7 +289,18 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     parameters: obj({
       text: str('One short sentence, e.g. "Their sister is Maya."'),
       liked: { type: 'boolean', description: 'Only for feedback on you: true if they liked it.' },
+      replaces: str('Only to update one already in your memory: its id.'),
     }, ['text']),
+  },
+  forget_memory: {
+    name: 'forget_memory',
+    description: 'Forget one thing in your memory of them, when they ask or it is no longer true.',
+    parameters: obj({ id: str('Its id in your memory.') }, ['id']),
+  },
+  recall: {
+    name: 'recall',
+    description: 'Search your past conversations. Use when they mention something from before.',
+    parameters: obj({ query: str('Words to look for.') }, ['query']),
   },
   guide_through: {
     name: 'guide_through',

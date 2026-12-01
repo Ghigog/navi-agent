@@ -1,8 +1,8 @@
 /**
  * A conversation turn: assemble the prompt, record it for the inspector, run the loop.
  *
- * The system prompt is static (NAV-147). What is true only now — her mood, what she recalled,
- * the time, the cursor note — is rendered as a fenced block and prepended to the newest user
+ * The system prompt is static (NAV-147), her memory snapshot included (NAV-171). What is true only
+ * now — her mood, the time, the cursor note — is rendered as a fenced block and prepended to the newest user
  * message of the *model-facing* copy of the history. The caller's messages, which are the
  * transcript the user sees, are never touched; the block for each message is kept in a side
  * table (`TurnContexts`) so that later turns resend it byte for byte.
@@ -45,7 +45,11 @@ export interface TurnOptions {
    * captures up front.
    */
   cursorAnchored?: boolean;
-  memory?: readonly string[];
+  /**
+   * Her memory snapshot (NAV-171), frozen by the caller when the session opened. It goes into the
+   * system prompt, so it must be the same string on every turn of the session.
+   */
+  memory?: string;
   /**
    * The blocks already written for earlier messages in `messages`. Without one only this turn's
    * block reaches the model, which is right for a one-off turn and wrong for a conversation.
@@ -180,7 +184,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     .filter((_, i) => i !== asked)
     .map((m) => (typeof m.content === 'string' ? m.content : ''))
     .filter((c) => c !== '');
-  const recalled = [...history, ...(opts.memory ?? [])];
+  const recalled = [...history, ...(opts.memory ?? '').split('\n').filter((l) => l !== '')];
 
   const outcome: TurnOutcome = {
     // Relevance gating, emotions.md §4.1: a dimension the turn did not exercise must not move.

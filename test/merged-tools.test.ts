@@ -25,6 +25,7 @@ import { createEmotionStore } from '../src/core/stores/index.js';
 import { createGate } from '../src/main/gate.js';
 import { addNote, addReminder, deleteNote, EMPTY_NOTES, repeating, searchNotes, upcoming, type Notes } from '../src/shared/notes.js';
 import { decide, INITIAL_POLICY } from '../src/shared/policy.js';
+import { EMPTY, entries, entryId, recordEpisode, remember, type Memory } from '../src/shared/memory.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import type { CallFrame, CoreFrame, SurfaceFrame } from '../src/shared/protocol.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -66,8 +67,9 @@ function stand() {
 
   let notes: Notes = addReminder(addNote(EMPTY_NOTES, 'The SSE parser is flaky', [], NOW).store,
     'Water the plants', NOW + 3_600_000, NOW, { every: 'day', at: '09:00' }).store;
-  const facts: string[] = [];
-  const prefs: Array<[string, boolean]> = [];
+  // Memory with one fact to replace or forget, and one session summary to recall (NAV-171).
+  let memory: Memory = recordEpisode(remember(structuredClone(EMPTY), SEEDED_FACT, NOW), 'They planned the database migration.', NOW);
+  const access = { load: () => memory, save: (m: Memory) => { memory = m; }, now: () => NOW };
 
   const underlying: Tool[] = [
     ...screenTools.tools,
@@ -81,12 +83,17 @@ function stand() {
       repeating: () => repeating(notes),
       remove: (id) => { notes = deleteNote(notes, id); },
     }, () => NOW),
-    ...createMemoryTools({ remember: (t) => { facts.push(t); return t; }, prefer: (t, l) => { prefs.push([t, l]); } }),
+    ...createMemoryTools(access),
   ].map((t) => ({ schema: t.schema, run: (args) => { reached.push({ tool: t.schema.name, args }); return t.run(args); } }));
 
   const reminderId = repeating(notes)[0]!.id;
-  return { underlying, merged: mergeTools(underlying), reached, gate, notes: () => notes, facts, prefs, reminderId };
+  // What she knows, without the ids that come from a module-wide counter.
+  const known = () => ({ entries: entries(memory), episodes: memory.episodes.map((e) => [e.text, e.uses]) });
+  return { underlying, merged: mergeTools(underlying), reached, gate, notes: () => notes, known, reminderId };
 }
+
+const SEEDED_FACT = 'They live in Leeds.';
+const SEEDED = entryId('fact', SEEDED_FACT);
 
 type Row = [merged: string, mergedArgs: Record<string, unknown>, old: string, oldArgs: Record<string, unknown>];
 
@@ -105,6 +112,9 @@ const ROWS: Row[] = [
   ['set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }, 'set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }],
   ['save_memory', { text: 'They work on Navi.' }, 'remember', { fact: 'They work on Navi.' }],
   ['save_memory', { text: 'short answers', liked: true }, 'note_preference', { about: 'short answers', liked: true }],
+  ['save_memory', { text: 'They live in Bristol.', replaces: SEEDED }, 'remember', { fact: 'They live in Bristol.', replaces: SEEDED }],
+  ['forget_memory', { id: SEEDED }, 'forget_memory', { id: SEEDED }],
+  ['recall', { query: 'the migration' }, 'recall', { query: 'the migration' }],
   ['guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }, 'guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }],
   ['act_on_ui', { op: 'click', handle: 'el_1' }, 'act_on_ui', { op: 'click', handle: 'el_1' }],
   ['act_on_ui', { op: 'type', text: 'hello' }, 'act_on_ui', { op: 'type', text: 'hello' }],
@@ -165,7 +175,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
     const changed = ROWS.filter(([n, a]) => s.registry.changes(n, a)).map(([n]) => n);
     expect(changed).toEqual([
       'save_note', 'set_reminder', 'set_reminder', 'set_reminder', 'set_reminder',
-      'save_memory', 'save_memory', 'act_on_ui', 'act_on_ui', 'act_on_ui',
+      'save_memory', 'save_memory', 'save_memory', 'forget_memory', 'act_on_ui', 'act_on_ui', 'act_on_ui',
     ]);
   });
 });
@@ -189,7 +199,7 @@ describe('every merged action does what the old tool did', () => {
     // The same effect, and the same answer, spelled in the new names.
     // Note ids come from a module-wide counter, so each stand's are told apart only by number.
     expect(anonymous(viaMerged.notes())).toEqual(anonymous(viaOld.notes()));
-    expect([viaMerged.facts, viaMerged.prefs]).toEqual([viaOld.facts, viaOld.prefs]);
+    expect(viaMerged.known()).toEqual(viaOld.known());
     expect(anonymous(got)).toEqual(anonymous({ ...want, content: respell(want.content) }));
     expect(got.isError).toBeFalsy();
   });
@@ -199,7 +209,7 @@ describe('every merged action does what the old tool did', () => {
     for (const where of ['cursor', 'screen', 'window']) expect(covered).toContain(`look:${where}`);
     // Every old tool is reached by some row, so every route is checked against the old call.
     const reached = new Set(ROWS.map(([, , old]) => old));
-    for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference']) expect(reached).toContain(old);
+    for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference', 'forget_memory', 'recall']) expect(reached).toContain(old);
     for (const name of MODEL_TOOLS) expect(ROWS.some(([n]) => n === name)).toBe(true);
   });
 
@@ -214,9 +224,18 @@ describe('every merged action does what the old tool did', () => {
 });
 
 describe('the merged schemas', () => {
-  it('are eight, in order, over the full set of today\'s tools', () => {
+  it('are ten, in order, over the full set of today\'s tools', () => {
     expect(stand().merged.map((t) => t.schema.name)).toEqual([...MODEL_TOOLS]);
-    expect(MODEL_TOOLS).toEqual(['look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'guide_through', 'act_on_ui']);
+    expect(MODEL_TOOLS).toEqual([
+      'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'guide_through', 'act_on_ui',
+    ]);
+  });
+
+  it('give memory flat arguments, no action or kind switch (NAV-173, NAV-171)', () => {
+    const props = (name: string) => Object.keys(stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties);
+    expect(props('save_memory')).toEqual(['text', 'liked', 'replaces']);
+    expect(props('forget_memory')).toEqual(['id']);
+    expect(props('recall')).toEqual(['query']);
   });
 
   it('use an enum for every closed choice', () => {
@@ -244,7 +263,7 @@ describe('the merged schemas', () => {
     const s = stand();
     expect(s.underlying.map((t) => t.schema.name)).toEqual([
       'look_at_screen', 'look_near_cursor', 'point_to', 'guide_through', 'observe_ui', 'act_on_ui',
-      'save_note', 'set_reminder', 'list_notes', 'remove_reminder', 'remember', 'note_preference',
+      'save_note', 'set_reminder', 'list_notes', 'remove_reminder', 'remember', 'note_preference', 'forget_memory', 'recall',
     ]);
     expect(s.underlying.find((t) => t.schema.name === 'act_on_ui')!.schema.parameters.properties['op'])
       .not.toHaveProperty('enum');
@@ -258,6 +277,13 @@ describe('routing', () => {
     expect(await run('look', {})).toMatchObject({ isError: true, content: expect.stringMatching(/"cursor", "screen", "window"/) });
     expect(await run('set_reminder', { when: 'tomorrow' })).toMatchObject({ isError: true, content: 'the "text" field is missing' });
     expect(s.reached).toEqual([]);
+  });
+
+  it('keeps a replaced preference on its side when she does not say which (NAV-171)', () => {
+    expect(route('save_memory', { text: 'no emoji at all', replaces: 'p1a2' })).toEqual({ tool: 'note_preference', args: { about: 'no emoji at all', replaces: 'p1a2' } });
+    expect(route('save_memory', { text: 'x', replaces: 'f1a2' })).toEqual({ tool: 'remember', args: { fact: 'x', replaces: 'f1a2' } });
+    expect(route('forget_memory', { id: ' f1a2 ' })).toEqual({ tool: 'forget_memory', args: { id: 'f1a2' } });
+    expect(route('recall', { query: 'migration' })).toEqual({ tool: 'recall', args: { query: 'migration' } });
   });
 
   it('takes the old field names for save_memory, since a model may half-remember them', () => {
@@ -325,11 +351,11 @@ describe('in core, as registered on desktop', () => {
       createProvider: () => { throw new Error('no model in this test'); },
       registry,
       emotion: createEmotionStore(dir),
-      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+      memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
     });
     const builtIn: Tool[] = [
       ...createNoteTools({ save: () => { throw new Error(); }, remind: () => { throw new Error(); }, search: () => [], upcoming: () => [], repeating: () => [], remove: () => {} }),
-      ...createMemoryTools({ remember: (t) => t, prefer: () => {} }),
+      ...createMemoryTools({ load: () => structuredClone(EMPTY), save: () => {} }),
       ...DESKTOP_TOOLS.map(({ schema, needs }) => runtime.routedTool(schema, needs)),
     ];
     for (const tool of mergeTools(builtIn)) registry.register(tool);

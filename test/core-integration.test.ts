@@ -102,7 +102,7 @@ async function startCore(seed?: (dir: string) => void): Promise<{ emotion: Retur
     registry,
     emotion,
     query: createQueries({ memory: createMemoryStore(dir), notes: createNotesStore(dir), emotion }),
-    memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+    memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
   });
   for (const { schema, needs } of DESKTOP_TOOLS) registry.register(runtime.routedTool(schema, needs));
   server = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });

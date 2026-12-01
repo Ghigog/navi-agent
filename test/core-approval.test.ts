@@ -43,7 +43,7 @@ function setup(): { runtime: Runtime; a: ReturnType<typeof fakeSurface>; b: Retu
     createProvider: () => { throw new Error('no provider'); },
     registry: { schemas: () => [], run: () => { throw new Error('no tools'); } } as never,
     emotion: createEmotionStore(mkdtempSync(join(tmpdir(), 'navi-approval-'))),
-    memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+    memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
   });
   const a = fakeSurface('a');
   const b = fakeSurface('b');

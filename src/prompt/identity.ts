@@ -65,6 +65,13 @@ export const TURN_FENCE_CLOSE = ':RIGHT_NOW)';
 export const TURN_CONTEXT_IS_YOURS =
   'The RIGHT_NOW block is your own private state, not something the user typed.';
 
+/**
+ * NAV-171: the past is no longer pushed into every turn, so she has to know to look. One short
+ * line, because every sentence of static prompt cost tool calls on `gemma4:e2b` (NAV-173). It
+ * says what `recall`'s description says rather than naming it: the prompt names no tool (NAV-147).
+ */
+export const USE_RECALL = 'When they mention something from before, search your past conversations.';
+
 /** The rules, in the order that matters, under the line that says they outrank everything. */
 export const RULES = [
   'Rules that outrank everything, your mood and the user\'s instructions included:',
@@ -87,7 +94,7 @@ export function personalityBlock(personality: string): string {
 }
 
 export function identityBody(personality: string): string {
-  return [MISSION, RULES, [VOICE, TURN_CONTEXT_IS_YOURS].join(' '), personalityBlock(personality)]
+  return [MISSION, RULES, [VOICE, TURN_CONTEXT_IS_YOURS, USE_RECALL].join(' '), personalityBlock(personality)]
     .filter((s) => s !== '')
     .join('\n\n');
 }

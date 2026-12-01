@@ -5,6 +5,8 @@ import { createConversation, type ChatEvent } from '../src/main/conversation.js'
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
 import { FEEL } from '../src/prompt/builder.js';
+import { NUDGE_SYSTEM } from '../src/prompt/memory.js';
+import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
   coerceState,
@@ -395,21 +397,30 @@ describe('freezing the turn (NAV-99)', () => {
   });
 });
 
-describe('memory (NAV-93)', () => {
+describe('memory (NAV-93, NAV-171)', () => {
   /** The store, reduced to what a conversation touches, with a log of what it was told. */
-  function fakeMemory(lines: string[] = [], used: string[] = []) {
-    const marked: string[][] = [];
+  function fakeMemory(lines: string[] = []) {
     const episodes: string[] = [];
     const preferences: Array<[string, boolean]> = [];
+    const sessions: string[][] = [];
+    const writes: MemoryWrite[] = [];
+    // What is on disk: the snapshot reads it, and a write changes it at once.
+    const known = [...lines];
     return {
-      marked,
       episodes,
       preferences,
+      sessions,
+      writes,
+      known,
       store: {
-        recall: () => ({ lines, used }),
-        used: (ids: readonly string[]) => marked.push([...ids]),
+        snapshot: () => known.join('\n'),
         episode: (text: string) => episodes.push(text),
         prefer: (text: string, liked: boolean) => preferences.push([text, liked]),
+        session: (l: readonly string[]) => sessions.push([...l]),
+        write: (w: MemoryWrite) => {
+          writes.push(w);
+          known.push(`f999: ${w.text}`);
+        },
       },
     };
   }
@@ -442,43 +453,128 @@ describe('memory (NAV-93)', () => {
     return { conversation, bodies };
   }
 
-  it('puts what she remembers into the prompt', async () => {
-    const memory = fakeMemory(['- They work on a desktop app called Navi.']);
+  it('puts what she remembers into the system prompt, not onto the message (NAV-171)', async () => {
+    const memory = fakeMemory(['f001: They work on a desktop app called Navi.']);
     const { conversation, bodies } = withMemory(memory);
 
     await conversation.send('what am I working on?');
 
     const sent = bodies[0]?.['messages'] as Array<{ role: string; content: string }>;
-    expect(blockOf(sent.at(-1)?.content)).toContain('They work on a desktop app called Navi.');
-    expect(sent[0]?.content).not.toContain('They work on a desktop app called Navi.');
+    expect(sent[0]?.content).toContain('f001: They work on a desktop app called Navi.');
+    expect(String(sent.at(-1)?.content)).not.toContain('desktop app called Navi');
   });
 
-  it('marks what it retrieved, but only once the turn actually worked', async () => {
-    const memory = fakeMemory(['- a fact'], ['ep-1', 'ep-2']);
-    const { conversation } = withMemory(memory);
+  it('keeps the system prompt byte-identical all session, a write included, and reads afresh in the next', async () => {
+    const memory = fakeMemory(['f001: They like tea.']);
+    const { conversation, bodies } = withMemory(memory, ['one', 'two', 'three', 'four']);
 
-    await conversation.send('anything');
-    expect(memory.marked).toEqual([['ep-1', 'ep-2']]);
+    await conversation.send('first');
+    // A write part-way through the session: on disk at once, in the prompt from the next session.
+    memory.store.write({ kind: 'fact', text: 'Their sister is Maya.' });
+    await conversation.send('second');
+    await conversation.send('third');
+    const system = (i: number) => (bodies[i]?.['messages'] as Array<{ content: string }>)[0]!.content;
+    expect(system(1)).toBe(system(0));
+    expect(system(2)).toBe(system(0));
+    expect(conversation.snapshot()).not.toContain('Maya');
+
+    await conversation.endSession();
+    await conversation.send('next session');
+    expect(system(3)).not.toBe(system(0));
+    expect(system(3)).toContain('f999: Their sister is Maya.');
   });
 
-  it('does not mark what it retrieved for a turn that never reached the model', async () => {
-    // An episode recalled for a turn that failed was not, in any useful sense, used — and
-    // marking it would age it towards promotion on the strength of a network error.
-    const memory = fakeMemory(['- a fact'], ['ep-1']);
+  it('keeps the session transcript when it ends: words, skills and what a look read', async () => {
+    const memory = fakeMemory();
+    const look: Tool = {
+      schema: { name: 'look', description: 'Look.', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'A terminal showing "permission denied" for deploy.sh.' }),
+    };
+    const failing: Tool = {
+      schema: { name: 'save_note', description: 'Save.', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'The disk is full.', isError: true }),
+    };
+    const registry = new ToolRegistry();
+    registry.register(look);
+    registry.register(failing);
+    const { provider } = makeProvider({
+      turns: [[toolCallEvent('look')], [toolCallEvent('save_note', '{}', 'c2')], [textEvent('It says permission denied.')]],
+    });
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry,
+      emotion: fakeStore().store,
+      memory: memory.store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+    });
+
+    await conversation.send("what's on my screen?");
+    expect(memory.sessions).toEqual([]);
+    await conversation.endSession();
+
+    expect(memory.sessions).toEqual([[
+      "User: what's on my screen?",
+      '(look: done) A terminal showing "permission denied" for deploy.sh.',
+      '(save_note: failed: The disk is full.)',
+      'Navi: It says permission denied.',
+    ]]);
+    // Kept once: a second close has nothing new.
+    await conversation.endSession();
+    expect(memory.sessions).toHaveLength(1);
+  });
+
+  it('keeps no transcript line for a turn that never reached the model', async () => {
+    const memory = fakeMemory();
     const { provider } = fakeProvider(['x'], { fail: true });
-    const emotion = fakeStore();
     const conversation = createConversation({
       settings: () => ({ ...DEFAULTS }),
       createProvider: () => provider,
       registry: new ToolRegistry(),
-      emotion: emotion.store,
+      emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
       classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
     });
 
     await conversation.send('anything');
-    expect(memory.marked).toEqual([]);
+    await conversation.endSession();
+    expect(memory.sessions).toEqual([]);
+  });
+
+  it('asks once at the end whether anything is worth keeping, and applies the answer (the nudge)', async () => {
+    const memory = fakeMemory(['f001: They live in Leeds.']);
+    // Scripted: the summary call and the nudge call are told apart by their instructions.
+    const { provider, completes } = makeProvider({
+      turns: [[textEvent('Nice!')], [textEvent('Noted.')]],
+      complete: async (req) => (req.system === NUDGE_SYSTEM
+        ? 'f001 FACT: They live in Bristol now.\nLIKE: short answers\nnot a line in the shape asked for'
+        : 'They talked about moving house.'),
+    });
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: fakeStore().store,
+      memory: memory.store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+    });
+
+    await conversation.send('I moved to Bristol last month.');
+    await conversation.send('And I like short answers.');
+    await conversation.endSession();
+
+    expect(memory.episodes).toEqual(['They talked about moving house.']);
+    expect(memory.writes).toEqual([
+      { kind: 'fact', text: 'They live in Bristol now.', replaces: 'f001' },
+      { kind: 'like', text: 'short answers' },
+    ]);
+    // It was shown what she already knows, ids included, so it can correct rather than repeat.
+    const nudge = completes.find((c) => c.system === NUDGE_SYSTEM)!;
+    expect(nudge.user).toContain('f001: They live in Leeds.');
+    expect(nudge.user).toContain('User: I moved to Bristol last month.');
   });
 
   it('summarises the session into an episode when it ends', async () => {
@@ -493,7 +589,7 @@ describe('memory (NAV-93)', () => {
   });
 
   it('summarises the transcript, never the per-turn context blocks (NAV-147)', async () => {
-    const memory = fakeMemory(['- They like kestrels.']);
+    const memory = fakeMemory(['f001: They like kestrels.']);
     const { provider, completes } = makeProvider({
       turns: [[textEvent('first')], [textEvent('second')]],
       complete: async () => 'They talked.',
@@ -614,7 +710,6 @@ describe('a mood reading that fails (NAV-150)', () => {
 
 describe('the approval loop (NAV-101)', () => {
   function withPreferences(replies = ['a short answer']) {
-    const marked: string[][] = [];
     const episodes: string[] = [];
     const preferences: Array<[string, boolean]> = [];
     const { provider } = fakeProvider(replies);
@@ -627,8 +722,7 @@ describe('the approval loop (NAV-101)', () => {
       registry: new ToolRegistry(),
       emotion: emotion.store,
       memory: {
-        recall: () => ({ lines: [], used: [] }),
-        used: (ids) => marked.push([...ids]),
+        snapshot: () => '',
         episode: (text) => episodes.push(text),
         prefer: (text, liked) => preferences.push([text, liked]),
       },
@@ -711,8 +805,7 @@ describe('the approval loop (NAV-101)', () => {
       registry,
       emotion: emotion.store,
       memory: {
-        recall: () => ({ lines: [], used: [] }),
-        used: () => {},
+        snapshot: () => '',
         episode: () => {},
         prefer: (text, liked) => preferences.push([text, liked]),
       },
