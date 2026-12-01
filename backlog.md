@@ -2786,6 +2786,8 @@ after every one of them.
 | 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past — **done** | 147 | 156–165 |
 | 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
 | 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) — **done** | 153, 171 | 166 |
+| 20c | **NAV-175** | The mood read also says what they are asking for (**needs a Mac with Ollama**) | 174 | 176 |
+| 20d | **NAV-176** | She shines one colour when she uses a skill | 155 | 175 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped — **done** | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
@@ -3675,6 +3677,63 @@ NAV-173 was.
 
 **Acceptance Criteria:**
 - [ ] Before and after results committed under `eval/results/`, with each cause named.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-175: The mood read also says what they are asking for (Backlog — needs a Mac with Ollama)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to use the skill my message calls for, including the rarer ones
+- **So that:** "forget about Biscuit" forgets, and a several-step request becomes a goal
+
+**Context:** Owner decision, 2026-12-01, after NAV-173, 153 and 174: `gemma4:e2b` calls a skill
+when the cue is plain and common and skips the rarer ones (forget, replace, recall, a goal), and
+no wording or other model that fits 16 GB fixed it. The read that already runs before every reply
+(`src/agent/sentiment.ts`) gains a second answer from a closed list: what the message asks for.
+The reply is then steered to that one skill. This is not the removed router: no extra call.
+
+**Requirements:**
+- The closed list covers: chatting; save a note; find a note; set or stop a reminder; remember;
+  forget; replace something remembered; look something up from before; look at the screen; point
+  or act on screen; several steps (a goal); a connector.
+- Two ways to steer, chosen by measurement: a one-line cue in the per-turn block with every skill
+  still offered (the cached prefix is untouched), or offering only the matching skill (the prompt
+  is re-read from the tools on, measured at 2–3.5 s). Speed matters less than truth, but say what
+  each costs.
+- A wrong or missing answer must not leave her worse off than today.
+- The mood answer itself must not get worse; measure it.
+- "Chatting" must not push her to call anything.
+
+**Acceptance Criteria:**
+- [ ] On the harness, two full runs: the memory cases miss at most one, at least three of four
+      goal cases pass, no fabricated memory, false calls at most 1 of 20, nothing passing today
+      regresses.
+- [ ] Warm first word and the read's own time, before and after.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-176: She shines one colour when she uses a skill (Backlog)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to shine a particular colour whenever she really uses a skill
+- **So that:** I can tell at a glance whether she did something or is only talking
+
+**Context:** Owner, 2026-12-01: "this is what tells the user whether navi actually DID something
+or if she is just talking." Today only `act_on_ui` lights her (the amber ring, from the gate).
+Notes, reminders, memory, looking, goals and connectors run with no light.
+
+**Requirements:**
+- The light is driven by the skill actually running (the loop's tool start and result, the same
+  truth as NAV-155's `action` event), never by her words. A reply that only claims an action
+  shows no light.
+- One colour for "a skill is running or just ran", on every skill, held long enough to be seen
+  when the skill takes milliseconds. A skill that failed is visibly different from one that
+  worked.
+- It is distinct from the pale thinking light and from her mood tint, and it reaches every
+  surface that draws her (desktop, Android).
+- A skill refused before it ran (bad arguments, withheld) is not a use.
+
+**Acceptance Criteria:**
+- [ ] Each model-facing skill and `use_connector` produces the light; a turn with no skill never does.
+- [ ] Success and failure differ; the light clears by itself.
 - [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-166: Goals: the steps, and where she stopped (Done 2026-12-01)
