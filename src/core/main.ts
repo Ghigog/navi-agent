@@ -33,6 +33,8 @@ import {
 
 /** How long shutdown waits for the session summary before giving up on it. */
 export const SHUTDOWN_MS = 10_000;
+/** How long the first warm-up waits for MCP servers, whose tools are part of what it sends. */
+export const MCP_WARM_WAIT_MS = 5000;
 
 const log = (line: string): void => console.log(line);
 
@@ -116,6 +118,7 @@ async function main(): Promise<void> {
 
   runtime = createRuntime({
     presence,
+    log,
     onClearLogs: () => { calendarStore.clear(); },
     settings: settings.load,
     createProvider,
@@ -172,7 +175,8 @@ async function main(): Promise<void> {
   } else {
     log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');
   }
-  void mcp.sync(mcpStore.load());
+  const mcpWait = new Promise<void>((resolve) => setTimeout(resolve, MCP_WARM_WAIT_MS));
+  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => runtime.warmUp());
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {

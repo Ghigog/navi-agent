@@ -11,7 +11,7 @@
  * `overlay.ts`, `chat-window.ts` and `settings-window.ts`. Keep decisions out of here.
  */
 
-import { app, clipboard, globalShortcut, ipcMain, Menu, screen, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,7 +42,7 @@ import { clear as clearCalendarCache, load as loadCalendarCache, save as saveCal
 import { clear as clearLeaveBy, load as loadLeaveBy, save as saveLeaveBy } from './leave-by-store.js';
 import { leaveByMessage, reconcileLeaveByNotes } from '../shared/leave-by.js';
 import type { DecisionEntry, OutcomeLog } from '../shared/outcome-log.js';
-import type { RemarkFrame } from '../shared/protocol.js';
+import type { RemarkFrame, WakeArgs } from '../shared/protocol.js';
 import { createReminders, type Reminders } from './reminders.js';
 import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
@@ -149,6 +149,11 @@ function sendModelSettings(s: Settings): void {
   }).catch(() => undefined);
 }
 
+/** Core warms a local model after sleep, and when the chat opens after a long idle (NAV-151). */
+function sendWake(reason: WakeArgs['reason']): void {
+  void askCore('wake', { reason }).catch(() => undefined);
+}
+
 /** Core's decisions, in the shape the "what Navi sees" panel renders. */
 function toJudgement(d: DecisionEntry): JudgementLogEntry {
   return {
@@ -202,6 +207,7 @@ app.whenReady().then(() => {
   chat = createChatWindow({
     onVisibility: (open) => {
       follow?.setPaused('chat', open);
+      if (open) sendWake('chat');
     },
   });
   // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
@@ -782,6 +788,8 @@ app.whenReady().then(() => {
 
   // No setup nags on her own (no weekly "connect your calendar" or "add a cloud key" bubble):
   // what she is missing is something she says when asked, not how she opens.
+
+  powerMonitor.on('resume', () => sendWake('resume'));
 
   // The overlay is the app. It has no frame and cannot be closed by hand, but if it ever goes
   // away the hidden windows must not keep the process alive with nothing on screen.
