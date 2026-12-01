@@ -11,6 +11,10 @@
  * the user that granting the permission did not work.
  */
 
+import {
+  BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainStatement, describeBrainCheck, MOVING_COPY, seenValue,
+  type BrainCheckResult, type BrainFacts,
+} from '../shared/brain.js';
 import { providerById } from '../shared/providers.js';
 import {
   blockers,
@@ -31,6 +35,8 @@ declare global {
       request(kind: string): Promise<PermissionState>;
       open(url: string): Promise<void>;
       finish(): void;
+      brainCheck(): Promise<BrainCheckResult>;
+      brainFacts(): Promise<BrainFacts>;
     };
   }
 }
@@ -224,8 +230,77 @@ chooseCloud.addEventListener('click', () => {
 $('ollama-link').addEventListener('click', () => {
   void window.naviOnboarding?.open('https://ollama.com/download');
 });
-$('finish').addEventListener('click', () => window.naviOnboarding?.finish());
+$('finish').addEventListener('click', () => {
+  // Reading the statement here is what makes it read: it is not announced again until it changes.
+  void (async () => {
+    const facts = await window.naviOnboarding?.brainFacts().catch(() => null);
+    if (facts) await window.naviOnboarding?.save({ seenLeaves: seenValue(facts) });
+    window.naviOnboarding?.finish();
+  })();
+});
 
 buildVendorPicker();
 void refresh();
 setInterval(() => void refresh(), POLL_MS);
+
+// Where her brain lives, and what leaves this computer (NAV-165). Its own functions and elements,
+// so the provider guide above is untouched.
+const brainButtons = [...document.querySelectorAll<HTMLButtonElement>('#brain-home button')];
+let brainPicking: 'here' | 'elsewhere' | null = null;
+
+$('brain-question').textContent = BRAIN_QUESTION;
+$('brain-moving').textContent = MOVING_COPY;
+for (const b of brainButtons) b.textContent = BRAIN_ANSWERS[b.dataset['home'] === 'elsewhere' ? 'elsewhere' : 'here'].title;
+
+async function renderBrain(): Promise<void> {
+  const facts = await window.naviOnboarding?.brainFacts().catch(() => null);
+  if (!facts) return;
+  const home = brainPicking ?? facts.home;
+  for (const b of brainButtons) b.setAttribute('aria-pressed', String(b.dataset['home'] === home));
+  $('brain-home-note').textContent = BRAIN_ANSWERS[home].detail;
+  $('brain-elsewhere').hidden = home !== 'elsewhere';
+  const statement = brainStatement(facts);
+  const list = $('keeps-list');
+  list.replaceChildren();
+  for (const line of [...statement.keeps, ...statement.leaves]) {
+    const item = document.createElement('li');
+    item.textContent = line.text;
+    list.append(item);
+  }
+  $('keeps-nothing').textContent = statement.nothingLeaves ?? '';
+}
+
+for (const b of brainButtons) {
+  b.addEventListener('click', () => {
+    if (b.dataset['home'] === 'here') {
+      brainPicking = null;
+      void window.naviOnboarding?.save(brainChoicePatch('here') ?? {}).then(renderBrain);
+    } else {
+      brainPicking = 'elsewhere';
+      void renderBrain();
+    }
+  });
+}
+
+$('brain-use').addEventListener('click', () => {
+  const patch = brainChoicePatch('elsewhere', $<HTMLInputElement>('brain-address').value, $<HTMLInputElement>('brain-token').value);
+  if (!patch) {
+    $('brain-check-note').textContent = 'That address does not look right. It starts with ws://.';
+    return;
+  }
+  $<HTMLInputElement>('brain-token').value = '';
+  brainPicking = null;
+  void window.naviOnboarding?.save(patch).then(renderBrain);
+});
+
+$('brain-check').addEventListener('click', async () => {
+  $('brain-check-note').textContent = 'Checking…';
+  try {
+    const result = await window.naviOnboarding?.brainCheck();
+    $('brain-check-note').textContent = result ? describeBrainCheck(result) : '';
+  } catch {
+    $('brain-check-note').textContent = 'She is not reachable from here yet.';
+  }
+});
+
+void renderBrain();

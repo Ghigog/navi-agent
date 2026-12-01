@@ -11,6 +11,7 @@
  * `overlay.ts`, `chat-window.ts` and `settings-window.ts`. Keep decisions out of here.
  */
 
+import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
 import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -568,6 +569,22 @@ app.whenReady().then(() => {
 
   ipcMain.on('settings:open', () => settings?.show());
   ipcMain.on('settings:close', () => settings?.hide());
+
+  // Where her brain lives (NAV-165): the speed check, and the facts the statement is built from.
+  ipcMain.handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
+  ipcMain.handle('brain:facts', async (): Promise<BrainFacts> => {
+    const s = load();
+    const [model, info] = await Promise.all([
+      askCore<ModelInfo>('model:info').catch(() => null),
+      askCore<{ telegram: boolean }>('brain:info').catch(() => null),
+    ]);
+    return {
+      home: brainHome(s.coreUrl),
+      // Settings are the fallback only for her own computer; a brain elsewhere that did not answer is unknown.
+      model: model ?? (brainHome(s.coreUrl) === 'here' ? modelInfoOf(s) : null),
+      telegram: info?.telegram === true,
+    };
+  });
 
   ipcMain.handle('mcp:list', () => askCore('mcp:list'));
   ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));

@@ -428,8 +428,20 @@
 
 <main>
   <div id="panel-settings">
-    <section>
+    <section id="model-section">
       <h2>Model</h2>
+      <div id="model-elsewhere" hidden>
+        <div class="field">
+          <label for="brain-provider">Provider</label>
+          <input type="text" id="brain-provider" readonly />
+        </div>
+        <div class="field">
+          <label for="brain-model">Model</label>
+          <input type="text" id="brain-model" readonly />
+          <p class="note" id="brain-model-note"></p>
+        </div>
+      </div>
+      <div id="model-editable">
       <div class="field">
         <label>Provider</label>
         <div>
@@ -485,26 +497,60 @@
         </p>
       </div>
 
+    </div>
     </section>
 
-    <section>
-      <h2>Navi's home</h2>
+    <section id="brain-section">
+      <h2 id="brain-question"></h2>
       <div class="field">
-        <label for="coreUrl">Address</label>
-        <input type="text" id="coreUrl" data-setting="coreUrl" spellcheck="false"
-               placeholder="ws://127.0.0.1:7420" />
-        <p class="note">
-          The navi-core she runs on: this machine's own, or one on your NUC or a server. Must
-          start with <code>ws://</code>. Takes effect the next time she starts.
-        </p>
+        <label>Answer</label>
+        <div>
+          <div class="segmented" id="brain-home">
+            <button type="button" data-home="here" aria-pressed="true"></button>
+            <button type="button" data-home="elsewhere" aria-pressed="false"></button>
+          </div>
+        </div>
+        <p class="note" id="brain-home-note"></p>
+      </div>
+      <div id="brain-elsewhere" hidden>
+        <div class="field">
+          <label for="coreUrl">Address</label>
+          <input type="text" id="coreUrl" data-setting="coreUrl" spellcheck="false"
+                 placeholder="ws://" />
+          <p class="note">
+            Where she lives, starting with <code>ws://</code>. Takes effect the next time she
+            starts.
+          </p>
+        </div>
+        <div class="field">
+          <label for="coreToken">Token</label>
+          <div class="row">
+            <input type="password" id="coreToken" spellcheck="false" />
+            <button class="plain" id="clear-core-token" type="button">Clear</button>
+          </div>
+          <p class="note" id="core-token-note"></p>
+        </div>
       </div>
       <div class="field">
-        <label for="coreToken">Token</label>
+        <label>Speed</label>
         <div class="row">
-          <input type="password" id="coreToken" spellcheck="false" />
-          <button class="plain" id="clear-core-token" type="button">Clear</button>
+          <button class="plain" id="brain-check" type="button">Check her home</button>
         </div>
-        <p class="note" id="core-token-note"></p>
+        <p class="note" id="brain-check-note"></p>
+      </div>
+      <p class="note" id="brain-moving"></p>
+    </section>
+
+    <section id="keeps-section">
+      <h2>What she keeps, and where it goes</h2>
+      <div id="keeps-new" class="field" hidden>
+        <p class="note" style="color: var(--bad)" id="keeps-new-note">This changed where what she keeps goes.</p>
+        <div class="row"><button class="plain" id="keeps-seen" type="button">Got it</button></div>
+      </div>
+      <ul class="note" id="keeps-list"></ul>
+      <p class="note" id="keeps-nothing"></p>
+      <div class="row">
+        <button class="plain" id="keeps-memory" type="button">See and delete what she remembers</button>
       </div>
     </section>
 

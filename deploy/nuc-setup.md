@@ -246,3 +246,21 @@ Last, `sudo reboot`, wait a minute, then `systemctl is-active navi-core` should 
 
 Then connect the desktop fairy to `ws://<the 100.x address>:7420` with your token. When it
 answers, navi-core is home.
+
+### Speed check
+
+Whether this computer can run her model fast enough to speak at a natural pace:
+
+```bash
+sudo -u navi env NAVI_DATA_DIR=/var/lib/navi npm run core -- --check
+```
+
+It sends one short fixed prompt, then prints the load time, the time to the first token and the
+tokens a second, and exits `0` when she is fast enough or `1` when not. Under 10 tokens a second
+is too slow to think here at speaking speed. With an online model configured it only checks that
+the model's host answers, and sends no prompt. The desktop's Settings runs the same check from
+"Check her home".
+
+What a home needs: a graphics chip, or a model small enough to run at 10 tokens a second on the
+processor alone. A home without either should use an online model; her model is set on the
+computer where she lives, and the desktop only shows it.
