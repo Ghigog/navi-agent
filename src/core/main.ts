@@ -96,10 +96,14 @@ async function main(): Promise<void> {
 
   // The manager needs the runtime's gate and the runtime needs the manager's queries: tie them late.
   let runtime!: ReturnType<typeof createRuntime>;
+  // The first sync is followed by the start-up warm-up below; a later one (an explicit change in
+  // Settings) changes the tool description, so it is followed by a warm-up of its own (NAV-162).
+  let started = false;
   const mcp = createMcpManager({
     registry,
     gate: { attempt: (action) => runtime.gate.attempt(action) },
     onStatus: (statuses) => runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) }),
+    onListChanged: () => { if (started) runtime.warmUp(); },
   });
 
   const presence = createPresence({
@@ -182,7 +186,7 @@ async function main(): Promise<void> {
     log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');
   }
   const mcpWait = new Promise<void>((resolve) => setTimeout(resolve, MCP_WARM_WAIT_MS));
-  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => runtime.warmUp());
+  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => { started = true; runtime.warmUp(); });
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {

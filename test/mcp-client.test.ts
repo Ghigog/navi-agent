@@ -67,14 +67,10 @@ describe('coerceMcpConfig', () => {
 });
 
 describe('mcp manager', () => {
-  it('registers namespaced tools with the server schemas and reports status', async () => {
+  it('registers one use_connector tool, whatever the servers have, and reports status', async () => {
     const { registry, manager, statuses } = setup();
     await manager.sync([cfg('files')]);
-    const schemas = registry.schemas();
-    expect(schemas.map((s) => s.name).sort()).toEqual(['files__read_file', 'files__write_file']);
-    const read = schemas.find((s) => s.name === 'files__read_file')!;
-    expect(read.description).toBe('Reads a file.');
-    expect(read.parameters.properties).toHaveProperty('path');
+    expect(registry.schemas().map((s) => s.name)).toEqual(['use_connector']);
     expect(manager.status()[0]?.text).toBe('connected (2 tools)');
     expect(statuses[0]).toBe('files:connecting');
   });
@@ -82,7 +78,7 @@ describe('mcp manager', () => {
   it('runs a read freely and fences the result', async () => {
     const { registry, manager, fake } = setup();
     await manager.sync([cfg('files')]);
-    const res = await registry.run('files__read_file', { path: 'a.txt' });
+    const res = await registry.run('use_connector', { server: 'files', tool: 'read_file', arguments: { path: 'a.txt' } });
     expect(res.isError).toBeFalsy();
     expect(res.content).toBe('DONE.\n<mcp_result server="files">\ncontents of a.txt\n</mcp_result>');
     expect(fake.calls).toEqual(['read_file']);
@@ -91,7 +87,7 @@ describe('mcp manager', () => {
   it('holds a write until approved, then runs it once', async () => {
     const { registry, manager, pending, fake } = setup();
     await manager.sync([cfg('files')]);
-    const run = registry.run('files__write_file', { path: 'a.txt' });
+    const run = registry.run('use_connector', { server: 'files', tool: 'write_file', arguments: { path: 'a.txt' } });
     await tick();
     expect(pending).toHaveLength(1);
     expect(fake.calls).toEqual([]);
@@ -104,7 +100,7 @@ describe('mcp manager', () => {
   it('never sends a denied write to the server', async () => {
     const { registry, manager, pending, fake } = setup();
     await manager.sync([cfg('files')]);
-    const run = registry.run('files__write_file', { path: 'a.txt' });
+    const run = registry.run('use_connector', { server: 'files', tool: 'write_file', arguments: { path: 'a.txt' } });
     await tick();
     pending[0]!(false);
     const res = await run;
@@ -113,16 +109,18 @@ describe('mcp manager', () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it('replaces tools on list_changed', async () => {
+  it('picks up a changed tool list for the listing, not for the registry', async () => {
     const { registry, manager, fake } = setup();
     await manager.sync([cfg('files')]);
+    const before = JSON.stringify(registry.schemas());
     fake.server.registerTool('stat_file', { description: 'Stats.', inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({ content: [] }));
     await tick();
     await tick();
-    expect(registry.schemas().map((s) => s.name)).toContain('files__stat_file');
+    expect(JSON.stringify(registry.schemas())).toBe(before);
+    expect((await registry.run('use_connector', { server: 'files' })).content).toContain('stat_file');
   });
 
-  it('removes tools when a server is disabled, and reports failed connects', async () => {
+  it('removes the tool when no server is left, and reports failed connects', async () => {
     const { registry, manager } = setup();
     await manager.sync([cfg('files'), cfg('ghost')]);
     expect(manager.status().find((s) => s.name === 'ghost')?.text).toBe('failed: no such server');
@@ -136,8 +134,9 @@ describe('a server that crashes mid-call', () => {
   it('fails that call and that server only', async () => {
     const { registry, manager } = setup();
     let t = 0;
+    const own = new ToolRegistry(); // one manager per registry: each owns use_connector
     const crashing = createMcpManager({
-      registry,
+      registry: own,
       gate: { attempt: async () => ({ proceed: true }) },
       now: () => t,
       connect: async (c) => {
@@ -148,16 +147,15 @@ describe('a server that crashes mid-call', () => {
     });
     await manager.sync([cfg('files')]);
     await crashing.sync([cfg('crashy')]);
-    expect(registry.schemas().map((s) => s.name)).toContain('crashy__crash');
+    expect(own.schemas().map((s) => s.name)).toEqual(['use_connector']);
 
-    const res = await registry.run('crashy__crash', {});
+    const res = await own.run('use_connector', { server: 'crashy', tool: 'crash', arguments: {} });
     expect(res.isError).toBe(true);
     expect(manager.status()[0]?.state).toBe('connected');
     const st = crashing.status()[0]!;
     expect(st.state).toBe('failed');
     expect(st.text).toMatch(/^failed: .+/);
-    expect(registry.schemas().map((s) => s.name).filter((n) => n.startsWith('crashy'))).toEqual([]);
-    expect((await registry.run('files__read_file', { path: 'x' })).content).toContain('contents of x');
+    expect((await registry.run('use_connector', { server: 'files', tool: 'read_file', arguments: { path: 'x' } })).content).toContain('contents of x');
 
     // Backoff: not relaunched at once, relaunched once a second has passed.
     await crashing.beginTurn();
