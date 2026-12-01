@@ -1,5 +1,7 @@
 # Node
 node_modules/
+# Without the slash too: agent worktrees symlink node_modules, and a symlink is a file to git.
+node_modules
 dist/
 
 # Swift package build artifacts (NAV-90). `bin/navi-helper` is the committed, built binary —
