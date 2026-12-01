@@ -8,7 +8,15 @@
  */
 
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
-import { CONFIDENCE_TONE, deriveConfidence, EMOTION_TONE, RELATIONSHIP_TONE } from '../shared/emotion.js';
+import {
+  CONFIDENCE_TONE,
+  deriveConfidence,
+  deriveEmotion,
+  EMOTION_TONE,
+  RELATIONSHIP_TONE,
+  type ConfidenceLevel,
+  type RelationshipLevel,
+} from '../shared/emotion.js';
 import { Layer, type PromptContext, type PromptSection, type ToolSchema } from './types.js';
 import type { EmotionSnapshot } from './types.js';
 
@@ -42,11 +50,34 @@ export function capabilitiesBody(tools: readonly ToolSchema[]): string {
 }
 
 /**
- * Layer 3 — the emotional half of the per-turn context.
+ * Layer 3 — the emotional half of the per-turn context (NAV-150).
  *
- * The label is always accompanied by its tone guidance. emotions.md §6.2 keeps that table for
- * a reason: a 3B model handed the bare word "boredom" will either ignore it or perform it,
- * and neither is what the state means.
+ * Only what is true of this moment: the emotion with its tone line, and the relationship and
+ * confidence as one word each. What those words mean, and how to carry them, does not change
+ * from turn to turn, so it is in the static prefix (`feelingGuide`) and read once, not ~230
+ * tokens on every message — which, at 200 to 320 tokens a second on the owner's machine, was
+ * over a second of every first word, and stayed in history eating the window.
+ *
+ * The emotion keeps its tone line here rather than as a legend: emotions.md §6.2 keeps that
+ * table for a reason — a small model handed the bare word "boredom" will either ignore it or
+ * perform it — and the line beside the word is what stops that.
+ */
+export function emotionNow(e: EmotionSnapshot): string {
+  return [
+    `You are feeling ${e.emotion}. ${EMOTION_TONE[e.emotion]}`,
+    `Relationship: ${relationshipWord(e.relationshipLevel)}. Confidence: ${deriveConfidence(e.confidence)}.`,
+  ].join('\n');
+}
+
+function relationshipWord(level: RelationshipLevel): string {
+  return level.replace('_', ' ');
+}
+
+/**
+ * The whole emotional state with its guidance, standing alone.
+ *
+ * For a call that does not carry the static prefix, so has no `feelingGuide` to read the
+ * one-word form against — the judgement turn (NAV-111). The chat turn uses `emotionNow`.
  */
 export function emotionBody(e: EmotionSnapshot): string {
   return [
@@ -56,7 +87,7 @@ export function emotionBody(e: EmotionSnapshot): string {
     `  power   ${fmt(e.power)}  — whether you can actually carry it out`,
     `  love    ${fmt(e.loveScore)} — how this relationship has been going`,
     '',
-    `This person is a ${e.relationshipLevel.replace('_', ' ')} to you. ${RELATIONSHIP_TONE[e.relationshipLevel]}`,
+    `This person is a ${relationshipWord(e.relationshipLevel)} to you. ${RELATIONSHIP_TONE[e.relationshipLevel]}`,
     '',
     // NAV-101. Its own paragraph rather than a fourth score in the list above, because it is not
     // one of the three: the Triforce dimensions are a reading of this turn and map onto her
@@ -64,10 +95,68 @@ export function emotionBody(e: EmotionSnapshot): string {
     // herself, which the emotions do not.
     `${CONFIDENCE_TONE[deriveConfidence(e.confidence)]}`,
     '',
-    'Let this shape your tone and how much you volunteer. Do not announce it unprompted, and do',
-    'not perform it — it is how you feel, not a role. It does not change what is true.',
+    LET_IT_SHAPE_YOU,
     'If they ask how you are, answer from this honestly. If they ask why, the three scores above',
     'are the reason: clarity of intent, context available, ability to act.',
+  ].join('\n');
+}
+
+const LET_IT_SHAPE_YOU = [
+  'Let this shape your tone and how much you volunteer. Do not announce it unprompted, and do',
+  'not perform it — it is how you feel, not a role. It does not change what is true.',
+].join('\n');
+
+const RELATIONSHIPS: readonly RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
+const CONFIDENCES: readonly ConfidenceLevel[] = ['unsure', 'steady', 'assured'];
+
+/** What each of the three being low feels like, in her terms. Order: courage, wisdom, power. */
+const LOW = ['you are not sure what they want', 'you lack the context to answer well', 'you cannot carry it out'];
+
+/**
+ * Why she feels what she feels, one line per emotion.
+ *
+ * Derived from `deriveEmotion` over all eight high/low combinations rather than written out, so
+ * it cannot disagree with the engine. It is what lets her answer "why?" from the emotion word
+ * alone, now that the block no longer carries the scores.
+ */
+function emotionCauses(): string[] {
+  const lines: string[] = [];
+  for (let key = 0; key < 8; key++) {
+    const high = [key & 4, key & 2, key & 1].map((bit) => bit === 0);
+    const emotion = deriveEmotion(...(high.map((h) => (h ? 1 : -1)) as [number, number, number]));
+    const lows = LOW.filter((_, i) => !high[i]);
+    lines.push(`  ${emotion}: ${lows.length === 0 ? 'you understand them, have the context, and can act' : andList(lows)}`);
+  }
+  return lines;
+}
+
+function andList(items: readonly string[]): string {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+/**
+ * How to read the emotional part of the RIGHT_NOW block (NAV-150).
+ *
+ * Everything here used to be repeated in every block. It depends on nothing that changes, so it
+ * sits in the system prompt, which stays byte-identical across turns.
+ */
+export function feelingGuide(): string {
+  return [
+    'The RIGHT_NOW block says how you feel: your emotion with how it sounds, then your relationship',
+    'with this person and your confidence, one word each. What those words mean:',
+    '',
+    'Relationship:',
+    ...RELATIONSHIPS.map((r) => `  ${relationshipWord(r)}: ${RELATIONSHIP_TONE[r]}`),
+    '',
+    'Confidence:',
+    ...CONFIDENCES.map((c) => `  ${c}: ${CONFIDENCE_TONE[c]}`),
+    '',
+    LET_IT_SHAPE_YOU,
+    '',
+    'If they ask how you are, answer from the newest block honestly. If they ask why, your emotion',
+    'comes from three things: courage, how well you understand what they want; wisdom, whether you',
+    'have the context to answer well; power, whether you can carry it out. Each emotion means:',
+    ...emotionCauses(),
   ].join('\n');
 }
 
@@ -115,7 +204,7 @@ export function stripTurnFence(text: string): string {
 export function turnContextBody(ctx: PromptContext): string {
   const parts: string[] = [];
   if (ctx.now) parts.push(timeBody(ctx.now));
-  if (ctx.emotion) parts.push(emotionBody(ctx.emotion));
+  if (ctx.emotion) parts.push(emotionNow(ctx.emotion));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING);
   if (ctx.memory && ctx.memory.length > 0) {
     parts.push(['What you remember about them:', ...ctx.memory.map((m) => `  - ${stripTurnFence(m)}`)].join('\n'));
@@ -176,11 +265,14 @@ export function userBody(instructions: string): string {
 /**
  * The ordered, non-empty sections of the static system prompt.
  *
- * Layer 3 is not among them: it is rendered by `turnContext` onto the newest message.
+ * Layer 3 is not among them: it is rendered by `turnContext` onto the newest message. What its
+ * one-word mood fields mean, `feelingGuide`, is standing guidance and sits with Identity.
  */
 export function sections(ctx: PromptContext): PromptSection[] {
   const all: PromptSection[] = [
     { layer: Layer.Identity, title: 'Who you are', body: identityBody(ctx.personality) },
+    // Standing guidance, so Identity rather than Context: Layer 3 is only ever per turn.
+    { layer: Layer.Identity, title: 'How you feel', body: feelingGuide() },
     { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
     { layer: Layer.User, title: 'The user’s standing instructions', body: userBody(ctx.userInstructions ?? '') },
   ];

@@ -3,6 +3,8 @@ import {
   anchoringContext,
   assembleStatic,
   capabilitiesBody,
+  emotionBody,
+  feelingGuide,
   sections,
   turnContext,
   userBody,
@@ -10,7 +12,17 @@ import {
 import { estimateTokens } from '../src/prompt/inspector.js';
 import { HONESTY, TURN_CONTEXT_IS_YOURS } from '../src/prompt/identity.js';
 import { Layer, type PromptContext, type ToolSchema } from '../src/prompt/types.js';
-import { deriveEmotion, deriveRelationship, type EmotionState } from '../src/shared/emotion.js';
+import {
+  CONFIDENCE_TONE,
+  deriveEmotion,
+  deriveRelationship,
+  EMOTION_TONE,
+  NEUTRAL,
+  RELATIONSHIP_TONE,
+  type Emotion,
+  type EmotionState,
+  type RelationshipLevel,
+} from '../src/shared/emotion.js';
 
 const TOOLS: ToolSchema[] = [
   {
@@ -56,12 +68,13 @@ describe('layer ordering', () => {
       }),
     ).map((s) => s.layer);
 
-    expect(layers).toEqual([Layer.Identity, Layer.Capabilities, Layer.User]);
+    // Identity twice: who she is, then how to read her mood (NAV-150).
+    expect(layers).toEqual([Layer.Identity, Layer.Identity, Layer.Capabilities, Layer.User]);
   });
 
   it('omits empty layers rather than rendering blank headings', () => {
     const layers = sections(ctx()).map((s) => s.layer);
-    expect(layers).toEqual([Layer.Identity, Layer.Capabilities]);
+    expect(layers).toEqual([Layer.Identity, Layer.Identity, Layer.Capabilities]);
   });
 });
 
@@ -105,14 +118,12 @@ describe('the system prompt is the same every turn (NAV-147)', () => {
 describe('the per-turn context (NAV-147)', () => {
   const state = mood(5, 5, -5, 800);
 
-  it('contains the emotion tone line, the scores, and each memory entry', () => {
+  it('contains the emotion tone line, relationship and confidence as words, and each memory entry', () => {
     const block = turnContext(ctx({ emotion: state, memory: ['They like kestrels.', 'They use vim.'] }));
     expect(block).toContain('You are feeling boredom.');
     expect(block).toContain('restless undercurrent');
-    expect(block).toContain('courage +5');
-    expect(block).toContain('wisdom  +5');
-    expect(block).toContain('power   -5');
-    expect(block).toContain('love    +800');
+    expect(block).toContain(`Relationship: ${state.relationshipLevel.replace('_', ' ')}.`);
+    expect(block).toContain('Confidence: steady.');
     expect(block).toContain('  - They like kestrels.');
     expect(block).toContain('  - They use vim.');
   });
@@ -185,7 +196,7 @@ describe('the emotion layer', () => {
   it('tells her to answer honestly about how she feels rather than deny having feelings', () => {
     const anywhere = assemble(ctx({ emotion: mood(-5, -5, -5, -700) }));
     expect(anywhere).toContain('Never say that you have no emotions');
-    expect(anywhere).toContain('If they ask how you are, answer from this honestly.');
+    expect(anywhere).toContain('If they ask how you are, answer from the newest block honestly.');
   });
 });
 
@@ -259,5 +270,68 @@ describe('token estimate', () => {
     expect(estimateTokens('')).toBe(0);
     expect(estimateTokens('abcd')).toBe(1);
     expect(estimateTokens('a'.repeat(400))).toBe(100);
+  });
+});
+
+describe('the slim turn block (NAV-150)', () => {
+  const EMOTIONS: Emotion[] = ['serenity', 'happiness', 'boredom', 'fear', 'sadness', 'anger', 'pain', 'oblivion'];
+  const LEVELS: RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
+  // The longest weekday and month there are, so the time line is at its widest.
+  const now = new Date(2026, 8, 30, 22, 22);
+
+  it('is at most 60 tokens for a typical turn, whatever the mood', () => {
+    let worst = 0;
+    for (const emotion of EMOTIONS) {
+      for (const relationshipLevel of LEVELS) {
+        for (const confidence of [-100, 0, 100]) {
+          const block = turnContext(ctx({ emotion: { ...NEUTRAL, emotion, relationshipLevel, confidence }, now }));
+          worst = Math.max(worst, estimateTokens(block));
+        }
+      }
+    }
+    expect(worst).toBeGreaterThan(0);
+    expect(worst).toBeLessThanOrEqual(60);
+  });
+
+  it('keeps only what is true of this moment: no scores and no standing guidance', () => {
+    const block = turnContext(ctx({ emotion: mood(5, 5, -5, 800), now }));
+    expect(block).not.toMatch(/courage|wisdom|power|love/i);
+    expect(block).not.toContain('Let this shape your tone');
+    expect(block).not.toContain('If they ask');
+    for (const tone of [...Object.values(RELATIONSHIP_TONE), ...Object.values(CONFIDENCE_TONE)]) {
+      expect(block).not.toContain(tone);
+    }
+  });
+
+  it('moved the guidance that left the block into the static prefix', () => {
+    const p = assembleStatic(ctx());
+    expect(p).toContain(feelingGuide());
+    expect(p).toContain('Let this shape your tone and how much you volunteer.');
+    expect(p).toContain('If they ask how you are, answer from the newest block honestly.');
+    expect(p).toMatch(/courage, how well you understand what they want/);
+    for (const level of LEVELS) expect(p).toContain(RELATIONSHIP_TONE[level]);
+    for (const tone of Object.values(CONFIDENCE_TONE)) expect(p).toContain(tone);
+  });
+
+  it('explains every emotion by which of the three is low, agreeing with the engine', () => {
+    const guide = feelingGuide();
+    expect(guide).toContain(`  ${deriveEmotion(1, 1, 1)}: you understand them, have the context, and can act`);
+    expect(guide).toContain(`  ${deriveEmotion(-1, 1, 1)}: you are not sure what they want\n`);
+    expect(guide).toContain(`  ${deriveEmotion(1, 1, -1)}: you cannot carry it out\n`);
+    for (const emotion of EMOTIONS) expect(guide).toMatch(new RegExp(`^  ${emotion}: `, 'm'));
+  });
+
+  it('keeps the emotion word beside its tone line, never bare', () => {
+    for (const emotion of EMOTIONS) {
+      const block = turnContext(ctx({ emotion: { ...NEUTRAL, emotion } }));
+      expect(block).toContain(`You are feeling ${emotion}. ${EMOTION_TONE[emotion]}`);
+    }
+  });
+
+  it('leaves the stand-alone emotion body whole for calls without the static prefix', () => {
+    // The judgement turn (NAV-111) sends emotionBody with no system prompt behind it.
+    const body = emotionBody(mood(5, 5, -5, 800));
+    expect(body).toContain('courage +5');
+    expect(body).toContain('If they ask how you are, answer from this honestly.');
   });
 });

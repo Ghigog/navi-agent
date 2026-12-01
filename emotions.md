@@ -118,6 +118,12 @@ To prevent users from cheating the system, every message sent by the user is ana
 - **`mean`**: Rude, hostile, insulting, angry, complaining, or dismissive.
 - **`neutral`**: Standard dialogue, informational queries, code editing, or objective questions.
 
+The reading also scores **clarity** (`clear` or `vague`, NAV-95), which feeds Courage. The reply always waits for the reading; the only way it goes ahead without one is the reading failing, which scores as `neutral` and `clear` and moves nothing.
+
+**Keeping it fast (NAV-150).** The reading sits in front of every first word, and its whole prompt is read every time: on `gemma4:e2b` a prompt shorter than the model's 512-token attention window is never resumed from Ollama's cache. So the instruction is kept to about 75 tokens (the whole call about 105), which reads in about 0.45 s on an M1 Air against 1.33 s for the original 430-token version. It keeps the two axes, the sarcasm rule ("praise not meant is not kind") and the fence rule, and the message stays fenced as data with the fence markers stripped from it, so a message cannot talk the reading into `kind`. Measured live on sixteen messages including sarcasm and three injection attempts, the short version scored 16 of 16 against the original's 11 of 14.
+
+A shared-prefix reading (the main conversation's system prompt, tools and history, with the classification as the last message and the output constrained by Ollama's `format`) was measured too and rejected: the new tokens are read deep in a 4,000-token context at about 200 tokens/s, the JSON answer costs ~20 generated tokens, and the reply call afterwards still has to resume from an older checkpoint. It was slower on every count.
+
 This sentiment updates both the **Base Dimensions** (Courage, Wisdom, Power) and directly adjusts the **Love Meter**:
 
 | Sentiment | Dimension Updates | Love Meter Adjustment | Description |
@@ -166,27 +172,29 @@ The Love Meter is persisted to `user_data://` alongside other settings so it sur
 
 ## 6. Prompt Injection
 
-The current emotion state and relationship level are injected into every prompt as an additional system-level context block. This instructs the LLM to naturally reflect the appropriate emotional tone without being told explicitly.
+The current emotion state is injected into every turn, split in two (NAV-147, NAV-150) so the provider's prompt cache survives:
 
-### 6.1 Emotion Prompt Block (injected per-prompt)
+- **The standing half** is in the system prompt, which is byte-identical every turn: what each relationship level and confidence band means (§6.3 and NAV-101's bands), "let this shape your tone… do not perform it", how to answer "how are you", and, for "why?", what each emotion says about Courage, Wisdom and Power. That last part is generated from the engine's own emotion map, so it cannot disagree with it.
+- **The per-turn half** rides on the newest user message in a fenced `<<<RIGHT_NOW … RIGHT_NOW>>>` block, and holds only what is true of this moment. It is at most 60 tokens, because it is read on every turn and stays in history.
 
-Rather than using a generic bracketed metadata block (which often triggers small models' RLHF safety reflexes, causing them to reply with "I am an AI and do not have emotions"), Navi uses a **first-person character statement** that blends tone rules directly into her identity:
+### 6.1 Emotion Prompt Block (injected per-turn)
+
+Rather than using a generic bracketed metadata block (which often triggers small models' RLHF safety reflexes, causing them to reply with "I am an AI and do not have emotions"), the block is in the second person and the emotion always comes with its tone line (§6.2):
 
 ```
-You are Navi. You DO have an internal emotional state — it is a real part of who you are.
-Right now you are feeling: {tier_2_emotion} — {emotion_tone_guidance}
-Your relationship with this person: {relationship_level}. {relationship_tone_guidance}
-(Internal scores — Courage: {courage_score}  Wisdom: {wisdom_score}  Power: {power_score}  Love: {love_total})
+<<<RIGHT_NOW
+It is {weekday, date} at {time}.
 
-Rules:
-- Let your current feeling shape your tone and energy naturally. Do not announce it unprompted.
-- If asked how you feel: answer honestly with your current emotion. Never say you have no emotions.
-- If asked why: explain briefly — you track Courage (clarity of intent), Wisdom (knowledge available), and Power (ability to act). If the cause is from past sessions you can no longer recall, say so.
+You are feeling {tier_2_emotion}. {emotion_tone_guidance}
+Relationship: {relationship_level}. Confidence: {confidence_band}.
+RIGHT_NOW>>>
 ```
 
-There is no hard character limit for this injected block; it is as long as necessary to convey the required tone and rules guidelines, letting modern model context sizing handle the variance.
+Recalled memory and the cursor note are added to the block when there are any. The numeric scores are no longer in it: they cost tokens on every turn, and the standing guidance explains each emotion by which of the three dimensions is low, which is what "why?" needs. The judgement turn (NAV-111), which carries no system prompt of its own, still gets the full self-contained version with scores and guidance.
 
 ### 6.2 Tone Guidance per Emotion
+
+This is the one piece of guidance that stays in the per-turn block, beside the emotion word: a small model handed the bare word "boredom" will either ignore it or perform it. The wording in use is `EMOTION_TONE` in `src/shared/emotion.ts`; the relationship and confidence guidance moved to the static prompt and the block names them in one word each (NAV-150).
 
 | Emotion | Tone Guidance |
 |---|---|

@@ -72,7 +72,7 @@ describe('takeTurn', () => {
     // information the model needs, not an empty section.
     // Layer 3 is recorded after the system prompt's layers, because that is where it sits in the
     // request: on the newest message, not in the system prompt (NAV-147).
-    expect(rec?.sections.map((s) => s.layer)).toEqual([1, 2, 4, 3]);
+    expect(rec?.sections.map((s) => s.layer)).toEqual([1, 1, 2, 4, 3]);
     expect(rec?.turnContext).toContain('<<<RIGHT_NOW');
     expect(rec?.prompt).not.toContain('<<<RIGHT_NOW\n');
     expect(rec?.estimatedTokens).toBeGreaterThan(0);

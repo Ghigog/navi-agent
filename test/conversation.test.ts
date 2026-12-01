@@ -603,6 +603,32 @@ describe('the appraisal reaches the turn (NAV-95)', () => {
   });
 });
 
+describe('a mood reading that fails (NAV-150)', () => {
+  it('yields NO_READING and the reply still goes ahead', async () => {
+    // The real classifier, over a provider whose non-streamed call is down: the reply waits for
+    // the reading, and a failed reading is the only way it proceeds without one.
+    const { provider, completes } = makeProvider({
+      stream: () => (async function* (): AsyncGenerator<StreamEvent> { yield textEvent('still here'); })(),
+      complete: async () => { throw new Error('connection refused'); },
+    });
+    const emotion = fakeStore();
+    const events: ChatEvent[] = [];
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      emit: (e) => events.push(e),
+    });
+
+    await conversation.send('you are wonderful');
+    expect(completes).toHaveLength(1);
+    const pre = emotion.scored.find((o) => o.preEval === true);
+    expect(pre?.sentiment).toBe(NO_READING.sentiment);
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ text: 'still here', cancelled: false });
+  });
+});
+
 describe('the approval loop (NAV-101)', () => {
   function withPreferences(replies = ['a short answer']) {
     const marked: string[][] = [];

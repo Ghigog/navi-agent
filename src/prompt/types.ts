@@ -16,7 +16,8 @@ import type { EmotionState } from '../shared/emotion.js';
  * invalidates everything after it, so nothing that changes per turn is in the system prompt at
  * all (NAV-147):
  *
- *   1 Identity      frozen      who Navi is, and the rules that outrank everything else
+ *   1 Identity      frozen      who Navi is, the rules that outrank everything else, and how
+ *                               to read the mood words in the per-turn block (NAV-150)
  *   2 Capabilities  frozen      how to use tools; the tools themselves travel as native schemas
  *   3 Context       per turn    time, emotion, spatial anchoring, memory recall — rendered by
  *                               `turnContext` onto the newest user message, not the system prompt

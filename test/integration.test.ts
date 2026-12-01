@@ -20,6 +20,7 @@ import type { ChatEvent } from '../src/main/conversation.js';
 import { createCoreLink } from '../src/main/core-link.js';
 import { createRuntime } from '../src/core/runtime.js';
 import { createCoreServer, type CoreServer } from '../src/core/server.js';
+import { SENTIMENT_INSTRUCTIONS } from '../src/prompt/sentiment.js';
 import { createEmotionStore } from '../src/core/stores/index.js';
 import { createProvider } from '../src/agent/client.js';
 import { ToolRegistry } from '../src/agent/tools.js';
@@ -111,7 +112,7 @@ describe('one exchange over HTTP and the core socket', () => {
       // Two calls: the mood reading, then the turn itself.
       expect(requests).toHaveLength(2);
       expect(requests[0]?.stream).toBe(false);
-      expect(requests[0]?.messages[0]?.content).toContain('You are a text classifier');
+      expect(requests[0]?.messages[0]?.content).toBe(SENTIMENT_INSTRUCTIONS);
       expect(requests[1]?.stream).toBe(true);
       expect(requests[1]?.messages[0]?.content).toContain('You are Navi');
 
