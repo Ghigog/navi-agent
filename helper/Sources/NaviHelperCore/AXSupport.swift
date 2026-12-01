@@ -17,6 +17,12 @@ public enum HelperError: Error {
   /// is "grant Accessibility to navi-helper", not "try a different handle".
   case notTrusted
   case actionFailed(String)
+  /// A read aimed at an application on the request's deny list.
+  case appDenied(String)
+  case imageUnreadable(String)
+  /// The helper has no Screen Recording grant — its parent app's, in practice.
+  case captureDenied
+  case captureFailed(String)
 
   var code: String {
     switch self {
@@ -26,6 +32,10 @@ public enum HelperError: Error {
     case .unknownOp: return "unknown_op"
     case .notTrusted: return "ax_denied"
     case .actionFailed: return "action_failed"
+    case .appDenied: return "app_denied"
+    case .imageUnreadable: return "image_unreadable"
+    case .captureDenied: return "capture_denied"
+    case .captureFailed: return "capture_failed"
     }
   }
 
@@ -37,6 +47,10 @@ public enum HelperError: Error {
     case .unknownOp(let op): return "No operation named \"\(op)\"."
     case .notTrusted: return "navi-helper is not trusted for Accessibility. Grant it in System Settings › Privacy & Security › Accessibility."
     case .actionFailed(let detail): return "The action failed: \(detail)"
+    case .appDenied(let app): return "\(app) is on the deny list and is not read."
+    case .imageUnreadable(let path): return "Could not read an image from \(path)."
+    case .captureDenied: return "Screen Recording is not granted, so the screen cannot be read."
+    case .captureFailed(let detail): return "The screen capture failed: \(detail)"
     }
   }
 }
@@ -169,7 +183,7 @@ func focusedWindowAXElement() throws -> AXUIElement {
 /// Maps an `AXRole`/`AXSubrole` pair into the protocol's neutral role. The only place that knows
 /// what an `AXRole` string looks like — see the doc comment on `UiRole` in `Protocol.swift`.
 func neutralRole(role: String?, subrole: String?) -> UiRole {
-  if subrole == "AXSecureTextField" { return .secureField }
+  if subrole == "AXSecureTextField" || role == "AXSecureTextField" { return .secureField }
   // Raw role strings throughout rather than the `kAX*Role` constants: several roles used here
   // (links, scroll areas, tables) have no predefined Swift constant in ApplicationServices, and
   // mixing "some constants, some strings" is a worse trap than just being consistent.

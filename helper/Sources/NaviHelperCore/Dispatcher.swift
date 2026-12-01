@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Routes a decoded `Request` to the right piece of logic and encodes its result. The only file
@@ -93,10 +94,75 @@ public final class Dispatcher {
     case "frontmost_app":
       return .success(request.id, .object(["app": windows.frontmostApp().map(toJSONValue) ?? .null]))
 
+    case "element_at":
+      let x = try requireDouble(request.params, "x")
+      let y = try requireDouble(request.params, "y")
+      let radius = try requireDouble(request.params, "radius")
+      guard radius >= 0 else { throw HelperError.invalidParams("\"radius\" must not be negative") }
+      let deny = try denyList(request.params)
+      guard isProcessTrusted() else { throw HelperError.notTrusted }
+      let found = try ElementFinder(source: AXElementSource()).find(x: x, y: y, radius: radius, deny: deny)
+      return .success(request.id, found.json)
+
+    case "ocr":
+      return .success(request.id, try ocr(request.params).json)
+
     default:
       throw HelperError.unknownOp(request.op)
     }
   }
+}
+
+/// `ocr { imagePath, frame? }` reads a file; `ocr { rect }` captures that part of the screen.
+private func ocr(_ params: JSONValue?) throws -> OcrResult {
+  let deny = try denyList(params)
+  let imagePath = params?["imagePath"]
+  let rect = params?["rect"]
+  let frame = params?["frame"]
+
+  switch (isPresent(imagePath), isPresent(rect)) {
+  case (true, false):
+    let path = try requireString(params, "imagePath")
+    let covers = isPresent(frame) ? try requireRect(frame, "frame") : nil
+    let picture = try loadPicture(path: path, covers: covers)
+    // With no frame the picture has no place on the screen, so there is no window to compare with.
+    return try readText(
+      [picture], space: covers == nil ? .image : .screen, bounds: picture.covers,
+      windows: covers == nil || deny.isEmpty ? [] : onScreenWindows(), deny: deny)
+  case (false, true):
+    guard !isPresent(frame) else { throw HelperError.invalidParams("\"frame\" goes with \"imagePath\", not \"rect\"") }
+    let region = try requireRect(rect, "rect")
+    // Listed before the capture, so the two describe as near the same moment as they can.
+    let windows = deny.isEmpty ? [] : onScreenWindows()
+    return try readText(try captureScreen(region), space: .screen, bounds: region, windows: windows, deny: deny)
+  default:
+    throw HelperError.invalidParams("give exactly one of \"imagePath\" or \"rect\"")
+  }
+}
+
+private func isPresent(_ value: JSONValue?) -> Bool {
+  value != nil && value != .null
+}
+
+private func requireRect(_ value: JSONValue?, _ key: String) throws -> CGRect {
+  guard
+    let x = value?["x"]?.doubleValue, let y = value?["y"]?.doubleValue,
+    let width = value?["width"]?.doubleValue, let height = value?["height"]?.doubleValue,
+    width > 0, height > 0
+  else { throw HelperError.invalidParams("\"\(key)\" must be { x, y, width, height } with a positive size") }
+  return CGRect(x: x, y: y, width: width, height: height)
+}
+
+/// Absent means nothing is denied. Present and malformed is refused: a deny list that silently
+/// read as empty would be the one way to get this wrong.
+private func denyList(_ params: JSONValue?) throws -> DenyList {
+  guard let value = params?["deny"], value != .null else { return DenyList() }
+  guard let items = value.arrayValue else { throw HelperError.invalidParams("\"deny\" must be a list of strings") }
+  return DenyList(
+    try items.map { item in
+      guard let s = item.stringValue else { throw HelperError.invalidParams("\"deny\" must be a list of strings") }
+      return s
+    })
 }
 
 private func requireString(_ params: JSONValue?, _ key: String) throws -> String {

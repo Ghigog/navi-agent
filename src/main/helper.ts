@@ -18,13 +18,109 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import type { UiPort } from '../agent/ui.js';
 import { binDir } from './exec.js';
-import { encodeRequest, HelperOpError, parseResponseLine, type AppInfo, type UiNode, type UiRole } from '../shared/ui-protocol.js';
+import {
+  encodeRequest,
+  HelperOpError,
+  parseResponseLine,
+  type AppInfo,
+  type Frame,
+  type UiNode,
+  type UiRole,
+} from '../shared/ui-protocol.js';
 
 export function helperBinaryPath(): string {
   return join(binDir(), 'navi-helper');
 }
+
+// MARK: - reading the screen (NAV-159)
+//
+// Every frame here is in global screen points with a top-left origin, the space `point_to` flies in.
+// The one exception is `ocr` on an image file with no `frame`, which says so in `space`.
+//
+// Both results are validated rather than cast: this text ends up in a prompt, and a shape that is
+// wrong has to fail loudly here instead of arriving as `undefined` in front of the model.
+
+const frameSchema = z.object({ x: z.number(), y: z.number(), width: z.number().min(0), height: z.number().min(0) });
+
+const labelledRole = z.enum([
+  'button', 'link', 'checkbox', 'radio', 'menu', 'menuItem', 'tab', 'text', 'textField',
+  'image', 'list', 'row', 'group', 'window', 'scrollArea', 'slider', 'other',
+] as const satisfies readonly Exclude<UiRole, 'secureField'>[]);
+
+/** Strict: a secure field that arrives carrying anything else is a broken helper, and is refused. */
+const secureElementSchema = z.strictObject({ role: z.literal('secureField'), frame: frameSchema });
+
+const readableElementSchema = z.object({
+  role: labelledRole,
+  title: z.string().nullable(),
+  value: z.string().nullable(),
+  description: z.string().nullable(),
+  frame: frameSchema,
+  app: z.object({ bundleId: z.string(), name: z.string() }).nullable(),
+  window: z.object({ title: z.string().nullable(), frame: frameSchema }).nullable(),
+});
+
+const elementSchema = z.union([secureElementSchema, readableElementSchema]);
+
+const elementAtSchema = z.object({
+  element: elementSchema.nullable(),
+  /** Nearest the point first. */
+  neighbours: z.array(elementSchema),
+});
+
+const ocrSchema = z.object({
+  /** `screen`: global screen points. `image`: pixels of the file, no `frame` having been given. */
+  space: z.enum(['screen', 'image']),
+  /** The rectangle that was read, in the same space as the lines. */
+  bounds: frameSchema,
+  /** Top to bottom, then left to right. */
+  lines: z.array(z.object({ text: z.string(), frame: frameSchema, confidence: z.number().min(0).max(1) })),
+  /** Lines dropped because they lay on a denied application's window. */
+  withheld: z.number().int().min(0),
+});
+
+export type SecureElement = z.infer<typeof secureElementSchema>;
+export type ReadableElement = z.infer<typeof readableElementSchema>;
+export type ScreenElement = z.infer<typeof elementSchema>;
+export type ElementAtResult = z.infer<typeof elementAtSchema>;
+export type OcrResult = z.infer<typeof ocrSchema>;
+export type OcrLine = OcrResult['lines'][number];
+
+export interface ElementAtQuery {
+  x: number;
+  y: number;
+  radius: number;
+  /**
+   * Applications not to be read, by bundle id or name. Required so that no caller leaves it out by
+   * accident; the helper has no list of its own.
+   */
+  deny: readonly string[];
+}
+
+export type OcrQuery = { deny: readonly string[] } & (
+  | {
+      imagePath: string;
+      /** Where on the screen the image was taken. Without it, boxes come back in image pixels and `deny` cannot apply. */
+      frame?: Frame;
+      rect?: never;
+    }
+  | { rect: Frame; imagePath?: never; frame?: never }
+);
+
+function parseResult<T>(op: string, schema: z.ZodType<T>, result: unknown): T {
+  const parsed = schema.safeParse(result);
+  if (parsed.success) return parsed.data;
+  // Paths only: the values are whatever was on the user's screen, and errors get logged.
+  const where = parsed.error.issues.map((issue) => issue.path.join('.') || '(root)').join(', ');
+  throw new HelperOpError(`navi-helper sent a malformed ${op} result (at ${where}).`, 'bad_result');
+}
+
+export const parseElementAtResult = (result: unknown): ElementAtResult => parseResult('element_at', elementAtSchema, result);
+
+export const parseOcrResult = (result: unknown): OcrResult => parseResult('ocr', ocrSchema, result);
 
 export interface HelperHandle {
   port: UiPort;
@@ -32,6 +128,10 @@ export interface HelperHandle {
   status(): Promise<{ trusted: boolean }>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
   requestTrust(): Promise<{ trusted: boolean }>;
+  /** The element under a point and its labelled neighbours. Rejects `app_denied` over a denied app. */
+  elementAt(query: ElementAtQuery): Promise<ElementAtResult>;
+  /** The text in an image file or a screen region, recognised on this machine. */
+  ocr(query: OcrQuery): Promise<OcrResult>;
   stop(): void;
 }
 
@@ -76,8 +176,11 @@ export function startHelper(): HelperHandle {
     child = proc;
     buffer = '';
 
-    proc.stdout.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString('utf8');
+    // Decoded by the stream, so a character split across two chunks survives: screen text is
+    // rarely all ASCII, and a large result arrives in pieces.
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk: string) => {
+      buffer += chunk;
       let newlineAt = buffer.indexOf('\n');
       while (newlineAt !== -1) {
         handleLine(buffer.slice(0, newlineAt));
@@ -166,6 +269,12 @@ export function startHelper(): HelperHandle {
     },
     async requestTrust() {
       return (await call('request_trust')) as { trusted: boolean };
+    },
+    async elementAt(query) {
+      return parseElementAtResult(await call('element_at', { ...query }));
+    },
+    async ocr(query) {
+      return parseOcrResult(await call('ocr', { ...query }));
     },
     stop() {
       child?.kill();

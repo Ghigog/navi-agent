@@ -40,6 +40,9 @@ while let line = readLine(strippingNewline: true) {
     continue
   }
 
-  let response = dispatcher.handle(request)
-  if let encoded = try? encoder.encode(response) { writeLine(encoded) }
+  // Drained per request: this process lives as long as the app, and captures are large.
+  autoreleasepool {
+    let response = dispatcher.handle(request)
+    if let encoded = try? encoder.encode(response) { writeLine(encoded) }
+  }
 }

@@ -25,6 +25,8 @@ final class FixtureTests: XCTestCase {
       styleMask: [.titled], backing: .buffered, defer: false
     )
     window.title = "NaviHelperFixture"
+    // ARC already owns it; the default would release it a second time on close and crash the run.
+    window.isReleasedWhenClosed = false
 
     button = NSButton(title: "Save", target: self, action: #selector(onPress))
     button.frame = NSRect(x: 16, y: 16, width: 80, height: 28)
