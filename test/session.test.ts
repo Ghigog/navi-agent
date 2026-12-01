@@ -24,7 +24,7 @@ describe('takeTurn', () => {
     expect(streams[0]?.system).toContain('You are Navi');
   });
 
-  it('does not describe the look tools in the prompt to a model that cannot see', async () => {
+  it('does not offer the look tools to a model that cannot see', async () => {
     const { provider, streams } = makeProvider({ turns: [[textEvent('hi!')]], acceptsImages: async () => false });
     const registry = new ToolRegistry();
     const tool = (name: string): Tool => ({
@@ -34,8 +34,10 @@ describe('takeTurn', () => {
     registry.register(tool('look_at_screen'));
     registry.register(tool('recall'));
     await takeTurn({ provider, registry, settings: settings(), messages: [{ role: 'user', content: 'hey' }] });
-    expect(streams[0]?.system).not.toContain('look_at_screen');
-    expect(streams[0]?.system).toContain('recall');
+    expect(streams[0]?.tools).not.toContain('look_at_screen');
+    expect(streams[0]?.tools).toContain('recall');
+    // And the prompt names no tool at all: the native schemas carry them (NAV-147).
+    expect(streams[0]?.system).not.toContain('recall');
   });
 
   it('records the prompt for the inspector before the request is made', async () => {
@@ -68,7 +70,11 @@ describe('takeTurn', () => {
     const rec = lastPrompt();
     // Layer 2 is present even with an empty registry: "you have no tools this turn" is
     // information the model needs, not an empty section.
-    expect(rec?.sections.map((s) => s.layer)).toEqual([1, 2, 4]);
+    // Layer 3 is recorded after the system prompt's layers, because that is where it sits in the
+    // request: on the newest message, not in the system prompt (NAV-147).
+    expect(rec?.sections.map((s) => s.layer)).toEqual([1, 2, 4, 3]);
+    expect(rec?.turnContext).toContain('<<<RIGHT_NOW');
+    expect(rec?.prompt).not.toContain('<<<RIGHT_NOW\n');
     expect(rec?.estimatedTokens).toBeGreaterThan(0);
   });
 
@@ -174,7 +180,7 @@ describe('takeTurn', () => {
     registry.register(capture);
 
     // Two round trips: ask for the picture, then answer about it.
-    const { provider } = makeProvider({
+    const { provider, streams } = makeProvider({
       turns: [[toolCallEvent('look_near_cursor')], [textEvent('a terminal')]],
     });
 
@@ -182,14 +188,20 @@ describe('takeTurn', () => {
 
     expect(turn.outcome.powerRelevant).toBe(true);
     expect(turn.outcome.toolSucceeded).toBe(true);
-    // And the crop explained itself to the model, without the caller having to know in advance.
-    expect(lastPrompt()?.prompt).toContain('not on you');
+    // And the crop explained itself to the model, without the caller having to know in advance:
+    // in the same request as the image, on the image's own message, with the system prompt
+    // untouched (NAV-147).
+    const image = streams[1]!.messages.at(-1)!;
+    expect(JSON.stringify(image.content)).toContain('not on you');
+    expect(JSON.stringify(image.content)).toContain('image_url');
+    expect(streams[1]!.system).toBe(streams[0]!.system);
+    expect(streams[0]!.system).not.toContain('not on you');
   });
 
   it('omits the cursor-anchoring block unless the turn is cursor anchored', async () => {
     const a = fakeProvider();
     await takeTurn({ provider: a.provider, registry: new ToolRegistry(), settings: settings(), messages: [] });
-    expect(lastPrompt()?.prompt).not.toContain('not on you');
+    expect(lastPrompt()?.turnContext).not.toContain('not on you');
 
     const b = fakeProvider();
     await takeTurn({
@@ -199,7 +211,52 @@ describe('takeTurn', () => {
       messages: [],
       cursorAnchored: true,
     });
-    expect(lastPrompt()?.prompt).toContain('not on you');
+    expect(lastPrompt()?.turnContext).toContain('not on you');
+    expect(lastPrompt()?.prompt).not.toContain('not on you');
+  });
+});
+
+describe('the per-turn context block (NAV-147)', () => {
+  it('goes on the front of the newest user message, and only in the model-facing copy', async () => {
+    const { provider, streams } = fakeProvider();
+    const messages = [
+      { role: 'user' as const, content: 'earlier' },
+      { role: 'assistant' as const, content: 'yes' },
+      { role: 'user' as const, content: 'now' },
+    ];
+    const before = structuredClone(messages);
+    await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages, memory: ['They like tea.'] });
+
+    const sent = streams[0]!.messages;
+    expect(sent[0]?.content).toBe('earlier');
+    expect(String(sent[2]?.content)).toMatch(/^<<<RIGHT_NOW\n[\s\S]*They like tea\.[\s\S]*\nRIGHT_NOW>>>\n\nnow$/);
+    // The caller's transcript is untouched.
+    expect(messages).toEqual(before);
+  });
+
+  it('is written once per message and resent unchanged on later turns', async () => {
+    const contexts = new WeakMap();
+    const messages: Parameters<typeof takeTurn>[0]['messages'] = [{ role: 'user', content: 'one' }];
+
+    const a = fakeProvider();
+    await takeTurn({
+      provider: a.provider, registry: new ToolRegistry(), settings: settings(), messages, contexts,
+      now: new Date(2026, 10, 30, 9, 0), memory: ['first memory'],
+    });
+    messages.push({ role: 'assistant', content: 'hi' }, { role: 'user', content: 'two' });
+
+    const b = fakeProvider();
+    await takeTurn({
+      provider: b.provider, registry: new ToolRegistry(), settings: settings(), messages, contexts,
+      now: new Date(2026, 10, 30, 18, 30), memory: ['second memory'],
+    });
+
+    const firstSent = a.streams[0]!.messages[0]!.content;
+    expect(b.streams[0]!.messages[0]!.content).toBe(firstSent);
+    expect(String(firstSent)).toContain('first memory');
+    expect(String(firstSent)).not.toContain('second memory');
+    expect(String(b.streams[0]!.messages[2]!.content)).toContain('second memory');
+    expect(b.streams[0]!.system).toBe(a.streams[0]!.system);
   });
 });
 

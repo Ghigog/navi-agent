@@ -277,7 +277,7 @@ describe('the Ollama provider through the agent loop', () => {
       registry.register(captureTool);
       const result = await run({
         provider,
-        systemPrompt: (flags) => (flags.cursorAnchored ? 'sys + anchored' : 'sys'),
+        systemPrompt: 'sys',
         messages: [{ role: 'user', content: 'what is here?' }],
         registry,
       });
@@ -285,7 +285,7 @@ describe('the Ollama provider through the agent loop', () => {
       expect(result).toMatchObject({ text: 'a terminal', exhausted: false });
       expect(server.requests.map((r) => r.path)).toEqual(['/api/show', '/api/chat', '/api/chat']);
       expect(server.requests[2]!.body['messages']).toEqual([
-        { role: 'system', content: 'sys + anchored' },
+        { role: 'system', content: 'sys' },
         { role: 'user', content: 'what is here?' },
         { role: 'assistant', content: '', tool_calls: [{ function: { name: 'look_near_cursor', arguments: { reason: 'here' } } }] },
         { role: 'tool', content: 'captured.', tool_name: 'look_near_cursor' },

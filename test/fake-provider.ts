@@ -4,6 +4,8 @@ import type { ChatCompletionMessageParam, CompleteRequest, Provider, StreamEvent
 export interface RecordedStream {
   system: string;
   messages: ChatCompletionMessageParam[];
+  /** Names of the tools offered natively with the request. */
+  tools: string[];
   /** The request in chat-completions order: the system message, then the history. */
   body: { messages: ChatCompletionMessageParam[] };
 }
@@ -45,6 +47,7 @@ export function fakeProvider(
       streams.push({
         system: req.system,
         messages,
+        tools: req.tools.map((t) => t.name),
         body: { messages: [{ role: 'system', content: req.system }, ...messages] },
       });
       const call = n++;

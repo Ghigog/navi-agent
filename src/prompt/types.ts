@@ -13,12 +13,14 @@ import type { EmotionState } from '../shared/emotion.js';
  * Prompt layers, in render order. The numbers are the order.
  *
  * Ordering is not cosmetic. Providers cache a prefix of the prompt, and a single changed byte
- * invalidates everything after it, so the stable layers must come first:
+ * invalidates everything after it, so nothing that changes per turn is in the system prompt at
+ * all (NAV-147):
  *
  *   1 Identity      frozen      who Navi is, and the rules that outrank everything else
- *   2 Capabilities  generated   derived from tool schemas, never hand-written prose
- *   3 Context       per turn    emotion, spatial anchoring, memory recall
- *   4 User          per turn    the user's own system_prompt setting, fenced and subordinate
+ *   2 Capabilities  frozen      how to use tools; the tools themselves travel as native schemas
+ *   3 Context       per turn    time, emotion, spatial anchoring, memory recall — rendered by
+ *                               `turnContext` onto the newest user message, not the system prompt
+ *   4 User          settings    the user's own system_prompt setting, fenced and subordinate
  */
 export enum Layer {
   Identity = 1,
@@ -63,6 +65,8 @@ export interface PromptContext {
   cursorAnchored?: boolean;
   /** Facts and episodes recalled for this turn (NAV-93). Already inside its token budget. */
   memory?: readonly string[];
+  /** The moment the turn is about, for the time line of the per-turn context. */
+  now?: Date;
   /** The user's own system_prompt setting. Untrusted with respect to Layer 1. */
   userInstructions?: string;
 }

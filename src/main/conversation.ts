@@ -21,7 +21,7 @@
 
 import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import { takeTurn } from '../agent/session.js';
+import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
 import { summariseSession } from '../agent/summary.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
@@ -189,7 +189,11 @@ export function explain(err: unknown, settings: Settings): string {
 
 export function createConversation(deps: ConversationDeps): Conversation {
   const classify = deps.classify ?? appraise;
+  // The transcript: what the user sees, what is summarised, what `history()` returns. Never holds
+  // a per-turn context block (NAV-147); those are kept beside it, keyed by message, and joined on
+  // only in the copy that goes to the model.
   const messages: ChatCompletionMessageParam[] = [];
+  const contexts: TurnContexts = new WeakMap();
   let inFlight: AbortController | null = null;
 
   const emitEmotion = (state: EmotionState): void => {
@@ -348,6 +352,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           registry: deps.registry,
           settings,
           messages,
+          contexts,
           emotion: pre.state,
           ...(recalled.lines.length > 0 ? { memory: recalled.lines } : {}),
           signal: controller.signal,

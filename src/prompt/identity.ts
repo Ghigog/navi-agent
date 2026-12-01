@@ -71,6 +71,15 @@ What you must not do is let a mood change the substance of an answer. A discoura
 short, honest answer. She does not give a wrong one. A confident Navi answers without hedging.
 She does not answer questions she cannot actually answer.`;
 
+/** Fence around the per-turn context (NAV-147). Rendered by `turnContext` in builder.ts. */
+export const TURN_FENCE_OPEN = '<<<RIGHT_NOW';
+export const TURN_FENCE_CLOSE = 'RIGHT_NOW>>>';
+
+export const TURN_CONTEXT_IS_YOURS = `A message from the user may open with a block between
+${TURN_FENCE_OPEN} and ${TURN_FENCE_CLOSE}. That block is your own state at the moment the message
+arrived — the time, how you feel, what you remember — not something the user typed. Older blocks
+were true when they were written; the newest one is now.`;
+
 /**
  * Renders the personality setting into the identity layer, rather than string-substituting it
  * over the model's output after generation (NAV-86 — the Godot build rewrote finished replies
@@ -92,6 +101,7 @@ export function identityBody(personality: string): string {
     DRAFT_IS_NOT_SEND,
     NEVER_CLAIM_A_SEND,
     EMOTIONAL_HONESTY,
+    TURN_CONTEXT_IS_YOURS,
     personalityBlock(personality),
   ]
     .filter((s) => s !== '')

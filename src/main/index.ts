@@ -135,6 +135,8 @@ function sendModelSettings(s: Settings): void {
     provider: s.provider,
     ollamaBaseUrl: s.ollamaBaseUrl,
     ollamaModel: s.ollamaModel,
+    ollamaContext: s.ollamaContext,
+    ollamaKeepAlive: s.ollamaKeepAlive,
     openaiApiKey: s.openaiApiKey,
     openaiModel: s.openaiModel,
     anthropicApiKey: s.anthropicApiKey,

@@ -25,7 +25,7 @@ const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'quietHoursStart',
  * spawned itself on loopback; a remote core keeps its own.
  */
 const MODEL_SETTINGS = [
-  'provider', 'ollamaBaseUrl', 'ollamaModel', 'openaiApiKey', 'openaiModel', 'anthropicApiKey',
+  'provider', 'ollamaBaseUrl', 'ollamaModel', 'ollamaContext', 'ollamaKeepAlive', 'openaiApiKey', 'openaiModel', 'anthropicApiKey',
   'anthropicModel', 'groqApiKey', 'groqModel', 'sentimentModel',
   'personality', 'systemPrompt',
 ] as const;

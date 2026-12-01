@@ -225,7 +225,9 @@ describe('navi-core runtime over a socket', () => {
     surface.send('what is this?', [{ mime: 'image/jpeg', data: 'QUJD' }]);
     await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
     const last = requests[0]!.messages.filter((m) => m.role === 'user').at(-1)!;
-    expect(last).toEqual({ role: 'user', content: 'what is this?', images: ['QUJD'] });
+    // Native Ollama shape (NAV-146), with the per-turn context block (NAV-147) on the front of the text.
+    expect({ ...last, content: String(last.content).replace(/^<<<RIGHT_NOW\n[\s\S]*?\nRIGHT_NOW>>>\n\n/, '') })
+      .toEqual({ role: 'user', content: 'what is this?', images: ['QUJD'] });
   });
 
   it('runs a turn for an image with no text', async () => {

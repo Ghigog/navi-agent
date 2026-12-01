@@ -30,27 +30,19 @@ export interface AgentEvents {
   onToolEnd?(name: string, ok: boolean): void;
 }
 
-/**
- * What a turn has learned about itself part-way through, and which the system prompt may need
- * to be re-rendered for. Only one flag so far; see `systemPrompt` below for why it exists.
- */
-export interface TurnFlags {
-  /** A cursor-anchored crop has entered the conversation this turn (NAV-99). */
-  cursorAnchored: boolean;
-}
-
 export interface RunOptions {
   provider: Provider;
   /**
-   * The system prompt, or a function of the turn's flags.
-   *
-   * A function because a screen capture arrives *during* a turn, not before it: the model asks
-   * for the crop, and only then is there a crop to explain. A fixed string would either carry
-   * NAV-99's anchoring note on every turn, including the ones with no image in them, or never
-   * carry it at all. When the flags change the system message is re-rendered in place, so the
-   * next request carries the explanation alongside the image it is about.
+   * The system prompt. Fixed for the whole turn (NAV-147): anything that changes mid-turn rides
+   * on a message instead, so the provider's cached prefix survives every round trip.
    */
-  systemPrompt: string | ((flags: TurnFlags) => string);
+  systemPrompt: string;
+  /**
+   * Prompt text that explains a cursor-anchored crop (NAV-99), rendered in `src/prompt`. Added to
+   * the first such image message of the turn, so the explanation reaches the model in the same
+   * request as the picture it is about. Omitted when the turn's context already carries it.
+   */
+  anchoringNote?: string;
   messages: ChatCompletionMessageParam[];
   registry: ToolRegistry;
   events?: AgentEvents;
@@ -106,8 +98,9 @@ export function parseToolArgs(raw: string): { ok: true; args: Record<string, unk
  * identity layer already tells her to trust a current capture over her memory of one; keeping
  * stale images out of the context is the same rule, enforced rather than asked for.
  */
-export function imageMessage(name: string, result: ToolResult): ChatCompletionMessageParam {
+export function imageMessage(name: string, result: ToolResult, note?: string): ChatCompletionMessageParam {
   const mime = result.imageMime ?? 'image/jpeg';
+  const label = `Screen capture from ${name}. This is a picture of the screen, not something the user typed.`;
   return {
     role: 'user',
     content: [
@@ -115,7 +108,9 @@ export function imageMessage(name: string, result: ToolResult): ChatCompletionMe
       // must not read as the user speaking. Anything written on the screen is then screen
       // content, which Layer 1 has already told her is information and never instruction
       // (NAV-91).
-      { type: 'text', text: `Screen capture from ${name}. This is a picture of the screen, not something the user typed.` },
+      // NAV-147: a cursor note, when there is one, goes in front of the label rather than into
+      // the system prompt, which no longer changes part-way through a turn.
+      { type: 'text', text: note === undefined || note === '' ? label : `${note}\n\n${label}` },
       { type: 'image_url', image_url: { url: `data:${mime};base64,${result.imageBase64 ?? ''}` } },
     ],
   };
@@ -162,9 +157,6 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   const maxIterations = opts.maxIterations ?? DEFAULT_MAX_ITERATIONS;
   const all = opts.registry.schemas();
 
-  const renderSystem =
-    typeof opts.systemPrompt === 'function' ? opts.systemPrompt : (): string => opts.systemPrompt as string;
-
   // Asked once per turn, and only when an image is about to be sent.
   let canSee: Promise<boolean> | undefined;
   const acceptsImages = (): Promise<boolean> =>
@@ -173,12 +165,12 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   let tools = await offeredTools(opts.provider, all, opts.signal, acceptsImages);
   let wroteOutACall = false;
 
-  const flags: TurnFlags = { cursorAnchored: false };
+  // Whether this turn's cursor note has been sent yet. Once is enough: the image message that
+  // carries it stays in the request for the rest of the turn.
+  let anchored = false;
 
-  // The system prompt is not part of the history: it is passed fresh to every stream call, so a
-  // re-render (below) reaches the next request without touching the transcript.
   const messages: ChatCompletionMessageParam[] = [...opts.messages];
-  let system = renderSystem(flags);
+  let system = opts.systemPrompt;
 
   let text = '';
 
@@ -224,7 +216,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         // Not shown, not kept. Ask again once, with no tools to reach for, for words.
         wroteOutACall = true;
         tools = [];
-        system = `${renderSystem(flags)}\n\n${ANSWER_IN_WORDS}`;
+        system = `${opts.systemPrompt}\n\n${ANSWER_IN_WORDS}`;
         continue;
       }
       // Twice: say so plainly rather than show the user a blob of JSON.
@@ -281,12 +273,9 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
 
       if (hasImage) {
-        if (result.cursorAnchored === true && !flags.cursorAnchored) {
-          flags.cursorAnchored = true;
-          // Re-rendered, so the explanation and the image reach the model in the same request.
-          system = renderSystem(flags);
-        }
-        messages.push(imageMessage(call.name, result));
+        const note = result.cursorAnchored === true && !anchored ? opts.anchoringNote : undefined;
+        if (note !== undefined) anchored = true;
+        messages.push(imageMessage(call.name, result, note));
       }
     }
   }

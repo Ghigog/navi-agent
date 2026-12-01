@@ -1,20 +1,35 @@
 /**
  * A conversation turn: assemble the prompt, record it for the inspector, run the loop.
  *
+ * The system prompt is static (NAV-147). What is true only now — her mood, what she recalled,
+ * the time, the cursor note — is rendered as a fenced block and prepended to the newest user
+ * message of the *model-facing* copy of the history. The caller's messages, which are the
+ * transcript the user sees, are never touched; the block for each message is kept in a side
+ * table (`TurnContexts`) so that later turns resend it byte for byte.
+ *
  * This is the only place prompt assembly and the agent loop meet. Prompt text does not appear
  * here — it lives in src/prompt (NAV-85). If you need Navi to be told something new, add it to
  * a layer there, not to this file.
  */
 
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import { assemble, sections } from '../prompt/builder.js';
+import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
-import type { EmotionSnapshot } from '../prompt/types.js';
+import { Layer, type EmotionSnapshot } from '../prompt/types.js';
 import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
-import { offeredTools, run, type AgentEvents, type RunResult, type TurnFlags } from './loop.js';
+import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
 import type { Provider } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Settings } from '../shared/settings.js';
+
+/**
+ * The per-turn block written for each user message, keyed by the message object itself.
+ *
+ * Held by whoever owns the transcript (`conversation.ts`) for as long as the transcript lives.
+ * Keyed weakly, so a message dropped from history by trimming or a rollback takes its block with
+ * it. A block is written once, when its message is the newest, and never re-rendered.
+ */
+export type TurnContexts = WeakMap<ChatCompletionMessageParam, string>;
 
 export interface TurnOptions {
   provider: Provider;
@@ -26,10 +41,18 @@ export interface TurnOptions {
    * Set when this turn is known to carry a cursor-anchored crop before it starts (NAV-99).
    *
    * Usually it is not known: the crop arrives when the model asks for it, part-way through, and
-   * the loop raises the flag then. This is the seam for a caller that captures up front.
+   * the note then rides on the image message instead. This is the seam for a caller that
+   * captures up front.
    */
   cursorAnchored?: boolean;
   memory?: readonly string[];
+  /**
+   * The blocks already written for earlier messages in `messages`. Without one only this turn's
+   * block reaches the model, which is right for a one-off turn and wrong for a conversation.
+   */
+  contexts?: TurnContexts;
+  /** The moment of the turn, for the time line. Defaults to now. */
+  now?: Date;
   events?: AgentEvents;
   signal?: AbortSignal;
 }
@@ -59,33 +82,62 @@ function userText(message: ChatCompletionMessageParam | undefined): string {
   return message.content.map((part) => (part.type === 'text' ? part.text : '')).join(' ');
 }
 
+/** A user message with its block in front and the fence markers removed from what they typed. */
+function withContext(message: ChatCompletionMessageParam, block: string | undefined): ChatCompletionMessageParam {
+  if (message.role !== 'user') return message;
+  const lead = block === undefined || block === '' ? '' : `${block}\n\n`;
+  if (typeof message.content === 'string') {
+    return { ...message, content: `${lead}${stripTurnFence(message.content)}` };
+  }
+  const parts = message.content.map((part) =>
+    part.type === 'text' ? { ...part, text: stripTurnFence(part.text) } : part,
+  );
+  if (lead === '') return { ...message, content: parts };
+  // Onto the words they wrote, so the message keeps its shape: their text, then any pictures.
+  const [first, ...rest] = parts;
+  return {
+    ...message,
+    content: first?.type === 'text'
+      ? [{ ...first, text: `${lead}${first.text}` }, ...rest]
+      : [{ type: 'text' as const, text: block! }, ...parts],
+  };
+}
+
 export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
   const ctx = {
     personality: opts.settings.personality,
-    // The same list `run` offers, so the prompt never describes a tool the model was not given.
+    // The same list `run` offers. Only whether it is empty reaches the prompt now; the tools
+    // themselves travel as native schemas.
     tools: await offeredTools(opts.provider, opts.registry.schemas(), opts.signal),
     ...(opts.emotion ? { emotion: opts.emotion } : {}),
     ...(opts.cursorAnchored ? { cursorAnchored: true } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.settings.systemPrompt ? { userInstructions: opts.settings.systemPrompt } : {}),
+    now: opts.now ?? new Date(),
   };
 
-  /**
-   * Renders the prompt for the turn as it currently stands, and records it for the inspector.
-   *
-   * Called once before the first request and again whenever the loop learns something the
-   * prompt depends on — today, that a cursor-anchored crop has entered the conversation. The
-   * recording happens on every render rather than only the first, so the inspector shows the
-   * prompt that was actually in force when she answered, which is the one with the anchoring
-   * note in it. Recording *before* the request is the older rule and still holds: a request
-   * that hangs or fails must still leave an inspectable prompt behind.
-   */
-  const render = (flags: TurnFlags): string => {
-    const turnCtx = flags.cursorAnchored ? { ...ctx, cursorAnchored: true as const } : ctx;
-    const prompt = assemble(turnCtx);
-    record(prompt, sections(turnCtx));
-    return prompt;
-  };
+  const system = assembleStatic(ctx);
+  const block = turnContext(ctx);
+
+  // Written for the message this turn answers, once. A message that already has one keeps it.
+  const contexts: TurnContexts = opts.contexts ?? new WeakMap();
+  const newest = opts.messages[lastUserIndex(opts.messages)];
+  if (newest !== undefined && block !== '' && !contexts.has(newest)) contexts.set(newest, block);
+
+  // The model-facing copy. New objects throughout: the caller's transcript is left exactly as is.
+  const modelMessages = opts.messages.map((m) => withContext(m, contexts.get(m)));
+
+  // Recorded before the request, so a request that hangs or fails still leaves an inspectable
+  // prompt behind. The block is shown as its own section, after the system prompt's, because
+  // that is where it sits in the request.
+  record(
+    system,
+    [
+      ...sections(ctx),
+      ...(block === '' ? [] : [{ layer: Layer.Context, title: 'Right now (on the newest message)', body: block }]),
+    ],
+    block,
+  );
 
   let toolsRan = 0;
   let toolsFailed = 0;
@@ -100,8 +152,10 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
 
   const result = await run({
     provider: opts.provider,
-    systemPrompt: render,
-    messages: opts.messages,
+    systemPrompt: system,
+    // Already in the block when the caller knew up front.
+    ...(opts.cursorAnchored ? {} : { anchoringNote: anchoringContext() }),
+    messages: modelMessages,
     registry: opts.registry,
     events,
     ...(opts.signal ? { signal: opts.signal } : {}),
