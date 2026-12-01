@@ -12,6 +12,7 @@ import {
   addReminder,
   coerceNotes,
   deleteNote,
+  repeating,
   dueNow,
   markFired,
   nextDue,
@@ -130,13 +131,17 @@ describe('the tools', () => {
         store = result.store;
         return result.note;
       },
-      remind: (text, due) => {
-        const result = addReminder(store, text, due, now);
+      remind: (text, due, repeat) => {
+        const result = addReminder(store, text, due, now, repeat);
         store = result.store;
         return result.note;
       },
       search: (query) => searchNotes(store, query),
       upcoming: () => upcoming(store, now),
+      repeating: () => repeating(store),
+      remove: (id) => {
+        store = deleteNote(store, id);
+      },
     };
     const tools = createNoteTools(writer, () => now);
     const byName = (name: string) => tools.find((t) => t.schema.name === name)!;
@@ -144,7 +149,7 @@ describe('the tools', () => {
   }
 
   it('offers saving, reminding and looking things up', () => {
-    expect(stand().tools.map((t) => t.schema.name)).toEqual(['save_note', 'set_reminder', 'list_notes']);
+    expect(stand().tools.map((t) => t.schema.name)).toEqual(['save_note', 'set_reminder', 'list_notes', 'remove_reminder']);
   });
 
   it('saves what the user said', async () => {

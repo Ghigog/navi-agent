@@ -15,6 +15,7 @@
  */
 
 import { keywords, words } from './text.js';
+import { nextOccurrence, resolveRepeat, type Repeat } from './when.js';
 
 export interface Note {
   id: string;
@@ -26,6 +27,8 @@ export interface Note {
   due?: number;
   /** Set once it has fired, so a restart does not fire it again. */
   firedAt?: number;
+  /** Set on a repeating reminder (NAV-168): `due` is then the next occurrence, moved on each time. */
+  repeat?: Repeat;
 }
 
 export interface Notes {
@@ -68,8 +71,14 @@ export function addNote(store: Notes, text: string, tags: readonly string[] = []
   return { store: { notes: [...store.notes, note] }, note };
 }
 
-export function addReminder(store: Notes, text: string, due: number, at = Date.now()): { store: Notes; note: Note } {
-  const note: Note = { ...build(text, [], at), due };
+export function addReminder(
+  store: Notes,
+  text: string,
+  due: number,
+  at = Date.now(),
+  repeat?: Repeat,
+): { store: Notes; note: Note } {
+  const note: Note = { ...build(text, [], at), due, ...(repeat === undefined ? {} : { repeat }) };
   return { store: { notes: [...store.notes, note] }, note };
 }
 
@@ -104,23 +113,78 @@ export function searchNotes(store: Notes, query: string, limit = MAX_RESULTS): N
     .map((r) => r.note);
 }
 
-/** Reminders that are due and have not fired. The only thing the timer needs to ask. */
+/** A reminder with something still to say: a one-off that has not fired, or any repeating one. */
+const pending = (n: Note): boolean => n.due !== undefined && (n.repeat !== undefined || n.firedAt === undefined);
+
+const soonestFirst = (a: Note, b: Note): number => (a.due ?? 0) - (b.due ?? 0);
+
+/** Reminders that are due and have not fired. */
 export function dueNow(store: Notes, now = Date.now()): Note[] {
-  return store.notes
-    .filter((n) => n.due !== undefined && n.firedAt === undefined && n.due <= now)
-    .sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+  return store.notes.filter((n) => pending(n) && n.due! <= now).sort(soonestFirst);
 }
 
 /** Reminders still ahead, soonest first. What she should say when asked what is coming up. */
 export function upcoming(store: Notes, now = Date.now()): Note[] {
-  return store.notes
-    .filter((n) => n.due !== undefined && n.firedAt === undefined && n.due > now)
-    .sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+  return store.notes.filter((n) => pending(n) && n.due! > now).sort(soonestFirst);
+}
+
+/** Every repeating reminder, next one first. They stay until removed. */
+export function repeating(store: Notes): Note[] {
+  return store.notes.filter((n) => n.repeat !== undefined).sort(soonestFirst);
 }
 
 export function markFired(store: Notes, ids: readonly string[], at = Date.now()): Notes {
   const set = new Set(ids);
   return { notes: store.notes.map((n) => (set.has(n.id) ? { ...n, firedAt: at } : n)) };
+}
+
+/** An occurrence of a repeating reminder this late or later is dropped rather than said. */
+export const STALE_AFTER_MS = 12 * 60 * 60 * 1000;
+
+export interface Settled {
+  /** The store with everything due dealt with. Unchanged (same object) when nothing was due. */
+  store: Notes;
+  /** What to say now, each with `due` set to the occurrence being delivered. */
+  fire: Note[];
+  /** Repeating reminders too late to say, each with `due` already moved to its next occurrence. */
+  skipped: Note[];
+}
+
+/**
+ * Deals with everything that has come due.
+ *
+ * A one-off fires however late it is. A repeating reminder fires once if its latest missed
+ * occurrence is under twelve hours old, and either way moves on to the first occurrence after
+ * `now`, so a week asleep never means seven reminders at once.
+ */
+export function settleDue(store: Notes, now = Date.now()): Settled {
+  const fire: Note[] = [];
+  const skipped: Note[] = [];
+  const moved = new Map<string, number>();
+
+  for (const note of dueNow(store, now)) {
+    if (note.repeat === undefined) {
+      fire.push(note);
+      continue;
+    }
+    const next = nextOccurrence(note.repeat, now);
+    moved.set(note.id, next);
+
+    // The stored occurrence may be days old while a later one is only just past.
+    const cutoff = now - STALE_AFTER_MS;
+    const latest = note.due! > cutoff ? note.due! : nextOccurrence(note.repeat, cutoff);
+    if (latest <= now) fire.push({ ...note, due: latest });
+    else skipped.push({ ...note, due: next });
+  }
+
+  if (fire.length === 0 && skipped.length === 0) return { store, fire, skipped };
+
+  const once = markFired(store, fire.filter((n) => n.repeat === undefined).map((n) => n.id), now);
+  return {
+    store: { notes: once.notes.map((n) => (moved.has(n.id) ? { ...n, due: moved.get(n.id)! } : n)) },
+    fire,
+    skipped,
+  };
 }
 
 /**
@@ -147,13 +211,18 @@ export function coerceNotes(stored: unknown): Notes {
     notes: raw
       .map((n) => n as Partial<Note>)
       .filter((n) => typeof n.text === 'string' && n.text.trim() !== '')
-      .map((n) => ({
-        id: str(n.id) || newNoteId(),
-        text: str(n.text),
-        tags: Array.isArray(n.tags) ? n.tags.map(str).filter((t) => t !== '') : [],
-        at: num(n.at) ?? 0,
-        ...(num(n.due) === undefined ? {} : { due: num(n.due)! }),
-        ...(num(n.firedAt) === undefined ? {} : { firedAt: num(n.firedAt)! }),
-      })),
+      .map((n) => {
+        // A schedule that does not read back is dropped, leaving an ordinary one-off reminder.
+        const repeat = n.repeat === undefined || num(n.due) === undefined ? null : resolveRepeat(n.repeat);
+        return {
+          id: str(n.id) || newNoteId(),
+          text: str(n.text),
+          tags: Array.isArray(n.tags) ? n.tags.map(str).filter((t) => t !== '') : [],
+          at: num(n.at) ?? 0,
+          ...(num(n.due) === undefined ? {} : { due: num(n.due)! }),
+          ...(num(n.firedAt) === undefined ? {} : { firedAt: num(n.firedAt)! }),
+          ...(repeat?.ok ? { repeat: repeat.repeat } : {}),
+        };
+      }),
   };
 }
