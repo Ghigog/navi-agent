@@ -1,0 +1,53 @@
+# The eval harness (NAV-152)
+
+One command that says how fast and how right a model is as Navi. It needs a running model, so it
+is no part of `npm test` or CI.
+
+```
+npm run eval -- --provider ollama --model gemma4:e2b                  # all the cases
+npm run eval -- --model gemma4:e2b --limit 3 --cold 0                 # a quick look
+npm run eval -- --model gemma4:e2b --conversation                     # the cache check
+npm run eval -- --help
+```
+
+It drives `takeTurn` with the real prompt, tool schemas and provider. The handlers are stubs
+(`registry.ts`): nothing is saved, set, captured or pointed at. Cold samples and the cache check
+unload the model from Ollama, which affects anything else using it; `--cold 0` leaves it alone.
+
+## Cases
+
+`cases.json` starts with a table from the names the cases use (`note_save`) to registry tools
+(`save_note`). When tools are renamed or merged, edit that table: `args` tells merged tools apart
+(`{ "name": "look", "args": { "where": { "equals": "cursor" } } }`) and `rename` follows a renamed
+argument. The canned results in `registry.ts` are keyed by registry name; an unlisted tool answers
+"Done."
+
+`expect` is `"no_tool"`, `"either"`, or `{ "tool": <name or list>, "args": { … } }`. Matchers:
+`contains`, `equals`, `oneOf`, `matches` (a regular expression), `absent`. Tag a case `must_call`
+when answering it in words alone would be an unbacked claim.
+
+## What the figures mean
+
+| Figure | Meaning |
+| --- | --- |
+| first token | From calling `takeTurn` to the model's first text or tool call |
+| cold | The model unloaded first, so it includes loading it and reading the whole prompt |
+| warm | After one unscored turn; the static prefix is cached |
+| tokens per second | Output tokens over each request's time less loading and prompt reading (Ollama only) |
+| false tool call | Expected none, called one |
+| missed | Expected a tool, called nothing |
+| wrong tool | Called something, none of it what was expected, or a tool that was not offered |
+| invalid arguments | Unreadable, against the tool's schema, or not matching the case |
+| written-out call | A call typed into the reply, whether or not the app caught it |
+| unbacked claim | A `must_call` case answered in words only. A clarifying question counts too: read the reply |
+
+Not measured: whether she stayed in voice (read `reply` in the results), and the mood-reading call
+the app sends before each reply, so the app's own first word comes later than "first token".
+
+## Results
+
+`results/<model>-<date>.json` (`-conversation` for the cache check; a second run the same day gets
+`-2`). Top level: `mode`, `startedAt`, `finishedAt`, `commit`, `provider`, `model`, `digest`,
+`ollama` (version, context, memory while loaded), `prefix` (hash of the system prompt and tools),
+`summary`, then `cases` and `cold`, or `turns`. Each case carries its reply, calls, score with
+reasons, and per-request timings and raw text.

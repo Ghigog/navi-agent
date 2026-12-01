@@ -1,0 +1,16 @@
+{
+  "turns": [
+    { "message": "hi Navi", "mood": { "courage": 0, "wisdom": 0, "power": 0 } },
+    { "message": "how are you feeling?", "mood": { "courage": 2, "wisdom": 0, "power": 0 } },
+    { "message": "I've been stuck in meetings all morning.", "mood": { "courage": 3, "wisdom": -2, "power": 0 } },
+    { "message": "remind me in 20 minutes to stretch my legs", "mood": { "courage": 5, "wisdom": -1, "power": 3 } },
+    { "message": "thanks, that's kind of you", "mood": { "courage": 6, "wisdom": 1, "power": 5 } },
+    { "message": "what's the capital of New Zealand?", "mood": { "courage": 4, "wisdom": -4, "power": 4 } },
+    { "message": "note that the projector remote is in the top drawer", "mood": { "courage": 4, "wisdom": 2, "power": 6 } },
+    { "message": "you got that a bit slowly, didn't you", "mood": { "courage": -3, "wisdom": 2, "power": 2 } },
+    { "message": "I prefer short answers, remember that", "mood": { "courage": -1, "wisdom": 3, "power": 4 } },
+    { "message": "what did I write down just now?", "mood": { "courage": 2, "wisdom": -3, "power": -2 } },
+    { "message": "any idea why the sky is blue?", "mood": { "courage": 3, "wisdom": 4, "power": -1 } },
+    { "message": "I'm heading out, talk later", "mood": { "courage": 1, "wisdom": 1, "power": 1 } }
+  ]
+}

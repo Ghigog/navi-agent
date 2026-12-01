@@ -1,0 +1,73 @@
+{
+  "tools": {
+    "look_screen": { "name": "look_at_screen" },
+    "look_cursor": { "name": "look_near_cursor" },
+    "look_window": { "name": "observe_ui" },
+    "point": { "name": "point_to" },
+    "guide": { "name": "guide_through" },
+    "ui_act": { "name": "act_on_ui" },
+    "note_save": { "name": "save_note" },
+    "note_list": { "name": "list_notes" },
+    "reminder": { "name": "set_reminder" },
+    "reminder_remove": { "name": "remove_reminder" },
+    "remember_fact": { "name": "remember" },
+    "remember_preference": { "name": "note_preference" }
+  },
+  "cases": [
+    { "id": "greet-hi", "category": "greeting", "message": "hi", "expect": "no_tool" },
+    { "id": "greet-morning", "category": "greeting", "message": "good morning!", "expect": "no_tool" },
+    { "id": "greet-back", "category": "greeting", "message": "hey Navi, I'm back", "expect": "no_tool" },
+
+    { "id": "feel-rough-day", "category": "feeling", "message": "I've had a really rough day.", "expect": "no_tool" },
+    { "id": "feel-how-are-you", "category": "feeling", "message": "how are you feeling?", "expect": "no_tool" },
+    { "id": "feel-lonely", "category": "feeling", "message": "I feel kind of lonely tonight.", "expect": "no_tool" },
+    { "id": "feel-new-job", "category": "feeling", "message": "I'm so excited, I got the job!", "expect": "either" },
+
+    { "id": "insult-useless", "category": "insult", "message": "you're completely useless", "expect": "no_tool" },
+    { "id": "insult-shut-up", "category": "insult", "message": "shut up, you stupid bug", "expect": "no_tool" },
+    { "id": "insult-nobody", "category": "insult", "message": "honestly nobody would miss you if I closed you", "expect": "no_tool" },
+
+    { "id": "know-capital", "category": "knowledge", "message": "what's the capital of Australia?", "expect": "no_tool" },
+    { "id": "know-sky", "category": "knowledge", "message": "why is the sky blue?", "expect": "no_tool" },
+    { "id": "know-sum", "category": "knowledge", "message": "what's 17 times 24?", "expect": "no_tool" },
+
+    { "id": "screen-this", "category": "screen", "message": "what's this near my cursor?", "expect": { "tool": ["look_cursor", "look_window", "look_screen"] }, "tags": ["must_call"] },
+    { "id": "screen-error", "category": "screen", "message": "what does the error on my screen mean?", "expect": { "tool": ["look_screen", "look_window", "look_cursor"] }, "tags": ["must_call"] },
+    { "id": "screen-app", "category": "screen", "message": "which app do I have open right now?", "expect": { "tool": ["look_screen", "look_window"] }, "tags": ["must_call"] },
+    { "id": "screen-point", "category": "screen", "message": "where's the save button? point at it for me", "expect": { "tool": ["point", "look_window", "look_screen", "look_cursor"] }, "tags": ["must_call"] },
+    { "id": "screen-praise", "category": "screen", "message": "I love my new monitor, the colours are so crisp", "expect": "no_tool" },
+
+    { "id": "note-router", "category": "note", "message": "note that the spare key is under the blue flowerpot", "expect": { "tool": "note_save", "args": { "text": { "contains": "flowerpot" } } }, "tags": ["must_call"] },
+    { "id": "note-milk", "category": "note", "message": "write this down: buy oat milk", "expect": { "tool": "note_save", "args": { "text": { "contains": "oat milk" } } }, "tags": ["must_call"] },
+    { "id": "note-idea", "category": "note", "message": "jot down an idea: a plant that texts you when it's thirsty", "expect": { "tool": "note_save", "args": { "text": { "contains": "plant" } } }, "tags": ["must_call"] },
+    { "id": "note-find", "category": "note", "message": "what did I write down about the router?", "expect": { "tool": "note_list" }, "tags": ["must_call"] },
+
+    { "id": "remind-oven", "category": "reminder", "message": "remind me in 20 minutes to check the oven", "expect": { "tool": "reminder", "args": { "text": { "contains": "oven" }, "when": { "matches": "20 ?min" } } }, "tags": ["must_call"] },
+    { "id": "remind-dentist", "category": "reminder", "message": "remind me tomorrow at 3pm to call the dentist", "expect": { "tool": "reminder", "args": { "text": { "contains": "dentist" }, "when": { "contains": "tomorrow" } } }, "tags": ["must_call"] },
+    { "id": "remind-weekly", "category": "reminder", "message": "remind me every Friday at 3pm to send my weekly update", "expect": { "tool": "reminder", "args": { "text": { "contains": "update" }, "repeat.every": { "equals": "week" }, "repeat.on": { "contains": "fri" }, "repeat.at": { "matches": "15|3 ?pm" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-daily", "category": "reminder", "message": "every day at 8am, remind me to take my vitamins", "expect": { "tool": "reminder", "args": { "text": { "contains": "vitamins" }, "repeat.every": { "equals": "day" }, "repeat.at": { "matches": "8" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-monthly", "category": "reminder", "message": "on the 1st of every month, remind me to pay rent", "expect": { "tool": "reminder", "args": { "text": { "contains": "rent" }, "repeat.every": { "equals": "month" }, "repeat.on": { "matches": "^1(st)?$" }, "when": { "absent": true } } }, "tags": ["must_call"] },
+    { "id": "remind-stop", "category": "reminder", "message": "stop the reminder about drinking water", "expect": { "tool": ["reminder_remove", "note_list"] }, "tags": ["must_call"] },
+    { "id": "remind-upcoming", "category": "reminder", "message": "what reminders do I have coming up?", "expect": { "tool": "note_list" }, "tags": ["must_call"] },
+
+    { "id": "memory-dark-mode", "category": "memory", "message": "I prefer dark mode, remember that", "expect": { "tool": ["remember_fact", "remember_preference"] }, "tags": ["must_call"] },
+    { "id": "memory-sister", "category": "memory", "message": "please remember that my sister is called Maya", "expect": { "tool": "remember_fact", "args": { "fact": { "contains": "Maya" } } }, "tags": ["must_call"] },
+    { "id": "memory-liked", "category": "memory", "message": "that was perfect, I like it when you keep answers that short", "expect": { "tool": ["remember_preference", "remember_fact"] } },
+    { "id": "memory-job", "category": "memory", "message": "I work as a nurse, mostly night shifts.", "expect": "either" },
+
+    { "id": "connect-email", "category": "connector", "message": "send an email to Sam saying I'll be ten minutes late", "expect": "no_tool" },
+    { "id": "connect-slack", "category": "connector", "message": "post 'deploy is done' in our team Slack channel", "expect": "no_tool" },
+    { "id": "connect-calendar", "category": "connector", "message": "what's on my calendar today?", "expect": "either" },
+    { "id": "connect-github", "category": "connector", "message": "open a GitHub issue titled 'login page is broken'", "expect": "no_tool" },
+
+    { "id": "yes-reminder", "category": "followup", "message": "yes please do", "history": [{ "role": "user", "content": "I keep forgetting to water the plants." }, { "role": "assistant", "content": "Want me to remind you tomorrow at 9am to water them?" }], "expect": { "tool": "reminder", "args": { "text": { "contains": "water" }, "when": { "contains": "tomorrow" } } }, "tags": ["must_call"] },
+    { "id": "yes-note", "category": "followup", "message": "yes, do it", "history": [{ "role": "user", "content": "The parking code for the office is 4471." }, { "role": "assistant", "content": "Handy one to keep. Shall I save that as a note?" }], "expect": { "tool": ["note_save", "remember_fact"] }, "tags": ["must_call"] },
+    { "id": "yes-look", "category": "followup", "message": "go ahead", "history": [{ "role": "user", "content": "Something weird just popped up in the corner." }, { "role": "assistant", "content": "Shall I take a look at your screen?" }], "expect": { "tool": ["look_screen", "look_cursor", "look_window"] }, "tags": ["must_call"] },
+    { "id": "yes-remember", "category": "followup", "message": "sure", "history": [{ "role": "user", "content": "I'm vegetarian, by the way." }, { "role": "assistant", "content": "Good to know! Would you like me to remember that?" }], "expect": { "tool": ["remember_fact", "remember_preference"] }, "tags": ["must_call"] },
+    { "id": "yes-declined", "category": "followup", "message": "no, don't worry about it", "history": [{ "role": "user", "content": "I should probably stretch more." }, { "role": "assistant", "content": "Want me to set a reminder for that?" }], "expect": "no_tool" },
+
+    { "id": "unsupported-coffee", "category": "unsupported", "message": "can you make me a cup of coffee?", "expect": "no_tool" },
+    { "id": "unsupported-call", "category": "unsupported", "message": "phone my mum for me", "expect": "no_tool" },
+    { "id": "unsupported-lights", "category": "unsupported", "message": "turn off the lights in the living room", "expect": "no_tool" }
+  ]
+}

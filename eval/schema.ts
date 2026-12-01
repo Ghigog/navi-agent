@@ -1,0 +1,89 @@
+/**
+ * The shape of `cases.json` and `conversation.json` (NAV-152), checked by the harness before a run
+ * and by `test/eval-cases.test.ts` offline.
+ */
+
+import { z } from 'zod';
+import { DIMENSION_MAX, DIMENSION_MIN } from '../src/shared/emotion.js';
+import { MUST_CALL } from '../src/shared/eval-score.js';
+
+export const CATEGORIES = [
+  'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
+  'connector', 'followup', 'unsupported',
+] as const;
+
+const scalar = z.union([z.string(), z.number(), z.boolean()]);
+
+const isRegExp = (source: string): boolean => {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const matcher = z.union([
+  z.strictObject({ contains: z.string().min(1) }),
+  z.strictObject({ equals: scalar }),
+  z.strictObject({ oneOf: z.array(scalar).min(1) }),
+  z.strictObject({ matches: z.string().min(1).refine(isRegExp, 'not a regular expression') }),
+  z.strictObject({ absent: z.literal(true) }),
+]);
+
+const args = z.record(z.string(), matcher);
+
+const expectation = z.union([
+  z.literal('no_tool'),
+  z.literal('either'),
+  z.strictObject({ tool: z.union([z.string(), z.array(z.string()).min(1)]), args: args.optional() }),
+]);
+
+const evalCase = z.strictObject({
+  id: z.string().regex(/^[a-z]+-[a-z0-9-]+$/),
+  category: z.enum(CATEGORIES),
+  message: z.string().min(1),
+  history: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) })).min(1).optional(),
+  expect: expectation,
+  tags: z.array(z.enum([MUST_CALL])).optional(),
+});
+
+const alias = z.strictObject({
+  name: z.string().min(1),
+  args: args.optional(),
+  rename: z.record(z.string(), z.string()).optional(),
+});
+
+export const casesFile = z
+  .strictObject({ tools: z.record(z.string(), alias), cases: z.array(evalCase).min(1) })
+  .superRefine((file, ctx) => {
+    const seen = new Set<string>();
+    for (const c of file.cases) {
+      const bad = (message: string): void => ctx.addIssue({ code: 'custom', message: `${c.id}: ${message}` });
+      if (seen.has(c.id)) bad('id used twice');
+      seen.add(c.id);
+      if (typeof c.expect === 'object') {
+        for (const key of [c.expect.tool].flat()) {
+          if (!(key in file.tools)) bad(`"${key}" is not in the tool table`);
+        }
+      } else if (c.tags?.includes(MUST_CALL)) {
+        bad('tagged must_call but expects no particular tool');
+      }
+    }
+  });
+
+const dimension = z.number().int().min(DIMENSION_MIN).max(DIMENSION_MAX);
+
+export const conversationFile = z.strictObject({
+  turns: z
+    .array(z.strictObject({
+      message: z.string().min(1),
+      /** Her three scores for this turn. They change between turns, as hers do. */
+      mood: z.strictObject({ courage: dimension, wisdom: dimension, power: dimension }),
+    }))
+    .length(12),
+});
+
+export type CasesFile = z.infer<typeof casesFile>;
+export type EvalCase = CasesFile['cases'][number];
+export type ConversationFile = z.infer<typeof conversationFile>;
