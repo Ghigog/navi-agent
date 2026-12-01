@@ -2764,11 +2764,11 @@ after every one of them.
 
 | Order | Ticket | Subject | Needs | Parallel with |
 |---|---|---|---|---|
-| 1 | **NAV-146** | Native Ollama provider: context size, keep-alive, thinking off | — | 152 |
-| 2 | **NAV-147** | Cache-stable prompt: static prefix, per-turn context on the newest message | — | 146, 152 |
+| 1 | **NAV-146** | Native Ollama provider: context size, keep-alive, thinking off — **done** | — | 152 |
+| 2 | **NAV-147** | Cache-stable prompt: static prefix, per-turn context on the newest message — **done** | — | 146, 152 |
 | 3 | **NAV-148** | Remove the router and the thinker tier — **done 2026-11-30** | — | — |
 | 4 | **NAV-149** | Trim history in blocks | 147 | 146, 152 |
-| 5 | **NAV-150** | Mood reading: always before the reply | 147 | 149, 152 |
+| 5 | **NAV-150** | The two reads that are still slow: the mood call and the turn block | 147 | 149, 151, 152, 154 |
 | 6 | **NAV-151** | Warm on launch and wake; keep the model loaded | 146, 147 | 149, 150 |
 | 7 | **NAV-152** | The eval harness | — | 146–151 |
 | 8 | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**) | 146–152 | — |
@@ -2777,7 +2777,7 @@ after every one of them.
 | 11 | **NAV-156** | Failure kinds, and she goes quiet | — | 146–155 |
 | 12 | **NAV-157** | Asleep on every surface; diagnostics in Settings | 155, 156 | 158 |
 | 13 | **NAV-158** | Waiting, sleeping and dazed are shown by the fairy | 151, 156 | 157 |
-| 14 | **NAV-159** | Helper: OCR and element-at-point (**needs a Mac**) | — | 146–158 |
+| 14 | **NAV-159** | Helper: OCR and element-at-point (**needs a Mac**) — **done** | — | 146–158 |
 | 15 | **NAV-160** | `look` returns text items with ids | 154, 159 | 162 |
 | 16 | **NAV-161** | `point_to` takes an id | 160 | 162 |
 | 17 | **NAV-162** | `use_connector`: MCP without bloating the prefix | 154 | 160, 161 |
@@ -2786,7 +2786,7 @@ after every one of them.
 | 20 | **NAV-167** | What she can and cannot do | 154, 165 | 171 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
-| 23 | **NAV-168** | Reminders that repeat | — | 146–167 |
+| 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
 | 24 | **NAV-169** | Routines | 166, 168 | 172 |
 | 25 | **NAV-172** | Procedures she writes down | 166, 171 | 169 |
 | 26 | **NAV-164** | ADR 0004 and the documents | 153 | — |
@@ -2803,7 +2803,9 @@ after 155, tools stop misfiring; after 158, no JSON or error text is ever shown,
 this?" is right and points exactly; after 169, "summarise my email every Friday" either
 happens or stops at an honest, named step.
 
-### NAV-146: Native Ollama provider: context size, keep-alive, thinking off (Backlog)
+### NAV-146: Native Ollama provider: context size, keep-alive, thinking off (Done 2026-11-30)
+**Outcome:** Native `/api/chat` provider, `ollamaContext` and `ollamaKeepAlive`, `onStats`. Confirmed live: `ollama ps` shows 8192 and a 30-minute keep-alive. The desktop forwards both settings to core.
+
 **User Story:**
 - **As a:** User on a local model
 - **I want:** Navi to control the model's context window and how long it stays loaded
@@ -2840,7 +2842,9 @@ the top, which is her identity. Proposal § "Why she doesn't work today", items 
 - [ ] The existing provider tests and `test/agent-loop.test.ts` pass unchanged.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-147: Cache-stable prompt: static prefix, per-turn context on the newest message (Backlog)
+### NAV-147: Cache-stable prompt: static prefix, per-turn context on the newest message (Done 2026-11-30)
+**Outcome:** `assembleStatic` and `turnContext`; the block rides on the newest user message in the model-facing copy only. Confirmed live through a logging proxy: the system string and tool list are byte-identical across turns. The block itself is too large, which NAV-150 now fixes.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to re-read only what is new each turn
@@ -2923,38 +2927,56 @@ changes on every turn and the whole history is re-read each time (risk R5).
 - [ ] Between cuts, the first N messages of consecutive requests are identical (the cache test).
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-150: Mood reading: always before the reply (Backlog)
+### NAV-150: The two reads that are still slow: the mood call and the turn block (Backlog)
 **User Story:**
 - **As a:** User
-- **I want:** Navi to feel what I said before she answers it
-- **So that:** Her reply is written in the mood my message put her in
+- **I want:** Navi's first word in about a second, with her mood read first
+- **So that:** She is both quick and authentic
 
-**Context:** Owner decision, 2026-11-30: "authenticity trumps speed." The mood reading stays in
-front of the reply (emotions.md §4.4) and the reply waits for it. It is a second model call on the
-same chip; measured warm on the M1, about half a second. This ticket makes that call as cheap as
-it can be without ever skipping it.
+**Context:** Owner decision, 2026-11-30: "authenticity trumps speed": the mood reading stays in
+front of the reply and the reply always waits for it. After NAV-146 and NAV-147 were merged, a live
+seven-message conversation through the headless core on `gemma4:e2b` (M1 Air) gave a first word
+at about **3 s** every turn, not under 1 s. A logging proxy in front of Ollama showed exactly two
+costs, both prompt *reading* at roughly 200 to 320 tokens/s:
+
+| Call | Prompt | Read time | Why |
+|---|---|---|---|
+| Mood reading | 428 tokens | 1.33 s, every turn | Its 1,729-character instruction is re-read in full each time. Ollama keeps one cached sequence per loaded model; the main conversation keeps it, the side-call never does |
+| Reply | grows about 260 tokens per turn | 1.2 to 1.4 s | The system prompt and tools are cached (hash-identical). The new tokens are the per-turn block, about 230 of them: the time, the mood line, four score lines and three paragraphs of standing guidance |
+
+The block also stays in history, so it eats about 260 tokens of the 8,192 window per turn.
 
 **Requirements:**
-- `conversation.ts` keeps awaiting `classify` before `takeTurn`. There is no budget after which
-  the reply starts without the reading.
-- The appraisal's prompt (`src/prompt/sentiment.ts`) is a fixed instruction followed by the
-  message, so its own prefix is cached; its output limit is the smallest that fits its fields.
-- NAV-151's warm-up also sends the appraisal's fixed prefix once, so the first message is not the
-  one that pays for it.
-- The only way a reply proceeds without a reading is the reading *failing* (error, or the existing
-  failure timeout): that is `NO_READING`, as today, and it is recorded in diagnostics (NAV-156).
-- `sentimentModel` stays as the way to point this at a different model; on a local provider a
-  different model means a second model in memory, and Settings says so beside the field.
-- A cancelled turn cancels its appraisal.
-- The harness (NAV-152) reports the reading's time separately from the reply's.
+- **Slim the turn block to 60 tokens or fewer.** Everything in `emotionBody` that does not change
+  from turn to turn (what the scores mean, "let this shape your tone…", how to answer "how are
+  you") moves into the static prefix, once. The block keeps only what is true of this moment: the
+  time, the emotion and its tone line, and the relationship and confidence only as single words.
+  Recalled memory and the cursor note stay in the block when present.
+- **Make the mood reading cost 0.4 s or less warm.** Measure both of these live and keep the
+  faster one that still passes the existing sentiment tests:
+  1. *Shorter instruction*: cut `SENTIMENT_INSTRUCTIONS` to about 100 tokens, keeping the two
+     axes, the sarcasm rule and the fence rule.
+  2. *Shared prefix*: send the reading as the main conversation's own prefix (same system string,
+     same tools, same history) with the classification request as the final message, the output
+     constrained to the label set with Ollama's `format` schema and a small `num_predict`, so only
+     the new message is read. Check that the reply call afterwards still reads only its new
+     tokens, and that she never calls a tool or answers in character here.
+- The reply still waits for the reading. The only way it proceeds without one is the reading
+  failing (`NO_READING`), as today.
+- The fence around the classified message stays; a message must not be able to talk the reading
+  into `kind` (emotions.md §4.4).
+- Update emotions.md §4.4 and §6.2 for what moved.
 
 **Acceptance Criteria:**
-- [ ] The turn's context block always contains the mood produced by this message's reading when
-      the reading succeeds, however long it took (tested with a slow classifier).
-- [ ] A failed reading yields `NO_READING`, the reply proceeds, and a diagnostic is recorded.
-- [ ] The appraisal request's system string is byte-identical across messages.
-- [ ] Cancelling the turn aborts the classifier's signal.
+- [ ] `turnContext` for a typical turn (mood, no memory, no cursor note) is at most 60 tokens by
+      `estimateTokens`, and the static prefix is still byte-identical across turns.
+- [ ] The guidance that left the block is present in `assembleStatic`.
+- [ ] Every existing sentiment test passes, including the sarcasm and injection cases.
+- [ ] A reading that fails yields `NO_READING` and the reply proceeds.
 - [ ] `npm test` and `npm run typecheck` pass.
+- [ ] **Needs a Mac with Ollama:** a live four-message conversation on `gemma4:e2b` through
+      `npm run core` shows a warm first word at or under 1.2 s, with the per-call read times
+      reported.
 
 ### NAV-151: Warm on launch and wake; keep the model loaded (Backlog)
 **User Story:**
@@ -3031,6 +3053,10 @@ A first probe lives in the proposal's validation table.
 9 tok/s on an M1. Risks R1, R12, R15.
 
 **Requirements:**
+- Record memory while loaded for each candidate: `gemma4:e2b` showed 1.7 GB in a text-only probe
+  but 6.4 GB when driven by the app, which matters on a 16 GB machine (risk R3). Find out why.
+- Judge voice as well as correctness: in the first live run her replies were flat ("Hello. I am
+  here.") and announced her mood outright, which the identity forbids.
 - Run NAV-152 against at least: `gemma4:e2b`, `gemma4:e4b`, `llama3.2:3b` (baseline), and one
   current 4B-class Qwen with tool support. Commit the results files.
 - Pick by this order: warm first token under 1 s; zero written-out JSON calls; false tool calls
@@ -3063,6 +3089,8 @@ is the owner's decision (R12).
 Android app key on these names (risk R7).
 
 **Requirements:**
+- NAV-168 added `remove_reminder`: it becomes `notes { action: "remove_reminder" }`, so the count
+  below stands.
 - Model-facing tools become: `look` (`where: "cursor" | "screen" | "window"`), `point_to`, `notes`
   (`action: "save" | "list" | "search"`), `set_reminder`, `remember` (`kind: "fact" |
   "preference"`), `guide_through`, `act_on_ui`. Seven.
@@ -3245,7 +3273,9 @@ the motion maths in `src/shared`.
 - [ ] `npm test` and `npm run typecheck` pass.
 - [ ] **Needs human:** a hand check on macOS that each state reads clearly.
 
-### NAV-159: Helper: OCR and element-at-point (Backlog — needs a Mac)
+### NAV-159: Helper: OCR and element-at-point (Done 2026-11-30)
+**Outcome:** `element_at` and `ocr` in the helper, with typed clients in `src/main/helper.ts`. **The ticket was wrong about the deny list:** the helper never applied one. It now accepts one from the caller, so NAV-160 must pass it. Multi-display coordinates are untested live.
+
 **User Story:**
 - **As a:** User
 - **I want:** macOS itself to read what is on my screen
@@ -3599,7 +3629,9 @@ entries in `mcp.json` and a Google Calendar connection (NAV-108). Needs NAV-162 
 - [ ] The email connector's tools exposed through `use_connector` include no send or delete.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-168: Reminders that repeat (Backlog)
+### NAV-168: Reminders that repeat (Done 2026-11-30)
+**Outcome:** `repeat` on `set_reminder`, `nextOccurrence`, re-arming, the twelve-hour rule. It added a `remove_reminder` tool, which NAV-154 folds into `notes`.
+
 **User Story:**
 - **As a:** User
 - **I want:** "Remind me every Friday afternoon" to work
