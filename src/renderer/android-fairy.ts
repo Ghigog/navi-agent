@@ -12,6 +12,7 @@ import type { Emotion } from '../shared/emotion.js';
 import { DEFAULTS } from '../shared/settings.js';
 import type { WireEvent } from '../shared/protocol.js';
 import { isBodyEvent } from '../shared/body.js';
+import { INITIAL_SKILL_LIGHT, reduceSkillLight, skillLight, skillLightExpiry, type SkillLightModel } from '../shared/skill-light.js';
 
 export type LinkState = 'live' | 'connecting' | 'reconnecting';
 
@@ -41,6 +42,8 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
   let lastEmotion: Emotion | null = null;
   let live = false;
   let busy = false;
+  let skills: SkillLightModel = INITIAL_SKILL_LIGHT;
+  let skillTimer: ReturnType<typeof setTimeout> | undefined;
   let shown = true;
   let idle = DEFAULTS.idleFps;
   let active = DEFAULTS.activeFps;
@@ -53,7 +56,16 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
     loop.setRates(idle, live ? active : idle);
   };
   const applyLight = (): void => {
-    fairy.setStatusLight(!live ? AWAY_LIGHT : busy ? WORKING_LIGHT : null);
+    // Away beats all; a skill running or just ended (NAV-176) beats merely thinking.
+    fairy.setStatusLight(!live ? AWAY_LIGHT : skillLight(skills, Date.now()) ?? (busy ? WORKING_LIGHT : null));
+    clearTimeout(skillTimer);
+    const expiry = skillLightExpiry(skills);
+    if (expiry !== null) {
+      skillTimer = setTimeout(() => {
+        applyLight();
+        wake();
+      }, Math.max(0, expiry - Date.now()) + 20);
+    }
   };
   const applyLink = (): void => {
     canvas.style.opacity = live ? '1' : DIMMED_OPACITY;
@@ -75,6 +87,12 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
       // Asleep, waking, thinking, looking and dazed are drawn by the fairy from the same events (NAV-158).
       if (isBodyEvent(event)) {
         fairy.bodyEvent?.(event);
+        wake();
+      }
+      const skillsNext = reduceSkillLight(skills, event, Date.now());
+      if (skillsNext !== skills) {
+        skills = skillsNext;
+        applyLight();
         wake();
       }
       switch (event.type) {

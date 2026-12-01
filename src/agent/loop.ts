@@ -329,7 +329,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         continue;
       }
 
-      opts.events?.onToolStart?.(call.name, parsed.args);
+      // A call refused before it ran is not a use: no start, so the skill light stays off (NAV-176).
+      if (opts.registry.refusal(call.name, parsed.args) === null) opts.events?.onToolStart?.(call.name, parsed.args);
       let result = await opts.registry.run(call.name, parsed.args);
       const changed = opts.registry.changes(call.name, parsed.args);
       let hasImage = result.imageBase64 !== undefined && result.imageBase64 !== '';

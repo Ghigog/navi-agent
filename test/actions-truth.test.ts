@@ -15,6 +15,8 @@ import { assembleStatic, capabilitiesBody, LEDGER_MAX_CHARS, ledgerLine } from '
 import { NEVER_CLAIM_A_SEND } from '../src/prompt/identity.js';
 import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 import { DEFAULTS } from '../src/shared/settings.js';
+import type { WireEvent } from '../src/shared/protocol.js';
+import { INITIAL_SKILL_LIGHT, reduceSkillLight, skillLight, SKILL_FAILED_LIGHT } from '../src/shared/skill-light.js';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 
 const NOTES_ACTIONS = ['save', 'list'];
@@ -232,5 +234,53 @@ describe('a failed skill frustrates her', () => {
     expect(seen[0]!.emotion).toBe('serenity');
     expect(seen[2]!.emotion).toBe('boredom');
     expect(seen[2]!.confidence).toBeLessThan(NEUTRAL.confidence);
+  });
+});
+
+describe('the skill light follows what actually ran (NAV-176)', () => {
+  /** Replays a turn's events through the same reduction the surfaces use. */
+  async function lights(turns: StreamEvent[][], opts: { lookFails?: boolean } = {}) {
+    const { conversation, events } = talk(turns, opts);
+    await conversation.send('go');
+    let model = INITIAL_SKILL_LIGHT;
+    let ever = false;
+    let at = 0;
+    for (const e of events) {
+      model = reduceSkillLight(model, e as WireEvent, at++);
+      if (skillLight(model, at) !== null) ever = true;
+    }
+    return { ever, last: skillLight(model, at) };
+  }
+
+  it('a turn with text and no tool run never lights, even when the words claim an action', async () => {
+    const r = await lights([[textEvent('Done! I saved that note and set your reminder.')]]);
+    expect(r.ever).toBe(false);
+  });
+
+  it('a call refused for its arguments is not a use', async () => {
+    const r = await lights([[toolCallEvent('notes', '{"text":"milk"}', 'a')], [textEvent('no')]]);
+    expect(r.ever).toBe(false);
+    const bad = await lights([[toolCallEvent('notes', '{not json')], [textEvent('no')]]);
+    expect(bad.ever).toBe(false);
+  });
+
+  it('a skill that ran lights, a read-only one too, and a failed one ends differently', async () => {
+    const ok = await lights([[toolCallEvent('look', '{"where":"screen"}')], [textEvent('A terminal.')]]);
+    expect(ok.ever).toBe(true);
+    const bad = await lights([[toolCallEvent('look', '{"where":"screen"}')], [textEvent('no')]], { lookFails: true });
+    expect(bad.ever).toBe(true);
+    expect(bad.last).toEqual(SKILL_FAILED_LIGHT);
+  });
+
+  it('a withdrawn tool asked for again sends an end with no start', async () => {
+    const { conversation, events } = talk([
+      [toolCallEvent('look', '{"where":"screen"}', 'a')],
+      [toolCallEvent('look', '{"where":"screen"}', 'b')],
+      [toolCallEvent('look', '{"where":"screen"}', 'c')],
+      [textEvent('no')],
+    ], { lookFails: true });
+    await conversation.send('look');
+    const states = events.filter((e) => e.type === 'tool').map((e) => (e as { state: string }).state);
+    expect(states).toEqual(['start', 'fail', 'start', 'fail', 'fail']);
   });
 });

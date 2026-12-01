@@ -127,6 +127,12 @@ export class ToolRegistry {
     return [...this.tools.values()].map((t) => t.schema);
   }
 
+  /** Why a call would be refused before it ran (unknown tool, arguments that do not fit), or null (NAV-176). */
+  refusal(name: string, args: Record<string, unknown>): string | null {
+    const tool = this.tools.get(name);
+    return tool === undefined ? `No tool named "${name}" exists` : checkArgs(tool.schema, args);
+  }
+
   /** Whether this call changes something the user owns, and so earns a receipt (NAV-155). */
   changes(name: string, args: Record<string, unknown>): boolean {
     return this.tools.get(name)?.changes?.(args) === true;

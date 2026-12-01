@@ -94,4 +94,24 @@ describe('android fairy bridge', () => {
     const t = setup();
     expect(() => t.bridge.event('not json')).not.toThrow();
   });
+
+  it('shines the skill light when core says a skill ran, and a failure ends differently (NAV-176)', () => {
+    const t = setup();
+    t.bridge.linkState('live');
+    t.bridge.event(JSON.stringify({ type: 'start' }));
+    t.bridge.event(JSON.stringify({ type: 'tool', name: 'notes', state: 'start' }));
+    expect(t.lights.at(-1)).toMatchObject({ r: 255, g: 191, b: 0, pulsing: true });
+    t.bridge.event(JSON.stringify({ type: 'tool', name: 'notes', state: 'fail' }));
+    expect(t.lights.at(-1)).toMatchObject({ pulsing: false });
+    expect(t.lights.at(-1)).not.toMatchObject({ g: 191 });
+  });
+
+  it('a turn of words alone never shows the skill light (NAV-176)', () => {
+    const t = setup();
+    t.bridge.linkState('live');
+    t.bridge.event(JSON.stringify({ type: 'start' }));
+    t.bridge.event(JSON.stringify({ type: 'delta', text: 'I saved it.' }));
+    t.bridge.event(JSON.stringify({ type: 'done', text: 'I saved it.', cancelled: false }));
+    expect(t.lights.some((l) => (l as { g?: number } | null)?.g === 191)).toBe(false);
+  });
 });
