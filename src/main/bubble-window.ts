@@ -17,7 +17,7 @@
  * size, and `chatBounds` is already pure and pinned by `test/chat-window.test.ts`.
  *
  * It collapses on its own, on a schedule nothing but the clock drives: full size until acted on
- * or `BUBBLE_VISIBLE_MS`, then a small marker on her for `MARKER_VISIBLE_MS`, then gone. Nothing
+ * or `BUBBLE_VISIBLE_MS`, then gone. Nothing
  * here is modal — ignoring it is always a valid choice.
  */
 
@@ -32,17 +32,11 @@ const here = __dirname;
 /** Wide enough for a line and up to three buttons, short enough to read as a bubble, not a card. */
 export const BUBBLE_SIZE: Size = { width: 320, height: 116 };
 
-/** A dot on her, not a window with anything to read. */
-export const MARKER_SIZE: Size = { width: 24, height: 24 };
-
 /**
  * Visible in full until acted on or this long, whichever comes first. The same constant core's
  * ignored timer runs on, so the collapse and core counting a remark as ignored are one clock.
  */
 export const BUBBLE_VISIBLE_MS = REMARK_ANSWER_MS;
-
-/** Then a small marker on her for this long, before it disappears for good. */
-export const MARKER_VISIBLE_MS = 2 * 60_000;
 
 export interface BubbleButton {
   id: string;
@@ -64,7 +58,7 @@ export interface BubbleWindow {
 
 export interface BubbleWindowDeps {
   /**
-   * Told when a bubble collapses to its marker on the clock alone — nobody clicked a button and
+   * Told when a bubble times out on the clock alone — nobody clicked a button and
    * nothing dismissed it explicitly. NAV-118's "ignored" outcome (`shared/interruption.ts`'s
    * `RemarkResponse`) reads this; nothing else in this file knows what a remark is.
    */
@@ -95,7 +89,7 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.loadFile(join(here, '../renderer/bubble.html'));
 
   let quitting = false;
@@ -126,46 +120,34 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
     win.setBounds(chatBounds(fairy, size, workArea));
   };
 
-  // While collapsed the fairy keeps moving (follow.ts) and the marker rides on her; the full-size
-  // bubble stays where show() put it.
-  const followMarker = (): void => place(MARKER_SIZE);
-  let following: BrowserWindow | null = null;
-  const stopFollowing = (): void => {
-    following?.removeListener('move', followMarker);
-    following = null;
-  };
-
   const vanish = (): void => {
     clearTimers();
-    stopFollowing();
     anchor = null;
     if (!win.isDestroyed()) win.hide();
   };
 
+  // On the clock alone: gone, not shrunk to a dot. A leftover marker read as a stray yellow orb
+  // drifting about with nothing to say, so the bubble just leaves.
   const collapse = (): void => {
-    if (win.isDestroyed()) return;
-    win.webContents.send('bubble:collapse');
-    place(MARKER_SIZE);
-    stopFollowing();
-    following = anchor;
-    following?.on('move', followMarker);
-    // The marker is a dot to notice, not a thing to click; click-through so it never blocks
-    // whatever is underneath, the same reason `marker.ts`'s cursor ring is click-through.
-    win.setIgnoreMouseEvents(true);
-    vanishTimer = setTimeout(vanish, MARKER_VISIBLE_MS);
+    vanish();
     deps.onCollapse?.();
   };
 
   const show = (nextAnchor: BrowserWindow, message: BubbleMessage): void => {
     if (win.isDestroyed()) return;
     clearTimers();
-    stopFollowing();
     anchor = nextAnchor;
     place(BUBBLE_SIZE);
-    win.webContents.send('bubble:show', {
-      text: message.text,
-      buttons: (message.buttons ?? []).slice(0, 3),
-    });
+    const payload = { text: message.text, buttons: (message.buttons ?? []).slice(0, 3) };
+    // A remark at launch can arrive before the page has loaded, and a message sent then is lost:
+    // she would show an empty bubble. Hold it until the page is ready.
+    if (win.webContents.isLoading?.()) {
+      win.webContents.once('did-finish-load', () => {
+        if (!win.isDestroyed()) win.webContents.send('bubble:show', payload);
+      });
+    } else {
+      win.webContents.send('bubble:show', payload);
+    }
     win.setIgnoreMouseEvents(false);
     win.showInactive();
     collapseTimer = setTimeout(collapse, BUBBLE_VISIBLE_MS);

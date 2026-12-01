@@ -91,10 +91,19 @@ export interface ScreenTools {
  * describe a screen she never saw. NAV-92's checklist is where the user actually fixes it.
  */
 export const NO_SCREEN_ACCESS =
-  'Screen capture is blocked: macOS has not granted Navi Screen Recording permission, so there is ' +
-  'no image to look at. Tell the user plainly that you cannot see their screen and that they can ' +
-  'grant it in System Settings › Privacy & Security › Screen Recording, then restart Navi. Do not ' +
-  'guess at what is on screen.';
+  'Screen capture is blocked: macOS has not granted Navi Screen Recording permission, so nothing ' +
+  'on screen was seen. Do not guess at what is on screen. If the user asked you about it, ' +
+  'tell them in your own voice that you could not see it, and that turning on Screen Recording ' +
+  'for Navi in System Settings › Privacy & Security fixes it. If they did not ask about the ' +
+  'screen, do not bring it up at all; just answer them.';
+
+/** The tools that only ever return a picture. A model that cannot see is not offered them. */
+export const SIGHT_TOOLS: readonly string[] = ['look_at_screen', 'look_near_cursor'];
+
+/** Appended to every sight tool: looking is for when she is asked about the screen, not a reflex. */
+const ONLY_WHEN_ASKED =
+  ' Only call it when the user is asking about something on their screen, never to greet them ' +
+  'or make small talk.';
 
 /** What she says when she was asked to look before she was asked anything at all. */
 export const NO_ANCHOR =
@@ -117,7 +126,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       description:
         "Look at the user's screen as it is right now. Use this for questions about what is on " +
         'screen generally, what application they are in, or what an error says. Prefer ' +
-        'look_near_cursor when they say "this", "here", or "near my cursor".',
+        'look_near_cursor when they say "this", "here", or "near my cursor".' + ONLY_WHEN_ASKED,
       parameters: { type: 'object', properties: {}, required: [] },
     },
     async run(): Promise<ToolResult> {
@@ -140,7 +149,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       description:
         'Look closely at the small area of screen around the user\'s cursor, frozen at the moment ' +
         'they sent their message. This is the tool for "what\'s this?", "what does this say?", ' +
-        '"what am I looking at?" and anything else where "this" means the thing under their pointer.',
+        '"what am I looking at?" and anything else where "this" means the thing under their pointer.' +
+        ONLY_WHEN_ASKED,
       parameters: { type: 'object', properties: {}, required: [] },
     },
     async run(): Promise<ToolResult> {

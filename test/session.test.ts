@@ -24,6 +24,20 @@ describe('takeTurn', () => {
     expect(streams[0]?.system).toContain('You are Navi');
   });
 
+  it('does not describe the look tools in the prompt to a model that cannot see', async () => {
+    const { provider, streams } = makeProvider({ turns: [[textEvent('hi!')]], acceptsImages: async () => false });
+    const registry = new ToolRegistry();
+    const tool = (name: string): Tool => ({
+      schema: { name, description: `${name} tool`, parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'ok' }),
+    });
+    registry.register(tool('look_at_screen'));
+    registry.register(tool('recall'));
+    await takeTurn({ provider, registry, settings: settings(), messages: [{ role: 'user', content: 'hey' }] });
+    expect(streams[0]?.system).not.toContain('look_at_screen');
+    expect(streams[0]?.system).toContain('recall');
+  });
+
   it('records the prompt for the inspector before the request is made', async () => {
     // A request that hangs or fails must still leave an inspectable prompt behind.
     let recordedDuringRequest: string | null = null;

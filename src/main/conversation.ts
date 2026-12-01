@@ -333,12 +333,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const toolsUsed: string[] = [];
 
       try {
-        const appraisal: Appraisal = await classify({
-          provider,
-          model: settings.sentimentModel === '' ? provider.model : settings.sentimentModel,
-          message: asked,
-          signal: controller.signal,
-        });
+        const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+        const appraisal: Appraisal = await classify({ provider, model: fastModel, message: asked, signal: controller.signal });
 
         const { sentiment } = appraisal;
 

@@ -32,8 +32,6 @@ import {
   BUBBLE_SIZE,
   BUBBLE_VISIBLE_MS,
   createBubbleWindow,
-  MARKER_SIZE,
-  MARKER_VISIBLE_MS,
 } from '../src/main/bubble-window.js';
 
 const WORK = { x: 0, y: 0, width: 1440, height: 900 };
@@ -49,56 +47,55 @@ function fakeAnchor(x: number, y: number) {
   return a;
 }
 
-describe('bubble marker', () => {
+describe('bubble timeout', () => {
   beforeEach(() => {
     wins.length = 0;
     vi.useFakeTimers();
   });
   afterEach(() => vi.useRealTimers());
 
-  const setup = () => {
-    const bubble = createBubbleWindow();
+  const setup = (onCollapse?: () => void) => {
+    const bubble = createBubbleWindow(onCollapse ? { onCollapse } : {});
     const anchor = fakeAnchor(500, 300);
     bubble.show(anchor, { text: 'hi' });
     return { bubble, anchor, win: wins[0] };
   };
 
-  it('rides on the fairy once collapsed', () => {
-    const { anchor, win } = setup();
-    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS);
-    anchor.moveTo(100, 100);
-    expect(win.setBounds).toHaveBeenLastCalledWith(chatBounds(anchor.bounds, MARKER_SIZE, WORK));
-  });
-
-  it('stops following after the marker vanishes', () => {
-    const { anchor, win } = setup();
-    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS + MARKER_VISIBLE_MS);
-    const calls = win.setBounds.mock.calls.length;
-    anchor.moveTo(100, 100);
-    expect(win.setBounds.mock.calls.length).toBe(calls);
-    expect(anchor.listenerCount('move')).toBe(0);
-  });
-
-  it('stops following after dismiss', () => {
-    const { bubble, anchor, win } = setup();
-    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS);
-    bubble.dismiss();
-    const calls = win.setBounds.mock.calls.length;
-    anchor.moveTo(100, 100);
-    expect(win.setBounds.mock.calls.length).toBe(calls);
-    expect(anchor.listenerCount('move')).toBe(0);
-  });
-
-  it('keeps a new full-size bubble in place and attaches one listener', () => {
-    const { bubble, anchor, win } = setup();
-    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS);
-    bubble.show(anchor, { text: 'again' });
-    expect(anchor.listenerCount('move')).toBe(0);
-    const calls = win.setBounds.mock.calls.length;
-    anchor.moveTo(100, 100);
-    expect(win.setBounds.mock.calls.length).toBe(calls);
+  it('places the bubble on the fairy at full size', () => {
+    const { win } = setup();
     expect(win.setBounds).toHaveBeenLastCalledWith(chatBounds(fakeAnchor(500, 300).bounds, BUBBLE_SIZE, WORK));
+    expect(win.showInactive).toHaveBeenCalledOnce();
+  });
+
+  it('hides outright when its time is up, leaving no marker behind', () => {
+    const onCollapse = vi.fn();
+    const { anchor, win } = setup(onCollapse);
     vi.advanceTimersByTime(BUBBLE_VISIBLE_MS);
-    expect(anchor.listenerCount('move')).toBe(1);
+    expect(win.hide).toHaveBeenCalledOnce();
+    expect(onCollapse).toHaveBeenCalledOnce();
+    expect(win.webContents.send).not.toHaveBeenCalledWith('bubble:collapse');
+    const calls = win.setBounds.mock.calls.length;
+    anchor.moveTo(100, 100);
+    expect(win.setBounds.mock.calls.length).toBe(calls);
+    expect(anchor.listenerCount('move')).toBe(0);
+  });
+
+  it('does not report a timeout after an explicit dismiss', () => {
+    const onCollapse = vi.fn();
+    const { bubble } = setup(onCollapse);
+    bubble.dismiss();
+    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS * 2);
+    expect(onCollapse).not.toHaveBeenCalled();
+  });
+
+  it('a new bubble restarts the clock', () => {
+    const onCollapse = vi.fn();
+    const { bubble, anchor, win } = setup(onCollapse);
+    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS - 10);
+    bubble.show(anchor, { text: 'again' });
+    vi.advanceTimersByTime(20);
+    expect(win.hide).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(BUBBLE_VISIBLE_MS);
+    expect(onCollapse).toHaveBeenCalledOnce();
   });
 });

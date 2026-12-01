@@ -11,7 +11,7 @@ import { assemble, sections } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
 import type { EmotionSnapshot } from '../prompt/types.js';
 import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
-import { run, type AgentEvents, type RunResult, type TurnFlags } from './loop.js';
+import { offeredTools, run, type AgentEvents, type RunResult, type TurnFlags } from './loop.js';
 import type { Provider } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Settings } from '../shared/settings.js';
@@ -62,7 +62,8 @@ function userText(message: ChatCompletionMessageParam | undefined): string {
 export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
   const ctx = {
     personality: opts.settings.personality,
-    tools: opts.registry.schemas(),
+    // The same list `run` offers, so the prompt never describes a tool the model was not given.
+    tools: await offeredTools(opts.provider, opts.registry.schemas(), opts.signal),
     ...(opts.emotion ? { emotion: opts.emotion } : {}),
     ...(opts.cursorAnchored ? { cursorAnchored: true } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),

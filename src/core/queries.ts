@@ -18,6 +18,18 @@ import type { CalendarCacheStore, EmotionStore, McpStore, MemoryStore, NotesStor
 /** The only settings a surface may change through `presence:settings`. */
 const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
 
+/**
+ * What `model:settings` may change: which model answers and how she is told to sound. The
+ * Settings window is where the user picks these, and without this core never heard about it and
+ * answered on its own defaults. Keys included, so the desktop only ever sends it to a core it
+ * spawned itself on loopback; a remote core keeps its own.
+ */
+const MODEL_SETTINGS = [
+  'provider', 'ollamaBaseUrl', 'ollamaModel', 'openaiApiKey', 'openaiModel', 'anthropicApiKey',
+  'anthropicModel', 'groqApiKey', 'groqModel', 'sentimentModel',
+  'personality', 'systemPrompt',
+] as const;
+
 export interface QueryStores {
   memory: MemoryStore;
   notes: NotesStore;
@@ -82,6 +94,15 @@ export function createQueries({ memory, notes, emotion, mcp, presence }: QuerySt
         }
         const saved = needPresence().settings.save(patch);
         return Object.fromEntries(PRESENCE_SETTINGS.map((key) => [key, saved[key]]));
+      }
+      case 'model:settings': {
+        const patch: Record<string, unknown> = {};
+        if (args !== null && typeof args === 'object') {
+          for (const key of MODEL_SETTINGS) if (key in args) patch[key] = (args as Record<string, unknown>)[key];
+        }
+        // Echo back which model is now answering, never a key.
+        const saved = needPresence().settings.save(patch);
+        return { provider: saved.provider };
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();

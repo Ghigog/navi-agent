@@ -31,7 +31,7 @@ export interface FollowWindow {
    * overlay can stop following the user across a Mission Control Space swipe while every other,
    * mostly-static window keeps doing so.
    */
-  setVisibleOnAllWorkspaces?(visible: boolean, opts?: { visibleOnFullScreen?: boolean }): void;
+  setVisibleOnAllWorkspaces?(visible: boolean, opts?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean }): void;
 }
 
 /**
@@ -155,7 +155,7 @@ export function createFollow(opts: FollowOptions): Follow {
     const y = Math.round(pos.y);
     if (x !== applied.x || y !== applied.y) {
       win.setPosition(x, y);
-      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       applied = { x, y };
     }
 

@@ -60,7 +60,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.loadFile(join(here, '../renderer/chat.html'));
 
   // Closing the chat window is closing the chat, not quitting Navi. The overlay is the app.

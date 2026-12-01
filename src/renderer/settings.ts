@@ -102,6 +102,8 @@ let current: SettingsView | null = null;
 /** Cloud was pressed with no vendor to fall back on, so the vendor row waits for a pick. */
 let choosingCloud = false;
 
+// The tool model: the same model as above, or any provider in the registry.
+
 for (const p of PROVIDERS) {
   if (p.kind !== 'cloud') continue;
   const button = document.createElement('button');

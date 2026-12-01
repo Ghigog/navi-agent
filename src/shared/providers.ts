@@ -54,6 +54,17 @@ export const PROVIDERS = [
     keyUrl: 'https://console.anthropic.com/settings/keys',
     envKey: 'ANTHROPIC_API_KEY',
   },
+  {
+    id: 'groq',
+    label: 'Groq',
+    kind: 'cloud',
+    modelSetting: 'groqModel',
+    defaultModel: 'openai/gpt-oss-120b',
+    keySetting: 'groqApiKey',
+    keyPlaceholder: 'gsk_…',
+    keyUrl: 'https://console.groq.com/keys',
+    envKey: 'GROQ_API_KEY',
+  },
 ] as const satisfies readonly ProviderEntry[];
 
 export type ProviderId = (typeof PROVIDERS)[number]['id'];

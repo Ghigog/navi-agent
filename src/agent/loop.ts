@@ -20,6 +20,7 @@
 
 import type { ChatCompletionMessageParam, Provider } from './client.js';
 import type { ToolRegistry, ToolResult } from './tools.js';
+import { SIGHT_TOOLS } from './screen.js';
 
 export interface AgentEvents {
   /** A chunk of user-visible reply text. Passed through verbatim — never rewritten. */
@@ -120,9 +121,46 @@ export function imageMessage(name: string, result: ToolResult): ChatCompletionMe
   };
 }
 
+/**
+ * The tools a model is actually offered this turn. A model that cannot take images is not offered
+ * the ones that only return a picture: offered them, a small model reaches for a look on "hello"
+ * and then explains why it could not see. The system prompt's tool list must use this too, or the
+ * model reads about a tool it was not given and writes the call out as text.
+ */
+export async function offeredTools<T extends { name: string }>(
+  provider: Provider,
+  all: readonly T[],
+  signal?: AbortSignal,
+  /** The turn's own cached answer, when the caller already has one, so the provider is asked once. */
+  canSee: () => Promise<boolean> = () => provider.acceptsImages?.(signal) ?? Promise.resolve(true),
+): Promise<T[]> {
+  if (provider.acceptsImages === undefined || !all.some((t) => SIGHT_TOOLS.includes(t.name))) return [...all];
+  return (await canSee()) ? [...all] : all.filter((t) => !SIGHT_TOOLS.includes(t.name));
+}
+
+/** Told to the model when it wrote a tool call out as text instead of answering. */
+export const ANSWER_IN_WORDS =
+  'Your last reply was a tool call written out as text, and the user never saw it. Reply to the ' +
+  'user now in plain words, as yourself. Do not write JSON and do not mention any tool.';
+
+/** What she says if it happens twice in one turn: true, and not a blob of JSON. */
+export const MUDDLED = 'Sorry, I got my words in a knot there. Say that again?';
+
+/** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
+export function looksLikeWrittenCall(text: string): boolean {
+  try {
+    const v: unknown = JSON.parse(text.trim());
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+    const o = v as Record<string, unknown>;
+    return typeof o.name === 'string' && ('parameters' in o || 'arguments' in o);
+  } catch {
+    return false;
+  }
+}
+
 export async function run(opts: RunOptions): Promise<RunResult> {
   const maxIterations = opts.maxIterations ?? DEFAULT_MAX_ITERATIONS;
-  const tools = opts.registry.schemas();
+  const all = opts.registry.schemas();
 
   const renderSystem =
     typeof opts.systemPrompt === 'function' ? opts.systemPrompt : (): string => opts.systemPrompt as string;
@@ -131,6 +169,9 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   let canSee: Promise<boolean> | undefined;
   const acceptsImages = (): Promise<boolean> =>
     (canSee ??= opts.provider.acceptsImages?.(opts.signal) ?? Promise.resolve(true));
+
+  let tools = await offeredTools(opts.provider, all, opts.signal, acceptsImages);
+  let wroteOutACall = false;
 
   const flags: TurnFlags = { cursorAnchored: false };
 
@@ -152,9 +193,18 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
 
+    // Text that opens with "{" is held back until the reply ends: small local models write a tool
+    // call out as JSON instead of making it, and that must never reach the user as her reply.
+    let holding = false;
+    let held = '';
     for await (const ev of events) {
       if (ev.type === 'text') {
         content += ev.text;
+        if (content === ev.text && content.trimStart().startsWith('{')) holding = true;
+        if (holding) {
+          held += ev.text;
+          continue;
+        }
         // Straight through to the UI. No tag stripping, no personality rewriting, no
         // buffering to look for control sequences (NAV-84, NAV-86).
         opts.events?.onText?.(ev.text);
@@ -168,6 +218,20 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         args: existing.args + ev.argsDelta,
       });
     }
+
+    if (calls.size === 0 && holding && looksLikeWrittenCall(held)) {
+      if (!wroteOutACall) {
+        // Not shown, not kept. Ask again once, with no tools to reach for, for words.
+        wroteOutACall = true;
+        tools = [];
+        system = `${renderSystem(flags)}\n\n${ANSWER_IN_WORDS}`;
+        continue;
+      }
+      // Twice: say so plainly rather than show the user a blob of JSON.
+      content = MUDDLED;
+      held = MUDDLED;
+    }
+    if (holding) opts.events?.onText?.(held);
 
     text += content;
 
@@ -208,7 +272,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         messages.push({
           role: 'tool',
           tool_call_id: call.id,
-          content: `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Tell the user plainly that you can't see the screen on this model.`,
+          content: `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Do not guess at what is there. If the user asked about their screen, tell them in your own voice that you can't see it on this model; otherwise don't bring it up.`,
         });
         continue;
       }

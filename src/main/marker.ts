@@ -61,7 +61,7 @@ export function showCursorMarker(point: Point): void {
   // another application; stealing a click from them would be its own bug.
   win.setIgnoreMouseEvents(true);
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
 
   win.loadFile(join(here, '../renderer/marker.html'));
   win.once('ready-to-show', () => {

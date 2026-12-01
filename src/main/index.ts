@@ -23,7 +23,7 @@ import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, permissions, request } from './permissions.js';
-import { blockers, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
+import { type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
@@ -35,8 +35,6 @@ import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
-import { load as loadNotices, save as saveNotices } from './notice-store.js';
-import { dueNotice, noticeText, recordNotice } from '../shared/notice.js';
 import { createCalendarConnection } from './calendar-connection.js';
 import { createCalendarTokenStore } from './calendar-store.js';
 import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
@@ -105,7 +103,6 @@ let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
 let activitySignal: ActivitySignal | null = null;
-let noticeTimer: NodeJS.Timeout | null = null;
 
 /**
  * Section 5's presence loop lives in core (EPIC-8): the desktop forwards activity, settings and
@@ -125,6 +122,28 @@ function sendPresenceSettings(s: Settings): void {
     quietHoursStart: s.quietHoursStart,
     quietHoursEnd: s.quietHoursEnd,
     presenceActiveWindowMinutes: s.presenceActiveWindowMinutes,
+  }).catch(() => undefined);
+}
+
+/**
+ * Send core the model the user picked in Settings, and its key. Only to a core this app spawned on
+ * loopback: keys do not go over the wire to a remote one, which keeps its own configuration.
+ */
+function sendModelSettings(s: Settings): void {
+  if (coreStatus?.state !== 'local') return;
+  void askCore('model:settings', {
+    provider: s.provider,
+    ollamaBaseUrl: s.ollamaBaseUrl,
+    ollamaModel: s.ollamaModel,
+    openaiApiKey: s.openaiApiKey,
+    openaiModel: s.openaiModel,
+    anthropicApiKey: s.anthropicApiKey,
+    anthropicModel: s.anthropicModel,
+    groqApiKey: s.groqApiKey,
+    groqModel: s.groqModel,
+    sentimentModel: s.sentimentModel,
+    personality: s.personality,
+    systemPrompt: s.systemPrompt,
   }).catch(() => undefined);
 }
 
@@ -522,6 +541,7 @@ app.whenReady().then(() => {
     speaker?.stop();
     speaker = buildSpeaker(next);
     sendPresenceSettings(next);
+    sendModelSettings(next);
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -684,16 +704,9 @@ app.whenReady().then(() => {
    */
   if (!current.onboarded) {
     win.webContents.once('did-finish-load', () => onboarding?.show());
-  } else {
-    // Not a nag — one line in the chat, on the first turn that needs something missing. A
-    // permission granted after first run is the common case, so this is checked at launch
-    // rather than trusted from the flag.
-    void onboardingState().then((state) => {
-      for (const problem of blockers(state)) {
-        chat?.send('chat:event', { type: 'error', message: problem.message });
-      }
-    });
   }
+  // Nobody gets a list of what is missing at launch: she says what she can't do when asked about
+  // it, not as her opening line.
 
   /**
    * The safety gate (NAV-91). It has nothing to gate yet — NAV-90's helper does not exist — and
@@ -765,30 +778,8 @@ app.whenReady().then(() => {
   // the watch-list setting); starting it unconditionally matches `calendarSync` right above.
   activitySignal.start();
 
-  /**
-   * The weekly notice: calendar disconnected or cloud provider missing, at most once a week each
-   * (`shared/notice.ts`). Checked at launch and then hourly. It goes through the bubble, which
-   * never takes focus (NAV-112), and waits rather than replacing a remark still open on screen.
-   */
-  const checkNotice = (): void => {
-    if (!win || activeRemarkId !== null) return;
-    const s = load();
-    const calendar = calendarConnection.status();
-    const now = Date.now();
-    const kind = dueNotice({
-      now,
-      log: loadNotices(),
-      calendar,
-      cloudConfigured: judgementProvider(s) !== null,
-      paused: !ambientEnabled(s),
-    });
-    if (kind === null) return;
-    saveNotices(recordNotice(loadNotices(), kind, now));
-    bubble?.show(win, { text: noticeText(kind, calendar) });
-  };
-  checkNotice();
-  noticeTimer = setInterval(checkNotice, 60 * 60 * 1000);
-  noticeTimer.unref();
+  // No setup nags on her own (no weekly "connect your calendar" or "add a cloud key" bubble):
+  // what she is missing is something she says when asked, not how she opens.
 
   // The overlay is the app. It has no frame and cannot be closed by hand, but if it ever goes
   // away the hidden windows must not keep the process alive with nothing on screen.
@@ -808,6 +799,7 @@ app.whenReady().then(() => {
       report(resolved.mode);
       // Core may be new, or away while this ran: hand it what its loop obeys and the calendar it cannot read.
       sendPresenceSettings(load());
+      sendModelSettings(load());
       void askCore('calendar:cache', loadCalendarCache()).catch(() => undefined);
     } else if (state === 'reconnecting') {
       report('reconnecting');
@@ -861,7 +853,6 @@ app.on('will-quit', (event) => {
   leaveByReminders?.stop();
   calendarSync?.stop();
   activitySignal?.stop();
-  if (noticeTimer) clearInterval(noticeTimer);
   guidance?.abort();
   speaker?.stop();
   clickThrough?.stop();

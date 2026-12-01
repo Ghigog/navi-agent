@@ -50,7 +50,7 @@ export function createOverlay(): BrowserWindow {
   // macOS native fullscreen still moves the focused app to its own Space and leaves the overlay
   // behind. That is deliberate and wanted: NAV-96 requires ambient presence never to interrupt
   // a full-screen presentation, so the OS enforces a rule the design already had.
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
 
   win.loadFile(join(here, '../renderer/index.html'));
   return win;

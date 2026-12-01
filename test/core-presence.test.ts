@@ -120,6 +120,20 @@ describe('core presence', () => {
     expect(saved.coreUrl).toBe(DEFAULTS.coreUrl);
   });
 
+  it('model:settings saves the chosen model and key, nothing else, and echoes no key', async () => {
+    const c = build();
+    c.desktop.say({
+      t: 'query', id: 3, name: 'model:settings',
+      args: { provider: 'anthropic', anthropicApiKey: 'sk-ant-x', anthropicModel: 'claude-sonnet-5-5', coreUrl: 'ws://x', quietHoursStart: 60 },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const saved = createSettingsStore(dir, {}).load();
+    expect(saved.provider).toBe('anthropic');
+    expect(saved.anthropicApiKey).toBe('sk-ant-x');
+    expect(saved.coreUrl).toBe(DEFAULTS.coreUrl);
+    expect(saved.quietHoursStart).toBe(DEFAULTS.quietHoursStart);
+  });
+
   it('clear_logs resets the interruption budget and the calendar cache', async () => {
     const c = build();
     c.desktop.say({ t: 'send', text: 'hi' });

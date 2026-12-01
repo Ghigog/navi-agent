@@ -107,7 +107,8 @@ describe('telegram surface', () => {
     await vi.waitFor(() => expect(fake.callsTo('editMessageText').at(-1)?.params.text).toBe('Hello there'));
 
     const methods = fake.calls.map((c) => c.method).filter((m) => m !== 'getUpdates');
-    expect(methods.slice(0, 2)).toEqual(['sendChatAction', 'sendMessage']);
+    // Fired together (reply.ts start()), so either may land first; both must lead.
+    expect([...methods.slice(0, 2)].sort()).toEqual(['sendChatAction', 'sendMessage']);
     expect(fake.callsTo('sendMessage')[0]?.params.text).toBe('…');
     expect(fake.callsTo('sendMessage')).toHaveLength(1);
     expect(fake.callsTo('editMessageText').length).toBeGreaterThanOrEqual(2);

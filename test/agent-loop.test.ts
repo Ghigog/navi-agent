@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionMessageParam, Provider, StreamEvent } from '../src/agent/client.js';
-import { DEFAULT_MAX_ITERATIONS, parseToolArgs, run } from '../src/agent/loop.js';
+import { ANSWER_IN_WORDS, DEFAULT_MAX_ITERATIONS, MUDDLED, parseToolArgs, run } from '../src/agent/loop.js';
 import { toOpenAITools } from '../src/agent/providers/chat-completions.js';
 import type { ToolSchema } from '../src/prompt/types.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
@@ -322,6 +322,17 @@ describe('an image from a tool (NAV-103)', () => {
       await run({ ...base, provider, registry: registryWith(echoTool()) });
       expect(acceptsImages).not.toHaveBeenCalled();
     });
+
+    it('does not offer the look tools at all, so "hello" cannot turn into a look', async () => {
+      const acceptsImages = vi.fn(async () => false);
+      const { provider, calls } = fakeProvider([textChunks('hi!')], acceptsImages);
+      const registry = registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA' }), echoTool());
+      await run({ ...base, provider, registry });
+      const offered = (calls[0]!.tools ?? []).map((t: { name?: string; function?: { name: string } }) => t.function?.name ?? t.name);
+      expect(offered).not.toContain('look_near_cursor');
+      expect(offered).toContain('capture_near_cursor');
+      expect(acceptsImages).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each([['true', async () => true], ['absent', undefined]])(
@@ -339,4 +350,34 @@ describe('an image from a tool (NAV-103)', () => {
       expect(ended).toEqual([true]);
     },
   );
+});
+
+describe('a tool call written out as text (small local models)', () => {
+  const leaked = '{"name":"guide_through","parameters":{"steps":"[]"}}';
+
+  it('never shows it, and asks again with no tools for a reply in words', async () => {
+    const { provider, calls } = fakeProvider([textChunks(leaked), textChunks('Hey you!')]);
+    const seen: string[] = [];
+    const result = await run({ ...base, provider, registry: registryWith(echoTool()), events: { onText: (t) => seen.push(t) } });
+    expect(seen.join('')).toBe('Hey you!');
+    expect(result.text).toBe('Hey you!');
+    expect(calls[1]!.tools ?? []).toEqual([]);
+    expect(calls[1]!.system).toContain(ANSWER_IN_WORDS);
+  });
+
+  it('says it got muddled rather than showing JSON twice', async () => {
+    const { provider } = fakeProvider([textChunks(leaked), textChunks(leaked)]);
+    const seen: string[] = [];
+    const result = await run({ ...base, provider, registry: registryWith(echoTool()), events: { onText: (t) => seen.push(t) } });
+    expect(seen.join('')).toBe(MUDDLED);
+    expect(result.text).toBe(MUDDLED);
+  });
+
+  it('still shows a reply that merely starts with a brace', async () => {
+    const { provider } = fakeProvider([textChunks('{curly} is my favourite')]);
+    const seen: string[] = [];
+    const result = await run({ ...base, provider, registry: registryWith(echoTool()), events: { onText: (t) => seen.push(t) } });
+    expect(seen.join('')).toBe('{curly} is my favourite');
+    expect(result.text).toBe('{curly} is my favourite');
+  });
 });
