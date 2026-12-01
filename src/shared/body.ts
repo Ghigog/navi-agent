@@ -6,7 +6,7 @@
  * drawing. The desktop's main process runs the same reduction to know when to stop following the
  * cursor, and the renderers run it to know how to look, so the two never disagree.
  *
- * `acting` (the amber ring while she writes to the machine) is not here: it is a status light
+ * `acting` (the purple ring while she writes to the machine) is not here: it is a status light
  * that overlays any of these states, and its own channel carries it.
  *
  * Pure: no Electron, no DOM, no clock. Time arrives as an argument, in whatever unit the caller

@@ -319,9 +319,9 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       }
     }
 
-    // Status ring (pale = thinking, amber = acting on the machine, grey = away). Drawn as a
+    // Status ring (pale = thinking, purple = acting on the machine, grey = away). Drawn as a
     // dashed orbit that turns while it pulses: far more visible than a dot, and NAV-91 needs the
-    // amber one seen whenever a write is in flight.
+    // purple one seen whenever a write is in flight.
     if (statusLight) {
       const alpha = statusLight.pulsing ? 0.55 + Math.abs(Math.sin(t * 0.006)) * 0.45 : 0.9;
       c.save();

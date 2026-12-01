@@ -100,7 +100,7 @@ describe('android fairy bridge', () => {
     t.bridge.linkState('live');
     t.bridge.event(JSON.stringify({ type: 'start' }));
     t.bridge.event(JSON.stringify({ type: 'tool', name: 'notes', state: 'start' }));
-    expect(t.lights.at(-1)).toMatchObject({ r: 255, g: 191, b: 0, pulsing: true });
+    expect(t.lights.at(-1)).toMatchObject({ r: 168, g: 85, b: 247, pulsing: true });
     t.bridge.event(JSON.stringify({ type: 'tool', name: 'notes', state: 'fail' }));
     expect(t.lights.at(-1)).toMatchObject({ pulsing: false });
     expect(t.lights.at(-1)).not.toMatchObject({ g: 191 });

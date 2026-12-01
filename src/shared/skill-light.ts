@@ -9,7 +9,7 @@
  * Skills often take milliseconds, so an ending is held for `SKILL_HOLD_MS` and then clears by
  * itself; `skillLightExpiry` says when, so a surface can set one timer.
  *
- * The desktop's gate colours `act_on_ui` the same amber (`acting`), through `resolveLight` below,
+ * The desktop's gate colours `act_on_ui` the same purple (`acting`), through `resolveLight` below,
  * so there is one mechanism and one colour, not two that fight.
  *
  * Pure: no Electron, no DOM, no clock. Time arrives as an argument.
@@ -23,9 +23,9 @@ export const SKILL_HOLD_MS = 1800;
 export interface Light { r: number; g: number; b: number; pulsing: boolean }
 
 /** Amber, pulsing: a skill is running (and, on the desktop, the gate's write is in flight). */
-export const SKILL_RUNNING_LIGHT: Light = { r: 255, g: 191, b: 0, pulsing: true };
+export const SKILL_RUNNING_LIGHT: Light = { r: 168, g: 85, b: 247, pulsing: true };
 /** Amber, steady and calm: it ran and worked. */
-export const SKILL_DONE_LIGHT: Light = { r: 255, g: 191, b: 0, pulsing: false };
+export const SKILL_DONE_LIGHT: Light = { r: 168, g: 85, b: 247, pulsing: false };
 /** Burnt orange, steady: it ran and did not work. A colour, never error text. */
 export const SKILL_FAILED_LIGHT: Light = { r: 214, g: 104, b: 52, pulsing: false };
 

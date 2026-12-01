@@ -2787,7 +2787,7 @@ after every one of them.
 | 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
 | 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) — **done** | 153, 171 | 166 |
 | 20c | **NAV-175** | The mood read also says what they are asking for (**needs a Mac with Ollama**) | 174 | 176 |
-| 20d | **NAV-176** | She shines one colour when she uses a skill | 155 | 175 |
+| 20d | **NAV-176** | She shines one colour when she uses a skill — **done** | 155 | 175 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped — **done** | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
@@ -3710,7 +3710,9 @@ The reply is then steered to that one skill. This is not the removed router: no 
 - [ ] Warm first word and the read's own time, before and after.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-176: She shines one colour when she uses a skill (Backlog)
+### NAV-176: She shines one colour when she uses a skill (Done 2026-12-01)
+**Outcome:** A purple ring (168,85,247) pulses while any skill runs and holds steady for 1.8 s after it worked; burnt orange for 1.8 s after it failed. Driven by core's existing `tool` events through `src/shared/skill-light.ts`; a refused call sends no start and shows nothing. The gate's light for `act_on_ui` is the same one, so it now shows while the confirm card waits. Purple is the owner's original colour for actions. Unseen on the real fairy.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to shine a particular colour whenever she really uses a skill
@@ -3735,6 +3737,20 @@ Notes, reminders, memory, looking, goals and connectors run with no light.
 - [ ] Each model-facing skill and `use_connector` produces the light; a turn with no skill never does.
 - [ ] Success and failure differ; the light clears by itself.
 - [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-177: Thinking and acting are animated (Backlog — later)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to visibly think, ruminate and work while I wait
+- **So that:** A couple of seconds of waiting keep me engaged instead of looking like a stall
+
+**Context:** Owner, 2026-12-01: she does not have to be instant; a wait of a couple of seconds is
+"thinking", in character. Later, not now: animations for thinking or ruminating, and for the time
+a skill takes. Today these are a pale ring (thinking) and a purple ring (a skill, NAV-176).
+
+**Requirements:**
+- A thinking animation for the wait before her first word, and a distinct one for a skill in use.
+- Driven by the same events as the rings (the turn's start, the `tool` events), never by her words.
 
 ### NAV-166: Goals: the steps, and where she stopped (Done 2026-12-01)
 **Outcome:** Reducer and store (`src/shared/goals.ts`, `goals.json`), parking, restart survival, emotion outcomes, resuming on an abilities change, and a checklist in the chat window with a Drop button. The model-facing surface departs from the ticket after NAV-173: `start_goal { goal, steps }` always offered, `step_done` and `step_blocked` only while a goal is in hand, no `offer` or `finish` tools, and the per-turn block is one line. The app ticks or blocks a skill-backed step from the skill's own result and decides `not_built`/`needs_setup` from `abilities.ts`. **On the model (`gemma4-e2b-2026-12-01-7.json`): 0 of 4 goal cases pass and `start_goal` is never called.** She sets a reminder or looks at the screen instead. The checklist is unseen in the real window.

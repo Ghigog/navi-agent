@@ -48,8 +48,8 @@ const loop = createLoop({
 });
 loop.start();
 
-// The ring: pale while a turn runs, amber while a skill runs or just ran (NAV-176), one place
-// that decides it so the gate's amber and the skill light never fight.
+// The ring: pale while a turn runs, purple while a skill runs or just ran (NAV-176), one place
+// that decides it so the gate's purple and the skill light never fight.
 let busy = false;
 let acting = false;
 let skills: SkillLightModel = INITIAL_SKILL_LIGHT;
@@ -87,7 +87,7 @@ window.navi?.onEmoji((char) => {
   loop.markActive();
 });
 
-// She is acting on the machine: the same amber as any running skill, distinct from the pale
+// She is acting on the machine: the same purple as any running skill, distinct from the pale
 // thinking light. NAV-91 requires this to be visible whenever a write is in flight.
 window.navi?.onActing((on) => {
   acting = on;
