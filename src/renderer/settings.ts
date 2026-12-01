@@ -25,6 +25,7 @@ import { AMBIENT_CAPTURE_STATEMENT } from '../shared/ambient.js';
 import { nextCommitment } from '../shared/calendar.js';
 import type { AmbientSnapshot } from '../shared/ambient-log.js';
 import type { OutcomeLog } from '../shared/outcome-log.js';
+import { copyDetails, describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type DiagnosticEntry } from '../shared/diagnostics-view.js';
 
 import type { PromptRecord } from '../prompt/inspector.js';
 import type { McpServerView } from '../shared/protocol.js';
@@ -65,6 +66,8 @@ declare global {
       emotion(): Promise<string>;
       resetEmotion(): Promise<string>;
       copy(text: string): Promise<void>;
+      diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
+      wake(): Promise<void>;
       openOnboarding(): void;
       close(): void;
     };
@@ -978,3 +981,55 @@ $('outcome-mute-add-button').addEventListener('click', async () => {
 });
 
 void loadOutcomeLog();
+
+// Diagnostics (NAV-157): what went wrong while she was thinking, with its cause and fix.
+const diagnosticsList = $('diagnostics-list');
+let shownDiagnostics: DiagnosticEntry[] = [];
+
+async function loadDiagnostics(): Promise<void> {
+  // Looking at the list while the window is open is what makes an entry seen.
+  shownDiagnostics = newestFirst((await window.naviSettings?.diagnostics(document.visibilityState === 'visible')) ?? []);
+  diagnosticsList.replaceChildren();
+  if (shownDiagnostics.length === 0) {
+    const none = document.createElement('div');
+    none.className = 'note';
+    none.textContent = NO_DIAGNOSTICS;
+    diagnosticsList.append(none);
+    return;
+  }
+  for (const entry of shownDiagnostics) {
+    const view = describeDiagnostic(entry);
+    const card = document.createElement('div');
+    card.className = 'diagnostic';
+    const parts: [string, string][] = [['title', view.title], ['time', view.time], ['cause', view.cause], ['fix', view.fix]];
+    for (const [cls, text] of parts) {
+      const line = document.createElement('div');
+      line.className = cls;
+      line.textContent = text;
+      card.append(line);
+    }
+    const more = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Details';
+    const raw = document.createElement('pre');
+    raw.textContent = view.detail;
+    more.append(summary, raw);
+    card.append(more);
+    diagnosticsList.append(card);
+  }
+}
+
+$('wake-her').addEventListener('click', () => {
+  void window.naviSettings?.wake();
+  // Core answers with events, not a reply; look again shortly for what the check found.
+  setTimeout(() => void loadDiagnostics(), 1500);
+});
+$('copy-diagnostics').addEventListener('click', () => {
+  void window.naviSettings?.copy(copyDetails(shownDiagnostics));
+  flashSaved();
+});
+$('refresh-diagnostics').addEventListener('click', () => void loadDiagnostics());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void loadDiagnostics();
+});
+void loadDiagnostics();

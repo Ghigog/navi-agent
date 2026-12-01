@@ -17,6 +17,9 @@ import { createReply, type Reply } from './reply.js';
 
 export const SURFACE_ID = 'telegram';
 export const LISTENING_TEXT = "I'm here, and I'm listening.";
+/** The one mark an unanswered message gets while she is asleep, and what to try if Telegram will not take it. */
+export const ASLEEP_REACTION = '💤';
+export const ASLEEP_REACTION_FALLBACK = '😴';
 export const POLL_SECONDS = 30;
 export const BACKOFF_START_MS = 1000;
 export const BACKOFF_MAX_MS = 30_000;
@@ -61,8 +64,22 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
   /** True from the owner's Telegram message until its turn ends: confirms in it are theirs to answer here. */
   let ownTurn = false;
   let text = '';
+  /** The owner's latest message, which an outage marks. */
+  let lastOwnerMessage: number | null = null;
+  /** True once this outage has been marked: one reaction per outage, cleared when she is ready. */
+  let reacted = false;
   let latest: Mood | null = null;
   let lastShown: Mood | null = null;
+
+  /** A single reaction, once per outage, and nothing else: Telegram has no body to show her state. */
+  function markAsleep(): void {
+    if (reacted || lastOwnerMessage === null) return;
+    reacted = true;
+    const message_id = lastOwnerMessage;
+    const react = (emoji: string) =>
+      api.setMessageReaction({ chat_id: ownerChat, message_id, reaction: [{ type: 'emoji', emoji }] });
+    void react(ASLEEP_REACTION).catch(() => react(ASLEEP_REACTION_FALLBACK)).catch((err) => warn('could not react', err));
+  }
 
   function onEvent(event: WireEvent): void {
     switch (event.type) {
@@ -88,10 +105,17 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         void r?.done(event.text || text, foot);
         return;
       }
+      case 'presence':
+        if (event.state === 'ready') reacted = false;
+        return;
       case 'state':
       case 'error': {
         // `busy` refuses a new message and leaves the running turn alone.
         if (event.type === 'state' && event.state === 'busy') return;
+        if (event.type === 'state' && (event.state === 'asleep' || event.state === 'waking')) {
+          // The owner's message went unanswered: a refused one names who sent it, a failed turn is ours if we started it.
+          if (event.accepted === false ? event.from === SURFACE_ID : ownTurn) markAsleep();
+        }
         const r = reply;
         reply = null;
         ownTurn = false;
@@ -129,6 +153,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
 
   async function onMessage(m: TelegramMessage): Promise<void> {
     if (m.from?.id !== allowedUserId || m.chat.type !== 'private') return refuse(m.from?.id, m.chat.id);
+    lastOwnerMessage = m.message_id;
     if (m.photo?.length) return toCore(await media.photo(m));
     if (m.voice) return toCore(await media.voice(m));
     const body = m.text?.trim() ?? '';

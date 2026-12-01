@@ -217,6 +217,29 @@
     background: rgba(140, 165, 255, 0.28);
   }
 
+  /* Diagnostics (NAV-157). */
+  .diagnostic {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .diagnostic .title {
+    font-weight: 600;
+  }
+  .diagnostic .time {
+    font-size: 11px;
+    opacity: 0.6;
+  }
+  .diagnostic .fix {
+    margin-top: 2px;
+  }
+  .diagnostic pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 11px;
+  }
+
   button.plain {
     border: 1px solid var(--line);
     border-radius: 7px;
@@ -779,6 +802,20 @@
           <code>ggml-base.en.bin</code>.
         </p>
       </div>
+    </section>
+
+    <section id="diagnostics">
+      <h2>Diagnostics</h2>
+      <p class="note">
+        When she cannot think she looks asleep and says nothing. What went wrong, and what to do
+        about it, is here. Newest first.
+      </p>
+      <div class="row">
+        <button class="plain" id="wake-her" type="button">Wake her</button>
+        <button class="plain" id="copy-diagnostics" type="button">Copy details</button>
+        <button class="plain" id="refresh-diagnostics" type="button">Refresh</button>
+      </div>
+      <div id="diagnostics-list"></div>
     </section>
   </div>
 

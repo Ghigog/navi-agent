@@ -21,6 +21,7 @@ function stubApi() {
     getFile: async () => ({ file_id: 'f' }),
     downloadFile: async () => new Uint8Array(),
     answerCallbackQuery: async () => true,
+    setMessageReaction: async () => true,
   };
   return { api, calls };
 }

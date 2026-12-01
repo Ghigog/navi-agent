@@ -97,6 +97,7 @@ export async function startFakeTelegram(token = '123456:fake-token-ABC'): Promis
       case 'deleteMessage':
       case 'sendChatAction':
       case 'answerCallbackQuery':
+      case 'setMessageReaction':
         return json(res, 200, { ok: true, result: true });
       default:
         return json(res, 404, { ok: false, error_code: 404, description: 'Not Found' });

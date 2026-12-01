@@ -44,8 +44,8 @@ export interface SpeakerDeps {
   /** Removes a clip once it has been played. Failure here is not interesting. */
   cleanup?(file: string): Promise<void>;
   /**
-   * Told once per failure, with something a person could act on. Wired to the chat window, so a
-   * silent Navi says *why* she is silent instead of just being silent.
+   * Told once per failure, with something a person could act on. Wired to diagnostics (NAV-157):
+   * she says nothing on a failure, and Settings says why.
    */
   onError?(message: string): void;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */

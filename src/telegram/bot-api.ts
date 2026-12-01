@@ -52,6 +52,8 @@ export interface BotApi {
   getFile(p: { file_id: string }): Promise<TelegramFile>;
   downloadFile(filePath: string): Promise<Uint8Array>;
   answerCallbackQuery(p: { callback_query_id: string; text?: string }): Promise<true>;
+  /** One emoji reaction on a message; an empty list takes it off. */
+  setMessageReaction(p: { chat_id: number; message_id: number; reaction: { type: 'emoji'; emoji: string }[] }): Promise<true>;
 }
 
 export function createBotApi(opts: BotApiOptions): BotApi {
@@ -99,6 +101,7 @@ export function createBotApi(opts: BotApiOptions): BotApi {
     sendChatAction: (p) => call('sendChatAction', p),
     getFile: (p) => call('getFile', p),
     answerCallbackQuery: (p) => call('answerCallbackQuery', p),
+    setMessageReaction: (p) => call('setMessageReaction', p),
     async downloadFile(filePath) {
       const res = await send(`${baseUrl}/file/bot${token}/${filePath}`, { method: 'GET' });
       if (!res.ok) throw new TelegramApiError(res.status, scrub(res.statusText || 'file download failed'));
