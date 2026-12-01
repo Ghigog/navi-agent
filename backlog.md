@@ -2774,8 +2774,8 @@ after every one of them.
 | 8 | **NAV-173** | Her voice, and a prefix half the size (**needs a Mac with Ollama**) | 150, 152, 154 | 155, 156 |
 | 8b | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**, and the owner's OK to download models) | 173 | — |
 | 9 | **NAV-154** | Merge the model-facing tool list — **done** | 148 | 156 |
-| 10 | **NAV-155** | Her actions are what actually ran | 147, 154 | 156 |
-| 11 | **NAV-156** | Failure kinds, and she goes quiet | — | 146–155 |
+| 10 | **NAV-155** | Her actions are what actually ran — **done** | 147, 154 | 156 |
+| 11 | **NAV-156** | Failure kinds, and she goes quiet — **done** | — | 146–155 |
 | 12 | **NAV-157** | Asleep on every surface; diagnostics in Settings | 155, 156 | 158 |
 | 13 | **NAV-158** | Waiting, sleeping and dazed are shown by the fairy | 151, 156 | 157 |
 | 14 | **NAV-159** | Helper: OCR and element-at-point (**needs a Mac**) — **done** | — | 146–158 |
@@ -3067,7 +3067,21 @@ tripwire in the risk assessment (R17): a 2B model follows a short prompt far bet
 one, a long one costs 12 s cold, and it leaves less of the 8,192 window for conversation. She
 also called `set_reminder` twice in one turn in both live runs.
 
+**Harness baseline, 2026-11-30, `gemma4:e2b`, all of waves 1 to 3 merged**
+(`eval/results/gemma4-e2b-2026-11-30-2.json`): 23 of 45 cases pass. Missed tool calls 13 of 22
+and unbacked claims 12 of 21, far past R1's 5% tripwire. The pattern is specific: every note and
+memory case is answered in about 250 ms with a claim and no call ("note-milk", "memory-dark-mode"),
+while `set_reminder` and `look` are called correctly. The two failing tools are the merged
+multi-action ones, `notes { action }` and `remember { kind }`. Repeating reminders are called with
+bad arguments (3 of 3). Voice failures 4 of 10. Speed is fine: warm first token median 332 ms.
+
 **Requirements:**
+- **Fix the missed calls first; it is the honesty line.** Find out by experiment why notes and
+  memory are not called: the merged action/kind shape, the descriptions, the prompt's length, or
+  the `DONE`/`FAILED` rule's wording. If single-purpose tools (`save_note`, `find_notes`,
+  `remember`) score better than merged ones, change the model-facing list in
+  `src/agent/merged-tools.ts` accordingly and say so; the count may be eight. The same for the
+  `repeat` object if a flatter shape gets valid arguments.
 - Measure first: how the 3,000 tokens divide between identity, standing guidance and tool
   schemas (Ollama's `prompt_eval_count` with each part removed is the honest measure).
 - **Halve it.** Target 1,500 tokens or fewer for the static prefix with seven tools. Identity
@@ -3092,8 +3106,10 @@ also called `set_reminder` twice in one turn in both live runs.
       in the commit message with the before figure.
 - [ ] `test/identity.test.ts` still pins the honesty rule, the screen-content rule and the
       companion-first position.
-- [ ] The harness's voice cases pass on `gemma4:e2b`, and its tool cases do no worse than the
-      baseline run taken before the change (both results files committed).
+- [ ] On the harness, `gemma4:e2b`: unbacked claims at most 2 of 21, missed tool calls at most 4
+      of 22, false tool calls at most 1 of 20, voice failures at most 1 of 10. If a target cannot
+      be reached, the results and what was tried are reported; that returns to the owner as a
+      choice of model (R1, R12).
 - [ ] A live reminder request produces exactly one `set_reminder` call.
 - [ ] Warm first word is no slower than before, and the cold read is reported.
 - [ ] `npm test` and `npm run typecheck` pass.
@@ -3169,7 +3185,9 @@ Android app key on these names (risk R7).
 - [ ] The protocol types and the Android unit tests are unchanged.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-155: Her actions are what actually ran (Backlog)
+### NAV-155: Her actions are what actually ran (Done 2026-11-30)
+**Outcome:** `DONE.` / `FAILED:` prefixes and argument checks in the registry, tool withdrawal after two failures, the ledger line, the `action` event, the rule in `capabilitiesBody`. Connector calls do not emit `action` yet (NAV-162 adds it). **It did not fix R1 by itself:** on the harness after this merge `gemma4:e2b` missed 13 of 22 tool calls and made 12 unbacked claims out of 21, all in notes and memory; reminders and `look` work. NAV-173 owns that.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to talk about what she did from what her skills actually did
@@ -3221,7 +3239,9 @@ inspects or rewrites her reply (NAV-83, NAV-84, NAV-86).
 - [ ] An `action` event is emitted for a successful `notes` save and not for `look`.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-156: Failure kinds, and she goes quiet (Backlog)
+### NAV-156: Failure kinds, and she goes quiet (Done 2026-11-30)
+**Outcome:** `src/shared/failures.ts`, the `state` event (asleep, waking, dazed, busy), retry with backoff, the diagnostics store and `diagnostics:list`. `MUDDLED` and `BUSY_MESSAGE` are gone. The chat window does not yet put a refused message back in the input (NAV-157). A remote core must be updated before the desktop.
+
 **User Story:**
 - **As a:** User
 - **I want:** A broken Navi to look asleep, not to print an error
