@@ -18,15 +18,21 @@
   // Deliberately inline and preload-free. This window exists for 600ms, draws one fading ring
   // and is destroyed; giving it an IPC surface would be more machinery than the feature is.
   const canvas = document.getElementById('ring');
+  // `?outline=<margin>` (NAV-161): outline the whole window, which is the item's rect plus that
+  // margin, instead of the fixed-size ring.
+  const margin = Number(new URLSearchParams(location.search).get('outline'));
+  const outline = Number.isFinite(margin) && new URLSearchParams(location.search).has('outline');
+  const w = outline ? window.innerWidth : 80;
+  const h = outline ? window.innerHeight : 80;
   const size = 80;
   const dpr = window.devicePixelRatio || 1;
 
   // The same two sizes the fairy canvas needs, and for the same reason: set only the backing
   // store and on a Retina display this lays out at 160px inside an 80px window.
-  canvas.width = size * dpr;
-  canvas.height = size * dpr;
-  canvas.style.width = size + 'px';
-  canvas.style.height = size + 'px';
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
 
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
@@ -37,7 +43,7 @@
 
   function frame(now) {
     const alpha = Math.max(0, 1 - (now - started) / FADE_MS);
-    ctx.clearRect(0, 0, size, size);
+    ctx.clearRect(0, 0, w, h);
     if (alpha <= 0) return;
 
     // Amber, as in the Godot original: the same colour as the status light that means she is
@@ -45,6 +51,12 @@
     ctx.strokeStyle = 'rgba(255, 191, 0, ' + alpha.toFixed(3) + ')';
     ctx.lineWidth = 3;
     ctx.beginPath();
+    if (outline) {
+      ctx.roundRect(margin / 2 + 1, margin / 2 + 1, w - margin - 2, h - margin - 2, 4);
+      ctx.stroke();
+      requestAnimationFrame(frame);
+      return;
+    }
     // Grows a little as it fades, so it reads as a ripple rather than a dot going out.
     ctx.arc(size / 2, size / 2, RADIUS + (1 - alpha) * 6, 0, Math.PI * 2);
     ctx.stroke();

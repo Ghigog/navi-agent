@@ -25,7 +25,8 @@
  * | set_reminder { stop }                       | remove_reminder   | { id: stop }               |
  * | save_memory { text }                        | remember          | { fact: text }             |
  * | save_memory { text, liked }                 | note_preference   | { about: text, liked }     |
- * | point_to, guide_through, act_on_ui          | the same name     | the same args              |
+ * | point_to { id }                             | point_to          | { id }                     |
+ * | guide_through, act_on_ui                    | the same name     | the same args              |
  *
  * What comes back is the old tool's result, with any old tool name in its text rewritten to the
  * new spelling, so a result never tells the model to call a tool it was not given.
@@ -194,7 +195,10 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       }
       return { tool: 'remember', args: { fact: said } };
     }
-    case 'point_to':
+    case 'point_to': {
+      const id = text(args['id']);
+      return id === undefined ? { error: 'the "id" field is missing' } : { tool: 'point_to', args: { id } };
+    }
     case 'guide_through':
     case 'act_on_ui':
       return { tool: name, args };
@@ -238,8 +242,8 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   point_to: {
     name: 'point_to',
-    description: 'Fly to one thing on the screen and point at it.',
-    parameters: obj({ x: num('0 (left) to 1000 (right).'), y: num('0 (top) to 1000 (bottom).') }, ['x', 'y']),
+    description: 'Point at one item from your last look.',
+    parameters: obj({ id: str('The item id, e.g. "e2".') }, ['id']),
   },
   save_note: {
     name: 'save_note',

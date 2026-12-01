@@ -17,6 +17,7 @@
 import { BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import type { Point } from '../shared/geometry.js';
+import type { Rect } from '../shared/capture.js';
 
 declare const __dirname: string;
 const here = __dirname;
@@ -36,13 +37,30 @@ let current: BrowserWindow | null = null;
  * looked at two places, and she looked at one.
  */
 export function showCursorMarker(point: Point): void {
+  openMarker({ x: point.x - MARKER_SIZE / 2, y: point.y - MARKER_SIZE / 2, width: MARKER_SIZE, height: MARKER_SIZE }, false);
+}
+
+/** Space around an outlined item, so the stroke is not cut off at the window edge. */
+export const ITEM_MARGIN = 6;
+
+/** Outlines an item's rect (NAV-161) rather than ringing a point; the same window, fade and lifetime. */
+export function showItemMarker(rect: Rect): void {
+  openMarker({
+    x: rect.x - ITEM_MARGIN,
+    y: rect.y - ITEM_MARGIN,
+    width: Math.max(1, rect.width) + ITEM_MARGIN * 2,
+    height: Math.max(1, rect.height) + ITEM_MARGIN * 2,
+  }, true);
+}
+
+function openMarker(box: Rect, outline: boolean): void {
   dismissCursorMarker();
 
   const win = new BrowserWindow({
-    width: MARKER_SIZE,
-    height: MARKER_SIZE,
-    x: Math.round(point.x - MARKER_SIZE / 2),
-    y: Math.round(point.y - MARKER_SIZE / 2),
+    width: Math.round(box.width),
+    height: Math.round(box.height),
+    x: Math.round(box.x),
+    y: Math.round(box.y),
     transparent: true,
     frame: false,
     hasShadow: false,
@@ -63,7 +81,7 @@ export function showCursorMarker(point: Point): void {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
 
-  win.loadFile(join(here, '../renderer/marker.html'));
+  win.loadFile(join(here, '../renderer/marker.html'), outline ? { query: { outline: String(ITEM_MARGIN) } } : undefined);
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) win.showInactive();
   });

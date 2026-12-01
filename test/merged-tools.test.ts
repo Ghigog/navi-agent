@@ -13,7 +13,7 @@ import { mergeTools, MODEL_TOOLS, repeatOf, respell, route, tidyWhen } from '../
 import { offeredTools } from '../src/agent/loop.js';
 import { createNoteTools } from '../src/agent/notes.js';
 import { createMemoryTools } from '../src/agent/recall.js';
-import { createScreenTools, type ScreenPort } from '../src/agent/screen.js';
+import { createScreenTools, type ScreenPort, type ScreenReader } from '../src/agent/screen.js';
 import { createGuidanceTool } from '../src/agent/guidance.js';
 import { createUiTools, type UiPort } from '../src/agent/ui.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
@@ -51,8 +51,16 @@ function stand() {
     pixelSize: () => ({ width: 2880, height: 1800 }),
     capture: async (_d, region) => ({ base64: 'AAAA', width: region?.width ?? 1440, height: region?.height ?? 900 }),
   };
-  const screenTools = createScreenTools({ screen, cursor: () => ({ x: 100, y: 100 }), point: async () => {} });
+  const reader: ScreenReader = {
+    elementAt: async () => ({ element: { role: 'button', title: 'Save', value: null, description: null, frame: { x: 90, y: 90, width: 60, height: 20 } }, neighbours: [] }),
+    ocr: async () => ({ lines: [], withheld: 0 }),
+    frontmostApp: async () => null,
+    focusedWindow: async () => { throw new Error('unused'); },
+  };
+  const screenTools = createScreenTools({ screen, reader, cursor: () => ({ x: 100, y: 100 }), point: async () => {} });
   screenTools.freeze({ x: 100, y: 100 });
+  /** A look this turn, so an id means something. Run on the raw tool, so the record of reached handlers stays clean. */
+  const lookFirst = async () => { await screenTools.tools.find((t) => t.schema.name === 'look_near_cursor')!.run({}); };
 
   const port = {
     focusedWindow: async () => WINDOW,
@@ -85,7 +93,7 @@ function stand() {
   ].map((t) => ({ schema: t.schema, run: (args) => { reached.push({ tool: t.schema.name, args }); return t.run(args); } }));
 
   const reminderId = repeating(notes)[0]!.id;
-  return { underlying, merged: mergeTools(underlying), reached, gate, notes: () => notes, facts, prefs, reminderId };
+  return { underlying, merged: mergeTools(underlying), lookFirst, reached, gate, notes: () => notes, facts, prefs, reminderId };
 }
 
 type Row = [merged: string, mergedArgs: Record<string, unknown>, old: string, oldArgs: Record<string, unknown>];
@@ -95,7 +103,7 @@ const ROWS: Row[] = [
   ['look', { where: 'screen' }, 'look_at_screen', {}],
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
   ['look', { where: 'window' }, 'look_at_screen', { area: 'window' }],
-  ['point_to', { x: 500, y: 500 }, 'point_to', { x: 500, y: 500 }],
+  ['point_to', { id: 'e1' }, 'point_to', { id: 'e1' }],
   ['save_note', { text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
   ['find_notes', {}, 'list_notes', { query: '' }],
   ['find_notes', { query: 'parser' }, 'list_notes', { query: 'parser' }],
@@ -127,6 +135,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
 
   it.each(ROWS)('%s %j says DONE.', async (name, args) => {
     const s = registered();
+    await s.lookFirst();
     const result = await s.registry.run(name, withId(args, s.reminderId));
     expect(result.content).toMatch(/^DONE\.(\n|$)/);
   });
@@ -176,6 +185,8 @@ describe('every merged action does what the old tool did', () => {
     const viaOld = stand();
     const tool = viaMerged.merged.find((t) => t.schema.name === mergedName)!;
     const old = viaOld.underlying.find((t) => t.schema.name === oldName)!;
+    await viaMerged.lookFirst();
+    await viaOld.lookFirst();
 
     const got: ToolResult = await tool.run(withId(mergedArgs, viaMerged.reminderId));
     const want: ToolResult = await old.run(withId(oldArgs, viaOld.reminderId));

@@ -123,6 +123,8 @@ export interface ScreenToolsDeps {
    * This is how a person catches it and says "no, over here".
    */
   markAnchor?(point: Point): void;
+  /** Outlines the rect of the item she just pointed at (NAV-161), after she has arrived. */
+  markItem?(rect: Rect): void;
 }
 
 /** Where an item in a look came from. */
@@ -535,6 +537,19 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     run: lookNear,
   };
 
+  const itemFor = (id: string): ItemLookup => {
+    const found = table.get(id.trim());
+    if (found) return { ok: true, rect: { ...found.rect }, source: found.source };
+    if (!looked) return { ok: false, reason: 'nothing has been looked at this turn; look first' };
+    const valid = [...table.keys()];
+    return {
+      ok: false,
+      reason: valid.length === 0
+        ? `there is no item "${id}": the last look found nothing readable`
+        : `there is no item "${id}" this turn; the ids are ${valid.join(', ')}`,
+    };
+  };
+
   const pointTo: Tool = {
     schema: {
       name: 'point_to',
@@ -546,13 +561,25 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       parameters: {
         type: 'object',
         properties: {
+          id: { type: 'string', description: 'An item id from this turn\'s look, e.g. "e2".' },
           x: { type: 'number', description: `Horizontal position, 0 (left edge) to ${POINT_GRID} (right edge).` },
           y: { type: 'number', description: `Vertical position, 0 (top edge) to ${POINT_GRID} (bottom edge).` },
         },
-        required: ['x', 'y'],
+        required: [],
       },
     },
+    // `id` is how `point_to { id }` arrives (merged-tools.ts). The coordinate form stays for
+    // internal callers; the model is not offered it.
     async run(args): Promise<ToolResult> {
+      if (args['id'] !== undefined) {
+        const found = itemFor(String(args['id']));
+        if (!found.ok) return { content: `${found.reason}.`, isError: true };
+        const { rect } = found;
+        const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        await deps.point(centre);
+        deps.markItem?.(rect);
+        return { content: `Pointing at ${String(args['id']).trim()} on the user's screen.` };
+      }
       const x = Number(args['x']);
       const y = Number(args['y']);
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -578,17 +605,6 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       table = new Map();
       looked = false;
     },
-    item(id) {
-      const found = table.get(id.trim());
-      if (found) return { ok: true, rect: { ...found.rect }, source: found.source };
-      if (!looked) return { ok: false, reason: 'nothing has been looked at this turn; look first' };
-      const valid = [...table.keys()];
-      return {
-        ok: false,
-        reason: valid.length === 0
-          ? `there is no item "${id}": the last look found nothing readable`
-          : `there is no item "${id}" this turn; the ids are ${valid.join(', ')}`,
-      };
-    },
+    item: itemFor,
   };
 }
