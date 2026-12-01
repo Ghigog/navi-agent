@@ -84,7 +84,7 @@ describe('mcp manager', () => {
     await manager.sync([cfg('files')]);
     const res = await registry.run('files__read_file', { path: 'a.txt' });
     expect(res.isError).toBeFalsy();
-    expect(res.content).toBe('<mcp_result server="files">\ncontents of a.txt\n</mcp_result>');
+    expect(res.content).toBe('DONE.\n<mcp_result server="files">\ncontents of a.txt\n</mcp_result>');
     expect(fake.calls).toEqual(['read_file']);
   });
 

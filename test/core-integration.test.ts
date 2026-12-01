@@ -245,7 +245,7 @@ describe('navi-core runtime over a socket', () => {
     surface.send('what is on my screen?');
     await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
     const tool = requests.flatMap((r) => r.messages).find((m) => m.role === 'tool');
-    expect(String(tool?.content)).toMatch(/^look_at_screen is unavailable: the desktop isn't connected\./);
+    expect(String(tool?.content)).toMatch(/^FAILED: look_at_screen is unavailable: the desktop isn't connected\./);
     expect(surface.frames.some((f) => f.t === 'call')).toBe(false);
     expect(surface.events().filter((f) => f.event.type === 'tool').map((f) => f.event)).toEqual([
       { type: 'tool', name: 'look_at_screen', state: 'start' },

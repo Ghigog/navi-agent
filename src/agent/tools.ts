@@ -35,6 +35,80 @@ export interface ToolResult {
 export interface Tool {
   schema: ToolSchema;
   run(args: Record<string, unknown>): Promise<ToolResult>;
+  /**
+   * Whether a call with these arguments changes something the user owns (a note, a reminder,
+   * her memory, their apps), which is what earns a receipt (NAV-155). Absent means it does not.
+   */
+  changes?(args: Record<string, unknown>): boolean;
+}
+
+/** The first word of every result the model sees on success (NAV-155). */
+export const DONE = 'DONE.';
+
+/**
+ * The one shape a tool result reaches the model in (NAV-155): `DONE.` or `FAILED: <reason>.`,
+ * then whatever the handler said. Applied by the registry, never by a handler, so no handler can
+ * forget it and the model reads the truth about a call the same way every time.
+ */
+export function statusLine(ok: boolean, reason = ''): string {
+  if (ok) return DONE;
+  const plain = reason.trim().replace(/[.\s]+$/, '');
+  return `FAILED: ${plain === '' ? 'it did not work' : plain}.`;
+}
+
+/** `content` with its status line in front. A failure's content is its reason. */
+export function withStatus(ok: boolean, content: string): string {
+  if (ok) return content.trim() === '' ? DONE : `${DONE}\n${content}`;
+  return statusLine(false, content);
+}
+
+/** A short form of a failure's reason, for the ledger: its first sentence, at most `words` words. */
+export function shortReason(content: string, words = 5): string {
+  const first = (content.replace(/^FAILED:\s*/, '').split(/(?<=[.:;!?])\s|\n/)[0] ?? '').replace(/[.:;!?\s]+$/, '');
+  const list = first.split(/\s+/).filter((w) => w !== '');
+  return list.length <= words ? list.join(' ') : `${list.slice(0, words).join(' ')}…`;
+}
+
+type JsonType = 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'null';
+
+function isType(value: unknown, type: string): boolean {
+  switch (type as JsonType) {
+    case 'string': return typeof value === 'string';
+    case 'number': return typeof value === 'number' && Number.isFinite(value);
+    case 'integer': return typeof value === 'number' && Number.isInteger(value);
+    case 'boolean': return typeof value === 'boolean';
+    case 'array': return Array.isArray(value);
+    case 'object': return value !== null && typeof value === 'object' && !Array.isArray(value);
+    case 'null': return value === null;
+    // A type this checker does not know is not grounds to refuse the call.
+    default: return true;
+  }
+}
+
+const A: Record<string, string> = { string: 'text', number: 'a number', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'an object', null: 'null' };
+
+/**
+ * Checks a call's arguments against its schema: required keys, each key's type, and enums. Only
+ * the top level, which is all the built-in tools have; anything deeper is the handler's to judge.
+ * Returns the reason, naming the field, or null when the arguments fit.
+ */
+export function checkArgs(schema: ToolSchema, args: Record<string, unknown>): string | null {
+  const props = (schema.parameters.properties ?? {}) as Record<string, { type?: unknown; enum?: unknown }>;
+  for (const key of schema.parameters.required ?? []) {
+    if (args[key] === undefined || args[key] === null) return `the "${key}" field is missing`;
+  }
+  for (const [key, value] of Object.entries(args)) {
+    const prop = props[key];
+    if (prop === undefined || value === undefined) continue;
+    const types = Array.isArray(prop.type) ? (prop.type as string[]) : typeof prop.type === 'string' ? [prop.type] : [];
+    if (types.length > 0 && !types.some((t) => isType(value, t))) {
+      return `the "${key}" field must be ${types.map((t) => A[t] ?? t).join(' or ')}`;
+    }
+    if (Array.isArray(prop.enum) && !prop.enum.includes(value)) {
+      return `the "${key}" field must be one of ${prop.enum.map((v) => JSON.stringify(v)).join(', ')}`;
+    }
+  }
+  return null;
 }
 
 export class ToolRegistry {
@@ -53,20 +127,37 @@ export class ToolRegistry {
     return [...this.tools.values()].map((t) => t.schema);
   }
 
+  /** Whether this call changes something the user owns, and so earns a receipt (NAV-155). */
+  changes(name: string, args: Record<string, unknown>): boolean {
+    return this.tools.get(name)?.changes?.(args) === true;
+  }
+
   /**
-   * Runs a tool the model asked for. An unknown name is reported back to the model as a tool
-   * error rather than thrown: models do occasionally hallucinate a tool name, and the useful
-   * response is to tell it so and let it correct itself, not to abort the turn.
+   * Runs a tool the model asked for, and says how it ended in the result's first words: `DONE.`
+   * or `FAILED: <reason>.` (NAV-155). This is the model-facing registry, so the status describes
+   * the call the model made, whatever ran underneath it.
+   *
+   * Arguments are checked against the tool's schema first; a call that does not fit fails naming
+   * the field, and the handler is never called. An unknown name is reported back the same way
+   * rather than thrown: models do occasionally hallucinate a tool name, and the useful response
+   * is to tell it so and let it correct itself, not to abort the turn.
    */
   async run(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    const raw = await this.runBare(name, args);
+    return { ...raw, content: withStatus(raw.isError !== true, raw.content) };
+  }
+
+  private async runBare(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const tool = this.tools.get(name);
     if (!tool) {
       return { content: `No tool named "${name}" exists. Available: ${[...this.tools.keys()].join(', ')}`, isError: true };
     }
+    const wrong = checkArgs(tool.schema, args);
+    if (wrong !== null) return { content: wrong, isError: true };
     try {
       return await tool.run(args);
     } catch (err) {
-      return { content: `Tool "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
+      return { content: `${name} broke: ${err instanceof Error ? err.message : String(err)}`, isError: true };
     }
   }
 }

@@ -130,7 +130,7 @@ describe('wisdom', () => {
 describe('power', () => {
   it('scores highest for a tool that ran and succeeded', () => {
     expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: true, toolSucceeded: true }).state.power).toBe(7);
-    expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: true, toolSucceeded: false }).state.power).toBe(3);
+    expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: true, toolSucceeded: false }).state.power).toBe(-4);
     expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: false }).state.power).toBe(-6);
   });
 

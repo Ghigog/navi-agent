@@ -17,7 +17,7 @@ import {
   type ConfidenceLevel,
   type RelationshipLevel,
 } from '../shared/emotion.js';
-import { Layer, type PromptContext, type PromptSection, type ToolSchema } from './types.js';
+import { Layer, type PromptContext, type PromptSection, type SkillUse, type ToolSchema } from './types.js';
 import type { EmotionSnapshot } from './types.js';
 
 /**
@@ -46,7 +46,36 @@ export function capabilitiesBody(tools: readonly ToolSchema[]): string {
   return [
     'Call a tool when you need it. Do not describe calling one, do not write out its name in your',
     'reply, and do not claim to have used one you did not use. If a tool fails, say what failed.',
+    // NAV-155: what she says about her actions comes from what her skills reported, and nothing else.
+    'If you mean to do something a tool does, call the tool; do not say you are doing it instead.',
+    'Every tool result begins DONE. or FAILED:. Say you did something only if a result this turn',
+    'says DONE. If it says FAILED, tell them in your own words that you tried and it did not work,',
+    'and that the skill may need checking in Settings.',
   ].join('\n');
+}
+
+/** Roughly 25 tokens: the most the ledger line may cost on every message it rides on. */
+export const LEDGER_MAX_CHARS = 100;
+
+/**
+ * The ledger (NAV-155): one line saying which skills really ran last turn and how each ended, so
+ * she can correct herself if she misspoke. Shortened to fit `LEDGER_MAX_CHARS`: reasons go first,
+ * then the tail of the list, which is counted rather than dropped.
+ */
+export function ledgerLine(uses: readonly SkillUse[]): string {
+  if (uses.length === 0) return 'Last turn you used no skills.';
+  const entry = (u: SkillUse, why: boolean): string =>
+    `${u.tool} (${u.ok ? 'done' : why && u.reason ? `failed: ${u.reason}` : 'failed'})`;
+  const line = (list: readonly string[], more: number): string =>
+    `Last turn you: ${list.join(', ')}${more > 0 ? `, and ${more} more` : ''}`;
+  const full = line(uses.map((u) => entry(u, true)), 0);
+  if (full.length <= LEDGER_MAX_CHARS) return full;
+  const bare = uses.map((u) => entry(u, false));
+  for (let n = bare.length; n > 0; n--) {
+    const cut = line(bare.slice(0, n), bare.length - n);
+    if (cut.length <= LEDGER_MAX_CHARS) return cut;
+  }
+  return line([], bare.length);
 }
 
 /**
@@ -204,6 +233,7 @@ export function stripTurnFence(text: string): string {
 export function turnContextBody(ctx: PromptContext): string {
   const parts: string[] = [];
   if (ctx.now) parts.push(timeBody(ctx.now));
+  if (ctx.lastTurn) parts.push(ledgerLine(ctx.lastTurn));
   if (ctx.emotion) parts.push(emotionNow(ctx.emotion));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING);
   if (ctx.memory && ctx.memory.length > 0) {

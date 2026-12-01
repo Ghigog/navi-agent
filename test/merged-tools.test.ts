@@ -116,6 +116,57 @@ const anonymous = (x: unknown): unknown => JSON.parse(JSON.stringify(x).replace(
 const withId = (args: Record<string, unknown>, id: string): Record<string, unknown> =>
   Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === 'ID' ? id : v]));
 
+describe('through the registry, every result starts with its status (NAV-155)', () => {
+  const registered = () => {
+    const s = stand();
+    const registry = new ToolRegistry();
+    for (const t of s.merged) registry.register(t);
+    return { ...s, registry };
+  };
+
+  it.each(ROWS)('%s %j says DONE.', async (name, args) => {
+    const s = registered();
+    const result = await s.registry.run(name, withId(args, s.reminderId));
+    expect(result.content).toMatch(/^DONE\.(\n|$)/);
+  });
+
+  it.each(MODEL_TOOLS.map((n) => [n]))('%s with no arguments says FAILED, naming the field, and runs nothing', async (name) => {
+    const s = registered();
+    const result = await s.registry.run(name, {});
+    // point_to and act_on_ui have required fields too; every merged tool does.
+    expect(result.isError).toBe(true);
+    expect(result.content).toMatch(/^FAILED: the "[a-z_]+" field is missing\.$/);
+    expect(s.reached).toEqual([]);
+  });
+
+  it.each(MODEL_TOOLS.map((n) => [n]))('%s failing in its handler says FAILED: with the reason', async (name) => {
+    const s = registered();
+    s.registry.unregister(name);
+    s.registry.register({
+      schema: s.merged.find((t) => t.schema.name === name)!.schema,
+      run: async () => ({ content: 'Screen capture is blocked.', isError: true }),
+    });
+    const args = Object.fromEntries(ROWS.filter(([n]) => n === name).map(([, a]) => Object.entries(a)).at(0) ?? []);
+    expect((await s.registry.run(name, args)).content).toBe('FAILED: Screen capture is blocked.');
+  });
+
+  it('a wrong enum or type names the field', async () => {
+    const s = registered();
+    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window".');
+    expect((await s.registry.run('remember', { kind: 'fact', text: 7 })).content).toBe('FAILED: the "text" field must be text.');
+    expect(s.reached).toEqual([]);
+  });
+
+  it('marks as changes exactly the calls that change something', () => {
+    const s = registered();
+    const changed = ROWS.filter(([n, a]) => s.registry.changes(n, a)).map(([n, a]) => `${n}:${String(a['action'] ?? a['kind'] ?? a['op'] ?? '')}`);
+    expect(changed).toEqual([
+      'notes:save', 'notes:remove_reminder', 'set_reminder:', 'set_reminder:',
+      'remember:fact', 'remember:preference', 'act_on_ui:click', 'act_on_ui:type', 'act_on_ui:key',
+    ]);
+  });
+});
+
 describe('every merged action does what the old tool did', () => {
   it.each(ROWS)('%s %j runs %s', async (mergedName, mergedArgs, oldName, oldArgs) => {
     const viaMerged = stand();
@@ -296,11 +347,11 @@ describe('in core, as registered on desktop', () => {
     expect(call).toMatchObject({ tool, needs, args: {} });
 
     deliver({ t: 'result', callId: call.callId, ok: true, data: { content: `ran ${tool}` } });
-    expect((await pending).content).toBe(respell(`ran ${tool}`));
+    expect((await pending).content).toBe(`DONE.\n${respell(`ran ${tool}`)}`);
   });
 
   it('with no desktop, says look is unavailable in the new spelling', async () => {
     const result = await core().registry.run('look', { where: 'window' });
-    expect(result).toMatchObject({ isError: true, content: expect.stringMatching(/^look \(where "window"\) is unavailable/) });
+    expect(result).toMatchObject({ isError: true, content: expect.stringMatching(/^FAILED: look \(where "window"\) is unavailable/) });
   });
 });

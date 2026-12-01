@@ -97,7 +97,7 @@ describe('the Anthropic provider through the agent loop', () => {
     });
     expect(msgs[2]?.['role']).toBe('user');
     const blocks = msgs[2]?.['content'] as Array<Record<string, any>>;
-    expect(blocks[0]).toEqual({ type: 'tool_result', tool_use_id: 'toolu_1', content: 'captured.' });
+    expect(blocks[0]).toEqual({ type: 'tool_result', tool_use_id: 'toolu_1', content: 'DONE.\ncaptured.' });
     expect(blocks.find((b) => b['type'] === 'image')).toEqual({
       type: 'image',
       source: { type: 'base64', media_type: 'image/png', data: 'AAAA' },

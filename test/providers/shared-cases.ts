@@ -96,7 +96,7 @@ export function providerLoopCases(
           { id: 'call_abc', type: 'function', function: { name: 'capture_near_cursor', arguments: '{"reason":"what is here"}' } },
         ],
       });
-      expect(second[3]).toEqual({ role: 'tool', tool_call_id: 'call_abc', content: 'captured.' });
+      expect(second[3]).toEqual({ role: 'tool', tool_call_id: 'call_abc', content: 'DONE.\ncaptured.' });
       expect(second[4]?.['role']).toBe('user');
       expect(second[4]?.['content'][0]?.['text']).toMatch(/^anchored\n\nScreen capture from capture_near_cursor\./);
       expect(second[4]?.['content'][1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } });

@@ -57,6 +57,14 @@ export interface ToolSchema {
   };
 }
 
+/** One skill call of a turn and how it ended, by the name the model called it (NAV-155). */
+export interface SkillUse {
+  tool: string;
+  ok: boolean;
+  /** A few words on why, when it failed. */
+  reason?: string;
+}
+
 /** Everything the assembler needs for one turn. */
 export interface PromptContext {
   personality: string;
@@ -70,4 +78,9 @@ export interface PromptContext {
   now?: Date;
   /** The user's own system_prompt setting. Untrusted with respect to Layer 1. */
   userInstructions?: string;
+  /**
+   * The skills the previous turn actually called, and how each ended (NAV-155). Absent when there
+   * was no previous turn; empty when it used none.
+   */
+  lastTurn?: readonly SkillUse[];
 }

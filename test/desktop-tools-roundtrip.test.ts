@@ -111,7 +111,7 @@ describe('desktop tools routed by core', () => {
     desktop.ws.send(JSON.stringify({ t: 'result', callId: call.callId, ok: true, data: { content: 'A terminal window.' } }));
     await desktop.until(() => desktop.events().some((f) => f.event.type === 'done'));
 
-    expect(toolMessages).toEqual(['A terminal window.']);
+    expect(toolMessages).toEqual(['DONE.\nA terminal window.']);
     const tool = desktop.events().filter((f) => f.event.type === 'tool').map((f) => f.event);
     expect(tool).toEqual([
       { type: 'tool', name: 'look_at_screen', state: 'start' },

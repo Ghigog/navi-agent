@@ -117,16 +117,23 @@ describe('the eval registry', () => {
 
   it('answers every call the table names with a canned result and runs nothing', async () => {
     const registry = evalRegistry();
+    // The smallest arguments that fit each schema: the registry checks them before a tool runs (NAV-155).
+    const sample = (p: { type?: string; enum?: unknown[] }): unknown =>
+      p.enum?.[0] ?? ({ number: 1, integer: 1, boolean: true, array: [], object: {} } as Record<string, unknown>)[p.type ?? ''] ?? 'x';
+    const schemas = new Map(registry.schemas().map((s) => [s.name, s.parameters]));
     const calls: Array<[string, Record<string, unknown>]> = [
       ['look', { where: 'cursor' }], ['look', { where: 'screen' }], ['look', { where: 'window' }],
       ['point_to', {}], ['guide_through', {}], ['act_on_ui', {}], ['set_reminder', {}],
       ['notes', { action: 'save' }], ['notes', { action: 'list' }], ['notes', { action: 'search' }],
       ['notes', { action: 'remove_reminder' }], ['remember', { kind: 'fact' }], ['remember', { kind: 'preference' }],
     ];
-    for (const [name, args] of calls) {
+    for (const [name, chosen] of calls) {
+      const parameters = schemas.get(name)!;
+      const props = parameters.properties as Record<string, { type?: string; enum?: unknown[] }>;
+      const args = { ...Object.fromEntries((parameters.required ?? []).map((k) => [k, sample(props[k] ?? {})])), ...chosen };
       const result = await registry.run(name, args);
       expect(result.isError, name).toBeUndefined();
-      expect(result.content, name).not.toBe('');
+      expect(result.content, name).toMatch(/^DONE\./);
     }
     // A reminder's id is what stopping one takes, spelled the way the merged tool reports it.
     expect((await registry.run('notes', { action: 'list' })).content).toContain('[r1]');

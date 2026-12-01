@@ -19,7 +19,7 @@
  */
 
 import type { ChatCompletionMessageParam, Provider, StreamRequest } from './client.js';
-import type { ToolRegistry, ToolResult } from './tools.js';
+import { shortReason, withStatus, type ToolRegistry, type ToolResult } from './tools.js';
 import { SIGHT_TOOLS } from './screen.js';
 
 export interface AgentEvents {
@@ -27,7 +27,10 @@ export interface AgentEvents {
   onText?(delta: string): void;
   /** A tool is about to run. Drives the status light. */
   onToolStart?(name: string, args: Record<string, unknown>): void;
-  onToolEnd?(name: string, ok: boolean): void;
+  /** A tool call ended. `reason` is a few words on why, when it failed (NAV-155). */
+  onToolEnd?(name: string, ok: boolean, reason?: string): void;
+  /** A tool that changes something the user owns finished, well or not (NAV-155): a receipt. */
+  onAction?(name: string, ok: boolean): void;
 }
 
 export interface RunOptions {
@@ -65,6 +68,12 @@ export interface RunResult {
 }
 
 export const DEFAULT_MAX_ITERATIONS = 6;
+
+/**
+ * Failed calls to one tool in a turn before it is withdrawn for the rest of that turn (NAV-155),
+ * so she answers in words instead of retrying the same broken call to `maxIterations`.
+ */
+export const FAILURES_BEFORE_WITHDRAWAL = 2;
 
 /**
  * Parses a tool call's arguments.
@@ -176,6 +185,19 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
   let text = '';
 
+  // Failed calls by tool name this turn, and the tools withdrawn for the rest of it (NAV-155).
+  const failures = new Map<string, number>();
+  const withdrawn = new Set<string>();
+  const ended = (name: string, ok: boolean, content: string): void => {
+    if (!ok) {
+      const n = (failures.get(name) ?? 0) + 1;
+      failures.set(name, n);
+      if (n >= FAILURES_BEFORE_WITHDRAWAL) withdrawn.add(name);
+    }
+    if (ok) opts.events?.onToolEnd?.(name, true);
+    else opts.events?.onToolEnd?.(name, false, shortReason(content));
+  };
+
   for (let iteration = 0; iteration < maxIterations; iteration++) {
     let content = '';
     const calls = new Map<number, { id: string; name: string; args: string }>();
@@ -183,7 +205,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     const events = opts.provider.stream({
       system,
       messages,
-      tools,
+      tools: withdrawn.size === 0 ? tools : tools.filter((t) => !withdrawn.has(t.name)),
       ...(opts.onStats ? { onStats: opts.onStats } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
@@ -249,29 +271,33 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     for (const call of ordered) {
       const parsed = parseToolArgs(call.args);
       if (!parsed.ok) {
-        opts.events?.onToolEnd?.(call.name, false);
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          content: `Could not read the arguments for "${call.name}": ${parsed.error}. Send them as a JSON object.`,
-        });
+        const content = withStatus(false, `Could not read the arguments for "${call.name}" (${parsed.error}). Send them as a JSON object`);
+        ended(call.name, false, content);
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
+        continue;
+      }
+      if (withdrawn.has(call.name)) {
+        // Asked for anyway, from memory of an earlier request. Not run.
+        const content = withStatus(false, `${call.name} has failed twice this turn and is set aside until the next message. Answer in words`);
+        ended(call.name, false, content);
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
         continue;
       }
 
       opts.events?.onToolStart?.(call.name, parsed.args);
       const result = await opts.registry.run(call.name, parsed.args);
+      const changed = opts.registry.changes(call.name, parsed.args);
       const hasImage = result.imageBase64 !== undefined && result.imageBase64 !== '';
       if (hasImage && !(await acceptsImages())) {
         // Never a pretend success, and never an image_url the endpoint would reject with a 400.
-        opts.events?.onToolEnd?.(call.name, false);
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          content: `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Do not guess at what is there. If the user asked about their screen, tell them in your own voice that you can't see it on this model; otherwise don't bring it up.`,
-        });
+        const content = withStatus(false, `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Do not guess at what is there. If the user asked about their screen, tell them in your own voice that you can't see it on this model; otherwise don't bring it up`);
+        ended(call.name, false, content);
+        if (changed) opts.events?.onAction?.(call.name, false);
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
         continue;
       }
-      opts.events?.onToolEnd?.(call.name, result.isError !== true);
+      ended(call.name, result.isError !== true, result.content);
+      if (changed) opts.events?.onAction?.(call.name, result.isError !== true);
 
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
 
