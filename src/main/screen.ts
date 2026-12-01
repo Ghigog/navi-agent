@@ -10,7 +10,11 @@
  */
 
 import { desktopCapturer, screen, systemPreferences, shell } from 'electron';
-import type { CapturedImage, ScreenAccess, ScreenPort } from '../agent/screen.js';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { CapturedImage, ScreenAccess, ScreenPort, ScreenReader } from '../agent/screen.js';
+import type { HelperHandle } from './helper.js';
 import type { Rect, Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 
@@ -110,5 +114,41 @@ export function createScreenPort(): ScreenPort {
         height: size.height,
       };
     },
+  };
+}
+
+/**
+ * macOS reading the screen (NAV-160), through the helper (NAV-159). `helper` is read per call:
+ * the helper is started after the screen tools are built, and may have exited since.
+ *
+ * OCR reads the capture Electron already took, written to a private temporary file and removed
+ * straight after: the helper then needs no Screen Recording grant of its own, and `frame` puts the
+ * lines in screen points so the deny list applies to them.
+ */
+/** The same depth `observe_ui` reads to. */
+const FOCUSED_WINDOW_DEPTH = 12;
+
+export function createScreenReader(helper: () => HelperHandle | null): ScreenReader {
+  const live = (): HelperHandle => {
+    const h = helper();
+    if (!h) throw Object.assign(new Error('navi-helper is not running.'), { code: 'not_running' });
+    return h;
+  };
+  return {
+    elementAt: (query) => live().elementAt(query),
+    async ocr(image, frame, deny) {
+      const h = live();
+      const dir = await mkdtemp(join(tmpdir(), 'navi-look-'));
+      const imagePath = join(dir, 'capture.jpg');
+      try {
+        await writeFile(imagePath, Buffer.from(image.base64, 'base64'), { mode: 0o600 });
+        const result = await h.ocr({ imagePath, frame, deny });
+        return { lines: result.lines, withheld: result.withheld };
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    frontmostApp: () => live().port.frontmostApp(),
+    focusedWindow: () => live().port.focusedWindow(FOCUSED_WINDOW_DEPTH),
   };
 }

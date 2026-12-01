@@ -139,7 +139,7 @@ describe('warm', () => {
 
 describe('core warm-up', () => {
   it('sends one request on start with the system string and tools a real turn sends', async () => {
-    // A model that cannot see is not offered the tools that only look.
+    // A model that cannot see is offered the look tools too, since a look returns text (NAV-160).
     const model = fakeProvider({ acceptsImages: async () => false });
     const c = core({ provider: model.provider });
     const send = c.connect();
@@ -156,7 +156,7 @@ describe('core warm-up', () => {
     expect(warmed!.system).toBe(turn!.system);
     expect(warmed!.system).toContain('Call me Sam.');
     expect(warmed!.tools).toEqual(turn!.tools);
-    expect(warmed!.tools).toEqual(['save_note']);
+    expect(warmed!.tools).toEqual(['save_note', 'look_at_screen']);
     expect(warmed!.messages).toEqual([]);
   });
 

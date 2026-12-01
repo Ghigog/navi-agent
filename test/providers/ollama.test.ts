@@ -264,9 +264,9 @@ describe('the Ollama provider through the agent loop', () => {
 
   it('round-trips a tool call, its image and a re-rendered system prompt', async () => {
     const server = await startFakeServer([
-      // The loop asks whether the model can see before it offers a sight tool.
-      { raw: JSON.stringify({ capabilities: ['completion', 'vision'] }) },
       ndjson(called({ name: 'look_near_cursor', arguments: { reason: 'here' } }), DONE),
+      // The loop asks whether the model can see only once there is an image to send (NAV-160).
+      { raw: JSON.stringify({ capabilities: ['completion', 'vision'] }) },
       ndjson(said('a '), said('terminal'), DONE),
     ]);
     try {
@@ -283,7 +283,7 @@ describe('the Ollama provider through the agent loop', () => {
       });
 
       expect(result).toMatchObject({ text: 'a terminal', exhausted: false });
-      expect(server.requests.map((r) => r.path)).toEqual(['/api/show', '/api/chat', '/api/chat']);
+      expect(server.requests.map((r) => r.path)).toEqual(['/api/chat', '/api/show', '/api/chat']);
       expect(server.requests[2]!.body['messages']).toEqual([
         { role: 'system', content: 'sys' },
         { role: 'user', content: 'what is here?' },

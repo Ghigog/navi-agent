@@ -52,7 +52,7 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createScreenPort } from './screen.js';
+import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
@@ -220,6 +220,8 @@ app.whenReady().then(() => {
   const screenPort = createScreenPort();
   const screenTools = createScreenTools({
     screen: screenPort,
+    // NAV-160: macOS reads the screen as text. `helper` is started further down.
+    reader: createScreenReader(() => helper),
     cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
     // Never rejects — a pointing gesture that goes wrong costs the gesture, not the turn.
     point: async (target) => follow?.flyTo(target),
@@ -772,7 +774,7 @@ app.whenReady().then(() => {
     ],
     enabled: () => ['screen', 'pointing', 'ui'],
     freeze: (sample) => screenTools.freeze(sample),
-    beginTurn: () => gate?.beginTurn(),
+    beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
   });
 
