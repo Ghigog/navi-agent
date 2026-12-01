@@ -1,0 +1,306 @@
+/**
+ * The seven model-facing tools (NAV-154).
+ *
+ * The test that matters is R7's: a merged call must do exactly what the old call did — reach the
+ * same handler with the same arguments, get the same policy decision, and leave the same audit
+ * entry — because the policy tables, the confirm card, the audit log and the surfaces all key on
+ * the old names. Each row runs the merged call on one set of real tools and the old call on an
+ * identical second set, and compares everything observable.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mergeTools, MODEL_TOOLS, respell, route } from '../src/agent/merged-tools.js';
+import { offeredTools } from '../src/agent/loop.js';
+import { createNoteTools } from '../src/agent/notes.js';
+import { createMemoryTools } from '../src/agent/recall.js';
+import { createScreenTools, type ScreenPort } from '../src/agent/screen.js';
+import { createGuidanceTool } from '../src/agent/guidance.js';
+import { createUiTools, type UiPort } from '../src/agent/ui.js';
+import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
+import type { Provider } from '../src/agent/client.js';
+import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+import { createRuntime } from '../src/core/runtime.js';
+import type { Surface } from '../src/core/server.js';
+import { createEmotionStore } from '../src/core/stores/index.js';
+import { createGate } from '../src/main/gate.js';
+import { addNote, addReminder, deleteNote, EMPTY_NOTES, repeating, searchNotes, upcoming, type Notes } from '../src/shared/notes.js';
+import { decide, INITIAL_POLICY } from '../src/shared/policy.js';
+import { DEFAULTS } from '../src/shared/settings.js';
+import type { CallFrame, CoreFrame, SurfaceFrame } from '../src/shared/protocol.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const NOW = Date.UTC(2026, 10, 30, 10, 0, 0);
+const APP = { bundleId: 'com.example.app', name: 'Example' };
+const WINDOW = {
+  handle: 'el_1', role: 'window', title: 'Example', value: null,
+  frame: { x: 0, y: 0, width: 800, height: 600 }, enabled: true, focused: true, secure: false, children: [],
+};
+
+beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(NOW); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+/** One set of today's real tools, each wrapped so the handler it reached is on record. */
+function stand() {
+  const reached: Array<{ tool: string; args: Record<string, unknown> }> = [];
+
+  const screen: ScreenPort = {
+    access: () => 'granted',
+    displayAt: () => ({ x: 0, y: 0, width: 1440, height: 900 }),
+    pixelSize: () => ({ width: 2880, height: 1800 }),
+    capture: async (_d, region) => ({ base64: 'AAAA', width: region?.width ?? 1440, height: region?.height ?? 900 }),
+  };
+  const screenTools = createScreenTools({ screen, cursor: () => ({ x: 100, y: 100 }), point: async () => {} });
+  screenTools.freeze({ x: 100, y: 100 });
+
+  const port = {
+    focusedWindow: async () => WINDOW,
+    describeElement: async () => ({ app: APP, secure: false, role: 'button', title: 'Save', enabled: true }),
+    focusedElementSecure: async () => ({ secure: false, app: APP }),
+    clickElement: async () => undefined, setValue: async () => undefined, focusWindow: async () => undefined,
+    clickPoint: async () => undefined, typeText: async () => undefined, key: async () => undefined,
+    scroll: async () => undefined, appAtPoint: async () => APP, frontmostApp: async () => APP,
+  } as unknown as UiPort;
+  const gate = createGate({ allowedApps: () => [APP.bundleId], confirm: async () => true, now: () => 0 });
+
+  let notes: Notes = addReminder(addNote(EMPTY_NOTES, 'The SSE parser is flaky', [], NOW).store,
+    'Water the plants', NOW + 3_600_000, NOW, { every: 'day', at: '09:00' }).store;
+  const facts: string[] = [];
+  const prefs: Array<[string, boolean]> = [];
+
+  const underlying: Tool[] = [
+    ...screenTools.tools,
+    createGuidanceTool({ displayAt: screen.displayAt, cursor: () => ({ x: 0, y: 0 }), guide: async (s) => ({ shown: s.length }) }),
+    ...createUiTools({ port, gate }),
+    ...createNoteTools({
+      save: (text, tags) => { const r = addNote(notes, text, tags); notes = r.store; return r.note; },
+      remind: (text, due, repeat) => { const r = addReminder(notes, text, due, Date.now(), repeat); notes = r.store; return r.note; },
+      search: (q) => searchNotes(notes, q),
+      upcoming: () => upcoming(notes, NOW),
+      repeating: () => repeating(notes),
+      remove: (id) => { notes = deleteNote(notes, id); },
+    }, () => NOW),
+    ...createMemoryTools({ remember: (t) => { facts.push(t); return t; }, prefer: (t, l) => { prefs.push([t, l]); } }),
+  ].map((t) => ({ schema: t.schema, run: (args) => { reached.push({ tool: t.schema.name, args }); return t.run(args); } }));
+
+  const reminderId = repeating(notes)[0]!.id;
+  return { underlying, merged: mergeTools(underlying), reached, gate, notes: () => notes, facts, prefs, reminderId };
+}
+
+type Row = [merged: string, mergedArgs: Record<string, unknown>, old: string, oldArgs: Record<string, unknown>];
+
+/** Every action of every merged tool, and the old call it replaces. `ID` is the seeded reminder's id. */
+const ROWS: Row[] = [
+  ['look', { where: 'screen' }, 'look_at_screen', {}],
+  ['look', { where: 'cursor' }, 'look_near_cursor', {}],
+  ['look', { where: 'window' }, 'observe_ui', {}],
+  ['point_to', { x: 500, y: 500 }, 'point_to', { x: 500, y: 500 }],
+  ['notes', { action: 'save', text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
+  ['notes', { action: 'list' }, 'list_notes', { query: '' }],
+  ['notes', { action: 'search', query: 'parser' }, 'list_notes', { query: 'parser' }],
+  ['notes', { action: 'remove_reminder', id: 'ID' }, 'remove_reminder', { id: 'ID' }],
+  ['set_reminder', { text: 'Call mum', when: 'in 20 minutes' }, 'set_reminder', { text: 'Call mum', when: 'in 20 minutes' }],
+  ['set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }, 'set_reminder', { text: 'Stretch', repeat: { every: 'day', at: '3pm' } }],
+  ['remember', { kind: 'fact', text: 'They work on Navi.' }, 'remember', { fact: 'They work on Navi.' }],
+  ['remember', { kind: 'preference', text: 'short answers', liked: true }, 'note_preference', { about: 'short answers', liked: true }],
+  ['guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }, 'guide_through', { steps: '[{"text":"Open","x":1,"y":2}]' }],
+  ['act_on_ui', { op: 'click', handle: 'el_1' }, 'act_on_ui', { op: 'click', handle: 'el_1' }],
+  ['act_on_ui', { op: 'type', text: 'hello' }, 'act_on_ui', { op: 'type', text: 'hello' }],
+  ['act_on_ui', { op: 'key', combo: 'cmd+a' }, 'act_on_ui', { op: 'key', combo: 'cmd+a' }],
+];
+
+/** Note ids (`newNoteId`) replaced by a placeholder, wherever they appear. */
+const anonymous = (x: unknown): unknown => JSON.parse(JSON.stringify(x).replace(/\bn[a-z0-9]+-[a-z0-9]+\b/g, 'ID'));
+
+const withId = (args: Record<string, unknown>, id: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === 'ID' ? id : v]));
+
+describe('every merged action does what the old tool did', () => {
+  it.each(ROWS)('%s %j runs %s', async (mergedName, mergedArgs, oldName, oldArgs) => {
+    const viaMerged = stand();
+    const viaOld = stand();
+    const tool = viaMerged.merged.find((t) => t.schema.name === mergedName)!;
+    const old = viaOld.underlying.find((t) => t.schema.name === oldName)!;
+
+    const got: ToolResult = await tool.run(withId(mergedArgs, viaMerged.reminderId));
+    const want: ToolResult = await old.run(withId(oldArgs, viaOld.reminderId));
+
+    // The same handler, with the same arguments.
+    expect(viaMerged.reached).toEqual([{ tool: oldName, args: withId(oldArgs, viaMerged.reminderId) }]);
+    // The same policy decision: the policy is asked about the old name, and only ever that.
+    expect(decide({ name: viaMerged.reached[0]!.tool }, INITIAL_POLICY)).toEqual(decide({ name: oldName }, INITIAL_POLICY));
+    // The same audit entries, under the old name (act_on_ui writes them; reads write none).
+    expect(viaMerged.gate.log()).toEqual(viaOld.gate.log());
+    // The same effect, and the same answer, spelled in the new names.
+    // Note ids come from a module-wide counter, so each stand's are told apart only by number.
+    expect(anonymous(viaMerged.notes())).toEqual(anonymous(viaOld.notes()));
+    expect([viaMerged.facts, viaMerged.prefs]).toEqual([viaOld.facts, viaOld.prefs]);
+    expect(anonymous(got)).toEqual(anonymous({ ...want, content: respell(want.content) }));
+    expect(got.isError).toBeFalsy();
+  });
+
+  it('covers every action of every closed choice', () => {
+    const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? a['action'] ?? a['kind'] ?? '')}`));
+    for (const where of ['cursor', 'screen', 'window']) expect(covered).toContain(`look:${where}`);
+    for (const action of ['save', 'list', 'search', 'remove_reminder']) expect(covered).toContain(`notes:${action}`);
+    for (const kind of ['fact', 'preference']) expect(covered).toContain(`remember:${kind}`);
+    for (const name of MODEL_TOOLS) expect(ROWS.some(([n]) => n === name)).toBe(true);
+  });
+
+  it('an act_on_ui through the merged tool is audited under act_on_ui\'s action, as a confirmed write', async () => {
+    const s = stand();
+    await s.merged.find((t) => t.schema.name === 'act_on_ui')!.run({ op: 'click', handle: 'el_1' });
+    expect(s.gate.log().map((e) => [e.action.name, e.tier, e.verdict])).toEqual([
+      ['click_element', 'write', 'awaiting-confirmation'],
+      ['click_element', 'write', 'allowed'],
+    ]);
+  });
+});
+
+describe('the merged schemas', () => {
+  it('are seven, in order, over the full set of today\'s tools', () => {
+    expect(stand().merged.map((t) => t.schema.name)).toEqual([...MODEL_TOOLS]);
+    expect(MODEL_TOOLS).toHaveLength(7);
+  });
+
+  it('use an enum for every closed choice', () => {
+    const props = (name: string) =>
+      stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
+    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window']);
+    expect(props('notes')['action']?.enum).toEqual(['save', 'list', 'search', 'remove_reminder']);
+    expect(props('remember')['kind']?.enum).toEqual(['fact', 'preference']);
+    expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'type', 'focus', 'key', 'scroll']);
+    expect((props('set_reminder')['repeat'] as { properties?: Record<string, { enum?: string[] }> }).properties?.['every']?.enum)
+      .toEqual(['day', 'week', 'month']);
+  });
+
+  it('keep the guard that looking is only for when the user asks about their screen', () => {
+    expect(stand().merged.find((t) => t.schema.name === 'look')!.schema.description)
+      .toMatch(/Only call it when the user is asking about something on their screen/);
+  });
+
+  it('never mention a tool name the model is not given', () => {
+    const merged = stand().merged;
+    const text = JSON.stringify(merged.map((t) => t.schema));
+    for (const old of ['look_at_screen', 'look_near_cursor', 'observe_ui', 'save_note', 'list_notes', 'note_preference']) {
+      expect(text).not.toContain(old);
+    }
+  });
+
+  it('leave the old tools\' own schemas alone', () => {
+    const s = stand();
+    expect(s.underlying.map((t) => t.schema.name)).toEqual([
+      'look_at_screen', 'look_near_cursor', 'point_to', 'guide_through', 'observe_ui', 'act_on_ui',
+      'save_note', 'set_reminder', 'list_notes', 'remove_reminder', 'remember', 'note_preference',
+    ]);
+    expect(s.underlying.find((t) => t.schema.name === 'act_on_ui')!.schema.parameters.properties['op'])
+      .not.toHaveProperty('enum');
+  });
+});
+
+describe('routing', () => {
+  it('refuses a missing or unknown choice rather than guessing one', async () => {
+    const s = stand();
+    const run = (name: string, args: Record<string, unknown>) => s.merged.find((t) => t.schema.name === name)!.run(args);
+    expect(await run('look', {})).toMatchObject({ isError: true, content: expect.stringMatching(/"cursor", "screen", "window"/) });
+    expect(await run('notes', { action: 'delete' })).toMatchObject({ isError: true });
+    expect(await run('remember', { text: 'x' })).toMatchObject({ isError: true });
+    expect(s.reached).toEqual([]);
+  });
+
+  it('takes the old field names for remember, since a model may half-remember them', () => {
+    expect(route('remember', { kind: 'fact', fact: 'They use vim.' })).toEqual({ tool: 'remember', args: { fact: 'They use vim.' } });
+    expect(route('remember', { kind: 'preference', about: 'emoji', liked: false }))
+      .toEqual({ tool: 'note_preference', args: { about: 'emoji', liked: false } });
+  });
+
+  it('respells old names in results, once', () => {
+    expect(respell('Use look_at_screen instead. Use list_notes to find it. remove_reminder.'))
+      .toBe('Use look (where "screen") instead. Use notes (action "list") to find it. notes (action "remove_reminder").');
+    expect(respell('remember and point_to stay as they are')).toBe('remember and point_to stay as they are');
+  });
+
+  it('offers a merged tool only when something behind it is present', () => {
+    const notesOnly = createNoteTools({
+      save: () => { throw new Error(); }, remind: () => { throw new Error(); }, search: () => [],
+      upcoming: () => [], repeating: () => [], remove: () => {},
+    });
+    expect(mergeTools(notesOnly).map((t) => t.schema.name)).toEqual(['notes', 'set_reminder']);
+  });
+});
+
+describe('a text-only model', () => {
+  const provider = (acceptsImages: boolean) => ({ acceptsImages: async () => acceptsImages }) as unknown as Provider;
+
+  it('is not offered look, until NAV-160; everything else stays', async () => {
+    const schemas = stand().merged.map((t) => t.schema);
+    expect((await offeredTools(provider(false), schemas)).map((t) => t.name))
+      .toEqual(['point_to', 'notes', 'set_reminder', 'remember', 'guide_through', 'act_on_ui']);
+    expect((await offeredTools(provider(true), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
+  });
+});
+
+describe('in core, as registered on desktop', () => {
+  let dir = '';
+  afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ''; });
+
+  /** core/main.ts's composition: notes, memory and the routed desktop tools, merged. */
+  function core() {
+    dir = mkdtempSync(join(tmpdir(), 'navi-merged-'));
+    const registry = new ToolRegistry();
+    const runtime = createRuntime({
+      settings: () => DEFAULTS,
+      createProvider: () => { throw new Error('no model in this test'); },
+      registry,
+      emotion: createEmotionStore(dir),
+      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+    });
+    const builtIn: Tool[] = [
+      ...createNoteTools({ save: () => { throw new Error(); }, remind: () => { throw new Error(); }, search: () => [], upcoming: () => [], repeating: () => [], remove: () => {} }),
+      ...createMemoryTools({ remember: (t) => t, prefer: () => {} }),
+      ...DESKTOP_TOOLS.map(({ schema, needs }) => runtime.routedTool(schema, needs)),
+    ];
+    for (const tool of mergeTools(builtIn)) registry.register(tool);
+    return { registry, runtime };
+  }
+
+  it('registry.schemas() returns the seven', () => {
+    expect(core().registry.schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS]);
+  });
+
+  it.each([
+    [{ where: 'screen' }, 'look_at_screen', 'screen'],
+    [{ where: 'cursor' }, 'look_near_cursor', 'screen'],
+    [{ where: 'window' }, 'observe_ui', 'ui'],
+  ])('look %j reaches the surface as a call for %s needing %s', async (args, tool, needs) => {
+    const { registry, runtime } = core();
+    const sent: CoreFrame[] = [];
+    let deliver: (f: SurfaceFrame) => void = () => {};
+    const surface: Surface = {
+      hello: { t: 'hello', v: 1, token: 't', surface: { id: 'd', kind: 'desktop' }, capabilities: ['screen', 'ui', 'pointing'], lastSeq: 0, epoch: '' },
+      address: 'test',
+      send: (f) => { sent.push(f); },
+      close: () => {},
+      onFrame: (h) => { deliver = h; },
+      onClose: () => {},
+    };
+    runtime.onSurface(surface);
+
+    const pending = registry.run('look', args);
+    const call = await vi.waitFor(() => {
+      const c = sent.find((f): f is CallFrame => f.t === 'call');
+      if (!c) throw new Error('no call yet');
+      return c;
+    });
+    expect(call).toMatchObject({ tool, needs, args: {} });
+
+    deliver({ t: 'result', callId: call.callId, ok: true, data: { content: `ran ${tool}` } });
+    expect((await pending).content).toBe(respell(`ran ${tool}`));
+  });
+
+  it('with no desktop, says look is unavailable in the new spelling', async () => {
+    const result = await core().registry.run('look', { where: 'window' });
+    expect(result).toMatchObject({ isError: true, content: expect.stringMatching(/^look \(where "window"\) is unavailable/) });
+  });
+});

@@ -97,11 +97,17 @@ export const NO_SCREEN_ACCESS =
   'for Navi in System Settings › Privacy & Security fixes it. If they did not ask about the ' +
   'screen, do not bring it up at all; just answer them.';
 
-/** The tools that only ever return a picture. A model that cannot see is not offered them. */
-export const SIGHT_TOOLS: readonly string[] = ['look_at_screen', 'look_near_cursor'];
+/**
+ * The tools that return a picture. A model that cannot see is not offered them.
+ *
+ * `look` is the model-facing one (NAV-154). It also reads the window as text, but until NAV-160
+ * lets a text-only model look that way it is filtered like the two picture-only tools it replaced,
+ * which stay listed for any registry that still offers them by their old names.
+ */
+export const SIGHT_TOOLS: readonly string[] = ['look', 'look_at_screen', 'look_near_cursor'];
 
 /** Appended to every sight tool: looking is for when she is asked about the screen, not a reflex. */
-const ONLY_WHEN_ASKED =
+export const ONLY_WHEN_ASKED =
   ' Only call it when the user is asking about something on their screen, never to greet them ' +
   'or make small talk.';
 

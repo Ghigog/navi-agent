@@ -9,7 +9,8 @@
 import { createProvider } from '../agent/client.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
-import { ToolRegistry } from '../agent/tools.js';
+import { mergeTools } from '../agent/merged-tools.js';
+import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
 import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
@@ -55,6 +56,8 @@ async function main(): Promise<void> {
   const calendarStore = createCalendarCacheStore(dir);
 
   const registry = new ToolRegistry();
+  // Today's tools by their own names; the model is offered the seven merged over them (NAV-154).
+  const builtIn: Tool[] = [];
   let reminders: ReturnType<typeof createReminders> | null = null;
 
   for (const tool of createNoteTools({
@@ -76,7 +79,7 @@ async function main(): Promise<void> {
       notesStore.save(deleteNote(notesStore.load(), id));
       reminders?.refresh();
     },
-  })) registry.register(tool);
+  })) builtIn.push(tool);
 
   for (const tool of createMemoryTools({
     remember: (text) => {
@@ -86,7 +89,7 @@ async function main(): Promise<void> {
     prefer: (text, liked) => {
       memoryStore.save(prefer(memoryStore.load(), text, liked));
     },
-  })) registry.register(tool);
+  })) builtIn.push(tool);
 
   // The manager needs the runtime's gate and the runtime needs the manager's queries: tie them late.
   let runtime!: ReturnType<typeof createRuntime>;
@@ -137,7 +140,8 @@ async function main(): Promise<void> {
     },
   });
 
-  for (const { schema, needs } of DESKTOP_TOOLS) registry.register(runtime.routedTool(schema, needs));
+  for (const { schema, needs } of DESKTOP_TOOLS) builtIn.push(runtime.routedTool(schema, needs));
+  for (const tool of mergeTools(builtIn)) registry.register(tool);
 
   reminders = createReminders({
     read: notesStore.load,
