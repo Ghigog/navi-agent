@@ -2789,10 +2789,10 @@ after every one of them.
 | 20c | **NAV-175** | The mood read also says what they are asking for (**needs a Mac with Ollama**) | 174 | 176 |
 | 20d | **NAV-176** | She shines one colour when she uses a skill — **done** | 155 | 175 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped — **done** | 155, 167 | — |
-| 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
+| 22 | **NAV-170** | Guided connector setup, and picking the goal back up — **parked** | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
-| 24 | **NAV-169** | Routines | 166, 168 | 172 |
-| 25 | **NAV-172** | Procedures she writes down | 166, 171 | 169 |
+| 24 | **NAV-169** | Routines — **parked** | 166, 168 | 172 |
+| 25 | **NAV-172** | Procedures she writes down — **parked** | 166, 171 | 169 |
 | 26 | **NAV-164** | ADR 0004 and the documents | 153 | — |
 
 **Not doing:** NAV-163 (`ask_for_help`, a cloud model as a favour). Out of scope by the owner's
@@ -3809,7 +3809,9 @@ back to her every turn. Needs NAV-155 (truth from results) and NAV-167 (knowing 
 - [ ] The checklist renders from the store alone.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-170: Guided connector setup, and picking the goal back up (Backlog)
+### NAV-170: Guided connector setup, and picking the goal back up (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to walk me to the exact place to connect my email, and carry on when it's done
@@ -3871,7 +3873,9 @@ keep is the kind of statement NAV-155 exists to prevent.
 - [ ] A missed occurrence fires once if under twelve hours late and not otherwise.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-169: Routines (Backlog)
+### NAV-169: Routines (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to do something by herself on a schedule and bring me the result
@@ -3912,7 +3916,9 @@ succeeds. Risk R20.
 - [ ] NAV-167's list no longer contains routines once this tool is registered.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-172: Procedures she writes down (Backlog)
+### NAV-172: Procedures she writes down (Parked 2026-12-01)
+**Parked by the owner, 2026-12-01.** It depends on her starting a goal by herself, and neither `gemma4:e2b` nor `qwen2.5:7b-instruct` does (0 of 4 goal cases, NAV-166, NAV-153, NAV-175). The goal machinery stays in the code; a goal started by the user from the chat window would need no decision from the model and would reopen this.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to keep how she did something once she has worked it out
