@@ -1,0 +1,190 @@
+/**
+ * Drives turns through `takeTurn`, the app's own path from message to reply, and writes down what
+ * the model did on the way (NAV-152). It takes any provider, so tests run it with a fake one.
+ *
+ * Not made: the mood-reading call `conversation.ts` sends before each reply.
+ */
+
+import type { ChatCompletionMessageParam, Provider, StreamRequest, StreamStats } from '../src/agent/client.js';
+import { takeTurn, type TurnContexts } from '../src/agent/session.js';
+import type { ToolRegistry } from '../src/agent/tools.js';
+import { deriveEmotion, NEUTRAL } from '../src/shared/emotion.js';
+import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
+import type { EmotionSnapshot } from '../src/prompt/types.js';
+import type { Settings } from '../src/shared/settings.js';
+import type { ConversationFile, EvalCase } from './schema.js';
+
+/** A fixed moment, so the time line of the prompt is the same from run to run. */
+export const NOW = new Date(2026, 10, 30, 10, 0, 0);
+
+export interface Round extends RoundTiming {
+  text: string;
+  calls: ModelCall[];
+}
+
+export interface Turn {
+  reply: string;
+  rounds: Round[];
+  calls: ModelCall[];
+  /** From calling `takeTurn` to the model's first text or tool call. */
+  ttftMs: number | null;
+  /** The system prompt and tools of the first request, for the record. */
+  system: string;
+  tools: OfferedTool[];
+  exhausted: boolean;
+  /** Why the turn ended early, when it did. The rest is what had arrived by then. */
+  error?: string;
+}
+
+export interface Harness {
+  provider: Provider;
+  registry: ToolRegistry;
+  settings: Settings;
+  /** Longest a single turn may take. */
+  timeoutMs?: number;
+  /** Milliseconds, monotonic. */
+  clock?: () => number;
+}
+
+const ms = (nanoseconds: number | undefined): number | null =>
+  nanoseconds === undefined ? null : nanoseconds / 1e6;
+
+export interface TurnInput {
+  messages: ChatCompletionMessageParam[];
+  contexts?: TurnContexts;
+  emotion?: EmotionSnapshot;
+  now?: Date;
+}
+
+export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn> {
+  const clock = harness.clock ?? ((): number => performance.now());
+  const rounds: Round[] = [];
+  let system = '';
+  let tools: OfferedTool[] = [];
+  let ttftMs: number | null = null;
+  let streamed = '';
+  let started = 0;
+
+  const inner = harness.provider;
+  // Spread keeps `acceptsImages`, which decides which tools are offered.
+  const provider: Provider = {
+    ...inner,
+    async *stream(req: StreamRequest) {
+      if (rounds.length === 0) {
+        system = req.system;
+        tools = req.tools;
+      }
+      const sent = clock();
+      let stats: StreamStats = {};
+      const calls = new Map<number, ModelCall>();
+      const round: Round = {
+        text: '', calls: [], firstOutputMs: null, totalMs: 0,
+        promptTokens: null, promptReadMs: null, loadMs: null, outputTokens: null,
+      };
+      rounds.push(round);
+      try {
+        for await (const ev of inner.stream({ ...req, onStats: (s) => { stats = s; } })) {
+          const at = clock();
+          round.firstOutputMs ??= at - sent;
+          ttftMs ??= at - started;
+          if (ev.type === 'text') {
+            round.text += ev.text;
+          } else {
+            const call = calls.get(ev.index) ?? { name: '', args: '' };
+            calls.set(ev.index, { name: ev.name ?? call.name, args: call.args + ev.argsDelta });
+          }
+          yield ev;
+        }
+      } finally {
+        round.totalMs = clock() - sent;
+        round.calls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, c]) => c);
+        round.promptTokens = stats.promptEvalCount ?? null;
+        round.promptReadMs = ms(stats.promptEvalDuration);
+        round.loadMs = ms(stats.loadDuration);
+        round.outputTokens = stats.evalCount ?? null;
+      }
+    },
+  };
+
+  const done = (reply: string, exhausted: boolean): Turn => ({
+    reply, rounds, calls: rounds.flatMap((r) => r.calls), ttftMs, system, tools, exhausted,
+  });
+
+  started = clock();
+  try {
+    const result = await takeTurn({
+      provider,
+      registry: harness.registry,
+      settings: harness.settings,
+      messages: input.messages,
+      emotion: input.emotion ?? NEUTRAL,
+      now: input.now ?? NOW,
+      ...(input.contexts ? { contexts: input.contexts } : {}),
+      ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
+      events: { onText: (delta) => { streamed += delta; } },
+    });
+    return done(result.text, result.exhausted);
+  } catch (err) {
+    return { ...done(streamed, false), error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
+  return runTurn(harness, { messages: [...(c.history ?? []), { role: 'user', content: c.message }] });
+}
+
+export interface ConversationTurn extends Turn {
+  message: string;
+}
+
+/**
+ * One conversation, kept as `conversation.ts` keeps it: her words go into history, tool traffic
+ * does not, and each message keeps the context block written for it. Her mood and the clock move
+ * between turns, so anything per-turn that leaks into the cached prefix shows up as a slow read.
+ * Stops at the first failed turn.
+ */
+export async function runConversation(
+  harness: Harness,
+  script: ConversationFile,
+  onTurn: (turn: ConversationTurn, index: number) => void = () => {},
+): Promise<ConversationTurn[]> {
+  const messages: ChatCompletionMessageParam[] = [];
+  const contexts: TurnContexts = new WeakMap();
+  const turns: ConversationTurn[] = [];
+
+  for (const [i, { message, mood }] of script.turns.entries()) {
+    messages.push({ role: 'user', content: message });
+    const turn: ConversationTurn = {
+      message,
+      ...(await runTurn(harness, {
+        messages,
+        contexts,
+        emotion: { ...NEUTRAL, ...mood, emotion: deriveEmotion(mood.courage, mood.wisdom, mood.power) },
+        now: new Date(NOW.getTime() + i * 60_000),
+      })),
+    };
+    turns.push(turn);
+    onTurn(turn, i);
+    if (turn.error !== undefined) break;
+    if (turn.reply !== '') messages.push({ role: 'assistant', content: turn.reply });
+  }
+  return turns;
+}
+
+/** NAV-152's cache tripwire: a warm turn should read its prompt in under a second. */
+export const READ_BUDGET_MS = 1000;
+
+export interface CacheSummary {
+  /** First-request prompt-read time of each turn after the first, which is the cold one. */
+  warmReadMs: Array<number | null>;
+  /** Turn numbers (from 1) whose warm read was over budget. */
+  overBudget: number[];
+}
+
+export function cacheSummary(turns: readonly Turn[]): CacheSummary {
+  const warmReadMs = turns.slice(1).map((t) => t.rounds[0]?.promptReadMs ?? null);
+  return {
+    warmReadMs,
+    overBudget: warmReadMs.flatMap((read, i) => (read !== null && read > READ_BUDGET_MS ? [i + 2] : [])),
+  };
+}

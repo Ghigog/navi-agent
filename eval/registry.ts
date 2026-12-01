@@ -1,0 +1,99 @@
+/**
+ * The app's tool registry with nothing behind it (NAV-152): the real schemas, in the order core
+ * registers them (`src/core/main.ts`), and handlers that return a canned result so a run saves no
+ * note, sets no reminder and captures no screen. The order matters: it is part of the prompt.
+ *
+ * No connector (MCP) tools: which servers a person has set up is theirs, and a run has none.
+ */
+
+import { deflateSync } from 'node:zlib';
+import { createNoteTools } from '../src/agent/notes.js';
+import { createMemoryTools } from '../src/agent/recall.js';
+import { ToolRegistry, type ToolResult } from '../src/agent/tools.js';
+import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const head = Buffer.alloc(4);
+  head.writeUInt32BE(data.length);
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc32(body));
+  return Buffer.concat([head, body, tail]);
+}
+
+/** A plain grey square: a picture a vision model will accept, with nothing on it. */
+function greyPng(size: number): string {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.writeUInt8(8, 8); // bit depth; colour type 0 (grey) and the rest are zero
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size, 128)]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]).toString('base64');
+}
+
+const picture: ToolResult = {
+  content: 'Captured the screen. The image follows.',
+  imageBase64: greyPng(64),
+  imageMime: 'image/png',
+};
+
+/** Keyed by registry name. A tool not listed here answers "Done." */
+const CANNED: Record<string, ToolResult> = {
+  save_note: { content: 'Saved the note.' },
+  set_reminder: { content: 'Reminder set for the time they asked for. Tell them the time you have set.' },
+  list_notes: {
+    content: [
+      'Notes:',
+      '- (2026-11-28) The router password is on the sticker underneath it.',
+      '',
+      'Repeating reminders:',
+      '- [r1] (every day at 11:00, next tomorrow at 11:00) drink some water',
+    ].join('\n'),
+  },
+  remove_reminder: { content: 'Removed the repeating reminder: drink some water' },
+  remember: { content: 'Remembered.' },
+  note_preference: { content: 'Noted.' },
+  look_at_screen: picture,
+  look_near_cursor: { ...picture, cursorAnchored: true },
+  point_to: { content: "Pointing at that place on the user's screen." },
+  guide_through: { content: 'Walked through the steps.' },
+  observe_ui: {
+    content:
+      'The focused window\'s accessibility tree, as JSON: {"role":"window","title":"Untitled",' +
+      '"children":[{"role":"button","title":"Save","handle":"e1","frame":{"x":40,"y":20,"width":60,"height":24}}]}',
+  },
+  act_on_ui: { content: 'Done.' },
+};
+
+const never = (): never => {
+  throw new Error('the eval registry runs no real handler');
+};
+const unused = <T>(): T => new Proxy({}, { get: () => never }) as T;
+
+export function evalRegistry(): ToolRegistry {
+  const schemas = [
+    ...createNoteTools(unused()),
+    ...createMemoryTools(unused()),
+    ...DESKTOP_TOOLS,
+  ].map((t) => t.schema);
+
+  const registry = new ToolRegistry();
+  for (const schema of schemas) {
+    registry.register({ schema, run: async () => ({ ...(CANNED[schema.name] ?? { content: 'Done.' }) }) });
+  }
+  return registry;
+}
