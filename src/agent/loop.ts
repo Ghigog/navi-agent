@@ -18,7 +18,7 @@
  *           Control flow travels as tool calls. Text is only ever text.
  */
 
-import type { ChatCompletionMessageParam, Provider } from './client.js';
+import type { ChatCompletionMessageParam, Provider, StreamRequest } from './client.js';
 import type { ToolRegistry, ToolResult } from './tools.js';
 import { SIGHT_TOOLS } from './screen.js';
 
@@ -52,6 +52,8 @@ export interface RunOptions {
    * success. Reaching it is reported to the user, not swallowed.
    */
   maxIterations?: number;
+  /** Handed to the provider with each request, so it is called once per round trip that reports. */
+  onStats?: StreamRequest['onStats'];
   signal?: AbortSignal;
 }
 
@@ -182,6 +184,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       system,
       messages,
       tools,
+      ...(opts.onStats ? { onStats: opts.onStats } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
 

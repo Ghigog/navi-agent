@@ -18,7 +18,7 @@ import { record } from '../prompt/inspector.js';
 import { Layer, type EmotionSnapshot } from '../prompt/types.js';
 import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
-import type { Provider } from './client.js';
+import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Settings } from '../shared/settings.js';
 
@@ -54,6 +54,8 @@ export interface TurnOptions {
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
+  /** Passed to every model request of the turn (NAV-149). */
+  onStats?: StreamRequest['onStats'];
   signal?: AbortSignal;
 }
 
@@ -158,6 +160,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     messages: modelMessages,
     registry: opts.registry,
     events,
+    ...(opts.onStats ? { onStats: opts.onStats } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
 

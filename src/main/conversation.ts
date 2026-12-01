@@ -25,6 +25,7 @@ import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
 import { summariseSession } from '../agent/summary.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
+import { cutPoint, overContext } from '../shared/history.js';
 import type { Provider } from '../agent/client.js';
 import { providerById } from '../shared/providers.js';
 import type { ToolRegistry } from '../agent/tools.js';
@@ -40,15 +41,6 @@ import {
   type Sentiment,
   type TurnOutcome,
 } from '../shared/emotion.js';
-
-/**
- * How many messages of history reach the model.
- *
- * Bounded because the daily driver is a local 3B model with a small context window, and an
- * unbounded transcript degrades it long before it errors. NAV-93's memory store is the real
- * answer to remembering further back than this; a bigger number here is not.
- */
-export const MAX_HISTORY = 20;
 
 export type ChatEvent =
   | { type: 'provider'; model: string; remote: boolean }
@@ -138,6 +130,12 @@ export interface ConversationDeps {
    * through `send`, and every turn therefore gets its sample.
    */
   onSend?(): void;
+  /**
+   * Called after old messages have been dropped from history (NAV-149), once the turn is over.
+   * The front of the prompt has changed, so this is the moment to warm the model again, while
+   * the user is still reading.
+   */
+  onTrim?(): void;
   /** Injectable so a test can fix the appraisal without also faking a second model call. */
   classify?: typeof appraise;
 }
@@ -216,16 +214,21 @@ export function createConversation(deps: ConversationDeps): Conversation {
     }
   };
 
-  /** Drops the oldest messages, cutting to a user message so history never opens on a reply. */
-  const trim = (): void => {
-    if (messages.length <= MAX_HISTORY) return;
-    let start = messages.length - MAX_HISTORY;
-    while (start < messages.length && messages[start]?.role !== 'user') start++;
-    messages.splice(0, start);
-  };
-
   /** So a session with nothing new in it is not summarised again on the next close. */
   let summarised = 0;
+
+  /**
+   * Drops old messages in one block when `shared/history.ts` says it is time (NAV-149), and says
+   * whether it did. Their context blocks go with them: `contexts` is keyed by the message.
+   */
+  const trim = (oversize: boolean): boolean => {
+    const cut = cutPoint(messages, oversize);
+    if (cut === 0) return false;
+    messages.splice(0, cut);
+    // Counted from the front, so it moves with the front.
+    summarised = Math.max(0, summarised - cut);
+    return true;
+  };
 
   /**
    * What the last turn looked like, kept so that approving it can record *what* was approved
@@ -335,6 +338,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
       let streamed = '';
       // Which tools ran, so approving the turn can say what was approved (NAV-101).
       const toolsUsed: string[] = [];
+      // The size of the last prompt this turn sent, where the provider says (NAV-149).
+      let promptTokens: number | undefined;
+      // Set once there is a reply to keep, which is when history may be cut.
+      let replied = false;
 
       try {
         const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
@@ -356,6 +363,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
           emotion: pre.state,
           ...(recalled.lines.length > 0 ? { memory: recalled.lines } : {}),
           signal: controller.signal,
+          onStats: (stats) => {
+            promptTokens = stats.promptEvalCount;
+          },
           events: {
             onText: (delta) => {
               streamed += delta;
@@ -370,7 +380,6 @@ export function createConversation(deps: ConversationDeps): Conversation {
         });
 
         if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
-        trim();
 
         lastShape = {
           tools: toolsUsed,
@@ -396,14 +405,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
         });
         emitEmotion(post.state);
         deps.emit({ type: 'done', text: result.text, cancelled: false });
+        replied = true;
       } catch (err) {
         if (controller.signal.aborted) {
           // Cancelled. The message and however far she got stay in history, because that is
           // what is on screen. The turn is not scored: its outcome would be a reading of an
           // interruption, not of how she did.
           if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
-          trim();
           deps.emit({ type: 'done', text: streamed, cancelled: true });
+          replied = true;
         } else {
           // A turn that never reached the model is not a turn. Roll the exchange back so a
           // retry does not send the message twice.
@@ -411,7 +421,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
           deps.emit({ type: 'error', message: explain(err, settings) });
         }
       } finally {
+        // After the reply, never before the next request: the slow read a cut costs is then paid
+        // while nobody is waiting.
+        const cut = replied && trim(overContext(promptTokens, settings.ollamaContext));
         inFlight = null;
+        if (cut) deps.onTrim?.();
       }
     },
   };
