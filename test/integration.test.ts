@@ -1,9 +1,9 @@
 /**
  * One exchange, end to end, over real HTTP and the real core socket.
  *
- * Everything else stubs the client, which means the OpenAI SDK, the SSE framing and the
+ * Everything else stubs the client, which means the real provider, its stream framing and the
  * classifier's round trip are never actually exercised — and those are exactly where a port
- * that typechecks still fails to work. This stands up an OpenAI-compatible server on
+ * that typechecks still fails to work. This stands up an Ollama-like server on
  * localhost, points the real `createProvider` at it, and sends the message the way the desktop
  * does: through core-link to a real loopback core (ADR 0002), not into a conversation in-process.
  *
@@ -49,16 +49,15 @@ beforeAll(async () => {
       if (parsed.stream !== true) {
         // The classification call. One word, no streaming.
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: 'kind' } }] }));
+        res.end(JSON.stringify({ message: { role: 'assistant', content: 'kind' }, done: true }));
         return;
       }
 
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
       for (const content of DELTAS) {
-        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`);
+        res.write(`${JSON.stringify({ message: { role: 'assistant', content }, done: false })}\n`);
       }
-      res.write('data: [DONE]\n\n');
-      res.end();
+      res.end(`${JSON.stringify({ done: true })}\n`);
     });
   });
 

@@ -1,7 +1,7 @@
 /**
  * navi-core's runtime over a real socket: a fake surface says hello with the token, sends a
  * message, and receives the same ChatEvent stream conversation.ts produces directly, against the
- * fake OpenAI-compatible server of test/integration.test.ts.
+ * fake Ollama server of test/integration.test.ts.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -42,23 +42,20 @@ beforeAll(async () => {
       const parsed = JSON.parse(body) as { stream?: boolean; messages: Array<{ role: string; content?: unknown }> };
       if (parsed.stream !== true) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: 'kind' } }] }));
+        res.end(JSON.stringify({ message: { role: 'assistant', content: 'kind' }, done: true }));
         return;
       }
       requests.push(parsed);
       if (callLookAtScreen && !parsed.messages.some((m) => m.role === 'tool')) {
-        const call = { tool_calls: [{ index: 0, id: 't1', type: 'function', function: { name: 'look_at_screen', arguments: '{}' } }] };
-        res.writeHead(200, { 'content-type': 'text/event-stream' });
-        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: call }] })}\n\n`);
-        res.write('data: [DONE]\n\n');
-        res.end();
+        const call = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'look_at_screen', arguments: {} } }] };
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        res.end(`${JSON.stringify({ message: call, done: false })}\n${JSON.stringify({ done: true })}\n`);
         return;
       }
       setTimeout(() => {
-        res.writeHead(200, { 'content-type': 'text/event-stream' });
-        for (const content of DELTAS) res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`);
-        res.write('data: [DONE]\n\n');
-        res.end();
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        for (const content of DELTAS) res.write(`${JSON.stringify({ message: { role: 'assistant', content }, done: false })}\n`);
+        res.end(`${JSON.stringify({ done: true })}\n`);
       }, replyDelayMs);
     });
   });
@@ -222,16 +219,13 @@ describe('navi-core runtime over a socket', () => {
     await surface.until(() => surface.events().some((f) => f.event.type === 'confirmClosed'));
   });
 
-  it('hands an image sent with a message to the model as an image_url data URL', async () => {
+  it('hands an image sent with a message to the model as bare base64', async () => {
     await startCore();
     const surface = await connect();
     surface.send('what is this?', [{ mime: 'image/jpeg', data: 'QUJD' }]);
     await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
     const last = requests[0]!.messages.filter((m) => m.role === 'user').at(-1)!;
-    expect(last.content).toEqual([
-      { type: 'text', text: 'what is this?' },
-      { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } },
-    ]);
+    expect(last).toEqual({ role: 'user', content: 'what is this?', images: ['QUJD'] });
   });
 
   it('runs a turn for an image with no text', async () => {

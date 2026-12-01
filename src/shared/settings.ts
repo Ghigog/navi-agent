@@ -11,6 +11,10 @@ export interface Settings {
   provider: ProviderId;
   ollamaBaseUrl: string;
   ollamaModel: string;
+  /** The context window asked of Ollama, in tokens (`num_ctx`). Overflow is cut from the top. */
+  ollamaContext: number;
+  /** How long Ollama keeps the model loaded after a request, as a duration: "30m", "2h", "-1m" for good. */
+  ollamaKeepAlive: string;
   /** Optional cloud on-ramp. Never a dependency. */
   openaiApiKey: string;
   openaiModel: string;
@@ -148,6 +152,8 @@ export const DEFAULTS: Settings = {
   provider: 'ollama',
   ollamaBaseUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2:3b',
+  ollamaContext: 8192,
+  ollamaKeepAlive: '30m',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
   anthropicApiKey: '',
@@ -192,6 +198,13 @@ export const FPS_MAX = 120;
 export const SPEED_MIN = 0.5;
 export const SPEED_MAX = 2;
 
+/** Context window bounds. Below the floor her own prompt does not fit; the ceiling catches a typo. */
+export const CONTEXT_MIN = 2048;
+export const CONTEXT_MAX = 131072;
+
+/** What Ollama parses as a duration: numbers with units, or a bare 0. "30" alone is refused. */
+export const isKeepAlive = (value: string): boolean => /^(0|-?(\d+(\.\d+)?(ms|s|m|h))+)$/.test(value);
+
 /** A core address is a ws:// URL with a host. Anything else is not somewhere a socket can go. */
 export const isCoreUrl = (value: string): boolean => {
   if (!/^ws:\/\//i.test(value)) return false;
@@ -235,6 +248,10 @@ export function coerce(stored: unknown): Settings {
   // provider seam would quietly fall through to Ollama rather than say so.
   if (!PROVIDERS.some((p) => p.id === out.provider)) out.provider = DEFAULTS.provider;
   if (!isCoreUrl(out.coreUrl)) out.coreUrl = DEFAULTS.coreUrl;
+  out.ollamaContext = Number.isFinite(out.ollamaContext)
+    ? Math.min(CONTEXT_MAX, Math.max(CONTEXT_MIN, Math.round(out.ollamaContext)))
+    : DEFAULTS.ollamaContext;
+  if (!isKeepAlive(out.ollamaKeepAlive)) out.ollamaKeepAlive = DEFAULTS.ollamaKeepAlive;
   out.idleFps = fps(out.idleFps, DEFAULTS.idleFps);
   out.activeFps = fps(out.activeFps, DEFAULTS.activeFps);
   // A zero here divides into piper's length_scale; a negative one reverses nothing and confuses
@@ -278,8 +295,9 @@ export function applyUpdate(current: Settings, patch: unknown): Settings {
     for (const [key, value] of Object.entries(patch)) {
       if (!(key in DEFAULTS)) continue;
       if (typeof value !== typeof DEFAULTS[key as keyof Settings]) continue;
-      // A mistyped address costs the edit, not the working one.
+      // A mistyped address or duration costs the edit, not the working one.
       if (key === 'coreUrl' && !isCoreUrl((value as string).trim())) continue;
+      if (key === 'ollamaKeepAlive' && !isKeepAlive((value as string).trim())) continue;
       merged[key] = value;
     }
   }

@@ -21,6 +21,16 @@ export interface StreamRequest {
   messages: ChatCompletionMessageParam[];
   tools: ToolSchema[];
   signal?: AbortSignal;
+  /** Called once with the reply's counters, by providers that report them (Ollama only). */
+  onStats?: (stats: StreamStats) => void;
+}
+
+/** What a finished reply cost. Durations are in nanoseconds; an absent field was not reported. */
+export interface StreamStats {
+  promptEvalCount?: number;
+  promptEvalDuration?: number;
+  loadDuration?: number;
+  evalCount?: number;
 }
 
 /** Vendor-neutral stream events. Tool-call fragments are reassembled by `index` in the loop. */

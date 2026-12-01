@@ -3,6 +3,8 @@ import {
   ambientEnabled,
   applyUpdate,
   coerce,
+  CONTEXT_MAX,
+  CONTEXT_MIN,
   DEFAULTS,
   FPS_MAX,
   FPS_MIN,
@@ -97,6 +99,35 @@ describe('applyUpdate', () => {
   it('validates the patch, not just the stored file', () => {
     expect(applyUpdate(stored, { idleFps: 9000 }).idleFps).toBe(FPS_MAX);
     expect(applyUpdate(stored, { provider: 'banana' }).provider).toBe(DEFAULTS.provider);
+  });
+});
+
+describe('Ollama context and keep-alive (NAV-146)', () => {
+  it('defaults to 8192 tokens, kept loaded for thirty minutes', () => {
+    expect(coerce({})).toMatchObject({ ollamaContext: 8192, ollamaKeepAlive: '30m' });
+  });
+
+  it('keeps the context window a whole number inside its bounds', () => {
+    expect(coerce({ ollamaContext: 16384 }).ollamaContext).toBe(16384);
+    expect(coerce({ ollamaContext: 4096.6 }).ollamaContext).toBe(4097);
+    expect(coerce({ ollamaContext: 0 }).ollamaContext).toBe(CONTEXT_MIN);
+    expect(coerce({ ollamaContext: 1e9 }).ollamaContext).toBe(CONTEXT_MAX);
+    expect(coerce({ ollamaContext: Number.NaN }).ollamaContext).toBe(DEFAULTS.ollamaContext);
+    expect(coerce({ ollamaContext: '16384' }).ollamaContext).toBe(DEFAULTS.ollamaContext);
+  });
+
+  it.each(['0', '45s', '1h30m', '1.5h', '-1m', ' 2h '])('keeps the duration "%s"', (value) => {
+    expect(coerce({ ollamaKeepAlive: value }).ollamaKeepAlive).toBe(value.trim());
+  });
+
+  it.each(['', '30', '-1', 'forever', '30 m'])('falls back from "%s", which Ollama would refuse', (value) => {
+    expect(coerce({ ollamaKeepAlive: value }).ollamaKeepAlive).toBe(DEFAULTS.ollamaKeepAlive);
+  });
+
+  it('keeps the previous duration when a patched one is mistyped', () => {
+    const stored = { ...DEFAULTS, ollamaKeepAlive: '2h' };
+    expect(applyUpdate(stored, { ollamaKeepAlive: '30' }).ollamaKeepAlive).toBe('2h');
+    expect(applyUpdate(stored, { ollamaKeepAlive: ' 5m ' }).ollamaKeepAlive).toBe('5m');
   });
 });
 

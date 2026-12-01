@@ -35,18 +35,16 @@ beforeAll(async () => {
       const parsed = JSON.parse(body) as { stream?: boolean; messages: Array<{ role: string; content?: unknown }> };
       if (parsed.stream !== true) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: 'neutral' } }] }));
+        res.end(JSON.stringify({ message: { role: 'assistant', content: 'neutral' }, done: true }));
         return;
       }
       const tool = parsed.messages.find((m) => m.role === 'tool');
       if (tool) toolMessages.push(String(tool.content));
-      const delta = tool
-        ? { content: 'ok.' }
-        : { tool_calls: [{ index: 0, id: 't1', type: 'function', function: { name: 'look_at_screen', arguments: '{}' } }] };
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`);
-      res.write('data: [DONE]\n\n');
-      res.end();
+      const message = tool
+        ? { role: 'assistant', content: 'ok.' }
+        : { role: 'assistant', content: '', tool_calls: [{ function: { name: 'look_at_screen', arguments: {} } }] };
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.end(`${JSON.stringify({ message, done: false })}\n${JSON.stringify({ done: true })}\n`);
     });
   });
   await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve));
