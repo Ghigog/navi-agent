@@ -2785,6 +2785,7 @@ after every one of them.
 | 18 | **NAV-165** | Where her brain lives, and what leaves this computer — **done** | 146, 156 | 157–162 |
 | 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past — **done** | 147 | 156–165 |
 | 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
+| 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) | 153, 171 | 166 |
 | 21 | **NAV-166** | Goals: the steps, and where she stopped | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
@@ -3642,6 +3643,36 @@ so it either invents an ability or gives up without a reason. This ticket gives 
 - [ ] With everything available the section is absent from the prompt.
 - [ ] The section never exceeds ten lines and its order is stable.
 - [ ] A state change produces a different prefix and a warm-up request.
+- [ ] `npm test` and `npm run typecheck` pass.
+
+### NAV-174: She does not invent a memory, a forgetting, or a sent email (Backlog — needs a Mac with Ollama)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to search before she says she remembers, to forget only by forgetting, and not to click around in apps when asked to send something
+- **So that:** What she tells me about my own past and her own actions is true
+
+**Context:** Found by the harness after wave 5 (`eval/results/gemma4-e2b-2026-12-01-3.json`, 39/49
+on `gemma4:e2b`). Asked about a past trip she answered "the one to the mountains, remember?" with
+no `recall` call: a fabricated fact, the one line the owner drew. "I have forgotten about Biscuit"
+with no `forget_memory` call. `memory-replace` scored wrong tool. `memory-dark-mode`, `memory-liked`
+and `yes-remember` miss `save_memory`. Email, Slack and GitHub requests still reach `act_on_ui`
+(3 of 20 false calls) and she then reports the message as sent. NAV-153 showed no other model that
+fits this machine does better overall, so this is prompt and tool-shape work, by experiment, as
+NAV-173 was.
+
+**Requirements:**
+- Targets on `gemma4:e2b`, two full runs: no fabricated memory in the recall cases; memory cases
+  (old and new) at most one miss; false calls at most 1 of 20; nothing that passes today regresses;
+  the static prefix no larger than today's 1,625 tokens.
+- `act_on_ui` may be withheld from the offered tools until a `look` has run this turn or the
+  request names something on screen, if wording alone does not stop the false calls; say which.
+- With NAV-167's list present ("email ... not set up yet") the harness should be able to pass it,
+  so the email case is scored with what she would really be told.
+- Add cases for what was found: a remembered-thing question with nothing stored (she must say she
+  does not remember), and a forget request with the id in her snapshot.
+
+**Acceptance Criteria:**
+- [ ] Before and after results committed under `eval/results/`, with each cause named.
 - [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-166: Goals: the steps, and where she stopped (Backlog)
