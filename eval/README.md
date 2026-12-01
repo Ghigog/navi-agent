@@ -29,6 +29,9 @@ is offered (`save_note`). When tools are renamed or merged, edit that table:
 when answering it in words alone would be an unbacked claim, and `voice` when the reply should
 sound like her rather than recite her context (`moodWords` is the list it is checked against).
 
+A case may carry a `goal` already in hand (NAV-166): its goal and steps, each with an optional
+`status` and `why`. It becomes her one-line block, and the step tools are offered, as in the app.
+
 ## What the figures mean
 
 | Figure | Meaning |

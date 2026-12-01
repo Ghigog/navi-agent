@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   onTranscript: (fn: (text: string) => void) =>
     ipcRenderer.on('voice:transcript', (_e, text: string) => fn(text)),
 
+  /** The checklist's Drop button (NAV-166): the user ends the goal in hand. */
+  dropGoal: (id: string) => ipcRenderer.send('goal:drop', id),
+
   /** The user is done looking at this step (NAV-106): a click on the step bar, or Enter/Space. */
   advanceGuide: () => ipcRenderer.send('guidance:advance'),
 });

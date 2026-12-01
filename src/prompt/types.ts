@@ -91,4 +91,6 @@ export interface PromptContext {
    * was no previous turn; empty when it used none.
    */
   lastTurn?: readonly SkillUse[];
+  /** The goal in hand as one line (NAV-166, `goalLine`): goal, current step, what is blocked. */
+  goal?: string;
 }

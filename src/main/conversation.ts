@@ -20,6 +20,7 @@
  */
 
 import type { Ability } from '../shared/abilities.js';
+import type { Checklist } from '../shared/goals.js';
 import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
@@ -114,7 +115,12 @@ export type ChatEvent =
    */
   | { type: 'guide'; index: number; total: number; text: string }
   /** The walk-through ended: finished, aborted, or the sequence ran out. */
-  | { type: 'guideEnd' };
+  | { type: 'guideEnd' }
+  /**
+   * The goal in hand as a checklist (NAV-166), or null when there is none. Interface chrome, drawn
+   * from the goals store alone, never from her words. Sent whenever it changes and on `describeState`.
+   */
+  | { type: 'goal'; checklist: Checklist | null };
 
 /** The slice of `main/emotion-store.ts` this needs. Narrowed so tests can stand it up in place. */
 export interface EmotionStore {
@@ -140,6 +146,22 @@ export interface MemoryStore {
   session?(lines: readonly string[]): void;
   /** Applies what the end-of-session nudge chose to keep, through the same path as her tool. */
   write?(write: MemoryWrite): void;
+}
+
+/**
+ * What a conversation asks of the goals (NAV-166, `src/core/goals.ts`): the line for the turn's
+ * block, the skills that ran (which tick or block the step she is on), and what the turn's goal
+ * changes mean for her outcome.
+ */
+export interface GoalHooks {
+  /** The goal in hand as one line, for the per-turn block; '' when there is none. */
+  line(): string;
+  turnStarted(): void;
+  /** A model-facing tool finished, and whether it said `DONE.`. */
+  toolEnded(name: string, ok: boolean): void;
+  /** A blocked step is a failed action, a goal finished done a success; null when goals changed neither. */
+  turnOutcome(): Pick<TurnOutcome, 'powerRelevant' | 'toolSucceeded'> | null;
+  checklist(): Checklist | null;
 }
 
 export interface ConversationDeps {
@@ -171,6 +193,8 @@ export interface ConversationDeps {
   abilities?(): readonly Ability[];
   /** Injectable so a test can fix the appraisal without also faking a second model call. */
   classify?: typeof appraise;
+  /** Goals (NAV-166). Absent, she keeps none. */
+  goals?: GoalHooks;
 }
 
 export interface Conversation {
@@ -332,6 +356,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const model = entry === undefined ? '' : String(settings[entry.modelSetting]);
       deps.emit({ type: 'provider', model, remote: entry?.kind === 'cloud' });
       emitEmotion(deps.emotion.load());
+      if (deps.goals) deps.emit({ type: 'goal', checklist: deps.goals.checklist() });
     },
 
     cancel() {
@@ -418,6 +443,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
         const pre = deps.emotion.record({ preEval: true, sentiment });
         emitEmotion(pre.state);
 
+        deps.goals?.turnStarted();
+        const goal = deps.goals?.line() ?? '';
         const result = await takeTurn({
           provider,
           registry: deps.registry,
@@ -428,6 +455,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(lastTurn ? { lastTurn } : {}),
           ...(deps.abilities ? { abilities: deps.abilities() } : {}),
           ...(deps.memory ? { memory: snapshot() } : {}),
+          ...(goal !== '' ? { goal } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
@@ -443,6 +471,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
             },
             onToolEnd: (name, ok, reason) => {
               uses.push({ tool: name, ok, ...(!ok && reason ? { reason } : {}) });
+              deps.goals?.toolEnded(name, ok);
               deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
             },
             onToolResult: (name, ok, content) => { said.push(toolLine(name, ok, content)); },
@@ -464,6 +493,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
         const post = deps.emotion.record({
           ...result.outcome,
+          // A blocked step is a failed action; a goal finished done a success (NAV-166).
+          ...(deps.goals?.turnOutcome() ?? {}),
           // NAV-95: Courage scores on whether she understood what was wanted, and until now
           // `session.ts` handed it a hardcoded true. The appraisal is where a real reading comes
           // from — and when there was no reading, `clear` is the value that changes nothing.

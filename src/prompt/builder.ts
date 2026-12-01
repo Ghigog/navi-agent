@@ -8,6 +8,7 @@
  */
 
 import { ABILITIES_TITLE, abilitiesBody } from './abilities.js';
+import { GOAL_TITLE, goalRuleBody } from './goals.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
   CONFIDENCE_TONE,
@@ -242,6 +243,9 @@ export function turnContextBody(ctx: PromptContext): string {
     ctx.lastTurn ? ledgerLine(ctx.lastTurn) : '',
   ].filter((p) => p !== '').join(' ');
   const parts: string[] = now === '' ? [] : [now];
+  // NAV-166: the goal in hand, one line, never the checklist.
+  // Her own words for it, which may carry what was typed: the fence markers come out.
+  if (ctx.goal) parts.push(stripTurnFence(ctx.goal));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
   // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
   return parts.join(' ');
@@ -316,6 +320,8 @@ export function sections(ctx: PromptContext): PromptSection[] {
     { layer: Layer.Identity, title: 'How you feel', body: feelingGuide() },
     { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
     { layer: Layer.Capabilities, title: ABILITIES_TITLE, body: abilitiesBody(ctx.abilities) },
+    // NAV-166: present only while a goal is in hand, which is when its step tools are offered.
+    { layer: Layer.Capabilities, title: GOAL_TITLE, body: goalRuleBody(ctx.tools) },
     // NAV-171: frozen for the session by the caller, so it is as stable as everything above it.
     // Her memory came from what was typed, so the fence markers come out as from any typed text.
     { layer: Layer.Context, title: 'Your memory of them', body: stripTurnFence(ctx.memory ?? '') },

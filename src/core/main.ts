@@ -28,12 +28,13 @@ import { createTelegramSurface } from '../telegram/surface.js';
 import { judgementProvider } from '../agent/judgement.js';
 import { createPresence } from './presence/index.js';
 import { createAbilityState } from './abilities.js';
+import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
-  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createInterruptionStore, createMcpStore, createMemoryStore,
-  createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
+  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createMcpStore,
+  createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
 } from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
@@ -77,6 +78,7 @@ async function main(): Promise<void> {
   const outcomeLogStore = createOutcomeLogStore(dir);
   const calendarStore = createCalendarCacheStore(dir);
   const diagnostics = createDiagnosticsStore(dir);
+  const goalsStore = createGoalsStore(dir);
 
   const registry = new ToolRegistry();
   // Today's tools by their own names; the model is offered the seven merged over them (NAV-154).
@@ -119,7 +121,19 @@ async function main(): Promise<void> {
     settings: settings.load,
     registry,
     connectors: () => mcp.status(),
-    onChange: () => { if (started) runtime.warmUp(); },
+    onChange: () => {
+      // A connector connected or a permission was granted: steps waiting on it are ready (NAV-166).
+      goals.abilitiesChanged(abilityState.list());
+      if (started) runtime.warmUp();
+    },
+  });
+  const goals = createGoalKeeper({
+    store: goalsStore,
+    registry,
+    abilities: () => abilityState.list(),
+    emit: (event) => runtime.emit(event),
+    // After the turn that started or ended the goal, off the reply path (NAV-151).
+    onToolsChanged: () => { if (started) runtime.warmUp(); },
   });
   const mcp = createMcpManager({
     registry,
@@ -157,6 +171,7 @@ async function main(): Promise<void> {
     createProvider,
     registry,
     abilities: abilityState.list,
+    goals,
     emotion,
     diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
@@ -165,6 +180,7 @@ async function main(): Promise<void> {
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
       brain: { createProvider, telegram: () => telegramOn },
       abilities: abilityState,
+      goals,
     }),
     memory: {
       snapshot: () => snapshotBody(memoryStore.load()),
@@ -180,6 +196,8 @@ async function main(): Promise<void> {
 
   for (const { schema, needs } of DESKTOP_TOOLS) builtIn.push(runtime.routedTool(schema, needs));
   for (const tool of mergeTools(builtIn)) registry.register(tool);
+  // After the ten, so the order they were measured in stands (NAV-166).
+  goals.register();
 
   reminders = createReminders({
     read: notesStore.load,
@@ -216,7 +234,13 @@ async function main(): Promise<void> {
     log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');
   }
   const mcpWait = new Promise<void>((resolve) => setTimeout(resolve, MCP_WARM_WAIT_MS));
-  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => { started = true; abilityState.refresh(); runtime.warmUp(); });
+  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => {
+    started = true;
+    abilityState.refresh();
+    // What a goal from before the restart waited for may have happened while core was off.
+    goals.abilitiesChanged(abilityState.list());
+    runtime.warmUp();
+  });
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {

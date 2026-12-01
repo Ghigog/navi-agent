@@ -7,6 +7,7 @@
  */
 
 import type { AbilityState } from './abilities.js';
+import type { GoalKeeper } from './goals.js';
 import { checkBrain, type BrainCheckDeps } from '../agent/brain-check.js';
 import { modelInfoOf } from '../shared/brain.js';
 import { lastPrompt } from '../prompt/inspector.js';
@@ -49,9 +50,11 @@ export interface QueryStores {
   brain?: BrainCheckDeps & { telegram?: () => boolean };
   /** Optional: a core without it answers no `abilities:` queries. */
   abilities?: AbilityState;
+  /** Optional: a core without it answers no `goals:` queries. */
+  goals?: Pick<GoalKeeper, 'checklist' | 'drop'>;
 }
 
-export function createQueries({ memory, sessions, notes, emotion, diagnostics, mcp, presence, brain, abilities }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, sessions, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   /** The memory viewer's data: the stores, and the kept sessions beside them (NAV-171). */
   const view = (): MemoryView => ({ ...memory.load(), ...(sessions ? { sessions: sessions.list().map(sessionView).reverse() } : {}) });
@@ -149,6 +152,12 @@ export function createQueries({ memory, sessions, notes, emotion, diagnostics, m
       case 'abilities:list': {
         if (!abilities) throw new Error('This core keeps no list of abilities.');
         return abilities.list();
+      }
+      // The goal in hand as the chat window's checklist (NAV-166), and its drop button.
+      case 'goals:get': return goals?.checklist() ?? null;
+      case 'goals:drop': {
+        if (!goals) throw new Error('This core keeps no goals.');
+        return typeof args === 'string' ? goals.drop(args) : goals.checklist();
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();
