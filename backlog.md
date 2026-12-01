@@ -3679,7 +3679,9 @@ NAV-173 was.
 - [ ] Before and after results committed under `eval/results/`, with each cause named.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-175: The mood read also says what they are asking for (Backlog — needs a Mac with Ollama)
+### NAV-175: The mood read also says what they are asking for (Tried 2026-12-01, not merged)
+**Outcome:** **Tried, not merged** (branch `worktree-agent-a3bf54789fb53e005`). A one-line cue naming the skill took the harness from 43 to 45–46 of 56: memory misses 6 → 3, and `recall` is called before answering about the past. Goals stayed at 0–1 of 4 because the read never says "goal". Offering only the matching skill was worse (35 of 56): with one tool on offer she calls nothing more often. The read named the right ask 60 of 75 times, and adding the ask made the mood reading worse (tone 22 → 19 of 24; polite requests read as kind). About fifteen wordings failed to keep both. Also found: with the read run as the app runs it, the read evicts the reply's cached prefix in Ollama, so the reply's prompt read is 0.8–4 s instead of 0.26 s; that cost is in the app today.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to use the skill my message calls for, including the rarer ones
