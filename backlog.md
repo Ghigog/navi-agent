@@ -2771,17 +2771,17 @@ after every one of them.
 | 5 | **NAV-150** | The two reads that are still slow: the mood call and the turn block — **done** | 147 | 149, 151, 152, 154 |
 | 6 | **NAV-151** | Warm on launch and wake; keep the model loaded — **done** | 146, 147 | 149, 150 |
 | 7 | **NAV-152** | The eval harness — **done** | — | 146–151 |
-| 8 | **NAV-173** | Her voice, and a prefix half the size (**needs a Mac with Ollama**) | 150, 152, 154 | 155, 156 |
+| 8 | **NAV-173** | Her voice, and a prefix half the size (**needs a Mac with Ollama**) — **done** | 150, 152, 154 | 155, 156 |
 | 8b | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**, and the owner's OK to download models) | 173 | — |
 | 9 | **NAV-154** | Merge the model-facing tool list — **done** | 148 | 156 |
 | 10 | **NAV-155** | Her actions are what actually ran — **done** | 147, 154 | 156 |
 | 11 | **NAV-156** | Failure kinds, and she goes quiet — **done** | — | 146–155 |
-| 12 | **NAV-157** | Asleep on every surface; diagnostics in Settings | 155, 156 | 158 |
-| 13 | **NAV-158** | Waiting, sleeping and dazed are shown by the fairy | 151, 156 | 157 |
+| 12 | **NAV-157** | Asleep on every surface; diagnostics in Settings — **done** | 155, 156 | 158 |
+| 13 | **NAV-158** | Waiting, sleeping and dazed are shown by the fairy — **done** | 151, 156 | 157 |
 | 14 | **NAV-159** | Helper: OCR and element-at-point (**needs a Mac**) — **done** | — | 146–158 |
-| 15 | **NAV-160** | `look` returns text items with ids | 154, 159 | 162 |
+| 15 | **NAV-160** | `look` returns text items with ids — **done** | 154, 159 | 162 |
 | 16 | **NAV-161** | `point_to` takes an id | 160 | 162 |
-| 17 | **NAV-162** | `use_connector`: MCP without bloating the prefix | 154 | 160, 161 |
+| 17 | **NAV-162** | `use_connector`: MCP without bloating the prefix — **done** | 154 | 160, 161 |
 | 18 | **NAV-165** | Where her brain lives, and what leaves this computer | 146, 156 | 157–162 |
 | 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past | 147 | 156–165 |
 | 20 | **NAV-167** | What she can and cannot do | 154, 165 | 171 |
@@ -3051,7 +3051,9 @@ A first probe lives in the proposal's validation table.
 - [ ] **Needs a Mac with Ollama (hand check):** a run against `gemma4:e2b` completes and writes a
       results file.
 
-### NAV-173: Her voice, and a prefix half the size (Backlog — needs a Mac with Ollama)
+### NAV-173: Her voice, and a prefix half the size (Done 2026-12-01)
+**Outcome:** On `gemma4:e2b`, two runs identical (`eval/results/gemma4-e2b-2026-12-01*.json`): passed 22→38 of 45, missed calls 13→2 of 22, unbacked claims 12→1 of 21, voice failures 5→0 of 10, prefix 3,101→1,458 tokens. **Missed target:** false calls 1→3 of 20, all `act_on_ui` on the email, Slack and GitHub cases. Causes found: the DONE/FAILED rule wording, the "used no skills" ledger line, a multi-line block before short follow-ups, persona prose, and multi-action tools. Model-facing tools are now eight: look, point_to, save_note, find_notes, set_reminder (flat `text/when/every/on/at`, `stop`), save_memory, guide_through, act_on_ui. Her voice no longer recites state but is often assistant-flat. The double `set_reminder` did not reproduce.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to sound like Navi, not like a system reading out its own state
@@ -3285,7 +3287,9 @@ working, and she says so herself (NAV-155).
 - [ ] `grep -rn "MUDDLED\|BUSY_MESSAGE" src` finds nothing.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-157: Asleep on every surface; diagnostics in Settings (Backlog)
+### NAV-157: Asleep on every surface; diagnostics in Settings (Done 2026-12-01)
+**Outcome:** Every surface shows the `asleep`/`waking`/`dazed`/`busy` states instead of error text, Settings has a Diagnostics list, and finished actions draw receipts. Verified by tests only, not by eye. `protocol.ts` keeps the empty `{type:'error'}` shim for old surfaces; the core cannot record a diagnostic from a surface, so the desktop keeps its own list; the Android chat does not report stray JSON.
+
 **User Story:**
 - **As a:** User on any surface
 - **I want:** To see she is asleep, and to find the reason in Settings
@@ -3322,7 +3326,9 @@ working, and she says so herself (NAV-155).
 - [ ] `grep -n "type: 'error', message" src` finds nothing.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-158: Waiting, sleeping and dazed are shown by the fairy (Backlog)
+### NAV-158: Waiting, sleeping and dazed are shown by the fairy (Done 2026-12-01)
+**Outcome:** `src/shared/body.ts` and `body-motion.ts` map warming, asleep, waking, dazed and busy onto the fairy; clicking her asleep is a poke. Not yet seen by eye.
+
 **User Story:**
 - **As a:** User
 - **I want:** To read Navi's state from how she looks and moves
@@ -3384,7 +3390,9 @@ this point". The binary in `bin/` is committed (NAV-89 covers signing and stays 
 - [ ] `npm test` and `npm run typecheck` pass.
 - [ ] **Needs a Mac:** `element_at` over a Finder window returns the file name under the point.
 
-### NAV-160: `look` returns text items with ids (Backlog)
+### NAV-160: `look` returns text items with ids (Done 2026-12-01)
+**Outcome:** `look` returns a fenced, numbered list of text items (accessibility first, OCR to fill in), nearest the cursor first, and text-only models are offered `look`. `where: "window"` now runs `look_at_screen {area:"window"}`; `observe_ui` is no longer reachable through `look`. Tested against a fake helper only. With the helper absent there is no OCR, so she falls back to the picture and the deny list cannot blank pixels.
+
 **User Story:**
 - **As a:** User asking "what's this near my cursor?"
 - **I want:** Navi to answer from what is actually written there
@@ -3449,7 +3457,9 @@ points from accessibility bounds (NAV-143).
 - [ ] The model-facing schema has no numeric properties.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-162: `use_connector`: MCP without bloating the prefix (Backlog)
+### NAV-162: `use_connector`: MCP without bloating the prefix (Done 2026-12-01)
+**Outcome:** One `use_connector` tool lists and calls MCP tools, so connectors add a fixed cost to the prefix; results are truncated and connector calls now emit `action`.
+
 **User Story:**
 - **As a:** User with MCP servers connected
 - **I want:** Navi to reach them without every server's tools sitting in her prompt

@@ -20,7 +20,7 @@ unload the model from Ollama, which affects anything else using it; `--cold 0` l
 ## Cases
 
 `cases.json` starts with a table from the names the cases use (`note_save`) to the tools the model
-is offered (`notes` with `action` "save"). When tools are renamed or merged, edit that table:
+is offered (`save_note`). When tools are renamed or merged, edit that table:
 `args` tells merged tools apart and `rename` follows a renamed argument. The canned results in
 `registry.ts` are keyed by the tool underneath (`save_note`); an unlisted one answers "Done."
 
