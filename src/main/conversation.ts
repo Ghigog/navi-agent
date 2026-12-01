@@ -19,6 +19,7 @@
  *   Sentiment reaches it as the Love adjustment only, since the dimensions already felt it.
  */
 
+import type { Ability } from '../shared/abilities.js';
 import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
@@ -153,6 +154,8 @@ export interface ConversationDeps {
   onTrim?(): void;
   /** Told why a turn failed, with the raw error, before the `state` event is emitted (NAV-156). */
   onFailure?(kind: FailureKind, error: unknown): void;
+  /** What she cannot do right now, read at each turn and each warm-up (NAV-167). */
+  abilities?(): readonly Ability[];
   /** Injectable so a test can fix the appraisal without also faking a second model call. */
   classify?: typeof appraise;
 }
@@ -382,6 +385,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           contexts,
           emotion: pre.state,
           ...(lastTurn ? { lastTurn } : {}),
+          ...(deps.abilities ? { abilities: deps.abilities() } : {}),
           ...(recalled.lines.length > 0 ? { memory: recalled.lines } : {}),
           signal: controller.signal,
           onStats: (stats) => {

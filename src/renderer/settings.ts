@@ -19,6 +19,7 @@ import {
   BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainStatement, describeBrainCheck, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY,
   seenValue, unseenLeaves, type BrainCheckResult, type BrainFacts,
 } from '../shared/brain.js';
+import { abilityCopy, abilityName, cannot, type Ability } from '../shared/abilities.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { factTokens, FACT_BUDGET, MAX_EPISODES, type Memory } from '../shared/memory.js';
 import { upcoming, type Notes } from '../shared/notes.js';
@@ -74,6 +75,8 @@ declare global {
       wake(): Promise<void>;
       brainCheck(): Promise<BrainCheckResult>;
       brainFacts(): Promise<BrainFacts>;
+      abilities(): Promise<Ability[]>;
+      abilities(): Promise<Ability[]>;
       openOnboarding(): void;
       close(): void;
     };
@@ -188,6 +191,7 @@ function render(view: SettingsView): void {
   quietStart.value = minutesToClock(s.quietHoursStart);
   quietEnd.value = minutesToClock(s.quietHoursEnd);
   void renderBrain(view);
+  void renderAbilities();
 }
 
 function cloudKeySetting(): string {
@@ -1108,8 +1112,44 @@ $('brain-check').addEventListener('click', async () => {
   try {
     const result = await window.naviSettings?.brainCheck();
     brainCheckNote.textContent = result ? describeBrainCheck(result) : '';
+    void renderAbilities();
   } catch {
     // Not connected to her brain; the home says so in its own words, not as an error.
     brainCheckNote.textContent = 'She is not reachable from here yet.';
   }
 });
+
+/**
+ * What she cannot do right now (NAV-167): the same list her prompt carries, in the app's words,
+ * each with where to go to change it. Hidden when she can do everything.
+ */
+async function renderAbilities(): Promise<void> {
+  const list = await window.naviSettings?.abilities().catch(() => null);
+  const missing = list ? cannot(list) : [];
+  $('abilities-section').hidden = missing.length === 0;
+  const ul = $('abilities-list');
+  ul.replaceChildren();
+  for (const a of missing) {
+    const item = document.createElement('li');
+    item.textContent = `${abilityName(a)}. ${abilityCopy(a)} `;
+    const go = fixTarget(a);
+    if (go) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'plain';
+      button.textContent = go.label;
+      button.addEventListener('click', go.run);
+      item.append(button);
+    }
+    ul.append(item);
+  }
+}
+
+/** The link to the cure for a `needs_setup`: the guide for a permission, else the setting itself. */
+function fixTarget(a: Ability): { label: string; run(): void } | null {
+  const fix = a.fix;
+  if (a.status !== 'needs_setup' || !fix) return null;
+  if (fix.kind === 'permission') return { label: 'Open setup', run: () => window.naviSettings?.openOnboarding() };
+  const id = fix.kind === 'connector' ? 'mcp-field' : 'voice-section';
+  return { label: fix.kind === 'connector' ? 'Go to connectors' : 'Go to Voice', run: () => $(id).scrollIntoView({ behavior: 'smooth' }) };
+}

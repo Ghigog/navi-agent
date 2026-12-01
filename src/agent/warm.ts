@@ -7,7 +7,9 @@
  * no turn will use. Local providers only: a hosted one is never called without a user message.
  */
 
+import { abilitiesBody } from '../prompt/abilities.js';
 import { assembleStatic } from '../prompt/builder.js';
+import type { Ability } from '../shared/abilities.js';
 import type { ToolSchema } from '../prompt/types.js';
 import { providerById } from '../shared/providers.js';
 import type { Settings } from '../shared/settings.js';
@@ -31,11 +33,13 @@ export async function warmPrefix(
   settings: Settings,
   registry: ToolRegistry,
   signal?: AbortSignal,
+  abilities?: readonly Ability[],
 ): Promise<{ system: string; tools: ToolSchema[] }> {
   const tools = await offeredTools(provider, registry.schemas(), signal);
   const system = assembleStatic({
     personality: settings.personality,
     tools,
+    ...(abilities ? { abilities } : {}),
     ...(settings.systemPrompt ? { userInstructions: settings.systemPrompt } : {}),
   });
   return { system, tools };
@@ -84,7 +88,7 @@ export function keepAliveMs(value: string): number {
 }
 
 /** Everything in settings that changes what a warm-up loads or reads. */
-function warmKey(s: Settings): string {
+function warmKey(s: Settings, abilities: readonly Ability[] = []): string {
   const entry = providerById(s.provider);
   return JSON.stringify([
     s.provider,
@@ -93,6 +97,7 @@ function warmKey(s: Settings): string {
     s.ollamaContext,
     s.personality,
     s.systemPrompt,
+    abilitiesBody(abilities),
   ]);
 }
 
@@ -108,6 +113,8 @@ export interface WarmerDeps {
   settings(): Settings;
   createProvider(settings: Settings): Provider;
   registry: ToolRegistry;
+  /** What she cannot do right now (NAV-167): part of the prefix, so part of the key. */
+  abilities?(): readonly Ability[];
   /** `warming` as a warm-up starts, `ready` when it settles; `failed` says it settled badly. */
   onState(state: WarmState, failed?: WarmFailure): void;
   log?: (line: string) => void;
@@ -143,14 +150,14 @@ export function createWarmer(deps: WarmerDeps): Warmer {
   let sentKey: string | null = null;
   let lastUsed: number | null = null;
 
-  const key = (): string => warmKey(deps.settings());
+  const key = (): string => warmKey(deps.settings(), deps.abilities?.());
 
   async function attempt(settings: Settings): Promise<WarmFailure | null> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(new Error('timed out')), WARM_TIMEOUT_MS);
     try {
       const provider = deps.createProvider(settings);
-      const { system, tools } = await warmPrefix(provider, settings, deps.registry, abort.signal);
+      const { system, tools } = await warmPrefix(provider, settings, deps.registry, abort.signal, deps.abilities?.());
       let error: unknown;
       const ok = await warm(provider, system, tools, {
         signal: abort.signal,
@@ -173,7 +180,7 @@ export function createWarmer(deps: WarmerDeps): Warmer {
       wanted = true;
       return;
     }
-    const next = warmKey(settings);
+    const next = key();
     if (running) {
       // The same prefix is already on its way; a different one follows this one.
       wanted = next !== runningKey;

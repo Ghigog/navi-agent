@@ -26,6 +26,7 @@ import { readTelegramSettings } from '../telegram/settings.js';
 import { createTelegramSurface } from '../telegram/surface.js';
 import { judgementProvider } from '../agent/judgement.js';
 import { createPresence } from './presence/index.js';
+import { createAbilityState } from './abilities.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
@@ -116,10 +117,19 @@ async function main(): Promise<void> {
   // The first sync is followed by the start-up warm-up below; a later one (an explicit change in
   // Settings) changes the tool description, so it is followed by a warm-up of its own (NAV-162).
   let started = false;
+  const abilityState = createAbilityState({
+    settings: settings.load,
+    registry,
+    connectors: () => mcp.status(),
+    onChange: () => { if (started) runtime.warmUp(); },
+  });
   const mcp = createMcpManager({
     registry,
     gate: { attempt: (action) => runtime.gate.attempt(action) },
-    onStatus: (statuses) => runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) }),
+    onStatus: (statuses) => {
+      runtime.emit({ type: 'mcp', servers: toViews(mcpStore.load(), statuses) });
+      abilityState.refresh();
+    },
     onListChanged: () => { if (started) runtime.warmUp(); },
   });
 
@@ -148,6 +158,7 @@ async function main(): Promise<void> {
     settings: settings.load,
     createProvider,
     registry,
+    abilities: abilityState.list,
     emotion,
     diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
@@ -155,6 +166,7 @@ async function main(): Promise<void> {
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
       brain: { createProvider, telegram: () => telegramOn },
+      abilities: abilityState,
     }),
     memory: {
       recall: (query) => {
@@ -205,7 +217,7 @@ async function main(): Promise<void> {
     log('navi-core: Telegram is off (TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID are not both set)');
   }
   const mcpWait = new Promise<void>((resolve) => setTimeout(resolve, MCP_WARM_WAIT_MS));
-  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => { started = true; runtime.warmUp(); });
+  void Promise.race([mcp.sync(mcpStore.load()), mcpWait]).finally(() => { started = true; abilityState.refresh(); runtime.warmUp(); });
 
   let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {

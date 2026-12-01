@@ -6,6 +6,7 @@
  * Plain Node: no Electron.
  */
 
+import type { AbilityState } from './abilities.js';
 import { checkBrain, type BrainCheckDeps } from '../agent/brain-check.js';
 import { modelInfoOf } from '../shared/brain.js';
 import { lastPrompt } from '../prompt/inspector.js';
@@ -44,9 +45,11 @@ export interface QueryStores {
   presence?: { outcomes: OutcomeLogStore; settings: SettingsStore; calendar: CalendarCacheStore };
   /** Optional: a core without a provider factory answers no `brain:check`. */
   brain?: BrainCheckDeps & { telegram?: () => boolean };
+  /** Optional: a core without it answers no `abilities:` queries. */
+  abilities?: AbilityState;
 }
 
-export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence, brain }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence, brain, abilities }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   const needPresence = (): NonNullable<QueryStores['presence']> => {
     if (!presence) throw new Error('This core has no presence.');
@@ -108,6 +111,7 @@ export function createQueries({ memory, notes, emotion, diagnostics, mcp, presen
         }
         // Echo back which model is now answering, never a key.
         const saved = needPresence().settings.save(patch);
+        abilities?.refresh();
         return { provider: saved.provider };
       }
       // Her model as this core has it. Built field by field in `modelInfoOf`: never a key.
@@ -116,7 +120,19 @@ export function createQueries({ memory, notes, emotion, diagnostics, mcp, presen
       case 'brain:info': return { telegram: brain?.telegram?.() ?? false };
       case 'brain:check': {
         if (!brain) throw new Error('This core cannot check its speed.');
-        return checkBrain(needPresence().settings.load(), brain);
+        return checkBrain(needPresence().settings.load(), brain).then((result) => {
+          abilities?.setBrain(result);
+          return result;
+        });
+      }
+      // What she cannot do right now (NAV-167): the desktop reports the permissions, Settings reads the list.
+      case 'abilities:desktop': {
+        abilities?.setDesktop(args);
+        return true;
+      }
+      case 'abilities:list': {
+        if (!abilities) throw new Error('This core keeps no list of abilities.');
+        return abilities.list();
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();

@@ -11,6 +11,7 @@
  * `overlay.ts`, `chat-window.ts` and `settings-window.ts`. Keep decisions out of here.
  */
 
+import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
 import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
@@ -152,6 +153,24 @@ function sendModelSettings(s: Settings): void {
     personality: s.personality,
     systemPrompt: s.systemPrompt,
   }).catch(() => undefined);
+}
+
+/**
+ * Tell core what this machine will and will not let her do (NAV-167): the OS permissions and
+ * whether voice is on. Only when it has changed since the last time core heard it, since a change
+ * is a new prompt for her and a warm-up.
+ */
+let abilityStateSent = '';
+async function sendAbilityState(force = false): Promise<void> {
+  const state = {
+    ...permissions(),
+    helperAccessibility: await helperAccessibilityStatus(helper?.status),
+    voiceInput: load().voiceInput,
+  };
+  const key = JSON.stringify(state);
+  if (!force && key === abilityStateSent) return;
+  abilityStateSent = key;
+  await askCore('abilities:desktop', state).catch(() => { abilityStateSent = ''; });
 }
 
 /** Core warms a local model after sleep, and when the chat opens after a long idle (NAV-151). */
@@ -573,6 +592,13 @@ app.whenReady().then(() => {
 
   // Where her brain lives (NAV-165): the speed check, and the facts the statement is built from.
   ipcMain.handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
+  // What she cannot do right now (NAV-167), and a refresh of the permissions it depends on.
+  // A permission is changed in System Settings, where nothing tells this app: look now and then.
+  setInterval(() => { void sendAbilityState(); }, 15_000).unref();
+  ipcMain.handle('abilities:list', async () => {
+    await sendAbilityState();
+    return askCore<Ability[]>('abilities:list');
+  });
   ipcMain.handle('brain:facts', async (): Promise<BrainFacts> => {
     const s = load();
     const [model, info] = await Promise.all([
@@ -603,6 +629,7 @@ app.whenReady().then(() => {
     speaker = buildSpeaker(next);
     sendPresenceSettings(next);
     sendModelSettings(next);
+    void sendAbilityState();
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -865,6 +892,7 @@ app.whenReady().then(() => {
       // Core may be new, or away while this ran: hand it what its loop obeys and the calendar it cannot read.
       sendPresenceSettings(load());
       sendModelSettings(load());
+      void sendAbilityState(true);
       void askCore('calendar:cache', loadCalendarCache()).catch(() => undefined);
     } else if (state === 'reconnecting') {
       report('reconnecting');
