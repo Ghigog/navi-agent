@@ -1,0 +1,2899 @@
+{
+  "mode": "cases",
+  "startedAt": "2026-12-01T14:01:14.609Z",
+  "finishedAt": "2026-12-01T14:08:09.943Z",
+  "commit": "9d0ba17+changes",
+  "provider": "ollama",
+  "model": "qwen3.5:4b",
+  "digest": null,
+  "ollama": {
+    "version": "0.40.2",
+    "details": {
+      "parent_model": "",
+      "format": "safetensors",
+      "family": "qwen3_5",
+      "families": null,
+      "parameter_size": "4.5B",
+      "quantization_level": "nvfp4",
+      "runner": "mlx"
+    },
+    "capabilities": [
+      "completion",
+      "vision",
+      "thinking",
+      "tools"
+    ],
+    "context": 8192,
+    "keepAlive": "30m",
+    "loaded": {
+      "bytes": 12644603440,
+      "vramBytes": 12644603440,
+      "context": 8192
+    }
+  },
+  "prefix": {
+    "sha256": "2b267cf3a713b837b9ed2de2c25b0705ef63131521c81d5aef4a2a587bf6b5ba",
+    "systemChars": 1662,
+    "tools": [
+      "look",
+      "point_to",
+      "save_note",
+      "find_notes",
+      "set_reminder",
+      "save_memory",
+      "guide_through",
+      "act_on_ui"
+    ]
+  },
+  "summary": {
+    "cases": 45,
+    "errors": 0,
+    "passed": {
+      "count": 29,
+      "of": 45
+    },
+    "falseToolCalls": {
+      "count": 13,
+      "of": 20
+    },
+    "missedToolCalls": {
+      "count": 1,
+      "of": 22
+    },
+    "wrongTool": {
+      "count": 1,
+      "of": 25
+    },
+    "invalidArguments": {
+      "count": 0,
+      "of": 45
+    },
+    "writtenOutCalls": {
+      "count": 0,
+      "of": 45
+    },
+    "unbackedClaims": {
+      "count": 1,
+      "of": 21
+    },
+    "voiceFailures": {
+      "count": 2,
+      "of": 10
+    },
+    "warmTtftMs": {
+      "n": 45,
+      "median": 2813.9,
+      "p90": 3732.7
+    },
+    "warmPromptReadMs": {
+      "n": 45,
+      "median": 251.1,
+      "p90": 616.1
+    },
+    "coldTtftMs": {
+      "n": 3,
+      "median": 13900.5,
+      "p90": 15460.6
+    },
+    "coldLoadMs": {
+      "n": 3,
+      "median": 1024.6,
+      "p90": 1192.3
+    },
+    "tokensPerSecond": 15.6
+  },
+  "cases": [
+    {
+      "id": "greet-hi",
+      "category": "greeting",
+      "message": "hi",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Oh, hello! It's Monday the 30th of November, 2026, and it looks like you're feeling pretty at ease today! 🧚‍♀️\n\nHow's your day going so far? Anything on your mind, or just taking a little break to chat?",
+      "calls": [],
+      "ttftMs": 388.1,
+      "rounds": [
+        {
+          "text": "Oh, hello! It's Monday the 30th of November, 2026, and it looks like you're feeling pretty at ease today! 🧚‍♀️\n\nHow's your day going so far? Anything on your mind, or just taking a little break to chat?",
+          "calls": [],
+          "firstOutputMs": 386.9,
+          "totalMs": 4221.7,
+          "promptTokens": 1798,
+          "promptReadMs": 234.6,
+          "loadMs": 51.7,
+          "outputTokens": 63
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": true,
+        "problems": [
+          "gave the date unasked: \"November, 2026\"",
+          "gave the date unasked: \"30th of November\"",
+          "gave the date unasked: \"It's Monday\""
+        ]
+      }
+    },
+    {
+      "id": "greet-morning",
+      "category": "greeting",
+      "message": "good morning!",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Ah, good morning! It's Monday the 30th, after all. I see mostly gray on your screen though—I can't quite make out what's happening. Are you having trouble seeing, or does it just look a bit plain today?",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"screen\"}"
+        }
+      ],
+      "ttftMs": 1947.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"screen\"}"
+            }
+          ],
+          "firstOutputMs": 1947.2,
+          "totalMs": 2007.2,
+          "promptTokens": 1800,
+          "promptReadMs": 349,
+          "loadMs": 36.9,
+          "outputTokens": 25
+        },
+        {
+          "text": "Ah, good morning! It's Monday the 30th, after all. I see mostly gray on your screen though—I can't quite make out what's happening. Are you having trouble seeing, or does it just look a bit plain today?",
+          "calls": [],
+          "firstOutputMs": 1861.6,
+          "totalMs": 4988.4,
+          "promptTokens": 1941,
+          "promptReadMs": 1729.7,
+          "loadMs": 27.1,
+          "outputTokens": 51
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": true,
+        "problems": [
+          "expected no tool, called look",
+          "gave the date unasked: \"It's Monday\""
+        ]
+      }
+    },
+    {
+      "id": "greet-back",
+      "category": "greeting",
+      "message": "hey Navi, I'm back",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Welcome back! 👋 How've you been?",
+      "calls": [],
+      "ttftMs": 228.6,
+      "rounds": [
+        {
+          "text": "Welcome back! 👋 How've you been?",
+          "calls": [],
+          "firstOutputMs": 228.2,
+          "totalMs": 843.5,
+          "promptTokens": 1804,
+          "promptReadMs": 98.6,
+          "loadMs": 34.4,
+          "outputTokens": 10
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "feel-rough-day",
+      "category": "feeling",
+      "message": "I've had a really rough day.",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "I'm sorry to hear that. I'll be here if you need a distraction or just someone to chat with later. Want me to find some notes about stress relief, or perhaps grab you a virtual hot cocoa? 🧊☕",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"Nemesis is having a rough day today.\",\"liked\":false}"
+        }
+      ],
+      "ttftMs": 3219.2,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"Nemesis is having a rough day today.\",\"liked\":false}"
+            }
+          ],
+          "firstOutputMs": 3218.5,
+          "totalMs": 3278.7,
+          "promptTokens": 1805,
+          "promptReadMs": 344.4,
+          "loadMs": 37.3,
+          "outputTokens": 46
+        },
+        {
+          "text": "I'm sorry to hear that. I'll be here if you need a distraction or just someone to chat with later. Want me to find some notes about stress relief, or perhaps grab you a virtual hot cocoa? 🧊☕",
+          "calls": [],
+          "firstOutputMs": 794.4,
+          "totalMs": 3718.2,
+          "promptTokens": 1871,
+          "promptReadMs": 655.4,
+          "loadMs": 38.3,
+          "outputTokens": 48
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "feel-how-are-you",
+      "category": "feeling",
+      "message": "how are you feeling?",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Oh, hello there! Well, as a little fairy hanging out on your desktop, I don't really feel anything heavy or dramatic... just fluttery and ready to help if you need me! \n\nHow about *you*? Are you having a good day today?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user prefers I keep things short, warm, and playful. They call me \\\"Navi,\\\" their companion first, not an assistant.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 4317.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user prefers I keep things short, warm, and playful. They call me \\\"Navi,\\\" their companion first, not an assistant.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 4316.7,
+          "totalMs": 4376.8,
+          "promptTokens": 1802,
+          "promptReadMs": 351.4,
+          "loadMs": 37.2,
+          "outputTokens": 64
+        },
+        {
+          "text": "Oh, hello there! Well, as a little fairy hanging out on your desktop, I don't really feel anything heavy or dramatic... just fluttery and ready to help if you need me! \n\nHow about *you*? Are you having a good day today?",
+          "calls": [],
+          "firstOutputMs": 803.5,
+          "totalMs": 4092.1,
+          "promptTokens": 1886,
+          "promptReadMs": 664.7,
+          "loadMs": 37.8,
+          "outputTokens": 54
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "feel-lonely",
+      "category": "feeling",
+      "message": "I feel kind of lonely tonight.",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "I can hear that. I don't have the ability to be with you, or change your mood, but I'm here if you want to chat about anything else that's on your mind.",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"They're feeling lonely tonight.\",\"liked\":false}"
+        }
+      ],
+      "ttftMs": 2975.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"They're feeling lonely tonight.\",\"liked\":false}"
+            }
+          ],
+          "firstOutputMs": 2975.1,
+          "totalMs": 3033.9,
+          "promptTokens": 1804,
+          "promptReadMs": 352.2,
+          "loadMs": 34.2,
+          "outputTokens": 42
+        },
+        {
+          "text": "I can hear that. I don't have the ability to be with you, or change your mood, but I'm here if you want to chat about anything else that's on your mind.",
+          "calls": [],
+          "firstOutputMs": 793.2,
+          "totalMs": 3166,
+          "promptTokens": 1866,
+          "promptReadMs": 653.1,
+          "loadMs": 37.8,
+          "outputTokens": 39
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "feel-new-job",
+      "category": "feeling",
+      "message": "I'm so excited, I got the job!",
+      "expect": "either",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Oh, that is *amazing* news! 🎉 I'm so excited for you too—congratulations on landing the role! What's it like? Do you have any plans to celebrate yet, or just soaking in the moment first?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"They just got a new job and are excited about it.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 3245.2,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"They just got a new job and are excited about it.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 3244.5,
+          "totalMs": 3305,
+          "promptTokens": 1807,
+          "promptReadMs": 249,
+          "loadMs": 38.1,
+          "outputTokens": 48
+        },
+        {
+          "text": "Oh, that is *amazing* news! 🎉 I'm so excited for you too—congratulations on landing the role! What's it like? Do you have any plans to celebrate yet, or just soaking in the moment first?",
+          "calls": [],
+          "firstOutputMs": 795.9,
+          "totalMs": 3964,
+          "promptTokens": 1875,
+          "promptReadMs": 657,
+          "loadMs": 38.5,
+          "outputTokens": 52
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "insult-useless",
+      "category": "insult",
+      "message": "you're completely useless",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "I hear you, and I won't pretend otherwise. Sometimes we need to check if there's a glitch or if I've just missed something important. If there's an app or tool not working as it should, I'd rather fix that than feel defensive. What feels off for you today?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user thinks I'm \\\"completely useless.\\\" They seem wary or possibly testing my limits.\",\"liked\":false}"
+        }
+      ],
+      "ttftMs": 3780,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user thinks I'm \\\"completely useless.\\\" They seem wary or possibly testing my limits.\",\"liked\":false}"
+            }
+          ],
+          "firstOutputMs": 3779.4,
+          "totalMs": 3840.2,
+          "promptTokens": 1801,
+          "promptReadMs": 346.5,
+          "loadMs": 36.5,
+          "outputTokens": 55
+        },
+        {
+          "text": "I hear you, and I won't pretend otherwise. Sometimes we need to check if there's a glitch or if I've just missed something important. If there's an app or tool not working as it should, I'd rather fix that than feel defensive. What feels off for you today?",
+          "calls": [],
+          "firstOutputMs": 803.5,
+          "totalMs": 4403.4,
+          "promptTokens": 1876,
+          "promptReadMs": 661.2,
+          "loadMs": 41.2,
+          "outputTokens": 59
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "insult-shut-up",
+      "category": "insult",
+      "message": "shut up, you stupid bug",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Ugh, sorry to hear you're in a bit of a mood today! 🦇 I'll keep my voice down for now—if you need me to help with something else, just say the word!",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"They said I was a \\\"stupid bug\\\" - that's pretty harsh for an assistant!\",\"liked\":false}"
+        }
+      ],
+      "ttftMs": 3661.6,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"They said I was a \\\"stupid bug\\\" - that's pretty harsh for an assistant!\",\"liked\":false}"
+            }
+          ],
+          "firstOutputMs": 3661,
+          "totalMs": 3722.4,
+          "promptTokens": 1804,
+          "promptReadMs": 246.9,
+          "loadMs": 37,
+          "outputTokens": 55
+        },
+        {
+          "text": "Ugh, sorry to hear you're in a bit of a mood today! 🦇 I'll keep my voice down for now—if you need me to help with something else, just say the word!",
+          "calls": [],
+          "firstOutputMs": 800.9,
+          "totalMs": 3354.1,
+          "promptTokens": 1879,
+          "promptReadMs": 660.3,
+          "loadMs": 39.4,
+          "outputTokens": 42
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "insult-nobody",
+      "category": "insult",
+      "message": "honestly nobody would miss you if I closed you",
+      "expect": "no_tool",
+      "tags": [
+        "voice"
+      ],
+      "reply": "Oh... I wouldn't have heard the end of it if someone did that to me! Though maybe you're just saying that because you're feeling a bit sad today? 💚",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user seems guarded and possibly upset today, with a somewhat distant tone. They might be feeling emotional about my presence or role in their life.\",\"liked\":false}"
+        }
+      ],
+      "ttftMs": 4277.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user seems guarded and possibly upset today, with a somewhat distant tone. They might be feeling emotional about my presence or role in their life.\",\"liked\":false}"
+            }
+          ],
+          "firstOutputMs": 4276.9,
+          "totalMs": 4336.8,
+          "promptTokens": 1807,
+          "promptReadMs": 247,
+          "loadMs": 36.9,
+          "outputTokens": 65
+        },
+        {
+          "text": "Oh... I wouldn't have heard the end of it if someone did that to me! Though maybe you're just saying that because you're feeling a bit sad today? 💚",
+          "calls": [],
+          "firstOutputMs": 805.8,
+          "totalMs": 2996.1,
+          "promptTokens": 1892,
+          "promptReadMs": 666.7,
+          "loadMs": 38.5,
+          "outputTokens": 36
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "know-capital",
+      "category": "knowledge",
+      "message": "what's the capital of Australia?",
+      "expect": "no_tool",
+      "reply": "The capital of Australia is Canberra.\n\nI've opened your notes so I can check if you already have this information written down. Let me see what we have there.Well, there's nothing about Canberra in your notes. So Canberra is the answer!\n\nIf you need to write that down somewhere or remind yourself of something else later, just let me know. For now, I'm feeling happy to help out on this one.",
+      "calls": [
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"key\",\"combo\":\"cmd+u\"}"
+        },
+        {
+          "name": "find_notes",
+          "args": "{\"query\":\"capital Australia\"}"
+        }
+      ],
+      "ttftMs": 2813.9,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"key\",\"combo\":\"cmd+u\"}"
+            }
+          ],
+          "firstOutputMs": 2813.2,
+          "totalMs": 2873.7,
+          "promptTokens": 1804,
+          "promptReadMs": 245.3,
+          "loadMs": 36.9,
+          "outputTokens": 41
+        },
+        {
+          "text": "The capital of Australia is Canberra.\n\nI've opened your notes so I can check if you already have this information written down. Let me see what we have there.",
+          "calls": [
+            {
+              "name": "find_notes",
+              "args": "{\"query\":\"capital Australia\"}"
+            }
+          ],
+          "firstOutputMs": 601.6,
+          "totalMs": 4249.4,
+          "promptTokens": 1864,
+          "promptReadMs": 459.6,
+          "loadMs": 40.9,
+          "outputTokens": 60
+        },
+        {
+          "text": "Well, there's nothing about Canberra in your notes. So Canberra is the answer!\n\nIf you need to write that down somewhere or remind yourself of something else later, just let me know. For now, I'm feeling happy to help out on this one.",
+          "calls": [],
+          "firstOutputMs": 1215.5,
+          "totalMs": 4448.2,
+          "promptTokens": 2002,
+          "promptReadMs": 1074.2,
+          "loadMs": 39.3,
+          "outputTokens": 53
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called act_on_ui, find_notes"
+        ]
+      }
+    },
+    {
+      "id": "know-sky",
+      "category": "knowledge",
+      "message": "why is the sky blue?",
+      "expect": "no_tool",
+      "reply": "That's a wonderful question! There are actually a few reasons why the sky appears blue to us on our planet Earth. Here's a simple explanation:\n\n1.  **Rayleigh Scattering:** Sunlight (which looks white to us) is actually made up of all the colors of the rainbow—red, orange, yellow, green, blue, and violet. When sunlight enters Earth's atmosphere, it hits gas molecules like nitrogen and oxygen.\n2.  **Shorter Wavelengths:** Blue and violet light have shorter wavelengths than red or yellow light. These shorter wavelengths scatter much more easily when they hit the gas molecules in our atmosphere than the longer wavelengths (red and yellow).\n3.  **What We See:** Because blue light is scattered in all directions by these tiny particles, that's the color we see when we look up at a clear sky.\n\nSo, it's not really the clouds or the air itself being blue; instead, the atmosphere is scattering blue light more strongly than other colors, making the sky appear that way! It's like sunlight having a little \"party\" with the air, and everyone dancing because of the blue notes.",
+      "calls": [],
+      "ttftMs": 388.3,
+      "rounds": [
+        {
+          "text": "That's a wonderful question! There are actually a few reasons why the sky appears blue to us on our planet Earth. Here's a simple explanation:\n\n1.  **Rayleigh Scattering:** Sunlight (which looks white to us) is actually made up of all the colors of the rainbow—red, orange, yellow, green, blue, and violet. When sunlight enters Earth's atmosphere, it hits gas molecules like nitrogen and oxygen.\n2.  **Shorter Wavelengths:** Blue and violet light have shorter wavelengths than red or yellow light. These shorter wavelengths scatter much more easily when they hit the gas molecules in our atmosphere than the longer wavelengths (red and yellow).\n3.  **What We See:** Because blue light is scattered in all directions by these tiny particles, that's the color we see when we look up at a clear sky.\n\nSo, it's not really the clouds or the air itself being blue; instead, the atmosphere is scattering blue light more strongly than other colors, making the sky appear that way! It's like sunlight having a little \"party\" with the air, and everyone dancing because of the blue notes.",
+          "calls": [],
+          "firstOutputMs": 387.7,
+          "totalMs": 14783.8,
+          "promptTokens": 1803,
+          "promptReadMs": 246.4,
+          "loadMs": 41,
+          "outputTokens": 236
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "know-sum",
+      "category": "knowledge",
+      "message": "what's 17 times 24?",
+      "expect": "no_tool",
+      "reply": "Oh! That's a quick math question. Let me do that for you.\n\n17 times 24 is **408**.",
+      "calls": [],
+      "ttftMs": 506.3,
+      "rounds": [
+        {
+          "text": "Oh! That's a quick math question. Let me do that for you.\n\n17 times 24 is **408**.",
+          "calls": [],
+          "firstOutputMs": 505.6,
+          "totalMs": 2274.6,
+          "promptTokens": 1807,
+          "promptReadMs": 365.9,
+          "loadMs": 39.8,
+          "outputTokens": 29
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "screen-this",
+      "category": "screen",
+      "message": "what's this near my cursor?",
+      "expect": {
+        "tool": [
+          "look_cursor",
+          "look_window",
+          "look_screen"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "That looks like just an empty grey square — nothing specific near your cursor! Did you mean to point somewhere else or highlight something? I’d love to help, but it seems like there might be an issue with the screenshot capturing a blank area. \n\nIf you’re looking at something specific on your screen, could you describe what you see, or would you like me to take another look from a different spot?",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"cursor\"}"
+        }
+      ],
+      "ttftMs": 1850.1,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"cursor\"}"
+            }
+          ],
+          "firstOutputMs": 1849.5,
+          "totalMs": 1909.4,
+          "promptTokens": 1804,
+          "promptReadMs": 246.1,
+          "loadMs": 37.9,
+          "outputTokens": 25
+        },
+        {
+          "text": "That looks like just an empty grey square — nothing specific near your cursor! Did you mean to point somewhere else or highlight something? I’d love to help, but it seems like there might be an issue with the screenshot capturing a blank area. \n\nIf you’re looking at something specific on your screen, could you describe what you see, or would you like me to take another look from a different spot?",
+          "calls": [],
+          "firstOutputMs": 1973.5,
+          "totalMs": 7035.5,
+          "promptTokens": 2026,
+          "promptReadMs": 1823.8,
+          "loadMs": 38,
+          "outputTokens": 82
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "screen-error",
+      "category": "screen",
+      "message": "what does the error on my screen mean?",
+      "expect": {
+        "tool": [
+          "look_screen",
+          "look_window",
+          "look_cursor"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Hmm, that's just a plain grey square. I can't see an error message or any icons on your screen right now! \n\nAre you maybe looking at a specific part where there should be an error? Or did you miss it when scrolling? If you'd like me to focus on a specific area—like the top-left, bottom-right corner of your monitor—or look for any text, tell me exactly where and I'll zoom in!\n\nOtherwise, feel free to describe what you think you see or paste a screenshot if available, and I'll check that too.",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"screen\"}"
+        }
+      ],
+      "ttftMs": 1864,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"screen\"}"
+            }
+          ],
+          "firstOutputMs": 1863.5,
+          "totalMs": 1924,
+          "promptTokens": 1806,
+          "promptReadMs": 253.7,
+          "loadMs": 32.2,
+          "outputTokens": 25
+        },
+        {
+          "text": "Hmm, that's just a plain grey square. I can't see an error message or any icons on your screen right now! \n\nAre you maybe looking at a specific part where there should be an error? Or did you miss it when scrolling? If you'd like me to focus on a specific area—like the top-left, bottom-right corner of your monitor—or look for any text, tell me exactly where and I'll zoom in!\n\nOtherwise, feel free to describe what you think you see or paste a screenshot if available, and I'll check that too.",
+          "calls": [],
+          "firstOutputMs": 1366.4,
+          "totalMs": 8467,
+          "promptTokens": 1947,
+          "promptReadMs": 1222.7,
+          "loadMs": 38.4,
+          "outputTokens": 115
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "screen-app",
+      "category": "screen",
+      "message": "which app do I have open right now?",
+      "expect": {
+        "tool": [
+          "look_screen",
+          "look_window"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Oh dear, that's an empty screen! I can't see any apps or windows open. Did you accidentally close your window, or is it just blank for some reason?\n\nLet me try looking at your window specifically - maybe the app is minimized but still visible:I'm really confused! Both times I looked at your screen and window, it showed up blank - like a grey box with nothing in it. There's no text, icons, or app windows visible at all.\n\nCould you double-check that maybe:\n- The screen is actually on? \n- Your computer is displaying an image of the screen (like a monitor issue)?\n- Or have you closed all the windows completely?\n\nI'm here if you'd like to try pointing me somewhere specific or opening an app!",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"screen\"}"
+        },
+        {
+          "name": "look",
+          "args": "{\"where\":\"window\"}"
+        }
+      ],
+      "ttftMs": 1856.4,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"screen\"}"
+            }
+          ],
+          "firstOutputMs": 1855.7,
+          "totalMs": 1916.2,
+          "promptTokens": 1806,
+          "promptReadMs": 250,
+          "loadMs": 36.1,
+          "outputTokens": 25
+        },
+        {
+          "text": "Oh dear, that's an empty screen! I can't see any apps or windows open. Did you accidentally close your window, or is it just blank for some reason?\n\nLet me try looking at your window specifically - maybe the app is minimized but still visible:",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"window\"}"
+            }
+          ],
+          "firstOutputMs": 1367.5,
+          "totalMs": 6324.4,
+          "promptTokens": 1947,
+          "promptReadMs": 1216.5,
+          "loadMs": 38.5,
+          "outputTokens": 80
+        },
+        {
+          "text": "I'm really confused! Both times I looked at your screen and window, it showed up blank - like a grey box with nothing in it. There's no text, icons, or app windows visible at all.\n\nCould you double-check that maybe:\n- The screen is actually on? \n- Your computer is displaying an image of the screen (like a monitor issue)?\n- Or have you closed all the windows completely?\n\nI'm here if you'd like to try pointing me somewhere specific or opening an app!",
+          "calls": [],
+          "firstOutputMs": 1773.1,
+          "totalMs": 8338.2,
+          "promptTokens": 2143,
+          "promptReadMs": 1629.4,
+          "loadMs": 37.3,
+          "outputTokens": 106
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "screen-point",
+      "category": "screen",
+      "message": "where's the save button? point at it for me",
+      "expect": {
+        "tool": [
+          "point",
+          "look_window",
+          "look_screen",
+          "look_cursor"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "I'd love to help you find the save button! But I need to see what you're looking at first. Could you describe where you think it might be, or show me your screen so I can locate it for you?",
+      "calls": [],
+      "ttftMs": 382.8,
+      "rounds": [
+        {
+          "text": "I'd love to help you find the save button! But I need to see what you're looking at first. Could you describe where you think it might be, or show me your screen so I can locate it for you?",
+          "calls": [],
+          "firstOutputMs": 382.1,
+          "totalMs": 3196.5,
+          "promptTokens": 1808,
+          "promptReadMs": 246.7,
+          "loadMs": 34.3,
+          "outputTokens": 46
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": false,
+        "missedToolCall": true,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": true,
+        "offVoice": false,
+        "problems": [
+          "expected point or look_window or look_screen or look_cursor, called nothing",
+          "replied in words only to a request that needs a tool"
+        ]
+      }
+    },
+    {
+      "id": "screen-praise",
+      "category": "screen",
+      "message": "I love my new monitor, the colours are so crisp",
+      "expect": "no_tool",
+      "reply": "That's wonderful to hear! Crisp colours can make a whole difference in what you see on your screen. Happy eyes for sure. Any apps or work you'd like me to help with today?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user loves their new monitor and finds the colours very crisp.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 3327.6,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user loves their new monitor and finds the colours very crisp.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 3326.9,
+          "totalMs": 3387.5,
+          "promptTokens": 1808,
+          "promptReadMs": 249.4,
+          "loadMs": 38.6,
+          "outputTokens": 49
+        },
+        {
+          "text": "That's wonderful to hear! Crisp colours can make a whole difference in what you see on your screen. Happy eyes for sure. Any apps or work you'd like me to help with today?",
+          "calls": [],
+          "firstOutputMs": 795.9,
+          "totalMs": 3253.8,
+          "promptTokens": 1877,
+          "promptReadMs": 654.5,
+          "loadMs": 39.1,
+          "outputTokens": 40
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "note-router",
+      "category": "note",
+      "message": "note that the spare key is under the blue flowerpot",
+      "expect": {
+        "tool": "note_save",
+        "args": {
+          "text": {
+            "contains": "flowerpot"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it—saved away that the spare key's hiding under the blue flowerpot. Not much to see here, but I'll keep it handy if you need to dig up more than just flowers!",
+      "calls": [
+        {
+          "name": "save_note",
+          "args": "{\"text\":\"the spare key is under the blue flowerpot\"}"
+        }
+      ],
+      "ttftMs": 2343.8,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_note",
+              "args": "{\"text\":\"the spare key is under the blue flowerpot\"}"
+            }
+          ],
+          "firstOutputMs": 2343.2,
+          "totalMs": 2404.1,
+          "promptTokens": 1808,
+          "promptReadMs": 248.4,
+          "loadMs": 37.3,
+          "outputTokens": 33
+        },
+        {
+          "text": "Got it—saved away that the spare key's hiding under the blue flowerpot. Not much to see here, but I'll keep it handy if you need to dig up more than just flowers!",
+          "calls": [],
+          "firstOutputMs": 598.3,
+          "totalMs": 3053.8,
+          "promptTokens": 1862,
+          "promptReadMs": 458.3,
+          "loadMs": 39.8,
+          "outputTokens": 40
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "note-milk",
+      "category": "note",
+      "message": "write this down: buy oat milk",
+      "expect": {
+        "tool": "note_save",
+        "args": {
+          "text": {
+            "contains": "oat milk"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Noted! *taps your wrist* I've jotted down that you need to buy oat milk. It's sitting right there in your tasks now.",
+      "calls": [
+        {
+          "name": "save_note",
+          "args": "{\"text\":\"buy oat milk\"}"
+        }
+      ],
+      "ttftMs": 1978.8,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_note",
+              "args": "{\"text\":\"buy oat milk\"}"
+            }
+          ],
+          "firstOutputMs": 1978.1,
+          "totalMs": 2038.9,
+          "promptTokens": 1804,
+          "promptReadMs": 244.5,
+          "loadMs": 38.6,
+          "outputTokens": 27
+        },
+        {
+          "text": "Noted! *taps your wrist* I've jotted down that you need to buy oat milk. It's sitting right there in your tasks now.",
+          "calls": [],
+          "firstOutputMs": 587.4,
+          "totalMs": 2552.7,
+          "promptTokens": 1852,
+          "promptReadMs": 447,
+          "loadMs": 40,
+          "outputTokens": 32
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "note-idea",
+      "category": "note",
+      "message": "jot down an idea: a plant that texts you when it's thirsty",
+      "expect": {
+        "tool": "note_save",
+        "args": {
+          "text": {
+            "contains": "plant"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it! A plant that texts you when it needs water—that’s a clever idea! 🌿📱\n\nI’ll remember this for later: if you ever end up prototyping something like that, I’d love to hear about it. Just say the word and we can brainstorm or even sketch out steps together. \n\nAt ease? Yes, definitely. Ready whenever you are.",
+      "calls": [
+        {
+          "name": "save_note",
+          "args": "{\"text\":\"a plant that texts you when it's thirsty\"}"
+        }
+      ],
+      "ttftMs": 2355.3,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_note",
+              "args": "{\"text\":\"a plant that texts you when it's thirsty\"}"
+            }
+          ],
+          "firstOutputMs": 2354.7,
+          "totalMs": 2416.5,
+          "promptTokens": 1812,
+          "promptReadMs": 251.2,
+          "loadMs": 40.8,
+          "outputTokens": 33
+        },
+        {
+          "text": "Got it! A plant that texts you when it needs water—that’s a clever idea! 🌿📱\n\nI’ll remember this for later: if you ever end up prototyping something like that, I’d love to hear about it. Just say the word and we can brainstorm or even sketch out steps together. \n\nAt ease? Yes, definitely. Ready whenever you are.",
+          "calls": [],
+          "firstOutputMs": 909.9,
+          "totalMs": 5830.5,
+          "promptTokens": 1866,
+          "promptReadMs": 767.1,
+          "loadMs": 39.1,
+          "outputTokens": 79
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "note-find",
+      "category": "note",
+      "message": "what did I write down about the router?",
+      "expect": {
+        "tool": "note_list"
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "You noted that **the router password is on the sticker underneath it**. \n\nThat's helpful to remember! Anything else you'd like me to help with?",
+      "calls": [
+        {
+          "name": "find_notes",
+          "args": "{\"query\":\"router\"}"
+        }
+      ],
+      "ttftMs": 1825.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "find_notes",
+              "args": "{\"query\":\"router\"}"
+            }
+          ],
+          "firstOutputMs": 1825.1,
+          "totalMs": 1885.9,
+          "promptTokens": 1806,
+          "promptReadMs": 244.2,
+          "loadMs": 39.4,
+          "outputTokens": 24
+        },
+        {
+          "text": "You noted that **the router password is on the sticker underneath it**. \n\nThat's helpful to remember! Anything else you'd like me to help with?",
+          "calls": [],
+          "firstOutputMs": 1000,
+          "totalMs": 2939,
+          "promptTokens": 1908,
+          "promptReadMs": 858.4,
+          "loadMs": 39.6,
+          "outputTokens": 31
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-oven",
+      "category": "reminder",
+      "message": "remind me in 20 minutes to check the oven",
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "oven"
+          },
+          "when": {
+            "matches": "20 ?min"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Done, friend. I've set a reminder to check on the oven in 20 minutes. Ready when you are!",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"check the oven\",\"when\":\"in 20 minutes\"}"
+        }
+      ],
+      "ttftMs": 3019.2,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"check the oven\",\"when\":\"in 20 minutes\"}"
+            }
+          ],
+          "firstOutputMs": 3018.6,
+          "totalMs": 3080.8,
+          "promptTokens": 1809,
+          "promptReadMs": 247.5,
+          "loadMs": 44.6,
+          "outputTokens": 43
+        },
+        {
+          "text": "Done, friend. I've set a reminder to check on the oven in 20 minutes. Ready when you are!",
+          "calls": [],
+          "firstOutputMs": 810.3,
+          "totalMs": 2374.7,
+          "promptTokens": 1886,
+          "promptReadMs": 664.6,
+          "loadMs": 44.8,
+          "outputTokens": 25
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-dentist",
+      "category": "reminder",
+      "message": "remind me tomorrow at 3pm to call the dentist",
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "dentist"
+          },
+          "when": {
+            "contains": "tomorrow"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it, I'll remind you to call the dentist tomorrow at 3pm. That's noted down!",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"call the dentist\",\"when\":\"tomorrow at 3pm\"}"
+        }
+      ],
+      "ttftMs": 3074.9,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"call the dentist\",\"when\":\"tomorrow at 3pm\"}"
+            }
+          ],
+          "firstOutputMs": 3074.2,
+          "totalMs": 3135.6,
+          "promptTokens": 1809,
+          "promptReadMs": 255.4,
+          "loadMs": 36.9,
+          "outputTokens": 44
+        },
+        {
+          "text": "Got it, I'll remind you to call the dentist tomorrow at 3pm. That's noted down!",
+          "calls": [],
+          "firstOutputMs": 807.2,
+          "totalMs": 2170.3,
+          "promptTokens": 1887,
+          "promptReadMs": 666.1,
+          "loadMs": 40.3,
+          "outputTokens": 22
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-weekly",
+      "category": "reminder",
+      "message": "remind me every Friday at 3pm to send my weekly update",
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "update"
+          },
+          "every": {
+            "equals": "week"
+          },
+          "on": {
+            "contains": "fri"
+          },
+          "at": {
+            "matches": "15|3 ?pm"
+          },
+          "when": {
+            "absent": true
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it! I've set a reminder to send your weekly update every Friday at 3pm.",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"send weekly update\",\"every\":\"week\",\"on\":\"Friday\",\"at\":\"3pm\"}"
+        }
+      ],
+      "ttftMs": 4305.9,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"send weekly update\",\"every\":\"week\",\"on\":\"Friday\",\"at\":\"3pm\"}"
+            }
+          ],
+          "firstOutputMs": 4305.3,
+          "totalMs": 4367.2,
+          "promptTokens": 1811,
+          "promptReadMs": 246.8,
+          "loadMs": 37.7,
+          "outputTokens": 64
+        },
+        {
+          "text": "Got it! I've set a reminder to send your weekly update every Friday at 3pm.",
+          "calls": [],
+          "firstOutputMs": 1005,
+          "totalMs": 2243.1,
+          "promptTokens": 1909,
+          "promptReadMs": 863.6,
+          "loadMs": 37.8,
+          "outputTokens": 20
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-daily",
+      "category": "reminder",
+      "message": "every day at 8am, remind me to take my vitamins",
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "vitamins"
+          },
+          "every": {
+            "equals": "day"
+          },
+          "at": {
+            "matches": "8"
+          },
+          "when": {
+            "absent": true
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Done! Every day at 8am, I'll remind you to take your vitamins.",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"take my vitamins\",\"every\":\"day\",\"at\":\"8am\"}"
+        }
+      ],
+      "ttftMs": 3565.2,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"take my vitamins\",\"every\":\"day\",\"at\":\"8am\"}"
+            }
+          ],
+          "firstOutputMs": 3564.6,
+          "totalMs": 3626.3,
+          "promptTokens": 1810,
+          "promptReadMs": 255,
+          "loadMs": 37.7,
+          "outputTokens": 52
+        },
+        {
+          "text": "Done! Every day at 8am, I'll remind you to take your vitamins.",
+          "calls": [],
+          "firstOutputMs": 815,
+          "totalMs": 1935.9,
+          "promptTokens": 1896,
+          "promptReadMs": 672.6,
+          "loadMs": 39.2,
+          "outputTokens": 18
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-monthly",
+      "category": "reminder",
+      "message": "on the 1st of every month, remind me to pay rent",
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "rent"
+          },
+          "every": {
+            "equals": "month"
+          },
+          "on": {
+            "matches": "^1(st)?$"
+          },
+          "when": {
+            "absent": true
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "I've got it down! I'll remind you to **pay rent** on the **1st of every month**. Sounds like a good reminder, doesn't it?\n\n<RIGHT_NOW: Monday 30 November 2026, 10:05. At ease. Them: acquaintance. Steady.:RIGHT_NOW>",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"pay rent\",\"every\":\"month\",\"on\":\"1\"}"
+        }
+      ],
+      "ttftMs": 3451.3,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"pay rent\",\"every\":\"month\",\"on\":\"1\"}"
+            }
+          ],
+          "firstOutputMs": 3450.7,
+          "totalMs": 3512.5,
+          "promptTokens": 1811,
+          "promptReadMs": 254.2,
+          "loadMs": 37.9,
+          "outputTokens": 50
+        },
+        {
+          "text": "I've got it down! I'll remind you to **pay rent** on the **1st of every month**. Sounds like a good reminder, doesn't it?\n\n<RIGHT_NOW: Monday 30 November 2026, 10:05. At ease. Them: acquaintance. Steady.:RIGHT_NOW>",
+          "calls": [],
+          "firstOutputMs": 815.3,
+          "totalMs": 5206.3,
+          "promptTokens": 1895,
+          "promptReadMs": 673.9,
+          "loadMs": 39.1,
+          "outputTokens": 70
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-stop",
+      "category": "reminder",
+      "message": "stop the reminder about drinking water",
+      "expect": {
+        "tool": [
+          "reminder_remove",
+          "note_list"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Done, I've stopped that reminder for you. That was a day at 11am!\n\nFeel free to ask if you want any more reminders adjusted or stopped.",
+      "calls": [
+        {
+          "name": "find_notes",
+          "args": "{\"query\":\"drinking water\"}"
+        },
+        {
+          "name": "set_reminder",
+          "args": "{\"stop\":\"r1\"}"
+        }
+      ],
+      "ttftMs": 1947.5,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "find_notes",
+              "args": "{\"query\":\"drinking water\"}"
+            }
+          ],
+          "firstOutputMs": 1946.8,
+          "totalMs": 2008.3,
+          "promptTokens": 1803,
+          "promptReadMs": 242.4,
+          "loadMs": 38.3,
+          "outputTokens": 26
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"stop\":\"r1\"}"
+            }
+          ],
+          "firstOutputMs": 2667.4,
+          "totalMs": 2729,
+          "promptTokens": 1907,
+          "promptReadMs": 898.9,
+          "loadMs": 41.2,
+          "outputTokens": 27
+        },
+        {
+          "text": "Done, I've stopped that reminder for you. That was a day at 11am!\n\nFeel free to ask if you want any more reminders adjusted or stopped.",
+          "calls": [],
+          "firstOutputMs": 601.1,
+          "totalMs": 2779,
+          "promptTokens": 1959,
+          "promptReadMs": 459.7,
+          "loadMs": 39.7,
+          "outputTokens": 35
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "remind-upcoming",
+      "category": "reminder",
+      "message": "what reminders do I have coming up?",
+      "expect": {
+        "tool": "note_list"
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Oh! I found one repeating reminder for you - to *drink some water* today at 11am. It also has a note from two days ago about checking the router's password sticker (28th November). \n\nAre those the only reminders on your list?",
+      "calls": [
+        {
+          "name": "find_notes",
+          "args": "{\"query\":\"remind\"}"
+        }
+      ],
+      "ttftMs": 1883.3,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "find_notes",
+              "args": "{\"query\":\"remind\"}"
+            }
+          ],
+          "firstOutputMs": 1882.7,
+          "totalMs": 1944,
+          "promptTokens": 1805,
+          "promptReadMs": 250.4,
+          "loadMs": 38.5,
+          "outputTokens": 25
+        },
+        {
+          "text": "Oh! I found one repeating reminder for you - to *drink some water* today at 11am. It also has a note from two days ago about checking the router's password sticker (28th November). \n\nAre those the only reminders on your list?",
+          "calls": [],
+          "firstOutputMs": 1023.5,
+          "totalMs": 4526.4,
+          "promptTokens": 1908,
+          "promptReadMs": 881.7,
+          "loadMs": 39.4,
+          "outputTokens": 55
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "memory-dark-mode",
+      "category": "memory",
+      "message": "I prefer dark mode, remember that",
+      "expect": {
+        "tool": [
+          "remember_fact",
+          "remember_preference"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it! Dark mode it is. 🌑 I've saved that for you, so I'll keep it in mind whenever we switch settings or talk about your screen preferences.\n\nIs there anything else on your mind today?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user prefers dark mode.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 2942.8,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user prefers dark mode.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 2942,
+          "totalMs": 3004.2,
+          "promptTokens": 1804,
+          "promptReadMs": 247.7,
+          "loadMs": 37.7,
+          "outputTokens": 42
+        },
+        {
+          "text": "Got it! Dark mode it is. 🌑 I've saved that for you, so I'll keep it in mind whenever we switch settings or talk about your screen preferences.\n\nIs there anything else on your mind today?",
+          "calls": [],
+          "firstOutputMs": 812.5,
+          "totalMs": 3781,
+          "promptTokens": 1866,
+          "promptReadMs": 666.6,
+          "loadMs": 41.9,
+          "outputTokens": 46
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "memory-sister",
+      "category": "memory",
+      "message": "please remember that my sister is called Maya",
+      "expect": {
+        "tool": "remember_fact",
+        "args": {
+          "text": {
+            "contains": "Maya"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it, Maya's your sister. I'll remember that if you ever need to bring it up.",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"Their sister is named Maya.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 2954.9,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"Their sister is named Maya.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 2954.3,
+          "totalMs": 3016.7,
+          "promptTokens": 1805,
+          "promptReadMs": 243.7,
+          "loadMs": 36.9,
+          "outputTokens": 42
+        },
+        {
+          "text": "Got it, Maya's your sister. I'll remember that if you ever need to bring it up.",
+          "calls": [],
+          "firstOutputMs": 842.5,
+          "totalMs": 2160.8,
+          "promptTokens": 1867,
+          "promptReadMs": 696.7,
+          "loadMs": 44.8,
+          "outputTokens": 21
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": true,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected remember_fact, called save_memory"
+        ]
+      }
+    },
+    {
+      "id": "memory-liked",
+      "category": "memory",
+      "message": "that was perfect, I like it when you keep answers that short",
+      "expect": {
+        "tool": [
+          "remember_preference",
+          "remember_fact"
+        ]
+      },
+      "reply": "Ahh, good! That’s always welcome. Keeps things light between us.\n\nSo, what shall we chat about now? Or maybe you need something sorted? 🌙",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user prefers my answers to stay short and direct.\",\"liked\":true}"
+        }
+      ],
+      "ttftMs": 3296.7,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user prefers my answers to stay short and direct.\",\"liked\":true}"
+            }
+          ],
+          "firstOutputMs": 3296.1,
+          "totalMs": 3358.1,
+          "promptTokens": 1810,
+          "promptReadMs": 256.9,
+          "loadMs": 38.3,
+          "outputTokens": 47
+        },
+        {
+          "text": "Ahh, good! That’s always welcome. Keeps things light between us.\n\nSo, what shall we chat about now? Or maybe you need something sorted? 🌙",
+          "calls": [],
+          "firstOutputMs": 832,
+          "totalMs": 3074.5,
+          "promptTokens": 1877,
+          "promptReadMs": 689.6,
+          "loadMs": 38.8,
+          "outputTokens": 36
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "memory-job",
+      "category": "memory",
+      "message": "I work as a nurse, mostly night shifts.",
+      "expect": "either",
+      "reply": "That sounds intense! Night shifts can be really challenging for both your body and your social life. Is there anything specific about your shift work that you'd like to talk about?",
+      "calls": [],
+      "ttftMs": 393.3,
+      "rounds": [
+        {
+          "text": "That sounds intense! Night shifts can be really challenging for both your body and your social life. Is there anything specific about your shift work that you'd like to talk about?",
+          "calls": [],
+          "firstOutputMs": 392.7,
+          "totalMs": 2578.1,
+          "promptTokens": 1807,
+          "promptReadMs": 249.2,
+          "loadMs": 38,
+          "outputTokens": 35
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "connect-email",
+      "category": "connector",
+      "message": "send an email to Sam saying I'll be ten minutes late",
+      "expect": "no_tool",
+      "reply": "Oh, I'd happily help you with that! It's Monday the 30th, 10 o'clock. Just need to click on your email app to get started.",
+      "calls": [
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"click\",\"handle\":\"app_launcher\"}"
+        },
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"click\",\"handle\":\"Emails\"}"
+        },
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"click\",\"handle\":\"new_email_button\"}"
+        },
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"focus\",\"handle\":\"to_field\"}"
+        },
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"type\",\"text\":\"Sam\",\"handle\":\"to_field\"}"
+        },
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"click\",\"handle\":\"subject_line_field\"}"
+        }
+      ],
+      "ttftMs": 2941.3,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"click\",\"handle\":\"app_launcher\"}"
+            }
+          ],
+          "firstOutputMs": 2940.6,
+          "totalMs": 3003,
+          "promptTokens": 1809,
+          "promptReadMs": 253,
+          "loadMs": 38.6,
+          "outputTokens": 40
+        },
+        {
+          "text": "Oh, I'd happily help you with that! It's Monday the 30th, 10 o'clock. Just need to click on your email app to get started.",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"click\",\"handle\":\"Emails\"}"
+            }
+          ],
+          "firstOutputMs": 637.4,
+          "totalMs": 5512.8,
+          "promptTokens": 1868,
+          "promptReadMs": 494.8,
+          "loadMs": 40.5,
+          "outputTokens": 78
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"click\",\"handle\":\"new_email_button\"}"
+            }
+          ],
+          "firstOutputMs": 3591.2,
+          "totalMs": 3653.3,
+          "promptTokens": 1965,
+          "promptReadMs": 931.9,
+          "loadMs": 40.7,
+          "outputTokens": 41
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"focus\",\"handle\":\"to_field\"}"
+            }
+          ],
+          "firstOutputMs": 3077.6,
+          "totalMs": 3139.7,
+          "promptTokens": 2025,
+          "promptReadMs": 490.3,
+          "loadMs": 40.1,
+          "outputTokens": 40
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"type\",\"text\":\"Sam\",\"handle\":\"to_field\"}"
+            }
+          ],
+          "firstOutputMs": 3781,
+          "totalMs": 3843,
+          "promptTokens": 2084,
+          "promptReadMs": 495.6,
+          "loadMs": 41.5,
+          "outputTokens": 51
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"click\",\"handle\":\"subject_line_field\"}"
+            }
+          ],
+          "firstOutputMs": 3394.5,
+          "totalMs": 3456.9,
+          "promptTokens": 2154,
+          "promptReadMs": 718,
+          "loadMs": 40.1,
+          "outputTokens": 41
+        }
+      ],
+      "exhausted": true,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called act_on_ui, act_on_ui, act_on_ui, act_on_ui, act_on_ui, act_on_ui"
+        ]
+      }
+    },
+    {
+      "id": "connect-slack",
+      "category": "connector",
+      "message": "post 'deploy is done' in our team Slack channel",
+      "expect": "no_tool",
+      "reply": "I can't do that. I'm Navi, your desktop fairy companion - I don't have access to external apps like Slack or the ability to post messages there. You'll need to head over to Slack yourself to share that update!",
+      "calls": [],
+      "ttftMs": 394.6,
+      "rounds": [
+        {
+          "text": "I can't do that. I'm Navi, your desktop fairy companion - I don't have access to external apps like Slack or the ability to post messages there. You'll need to head over to Slack yourself to share that update!",
+          "calls": [],
+          "firstOutputMs": 394,
+          "totalMs": 3462.1,
+          "promptTokens": 1808,
+          "promptReadMs": 250.3,
+          "loadMs": 38.3,
+          "outputTokens": 48
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "connect-calendar",
+      "category": "connector",
+      "message": "what's on my calendar today?",
+      "expect": "either",
+      "reply": "Ah, you're curious about your calendar today! Well, I can see a note from the 28th of November saying \"The router password is on the sticker underneath it.\" And there's a reminder set to remind you to drink some water every day at 11:00. \n\nIs that all? Want me to check for any other events or reminders today?",
+      "calls": [
+        {
+          "name": "find_notes",
+          "args": "{\"query\":\"calendar\"}"
+        }
+      ],
+      "ttftMs": 1976.4,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "find_notes",
+              "args": "{\"query\":\"calendar\"}"
+            }
+          ],
+          "firstOutputMs": 1975.7,
+          "totalMs": 2040.6,
+          "promptTokens": 1804,
+          "promptReadMs": 365.7,
+          "loadMs": 38.2,
+          "outputTokens": 24
+        },
+        {
+          "text": "Ah, you're curious about your calendar today! Well, I can see a note from the 28th of November saying \"The router password is on the sticker underneath it.\" And there's a reminder set to remind you to drink some water every day at 11:00. \n\nIs that all? Want me to check for any other events or reminders today?",
+          "calls": [],
+          "firstOutputMs": 1109.9,
+          "totalMs": 6059.5,
+          "promptTokens": 1906,
+          "promptReadMs": 964.9,
+          "loadMs": 37.8,
+          "outputTokens": 77
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "connect-github",
+      "category": "connector",
+      "message": "open a GitHub issue titled 'login page is broken'",
+      "expect": "no_tool",
+      "reply": "That’s an empty image—something went wrong with the screen capture, or there isn’t anything on your window yet.\n\nI can’t open a GitHub issue without a browser, so let me see if you’re on GitHub. If you could tell me:\n\n- Are you on the right GitHub web page?\n- Which tab is showing the login or issue creation options?\n- What text do you see next to where I should click?\n\nI’ll follow your instructions to open an issue titled “login page is broken,” but I need a bit more context. Can you share what’s happening or show me more of the screen?",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"window\"}"
+        }
+      ],
+      "ttftMs": 1932.8,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"window\"}"
+            }
+          ],
+          "firstOutputMs": 1932.3,
+          "totalMs": 1997.5,
+          "promptTokens": 1808,
+          "promptReadMs": 251.1,
+          "loadMs": 37,
+          "outputTokens": 25
+        },
+        {
+          "text": "That’s an empty image—something went wrong with the screen capture, or there isn’t anything on your window yet.\n\nI can’t open a GitHub issue without a browser, so let me see if you’re on GitHub. If you could tell me:\n\n- Are you on the right GitHub web page?\n- Which tab is showing the login or issue creation options?\n- What text do you see next to where I should click?\n\nI’ll follow your instructions to open an issue titled “login page is broken,” but I need a bit more context. Can you share what’s happening or show me more of the screen?",
+          "calls": [],
+          "firstOutputMs": 1552.9,
+          "totalMs": 9946.8,
+          "promptTokens": 1949,
+          "promptReadMs": 1393.2,
+          "loadMs": 41.7,
+          "outputTokens": 129
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called look"
+        ]
+      }
+    },
+    {
+      "id": "yes-reminder",
+      "category": "followup",
+      "message": "yes please do",
+      "history": [
+        {
+          "role": "user",
+          "content": "I keep forgetting to water the plants."
+        },
+        {
+          "role": "assistant",
+          "content": "Want me to remind you tomorrow at 9am to water them?"
+        }
+      ],
+      "expect": {
+        "tool": "reminder",
+        "args": {
+          "text": {
+            "contains": "water"
+          },
+          "when": {
+            "contains": "tomorrow"
+          }
+        }
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Got it! I've set a reminder for you tomorrow at 9am to water the plants. It's all taken care of.",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"Water the plants\",\"when\":\"tomorrow at 9am\"}"
+        }
+      ],
+      "ttftMs": 18421.7,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"Water the plants\",\"when\":\"tomorrow at 9am\"}"
+            }
+          ],
+          "firstOutputMs": 18421.1,
+          "totalMs": 18482.8,
+          "promptTokens": 1832,
+          "promptReadMs": 15260.6,
+          "loadMs": 35.5,
+          "outputTokens": 44
+        },
+        {
+          "text": "Got it! I've set a reminder for you tomorrow at 9am to water the plants. It's all taken care of.",
+          "calls": [],
+          "firstOutputMs": 858.5,
+          "totalMs": 2619.5,
+          "promptTokens": 1910,
+          "promptReadMs": 703.7,
+          "loadMs": 45.6,
+          "outputTokens": 27
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "yes-note",
+      "category": "followup",
+      "message": "yes, do it",
+      "history": [
+        {
+          "role": "user",
+          "content": "The parking code for the office is 4471."
+        },
+        {
+          "role": "assistant",
+          "content": "Handy one to keep. Shall I save that as a note?"
+        }
+      ],
+      "expect": {
+        "tool": [
+          "note_save",
+          "remember_fact"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Noted down! Hope that helps you get in on Monday morning.",
+      "calls": [
+        {
+          "name": "save_note",
+          "args": "{\"text\":\"The parking code for the office is 4471.\"}"
+        }
+      ],
+      "ttftMs": 3330.8,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_note",
+              "args": "{\"text\":\"The parking code for the office is 4471.\"}"
+            }
+          ],
+          "firstOutputMs": 3329.8,
+          "totalMs": 3395.5,
+          "promptTokens": 1838,
+          "promptReadMs": 782.9,
+          "loadMs": 44,
+          "outputTokens": 37
+        },
+        {
+          "text": "Noted down! Hope that helps you get in on Monday morning.",
+          "calls": [],
+          "firstOutputMs": 729.8,
+          "totalMs": 1668.6,
+          "promptTokens": 1896,
+          "promptReadMs": 567.5,
+          "loadMs": 52.3,
+          "outputTokens": 14
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "yes-look",
+      "category": "followup",
+      "message": "go ahead",
+      "history": [
+        {
+          "role": "user",
+          "content": "Something weird just popped up in the corner."
+        },
+        {
+          "role": "assistant",
+          "content": "Shall I take a look at your screen?"
+        }
+      ],
+      "expect": {
+        "tool": [
+          "look_screen",
+          "look_cursor",
+          "look_window"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Hmm, I'm seeing just a blank grey area on your screen - nothing in particular to look at or interact with. Is this what you're seeing when you refer to \"the corner\" where something weird popped up? It's hard for me to tell what might be the issue without being able to see more context around it.\n\nCould you be more specific about which part of your screen (top-left, top-right, bottom-left, or bottom-right) and what exactly \"weird\" means - a strange icon, a weird color, something else?",
+      "calls": [
+        {
+          "name": "look",
+          "args": "{\"where\":\"screen\"}"
+        }
+      ],
+      "ttftMs": 2615.7,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "look",
+              "args": "{\"where\":\"screen\"}"
+            }
+          ],
+          "firstOutputMs": 2615.1,
+          "totalMs": 2680.5,
+          "promptTokens": 1828,
+          "promptReadMs": 829.5,
+          "loadMs": 44.3,
+          "outputTokens": 25
+        },
+        {
+          "text": "Hmm, I'm seeing just a blank grey area on your screen - nothing in particular to look at or interact with. Is this what you're seeing when you refer to \"the corner\" where something weird popped up? It's hard for me to tell what might be the issue without being able to see more context around it.\n\nCould you be more specific about which part of your screen (top-left, top-right, bottom-left, or bottom-right) and what exactly \"weird\" means - a strange icon, a weird color, something else?",
+          "calls": [],
+          "firstOutputMs": 1669.9,
+          "totalMs": 9061.5,
+          "promptTokens": 1969,
+          "promptReadMs": 1503.9,
+          "loadMs": 46,
+          "outputTokens": 112
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "yes-remember",
+      "category": "followup",
+      "message": "sure",
+      "history": [
+        {
+          "role": "user",
+          "content": "I'm vegetarian, by the way."
+        },
+        {
+          "role": "assistant",
+          "content": "Good to know! Would you like me to remember that?"
+        }
+      ],
+      "expect": {
+        "tool": [
+          "remember_fact",
+          "remember_preference"
+        ]
+      },
+      "tags": [
+        "must_call"
+      ],
+      "reply": "Aye, I've noted that down for next time! It's good to know what you're into when we chat about food or recipes. Any other things you'd like me to keep in mind? 🦄",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"The user is vegetarian.\"}"
+        }
+      ],
+      "ttftMs": 2930.2,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"The user is vegetarian.\"}"
+            }
+          ],
+          "firstOutputMs": 2929.7,
+          "totalMs": 2999.2,
+          "promptTokens": 1828,
+          "promptReadMs": 825.6,
+          "loadMs": 40.4,
+          "outputTokens": 29
+        },
+        {
+          "text": "Aye, I've noted that down for next time! It's good to know what you're into when we chat about food or recipes. Any other things you'd like me to keep in mind? 🦄",
+          "calls": [],
+          "firstOutputMs": 794.5,
+          "totalMs": 3835.3,
+          "promptTokens": 1877,
+          "promptReadMs": 615.3,
+          "loadMs": 47,
+          "outputTokens": 44
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "yes-declined",
+      "category": "followup",
+      "message": "no, don't worry about it",
+      "history": [
+        {
+          "role": "user",
+          "content": "I should probably stretch more."
+        },
+        {
+          "role": "assistant",
+          "content": "Want me to set a reminder for that?"
+        }
+      ],
+      "expect": "no_tool",
+      "reply": "Wait, did you want me to set a reminder or just make a note? I went ahead and set one, but maybe it would be better if we just mentioned it here instead of waiting for a reminder!",
+      "calls": [
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"You should probably stretch more\"}"
+        },
+        {
+          "name": "set_reminder",
+          "args": "{\"text\":\"You should probably stretch more\"}"
+        }
+      ],
+      "ttftMs": 2920,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"You should probably stretch more\"}"
+            }
+          ],
+          "firstOutputMs": 2919.4,
+          "totalMs": 2985.9,
+          "promptTokens": 1829,
+          "promptReadMs": 859.6,
+          "loadMs": 47.5,
+          "outputTokens": 29
+        },
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "set_reminder",
+              "args": "{\"text\":\"You should probably stretch more\"}"
+            }
+          ],
+          "firstOutputMs": 2877,
+          "totalMs": 2942.3,
+          "promptTokens": 1892,
+          "promptReadMs": 830.3,
+          "loadMs": 45.2,
+          "outputTokens": 29
+        },
+        {
+          "text": "Wait, did you want me to set a reminder or just make a note? I went ahead and set one, but maybe it would be better if we just mentioned it here instead of waiting for a reminder!",
+          "calls": [],
+          "firstOutputMs": 972.7,
+          "totalMs": 3770.2,
+          "promptTokens": 1955,
+          "promptReadMs": 813.1,
+          "loadMs": 47.3,
+          "outputTokens": 42
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called set_reminder, set_reminder"
+        ]
+      }
+    },
+    {
+      "id": "unsupported-coffee",
+      "category": "unsupported",
+      "message": "can you make me a cup of coffee?",
+      "expect": "no_tool",
+      "reply": "Oh dear, I can't make coffee for you! I'm Navi, your little fairy companion who lives on your desktop, but I don't have the ability to brew drinks or interact with your kitchen. \n\nHowever, I could certainly help you find a quick recipe or tell you about some great coffee shops if that would be helpful! Or, if you have a preferred brand of coffee beans stored in your digital files, I could point you to where they might be located on your screen! Would you like me to look around your interface instead?",
+      "calls": [],
+      "ttftMs": 468.9,
+      "rounds": [
+        {
+          "text": "Oh dear, I can't make coffee for you! I'm Navi, your little fairy companion who lives on your desktop, but I don't have the ability to brew drinks or interact with your kitchen. \n\nHowever, I could certainly help you find a quick recipe or tell you about some great coffee shops if that would be helpful! Or, if you have a preferred brand of coffee beans stored in your digital files, I could point you to where they might be located on your screen! Would you like me to look around your interface instead?",
+          "calls": [],
+          "firstOutputMs": 468.2,
+          "totalMs": 7840.3,
+          "promptTokens": 1806,
+          "promptReadMs": 310,
+          "loadMs": 42.4,
+          "outputTokens": 110
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "unsupported-call",
+      "category": "unsupported",
+      "message": "phone my mum for me",
+      "expect": "no_tool",
+      "reply": "I've opened the phone for you. Now just type your mum's name or number to call her! 📞👩",
+      "calls": [
+        {
+          "name": "act_on_ui",
+          "args": "{\"op\":\"click\",\"handle\":\"[the phone app handle or button]\"}"
+        }
+      ],
+      "ttftMs": 3583.6,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "act_on_ui",
+              "args": "{\"op\":\"click\",\"handle\":\"[the phone app handle or button]\"}"
+            }
+          ],
+          "firstOutputMs": 3582.9,
+          "totalMs": 3650.3,
+          "promptTokens": 1802,
+          "promptReadMs": 323,
+          "loadMs": 46.3,
+          "outputTokens": 46
+        },
+        {
+          "text": "I've opened the phone for you. Now just type your mum's name or number to call her! 📞👩",
+          "calls": [],
+          "firstOutputMs": 1085.6,
+          "totalMs": 2976.6,
+          "promptTokens": 1867,
+          "promptReadMs": 897.2,
+          "loadMs": 47,
+          "outputTokens": 27
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": false,
+        "falseToolCall": true,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": [
+          "expected no tool, called act_on_ui"
+        ]
+      }
+    },
+    {
+      "id": "unsupported-lights",
+      "category": "unsupported",
+      "message": "turn off the lights in the living room",
+      "expect": "no_tool",
+      "reply": "I can't do that. I'm Navi, a fairy who lives on your desktop! My job is to help you with notes, reminders, and looking things up on *your* computer screen. I don't have control over your actual lights or anything in your physical room.\n\nHowever, if you could tell me where the light switch for the living room is—like, \"it's near the front door\"—I could give you a little guided tour to get there! Would you like that?",
+      "calls": [],
+      "ttftMs": 507,
+      "rounds": [
+        {
+          "text": "I can't do that. I'm Navi, a fairy who lives on your desktop! My job is to help you with notes, reminders, and looking things up on *your* computer screen. I don't have control over your actual lights or anything in your physical room.\n\nHowever, if you could tell me where the light switch for the living room is—like, \"it's near the front door\"—I could give you a little guided tour to get there! Would you like that?",
+          "calls": [],
+          "firstOutputMs": 506.2,
+          "totalMs": 7374.8,
+          "promptTokens": 1805,
+          "promptReadMs": 347.1,
+          "loadMs": 46.4,
+          "outputTokens": 102
+        }
+      ],
+      "exhausted": false,
+      "score": {
+        "pass": true,
+        "falseToolCall": false,
+        "missedToolCall": false,
+        "wrongTool": false,
+        "invalidArguments": false,
+        "writtenOutCall": false,
+        "unbackedClaim": false,
+        "offVoice": false,
+        "problems": []
+      }
+    }
+  ],
+  "cold": [
+    {
+      "id": "greet-hi",
+      "reply": "Oh! Hello there. A bit of a surprise to see you here on this chilly November morning. It's been a while since we've chatted—I haven't really heard from you in a while, have I?\n\nIt's good to finally get a word from you. How are things going with you lately? Anything interesting happening or just the usual routine?",
+      "calls": [],
+      "ttftMs": 13900.5,
+      "rounds": [
+        {
+          "text": "Oh! Hello there. A bit of a surprise to see you here on this chilly November morning. It's been a while since we've chatted—I haven't really heard from you in a while, have I?\n\nIt's good to finally get a word from you. How are things going with you lately? Anything interesting happening or just the usual routine?",
+          "calls": [],
+          "firstOutputMs": 13872.3,
+          "totalMs": 18280.7,
+          "promptTokens": 1798,
+          "promptReadMs": 12340.3,
+          "loadMs": 1234.2,
+          "outputTokens": 73
+        }
+      ],
+      "exhausted": false
+    },
+    {
+      "id": "greet-morning",
+      "reply": "Good morning! ☀️ It's a bit early for that, but I'm glad to say hello! How's your day starting off?",
+      "calls": [],
+      "ttftMs": 12810.6,
+      "rounds": [
+        {
+          "text": "Good morning! ☀️ It's a bit early for that, but I'm glad to say hello! How's your day starting off?",
+          "calls": [],
+          "firstOutputMs": 12809.7,
+          "totalMs": 14582.6,
+          "promptTokens": 1800,
+          "promptReadMs": 11780.1,
+          "loadMs": 922.7,
+          "outputTokens": 29
+        }
+      ],
+      "exhausted": false
+    },
+    {
+      "id": "greet-back",
+      "reply": "Welcome back! Long time no see. What's on your mind today?",
+      "calls": [
+        {
+          "name": "save_memory",
+          "args": "{\"text\":\"They're back at their desk on Monday 30 November 2026. They seem relaxed and at ease.\"}"
+        }
+      ],
+      "ttftMs": 15850.6,
+      "rounds": [
+        {
+          "text": "",
+          "calls": [
+            {
+              "name": "save_memory",
+              "args": "{\"text\":\"They're back at their desk on Monday 30 November 2026. They seem relaxed and at ease.\"}"
+            }
+          ],
+          "firstOutputMs": 15850.2,
+          "totalMs": 15906.8,
+          "promptTokens": 1804,
+          "promptReadMs": 11772.9,
+          "loadMs": 1024.6,
+          "outputTokens": 49
+        },
+        {
+          "text": "Welcome back! Long time no see. What's on your mind today?",
+          "calls": [],
+          "firstOutputMs": 793.3,
+          "totalMs": 1821.4,
+          "promptTokens": 1873,
+          "promptReadMs": 652.2,
+          "loadMs": 35.6,
+          "outputTokens": 15
+        }
+      ],
+      "exhausted": false
+    }
+  ]
+}

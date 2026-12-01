@@ -222,3 +222,45 @@ export function vendorCopy(entry: ProviderEntry, hasKey: boolean): VendorCopy {
     privacy: `On this path, what you type and every screenshot I take of your screen is sent to ${entry.label}. That is the trade.`,
   };
 }
+
+// ---- The local model (NAV-153). ----
+
+/** The Ollama server version the model bake-off ran on. Older servers may lack the model or its tool format. */
+export const BAKEOFF_OLLAMA_VERSION = '0.40.2';
+
+/** Ollama defaults Navi has shipped before. A stored one is left alone; Settings suggests the new one. */
+export const PREVIOUS_OLLAMA_DEFAULTS: readonly string[] = ['llama3.2:3b'];
+
+/** The local default, from the registry. */
+export const ollamaDefault = (providers: readonly ProviderEntry[] = PROVIDERS): string =>
+  providerById('ollama', providers)?.defaultModel ?? '';
+
+/** Negative when `a` is older than `b`. Pre-release suffixes ("0.40.2-rc1") are ignored. */
+export function compareVersions(a: string, b: string): number {
+  const parts = (v: string): number[] =>
+    (v.trim().replace(/^v/, '').split(/[-+]/)[0] ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/**
+ * One plain line when the Ollama server is older than the one the bake-off ran on, else null.
+ * An unknown version (no answer, or a server without `/api/version`) is not reported as old.
+ */
+export function ollamaVersionNote(version: string | null | undefined): string | null {
+  if (!version || !/^v?\d+(\.\d+)*/.test(version.trim())) return null;
+  if (compareVersions(version, BAKEOFF_OLLAMA_VERSION) >= 0) return null;
+  return `Your Ollama is ${version.trim()}; Navi was tested on ${BAKEOFF_OLLAMA_VERSION}. Update it from ollama.com/download if her model will not load or use tools.`;
+}
+
+/** The Settings line beside a stored model that is an old default. Null when there is nothing to suggest. */
+export function ollamaModelSuggestion(stored: string, providers: readonly ProviderEntry[] = PROVIDERS): string | null {
+  const next = ollamaDefault(providers);
+  const model = stored.trim();
+  if (next === '' || model === next || !PREVIOUS_OLLAMA_DEFAULTS.includes(model)) return null;
+  return `Suggested: ${next}, which can see and use tools (ollama pull ${next}).`;
+}

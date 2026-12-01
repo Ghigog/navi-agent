@@ -159,3 +159,19 @@ export async function ollamaModels(baseUrl: string, timeoutMs = 1500): Promise<s
     clearTimeout(timer);
   }
 }
+
+/** The Ollama server's version, or null when it does not say (NAV-153). */
+export async function ollamaVersion(baseUrl: string, timeoutMs = 1500): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/version`, { signal: controller.signal });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { version?: unknown };
+    return typeof body.version === 'string' ? body.version : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

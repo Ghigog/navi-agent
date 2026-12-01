@@ -20,6 +20,8 @@ import {
   blockers,
   PERMISSION_COPY,
   cloudVendors,
+  ollamaDefault,
+  ollamaVersionNote,
   pathOf,
   vendorCopy,
   type OnboardingState,
@@ -30,7 +32,9 @@ import {
 declare global {
   interface Window {
     naviOnboarding?: {
-      status(): Promise<OnboardingState & { ollamaModels: string[]; hasApiKey: Record<string, boolean> }>;
+      status(): Promise<
+        OnboardingState & { ollamaModels: string[]; ollamaVersion?: string | null; hasApiKey: Record<string, boolean> }
+      >;
       save(patch: Record<string, unknown>): Promise<unknown>;
       request(kind: string): Promise<PermissionState>;
       open(url: string): Promise<void>;
@@ -113,7 +117,7 @@ function renderPermissions(state: OnboardingState): void {
       : '';
 }
 
-type Status = OnboardingState & { ollamaModels: string[]; hasApiKey: Record<string, boolean> };
+type Status = OnboardingState & { ollamaModels: string[]; ollamaVersion?: string | null; hasApiKey: Record<string, boolean> };
 
 /** The vendor the person has picked in the cloud card; null until they (or their config) choose. */
 let vendor: string | null = null;
@@ -188,7 +192,13 @@ function renderProvider(state: Status): void {
     : state.ollamaModels.length === 0
       ? 'Running, but no models pulled yet.'
       : `Running · ${state.ollamaModels.slice(0, 3).join(', ')}`;
+  const old = live ? ollamaVersionNote(state.ollamaVersion) : null;
+  if (old !== null) ollamaDetail.textContent += ` ${old}`;
 }
+
+// The pull instruction names the registry's default, so it cannot drift from what she runs (NAV-153).
+const pullCommand = document.getElementById('ollama-pull');
+if (pullCommand) pullCommand.textContent = `ollama pull ${ollamaDefault()}`;
 
 function renderReady(state: OnboardingState): void {
   const problems = blockers(state);
