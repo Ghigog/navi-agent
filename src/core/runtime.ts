@@ -181,6 +181,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     createProvider: deps.createProvider,
     registry: deps.registry,
     ...(deps.abilities ? { abilities: deps.abilities } : {}),
+    // The prefix the turns will send, memory snapshot included (NAV-171).
+    memory: () => conversation.snapshot(),
     onState: warmState,
     log: deps.log ?? ((line) => console.error(line)),
     now,

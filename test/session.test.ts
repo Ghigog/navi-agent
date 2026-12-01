@@ -225,11 +225,11 @@ describe('the per-turn context block (NAV-147)', () => {
       { role: 'user' as const, content: 'now' },
     ];
     const before = structuredClone(messages);
-    await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages, memory: ['They like tea.'] });
+    await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages, now: new Date(2026, 10, 30, 9, 5) });
 
     const sent = streams[0]!.messages;
     expect(sent[0]?.content).toBe('earlier');
-    expect(String(sent[2]?.content)).toMatch(/^\(RIGHT_NOW: [\s\S]*They like tea\.[\s\S]* :RIGHT_NOW\)\n\nnow$/);
+    expect(String(sent[2]?.content)).toMatch(/^\(RIGHT_NOW: [\s\S]*09:05[\s\S]* :RIGHT_NOW\)\n\nnow$/);
     // The caller's transcript is untouched.
     expect(messages).toEqual(before);
   });
@@ -241,22 +241,32 @@ describe('the per-turn context block (NAV-147)', () => {
     const a = fakeProvider();
     await takeTurn({
       provider: a.provider, registry: new ToolRegistry(), settings: settings(), messages, contexts,
-      now: new Date(2026, 10, 30, 9, 0), memory: ['first memory'],
+      now: new Date(2026, 10, 30, 9, 0), memory: 'f001: They like tea.',
     });
     messages.push({ role: 'assistant', content: 'hi' }, { role: 'user', content: 'two' });
 
     const b = fakeProvider();
     await takeTurn({
       provider: b.provider, registry: new ToolRegistry(), settings: settings(), messages, contexts,
-      now: new Date(2026, 10, 30, 18, 30), memory: ['second memory'],
+      now: new Date(2026, 10, 30, 18, 30), memory: 'f001: They like tea.',
     });
 
     const firstSent = a.streams[0]!.messages[0]!.content;
     expect(b.streams[0]!.messages[0]!.content).toBe(firstSent);
-    expect(String(firstSent)).toContain('first memory');
-    expect(String(firstSent)).not.toContain('second memory');
-    expect(String(b.streams[0]!.messages[2]!.content)).toContain('second memory');
+    expect(String(firstSent)).toContain('09:00');
+    expect(String(firstSent)).not.toContain('18:30');
+    expect(String(b.streams[0]!.messages[2]!.content)).toContain('18:30');
     expect(b.streams[0]!.system).toBe(a.streams[0]!.system);
+  });
+
+  it('carries the memory snapshot in the system prompt, never on a message (NAV-171)', async () => {
+    const { provider, streams } = fakeProvider();
+    await takeTurn({
+      provider, registry: new ToolRegistry(), settings: settings(), messages: [{ role: 'user', content: 'hi' }],
+      memory: 'f001: They like tea.',
+    });
+    expect(streams[0]!.system).toContain('## Your memory of them\n\nf001: They like tea.');
+    expect(JSON.stringify(streams[0]!.messages)).not.toContain('They like tea');
   });
 });
 

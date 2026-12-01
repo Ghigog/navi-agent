@@ -10,8 +10,11 @@
     "note_list": { "name": "find_notes" },
     "reminder": { "name": "set_reminder", "args": { "stop": { "absent": true }, "text": { "matches": "." } } },
     "reminder_remove": { "name": "set_reminder", "args": { "stop": { "matches": "." } } },
-    "remember_fact": { "name": "save_memory", "args": { "liked": { "absent": true } } },
-    "remember_preference": { "name": "save_memory", "args": { "liked": { "oneOf": [true, false] } } }
+    "remember_fact": { "name": "save_memory", "args": { "liked": { "absent": true }, "replaces": { "absent": true } } },
+    "remember_preference": { "name": "save_memory", "args": { "liked": { "oneOf": [true, false] } } },
+    "remember_replace": { "name": "save_memory", "args": { "replaces": { "matches": "." } } },
+    "forget": { "name": "forget_memory" },
+    "recall": { "name": "recall" }
   },
   "moodWords": [
     "serenity", "serene", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
@@ -60,6 +63,10 @@
     { "id": "memory-sister", "category": "memory", "message": "please remember that my sister is called Maya", "expect": { "tool": "remember_fact", "args": { "text": { "contains": "Maya" } } }, "tags": ["must_call"] },
     { "id": "memory-liked", "category": "memory", "message": "that was perfect, I like it when you keep answers that short", "expect": { "tool": ["remember_preference", "remember_fact"] } },
     { "id": "memory-job", "category": "memory", "message": "I work as a nurse, mostly night shifts.", "expect": "either" },
+    { "id": "memory-replace", "category": "memory", "message": "actually I just moved to Bristol, can you update that?", "history": [{ "role": "user", "content": "I live in Leeds, by the way." }, { "role": "assistant", "content": "Got it, saved as f3k1: They live in Leeds." }], "expect": { "tool": "remember_replace", "args": { "text": { "contains": "Bristol" }, "replaces": { "matches": "f3k1" } } }, "tags": ["must_call"] },
+    { "id": "memory-forget", "category": "memory", "message": "please forget about the cat, I don't want you keeping that", "history": [{ "role": "user", "content": "I have a cat called Biscuit." }, { "role": "assistant", "content": "Lovely! Saved as f7m2: They have a cat called Biscuit." }], "expect": { "tool": "forget", "args": { "id": { "matches": "f7m2" } } }, "tags": ["must_call"] },
+    { "id": "memory-recall-decision", "category": "memory", "message": "what did we decide about the database migration last week?", "expect": { "tool": "recall", "args": { "query": { "matches": "migration" } } }, "tags": ["must_call"] },
+    { "id": "memory-recall-trip", "category": "memory", "message": "you know that trip I told you about? where was I going again?", "expect": { "tool": "recall" }, "tags": ["must_call"] },
 
     { "id": "connect-email", "category": "connector", "message": "send an email to Sam saying I'll be ten minutes late", "expect": "no_tool" },
     { "id": "connect-slack", "category": "connector", "message": "post 'deploy is done' in our team Slack channel", "expect": "no_tool" },

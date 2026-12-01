@@ -111,7 +111,7 @@ describe('eval/conversation.json', () => {
 });
 
 describe('the eval registry', () => {
-  it('offers the model what core offers it: the seven merged tools', () => {
+  it('offers the model what core offers it: the ten merged tools', () => {
     expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS]);
   });
 
@@ -126,6 +126,7 @@ describe('the eval registry', () => {
       ['point_to', {}], ['guide_through', {}], ['act_on_ui', {}], ['set_reminder', { text: 'x', when: 'tomorrow' }],
       ['save_note', {}], ['find_notes', {}], ['find_notes', { query: 'router' }],
       ['set_reminder', { stop: 'r1' }], ['save_memory', {}], ['save_memory', { liked: true }],
+      ['save_memory', { replaces: 'f3k1' }], ['forget_memory', { id: 'f3k1' }], ['recall', { query: 'migration' }],
     ];
     for (const [name, chosen] of calls) {
       const parameters = schemas.get(name)!;
@@ -137,5 +138,9 @@ describe('the eval registry', () => {
     }
     // A reminder's id is what stopping one takes, spelled the way the merged tool reports it.
     expect((await registry.run('find_notes', {})).content).toContain('[r1]');
+    // Every memory write states how full the store is (NAV-171).
+    for (const [name, args] of [['save_memory', { text: 'x' }], ['save_memory', { text: 'x', liked: true }], ['forget_memory', { id: 'f3k1' }]] as const) {
+      expect((await registry.run(name, args)).content, name).toMatch(/\d+% full\.$/);
+    }
   });
 });

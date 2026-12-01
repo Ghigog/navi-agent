@@ -20,8 +20,10 @@ import type { EmotionState } from '../shared/emotion.js';
  *   1 Identity      frozen      who Navi is, the rules that outrank everything else, and how
  *                               to read the mood words in the per-turn block (NAV-150)
  *   2 Capabilities  frozen      how to use tools; the tools themselves travel as native schemas
- *   3 Context       per turn    time, emotion, spatial anchoring, memory recall — rendered by
- *                               `turnContext` onto the newest user message, not the system prompt
+ *   3 Context       per turn    time, emotion, spatial anchoring — rendered by `turnContext`
+ *                               onto the newest user message, not the system prompt
+ *                   per session what she remembers of them (NAV-171): a snapshot frozen when the
+ *                               session opens, so it is in the system prompt and still stable
  *   4 User          settings    the user's own system_prompt setting, fenced and subordinate
  */
 export enum Layer {
@@ -73,8 +75,11 @@ export interface PromptContext {
   emotion?: EmotionSnapshot;
   /** Where the user's cursor was when they invoked Navi, if this turn has a screen capture. */
   cursorAnchored?: boolean;
-  /** Facts and episodes recalled for this turn (NAV-93). Already inside its token budget. */
-  memory?: readonly string[];
+  /**
+   * Her memory snapshot (NAV-171): facts and preferences, one per line with its id, rendered by
+   * `snapshotBody` once when the session opened and passed unchanged on every turn of it.
+   */
+  memory?: string;
   /** The moment the turn is about, for the time line of the per-turn context. */
   now?: Date;
   /** What she cannot do right now (NAV-167). Rendered only when there is something to say. */

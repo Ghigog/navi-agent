@@ -146,8 +146,7 @@ function setup(
     registry: opts.registry ?? new ToolRegistry(),
     emotion: store(),
     memory: {
-      recall: () => ({ lines: [], used: [] }),
-      used: () => {},
+      snapshot: () => '',
       episode: (text) => episodes.push(text),
       prefer: () => {},
     },

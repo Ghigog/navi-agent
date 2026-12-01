@@ -12,7 +12,8 @@
  */
 
 import type { ChatCompletionMessageParam, Provider } from './client.js';
-import { NOTHING, SUMMARY_SYSTEM, SUMMARY_WINDOW, summaryUser } from '../prompt/memory.js';
+import { NOTHING, NUDGE_SYSTEM, nudgeUser, SUMMARY_SYSTEM, SUMMARY_WINDOW, summaryUser } from '../prompt/memory.js';
+import type { MemoryWrite } from '../shared/memory.js';
 
 /** Longer than the sentiment budget: this is prose, and nobody is waiting for it. */
 export const TIMEOUT_MS = 15000;
@@ -74,7 +75,52 @@ export interface SummariseOptions {
 export async function summariseSession(opts: SummariseOptions): Promise<string> {
   const transcript = transcriptOf(opts.messages);
   if (transcript.length < MIN_MESSAGES) return '';
+  const reply = await ask(opts, SUMMARY_SYSTEM, summaryUser(transcript));
+  return reply === null ? '' : parseSummary(reply);
+}
 
+/** At most this many writes from one nudge: it is a nudge, not a rewrite of what she knows. */
+export const MAX_NUDGE_WRITES = 3;
+
+const NUDGE_LINE = /^\s*(?:[-*]\s*)?(?:\[?([fp][0-9a-z]{3})\]?:?\s+)?(FACT|LIKE|DISLIKE)\s*:\s*(.+?)\s*$/i;
+
+/**
+ * The nudge's reply as writes. Lines that do not fit the asked-for shape are dropped rather than
+ * guessed at, and `NOTHING` or a refusal is no writes at all.
+ */
+export function parseNudge(raw: string): MemoryWrite[] {
+  const writes: MemoryWrite[] = [];
+  for (const line of raw.split('\n')) {
+    const m = NUDGE_LINE.exec(line);
+    if (!m) continue;
+    const word = m[2]!.toUpperCase();
+    const kind = word === 'FACT' ? 'fact' : word === 'LIKE' ? 'like' : 'dislike';
+    const text = m[3]!.replace(/^["'`<]|["'`>]$/g, '').trim();
+    if (text === '' || text.toUpperCase() === NOTHING) continue;
+    writes.push({ kind, text, ...(m[1] ? { replaces: m[1].toLowerCase() } : {}) });
+    if (writes.length === MAX_NUDGE_WRITES) break;
+  }
+  return writes;
+}
+
+export interface NudgeOptions extends SummariseOptions {
+  /** Her memory as it stands now, ids included, so the nudge can correct an entry rather than repeat it. */
+  memory: string;
+}
+
+/**
+ * Asks, once a session has ended, whether anything in it is worth keeping (NAV-171). Never throws;
+ * a session too short to summarise is too short for this too.
+ */
+export async function nudgeSession(opts: NudgeOptions): Promise<MemoryWrite[]> {
+  const transcript = transcriptOf(opts.messages);
+  if (transcript.length < MIN_MESSAGES) return [];
+  const reply = await ask(opts, NUDGE_SYSTEM, nudgeUser(opts.memory, transcript));
+  return reply === null ? [] : parseNudge(reply);
+}
+
+/** One bounded side-call. Null for anything but a reply: unreachable, timed out, cancelled. */
+async function ask(opts: SummariseOptions, system: string, user: string): Promise<string | null> {
   const timer = new AbortController();
   const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
   const onOuterAbort = (): void => timer.abort();
@@ -82,8 +128,8 @@ export async function summariseSession(opts: SummariseOptions): Promise<string> 
 
   try {
     const request = opts.provider.complete({
-      system: SUMMARY_SYSTEM,
-      user: summaryUser(transcript),
+      system,
+      user,
       model: opts.model,
       // Low rather than zero: a summary is prose, and a deterministic one of the same session
       // twice is not a property anything here needs.
@@ -96,16 +142,13 @@ export async function summariseSession(opts: SummariseOptions): Promise<string> 
     // app quitting — so the bound has to hold whether or not the transport honours an abort. A
     // client that ignores the signal would otherwise leave a promise nobody ever settles sitting
     // in the middle of a shutdown.
-    const reply = await Promise.race([
+    return await Promise.race([
       request,
       new Promise<null>((resolve) => timer.signal.addEventListener('abort', () => resolve(null), { once: true })),
     ]);
-    if (reply === null) return '';
-
-    return parseSummary(reply);
   } catch {
     // Unreachable, timed out, cancelled, or shaped unlike a completion. Remember nothing.
-    return '';
+    return null;
   } finally {
     clearTimeout(timeout);
     opts.signal?.removeEventListener('abort', onOuterAbort);

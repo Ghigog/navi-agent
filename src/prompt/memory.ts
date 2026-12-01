@@ -10,6 +10,8 @@
  * that were not there, and this text goes on to become something Navi believes about the user.
  */
 
+import { snapshotEntries, type Entry, type Memory } from '../shared/memory.js';
+
 export const SUMMARY_SYSTEM = `You are summarising a conversation so it can be remembered later.
 
 Write one or two plain sentences describing what was actually discussed and anything that was
@@ -30,3 +32,36 @@ export function summaryUser(transcript: readonly string[]): string {
 
 /** The sentinel the prompt asks for when there was nothing worth keeping. */
 export const NOTHING = 'NOTHING';
+
+/**
+ * Her snapshot (NAV-171): what she knows of them, one line per entry with its id in front, for
+ * the static prefix. Rendered once when a session opens and not again until the next, so the
+ * prefix stays byte-identical and the model's cache holds. Empty when she knows nothing.
+ */
+export function snapshotBody(memory: Memory): string {
+  const { name, entries } = snapshotEntries(memory);
+  const line = (e: Entry): string =>
+    `${e.id}: ${e.kind === 'fact' ? e.text : `They ${e.kind === 'like' ? 'like' : 'dislike'}: ${e.text}`}`;
+  return [...(name ? [`They go by ${name}.`] : []), ...entries.map(line)].join('\n');
+}
+
+/**
+ * The end-of-session nudge (NAV-171): one side-call, run when nobody is waiting, that asks
+ * whether anything said is worth keeping. Its lines go through the same add/replace path as her
+ * own `save_memory`. Dull on purpose, like the summary: what it writes she will believe.
+ */
+export const NUDGE_SYSTEM = `You keep a short memory of a user: lasting facts about them, and what they like and dislike.
+
+Read the conversation and the memory. For each thing the user plainly said that is worth knowing
+next week and is not already in the memory, write one line:
+FACT: <one short sentence about them, in the third person>
+LIKE: <a few words>
+DISLIKE: <a few words>
+If the user corrected something in the memory, put its id first, e.g. "f1a2 FACT: <the corrected sentence>".
+
+Use only what the user said. Nothing about the conversation itself, nothing guessed. At most three
+lines. If nothing is worth keeping, reply with exactly: NOTHING`;
+
+export function nudgeUser(memory: string, transcript: readonly string[]): string {
+  return `Memory:\n${memory === '' ? '(empty)' : memory}\n\nConversation:\n${transcript.join('\n')}`;
+}

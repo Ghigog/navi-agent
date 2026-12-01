@@ -34,12 +34,15 @@ export async function warmPrefix(
   registry: ToolRegistry,
   signal?: AbortSignal,
   abilities?: readonly Ability[],
+  /** The session's frozen memory snapshot (NAV-171), exactly as the turns will pass it. */
+  memory = '',
 ): Promise<{ system: string; tools: ToolSchema[] }> {
   const tools = await offeredTools(provider, registry.schemas(), signal);
   const system = assembleStatic({
     personality: settings.personality,
     tools,
     ...(abilities ? { abilities } : {}),
+    ...(memory !== '' ? { memory } : {}),
     ...(settings.systemPrompt ? { userInstructions: settings.systemPrompt } : {}),
   });
   return { system, tools };
@@ -87,8 +90,8 @@ export function keepAliveMs(value: string): number {
   return total;
 }
 
-/** Everything in settings that changes what a warm-up loads or reads. */
-function warmKey(s: Settings, abilities: readonly Ability[] = []): string {
+/** Everything in settings, her abilities and the session's memory snapshot, that changes what a warm-up loads or reads. */
+function warmKey(s: Settings, abilities: readonly Ability[] = [], memory = ''): string {
   const entry = providerById(s.provider);
   return JSON.stringify([
     s.provider,
@@ -98,6 +101,7 @@ function warmKey(s: Settings, abilities: readonly Ability[] = []): string {
     s.personality,
     s.systemPrompt,
     abilitiesBody(abilities),
+    memory,
   ]);
 }
 
@@ -115,6 +119,8 @@ export interface WarmerDeps {
   registry: ToolRegistry;
   /** What she cannot do right now (NAV-167): part of the prefix, so part of the key. */
   abilities?(): readonly Ability[];
+  /** The session's frozen memory snapshot (NAV-171): `Conversation.snapshot`. Absent, none. */
+  memory?: () => string;
   /** `warming` as a warm-up starts, `ready` when it settles; `failed` says it settled badly. */
   onState(state: WarmState, failed?: WarmFailure): void;
   log?: (line: string) => void;
@@ -150,14 +156,15 @@ export function createWarmer(deps: WarmerDeps): Warmer {
   let sentKey: string | null = null;
   let lastUsed: number | null = null;
 
-  const key = (): string => warmKey(deps.settings(), deps.abilities?.());
+  const memory = (): string => deps.memory?.() ?? '';
+  const key = (): string => warmKey(deps.settings(), deps.abilities?.(), memory());
 
   async function attempt(settings: Settings): Promise<WarmFailure | null> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(new Error('timed out')), WARM_TIMEOUT_MS);
     try {
       const provider = deps.createProvider(settings);
-      const { system, tools } = await warmPrefix(provider, settings, deps.registry, abort.signal, deps.abilities?.());
+      const { system, tools } = await warmPrefix(provider, settings, deps.registry, abort.signal, deps.abilities?.(), memory());
       let error: unknown;
       const ok = await warm(provider, system, tools, {
         signal: abort.signal,
@@ -180,7 +187,7 @@ export function createWarmer(deps: WarmerDeps): Warmer {
       wanted = true;
       return;
     }
-    const next = key();
+    const next = warmKey(settings, deps.abilities?.(), memory());
     if (running) {
       // The same prefix is already on its way; a different one follows this one.
       wanted = next !== runningKey;
@@ -206,7 +213,9 @@ export function createWarmer(deps: WarmerDeps): Warmer {
   return {
     request,
     requestIfIdle() {
-      if (lastUsed === null || now() - lastUsed > keepAliveMs(deps.settings().ollamaKeepAlive)) request();
+      // Or when the prefix itself has changed since the model last read it: a new session's
+      // memory snapshot (NAV-171) is a new prefix, however recently the old one was used.
+      if (lastUsed === null || key() !== sentKey || now() - lastUsed > keepAliveMs(deps.settings().ollamaKeepAlive)) request();
     },
     inFlight: () => running,
     key,

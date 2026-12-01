@@ -29,6 +29,8 @@ export interface AgentEvents {
   onToolStart?(name: string, args: Record<string, unknown>): void;
   /** A tool call ended. `reason` is a few words on why, when it failed (NAV-155). */
   onToolEnd?(name: string, ok: boolean, reason?: string): void;
+  /** What a tool call returned, as the model read it: for the session transcript (NAV-171). */
+  onToolResult?(name: string, ok: boolean, content: string): void;
   /** A tool that changes something the user owns finished, well or not (NAV-155): a receipt. */
   onAction?(name: string, ok: boolean): void;
 }
@@ -201,6 +203,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     }
     if (ok) opts.events?.onToolEnd?.(name, true);
     else opts.events?.onToolEnd?.(name, false, shortReason(content));
+    opts.events?.onToolResult?.(name, ok, content);
   };
 
   for (let iteration = 0; iteration < maxIterations; iteration++) {

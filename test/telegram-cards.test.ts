@@ -195,7 +195,7 @@ describe('telegram with the real runtime', () => {
       createProvider: () => provider,
       registry: { schemas: () => [], run: () => { throw new Error('no tools'); } } as never,
       emotion: createEmotionStore(dir),
-      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+      memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
     });
     const tg = createTelegramSurface({
       api: createBotApi({ token: fake.token, baseUrl: fake.url }), allowedUserId: OWNER, dataDir: dir,

@@ -11,12 +11,12 @@ import { checkBrain, type BrainCheckDeps } from '../agent/brain-check.js';
 import { modelInfoOf } from '../shared/brain.js';
 import { lastPrompt } from '../prompt/inspector.js';
 import { deleteNote } from '../shared/notes.js';
-import { forget, recall, remember } from '../shared/memory.js';
+import { forget, forgetEntry, recall, remember, SESSION_PREFIX, sessionView, type MemoryView } from '../shared/memory.js';
 import type { McpManager } from './mcp/index.js';
 import { mergeSave, toViews } from './mcp/view.js';
 import { coerceCache } from '../shared/calendar.js';
 import { muteActivity, unmuteActivity, unmuteSubject } from '../shared/outcome-log.js';
-import type { CalendarCacheStore, DiagnosticsStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SettingsStore } from './stores/index.js';
+import type { CalendarCacheStore, DiagnosticsStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SessionStore, SettingsStore } from './stores/index.js';
 
 /** The only settings a surface may change through `presence:settings`. */
 const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
@@ -35,6 +35,8 @@ const MODEL_SETTINGS = [
 
 export interface QueryStores {
   memory: MemoryStore;
+  /** Optional: a core that keeps no session transcripts lists none (NAV-171). */
+  sessions?: SessionStore;
   notes: NotesStore;
   emotion: EmotionStore;
   /** Optional: a core that keeps no failures answers no `diagnostics:` queries. */
@@ -49,22 +51,36 @@ export interface QueryStores {
   abilities?: AbilityState;
 }
 
-export function createQueries({ memory, notes, emotion, diagnostics, mcp, presence, brain, abilities }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, sessions, notes, emotion, diagnostics, mcp, presence, brain, abilities }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
+  /** The memory viewer's data: the stores, and the kept sessions beside them (NAV-171). */
+  const view = (): MemoryView => ({ ...memory.load(), ...(sessions ? { sessions: sessions.list().map(sessionView).reverse() } : {}) });
+  /** One forget button for all of it: a session's id, an entry's short id, or a stored id. */
+  const forgetAny = (id: string): void => {
+    if (id.startsWith(SESSION_PREFIX)) {
+      sessions?.remove(id);
+      return;
+    }
+    const entry = forgetEntry(memory.load(), id);
+    memory.save(entry.ok ? entry.memory : forget(memory.load(), id));
+  };
   const needPresence = (): NonNullable<QueryStores['presence']> => {
     if (!presence) throw new Error('This core has no presence.');
     return presence;
   };
   return (name, args) => {
     switch (name) {
-      case 'memory:get': return memory.load();
+      case 'memory:get': return view();
       case 'memory:forget':
-        if (typeof args === 'string') memory.save(forget(memory.load(), args));
-        return memory.load();
+        if (typeof args === 'string' && args !== '') forgetAny(args);
+        return view();
       case 'memory:remember':
         if (typeof args === 'string' && args.trim() !== '') memory.save(remember(memory.load(), args));
-        return memory.load();
-      case 'memory:reset': return memory.reset();
+        return view();
+      case 'memory:reset':
+        sessions?.reset();
+        memory.reset();
+        return view();
       case 'memory:recall': return recall(memory.load(), typeof args === 'string' ? args : '').lines;
       case 'notes:get': return notes.load();
       case 'notes:delete':

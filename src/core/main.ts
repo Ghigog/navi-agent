@@ -15,7 +15,8 @@ import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
-import { markUsed, prefer, recall, recordEpisode, remember } from '../shared/memory.js';
+import { applyWrite, prefer, recall, recordEpisode } from '../shared/memory.js';
+import { snapshotBody } from '../prompt/memory.js';
 import { resolvePort } from './bind.js';
 import { dataDir } from './paths.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
@@ -32,7 +33,7 @@ import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
   createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createInterruptionStore, createMcpStore, createMemoryStore,
-  createNotesStore, createOutcomeLogStore, createSettingsStore,
+  createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
 } from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
@@ -69,6 +70,7 @@ async function main(): Promise<void> {
   const settings = createSettingsStore(dir);
   const emotion = createEmotionStore(dir);
   const memoryStore = createMemoryStore(dir);
+  const sessionStore = createSessionStore(dir);
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
   const interruptionStore = createInterruptionStore(dir);
@@ -103,13 +105,9 @@ async function main(): Promise<void> {
   })) builtIn.push(tool);
 
   for (const tool of createMemoryTools({
-    remember: (text) => {
-      memoryStore.save(remember(memoryStore.load(), text));
-      return text;
-    },
-    prefer: (text, liked) => {
-      memoryStore.save(prefer(memoryStore.load(), text, liked));
-    },
+    load: memoryStore.load,
+    save: (next) => { memoryStore.save(next); },
+    past: sessionStore,
   })) builtIn.push(tool);
 
   // The manager needs the runtime's gate and the runtime needs the manager's queries: tie them late.
@@ -162,20 +160,21 @@ async function main(): Promise<void> {
     emotion,
     diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
-    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, diagnostics,
+    query: createQueries({ memory: memoryStore, sessions: sessionStore, notes: notesStore, emotion, diagnostics,
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
       brain: { createProvider, telegram: () => telegramOn },
       abilities: abilityState,
     }),
     memory: {
-      recall: (query) => {
-        const result = recall(memoryStore.load(), query);
-        return { lines: result.lines, used: result.used };
-      },
-      used: (ids) => { memoryStore.save(markUsed(memoryStore.load(), [...ids])); },
+      snapshot: () => snapshotBody(memoryStore.load()),
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },
       prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked)); },
+      session: (lines) => { sessionStore.add(lines); },
+      write: (w) => {
+        const result = applyWrite(memoryStore.load(), w);
+        if (result.ok) memoryStore.save(result.memory);
+      },
     },
   });
 

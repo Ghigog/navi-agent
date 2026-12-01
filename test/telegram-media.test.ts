@@ -103,7 +103,7 @@ describe('telegram voice notes', () => {
       createProvider: () => provider,
       registry: { schemas: () => [], run: () => { throw new Error('no tools'); } } as never,
       emotion: createEmotionStore(dir),
-      memory: { recall: () => ({ lines: [], used: [] }), used: () => {}, episode: () => {}, prefer: () => {} },
+      memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
     });
     const { tg } = setup({ runner, present: false });
     runtime.onSurface(tg.surface);

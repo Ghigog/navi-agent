@@ -257,49 +257,42 @@ describe('reading a stored file', () => {
 });
 
 describe('the memory tools (NAV-93)', () => {
+  /** A store in a variable. */
+  const held = (start: Memory = fresh()) => {
+    let memory = start;
+    return { access: { load: () => memory, save: (m: Memory) => { memory = m; } }, memory: () => memory };
+  };
+
   it('writes a fact she was asked to remember', async () => {
-    let stored = '';
-    const [remember] = createMemoryTools({
-      remember: (text) => {
-        stored = text;
-        return text;
-      },
-      prefer: () => {},
-    });
+    const h = held();
+    const [remember] = createMemoryTools(h.access);
 
     const result = await remember!.run({ fact: 'They work on a desktop app called Navi.' });
-    expect(stored).toBe('They work on a desktop app called Navi.');
+    expect(h.memory().facts.map((f) => f.text)).toEqual(['They work on a desktop app called Navi.']);
     expect(result.isError).toBeUndefined();
   });
 
   it('refuses a paragraph, because the fact sheet is a budget', async () => {
-    let stored = '';
-    const [remember] = createMemoryTools({
-      remember: (text) => {
-        stored = text;
-        return text;
-      },
-      prefer: () => {},
-    });
+    const h = held();
+    const [remember] = createMemoryTools(h.access);
 
     const result = await remember!.run({ fact: 'x'.repeat(MAX_FACT_CHARS + 1) });
     expect(result.isError).toBe(true);
-    expect(stored).toBe('');
+    expect(h.memory().facts).toEqual([]);
   });
 
   it('notes a preference, taking a string "false" as false', async () => {
-    const noted: Array<[string, boolean]> = [];
-    const [, note] = createMemoryTools({ remember: (t) => t, prefer: (t, liked) => noted.push([t, liked]) });
+    const h = held();
+    const [, note] = createMemoryTools(h.access);
 
     await note!.run({ about: 'long preambles', liked: 'false' });
     await note!.run({ about: 'short answers', liked: true });
-    expect(noted).toEqual([['long preambles', false], ['short answers', true]]);
+    expect(h.memory().relationship).toMatchObject({ likes: ['short answers'], dislikes: ['long preambles'] });
   });
 
-  it('does not offer a retrieval tool', () => {
-    // Retrieval happens before the turn, not as a tool call: a model that had to decide to look
-    // something up would have to already know it was there.
-    const names = createMemoryTools({ remember: (t) => t, prefer: () => {} }).map((t) => t.schema.name);
-    expect(names).toEqual(['remember', 'note_preference']);
+  it('offers retrieval as a tool she calls, not as something pushed into every turn (NAV-171)', () => {
+    const names = createMemoryTools(held().access).map((t) => t.schema.name);
+    expect(names).toEqual(['remember', 'note_preference', 'forget_memory', 'recall']);
   });
 });
+

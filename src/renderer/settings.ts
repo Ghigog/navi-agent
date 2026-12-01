@@ -21,7 +21,7 @@ import {
 } from '../shared/brain.js';
 import { abilityCopy, abilityName, cannot, type Ability } from '../shared/abilities.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
-import { factTokens, FACT_BUDGET, MAX_EPISODES, type Memory } from '../shared/memory.js';
+import { entries, factTokens, FACT_BUDGET, MAX_EPISODES, type MemoryView } from '../shared/memory.js';
 import { upcoming, type Notes } from '../shared/notes.js';
 import { describeWhen } from '../shared/when.js';
 import { describeEntry, type AuditEntry } from '../shared/policy.js';
@@ -46,10 +46,10 @@ declare global {
         voiceHotkeyRegistered: boolean;
       }>;
       lastPrompt(): Promise<PromptRecord | null>;
-      memory(): Promise<Memory>;
-      memoryForget(id: string): Promise<Memory>;
-      memoryRemember(text: string): Promise<Memory>;
-      memoryReset(): Promise<Memory>;
+      memory(): Promise<MemoryView>;
+      memoryForget(id: string): Promise<MemoryView>;
+      memoryRemember(text: string): Promise<MemoryView>;
+      memoryReset(): Promise<MemoryView>;
       notes(): Promise<Notes>;
       noteDelete(id: string): Promise<Notes>;
       policyLog(): Promise<AuditEntry[]>;
@@ -386,13 +386,17 @@ const memoryBody = $('memory-body');
 const memoryBudget = $('memory-budget');
 
 /**
- * One row per thing she knows, with its own delete.
+ * One row per thing she knows, with its own delete: facts, preferences and kept conversations
+ * alike (NAV-171), each by the id she sees it under.
  *
- * Preferences are shown but not individually deletable: they are a capped, newest-wins list
- * that she rewrites as she learns, so the honest control over them is "forget everything" and
- * telling her plainly, not a delete button on a value that will be replaced anyway.
+ * Each group says which store its delete goes to. The id prefix used to decide that, and memory
+ * ids, which start with the time in base 36, begin with "n" from early 2027 as note ids do.
  */
-function memoryGroup(title: string, items: Array<{ id?: string; text: string; at?: number }>): HTMLElement {
+function memoryGroup(
+  title: string,
+  items: Array<{ id?: string; text: string; at?: number }>,
+  forget: (id: string) => Promise<unknown> = async (id) => window.naviSettings?.memoryForget(id),
+): HTMLElement {
   const group = document.createElement('div');
   group.className = 'memory-group';
 
@@ -421,10 +425,7 @@ function memoryGroup(title: string, items: Array<{ id?: string; text: string; at
       remove.className = 'plain';
       remove.textContent = 'Forget';
       remove.addEventListener('click', async () => {
-        // A note id is prefixed; memory ids are not. One button, two stores, and the id says
-        // which — rather than a flag threaded through every caller.
-        if (item.id!.startsWith('n')) await window.naviSettings?.noteDelete(item.id!);
-        else await window.naviSettings?.memoryForget(item.id!);
+        await forget(item.id!);
         await loadMemory();
         flashSaved();
       });
@@ -438,16 +439,17 @@ function memoryGroup(title: string, items: Array<{ id?: string; text: string; at
 }
 
 /** Returns whether it put anything on screen, so the empty state can be decided once. */
-function renderMemory(memory: Memory | undefined): boolean {
+function renderMemory(memory: MemoryView | undefined): boolean {
   memoryBody.textContent = '';
   if (!memory) return false;
 
-  const preferences = [
-    ...memory.relationship.likes.map((text) => ({ text: `liked: ${text}` })),
-    ...memory.relationship.dislikes.map((text) => ({ text: `disliked: ${text}` })),
-  ];
+  // By the ids she sees them under (NAV-171), so any one can be forgotten here.
+  const preferences = entries(memory)
+    .filter((e) => e.kind !== 'fact')
+    .map((e) => ({ id: e.id, text: `${e.kind === 'like' ? 'liked' : 'disliked'}: ${e.text}` }));
+  const sessions = memory.sessions ?? [];
 
-  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0) {
+  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0 && sessions.length === 0) {
     memoryBudget.textContent = '';
     // Not the empty state yet: notes are a different store, and having none of one is not
     // having none of the other.
@@ -459,14 +461,16 @@ function renderMemory(memory: Memory | undefined): boolean {
   if (memory.episodes.length > 0) {
     // Newest first: what she did most recently is what you came here to check.
     const episodes = [...memory.episodes].sort((a, b) => b.at - a.at);
-    memoryBody.append(memoryGroup('Sessions', episodes));
+    memoryBody.append(memoryGroup('Session summaries', episodes));
   }
+  // Whole conversations, which she searches when she recalls something. Newest first.
+  if (sessions.length > 0) memoryBody.append(memoryGroup('Conversations', sessions));
 
   // Stated because the whole store exists to stay small, and a number is the only honest way to
   // say whether it has.
   memoryBudget.textContent =
     `~${factTokens(memory.facts)} of ${FACT_BUDGET} tokens of facts · ` +
-    `${memory.episodes.length} sessions, at most ${MAX_EPISODES} recalled per message`;
+    `${memory.episodes.length} summaries and ${sessions.length} conversations, at most ${MAX_EPISODES} found per search`;
   return true;
 }
 
@@ -494,7 +498,7 @@ function renderNotes(store: Notes | undefined): boolean {
       at: note.at,
     }));
 
-  memoryBody.append(memoryGroup('Your notes', items));
+  memoryBody.append(memoryGroup('Your notes', items, async (id) => window.naviSettings?.noteDelete(id)));
   return true;
 }
 

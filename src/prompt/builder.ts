@@ -243,9 +243,7 @@ export function turnContextBody(ctx: PromptContext): string {
   ].filter((p) => p !== '').join(' ');
   const parts: string[] = now === '' ? [] : [now];
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
-  if (ctx.memory && ctx.memory.length > 0) {
-    parts.push(`You remember: ${ctx.memory.map((m) => stripTurnFence(m).trim().replace(/[.\s]+$/, '')).join('; ')}.`);
-  }
+  // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
   return parts.join(' ');
 }
 
@@ -318,6 +316,9 @@ export function sections(ctx: PromptContext): PromptSection[] {
     { layer: Layer.Identity, title: 'How you feel', body: feelingGuide() },
     { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
     { layer: Layer.Capabilities, title: ABILITIES_TITLE, body: abilitiesBody(ctx.abilities) },
+    // NAV-171: frozen for the session by the caller, so it is as stable as everything above it.
+    // Her memory came from what was typed, so the fence markers come out as from any typed text.
+    { layer: Layer.Context, title: 'Your memory of them', body: stripTurnFence(ctx.memory ?? '') },
     { layer: Layer.User, title: 'The user’s standing instructions', body: userBody(ctx.userInstructions ?? '') },
   ];
   return all.filter((s) => s.body.trim() !== '');
@@ -326,8 +327,8 @@ export function sections(ctx: PromptContext): PromptSection[] {
 /**
  * The system prompt. Nothing else in the codebase may build one.
  *
- * A function of the personality, whether any tools are offered, and the user's standing
- * instructions — nothing that changes from one turn to the next — so it is byte-identical across
+ * A function of the personality, whether any tools are offered, the user's standing instructions
+ * and the session's frozen memory snapshot — nothing that changes from one turn to the next — so it is byte-identical across
  * turns and the provider's cached prefix survives. Per-turn state goes through `turnContext`.
  */
 export function assembleStatic(ctx: PromptContext): string {
