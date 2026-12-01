@@ -28,6 +28,7 @@ import type { OutcomeLog } from '../shared/outcome-log.js';
 import { copyDetails, describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type DiagnosticEntry } from '../shared/diagnostics-view.js';
 
 import type { PromptRecord } from '../prompt/inspector.js';
+import { ollamaModelSuggestion } from '../shared/onboarding.js';
 import type { McpServerView } from '../shared/protocol.js';
 import type { SettingsView } from '../shared/settings.js';
 
@@ -93,6 +94,7 @@ const keyNote = $('key-note');
 const coreTokenInput = $<HTMLInputElement>('coreToken');
 const coreTokenNote = $('core-token-note');
 const providerNote = $('provider-note');
+const ollamaModelSuggestionNote = $('ollama-model-suggestion');
 // NAV-113: minutes-since-midnight in Settings, a clock on screen — handled by hand like the key
 // field above, rather than the generic binder, because the conversion is not a straight round-trip.
 const quietStart = $<HTMLInputElement>('quietHoursStart');
@@ -162,6 +164,11 @@ function render(view: SettingsView): void {
     : mode === 'local'
       ? 'Everything you say stays on this machine.'
       : 'Pick a cloud vendor to use.';
+
+  // NAV-153: an old default is left as it is, with one line saying what to switch to.
+  const suggestion = ollamaModelSuggestion(String(s.ollamaModel));
+  ollamaModelSuggestionNote.textContent = suggestion ?? '';
+  ollamaModelSuggestionNote.hidden = suggestion === null;
 
   keyInput.value = '';
   if (cloud) {

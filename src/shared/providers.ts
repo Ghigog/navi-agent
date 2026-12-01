@@ -30,7 +30,7 @@ export const PROVIDERS = [
     label: 'Ollama',
     kind: 'local',
     modelSetting: 'ollamaModel',
-    defaultModel: 'llama3.2:3b',
+    defaultModel: 'gemma4:e2b',
   },
   {
     id: 'openai',

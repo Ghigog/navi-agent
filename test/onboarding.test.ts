@@ -18,7 +18,14 @@ import {
   SETTINGS_PANES,
   usable,
   type OnboardingState,
+  BAKEOFF_OLLAMA_VERSION,
+  compareVersions,
+  ollamaDefault,
+  ollamaModelSuggestion,
+  ollamaVersionNote,
+  PREVIOUS_OLLAMA_DEFAULTS,
 } from '../src/shared/onboarding.js';
+import { DEFAULTS } from '../src/shared/settings.js';
 
 const ready: OnboardingState = {
   provider: { provider: 'ollama', hasKey: false, ollamaReachable: true },
@@ -168,5 +175,46 @@ describe('the copy the user reads', () => {
         /^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_/,
       );
     }
+  });
+});
+
+describe('the local model (NAV-153)', () => {
+  it('ships one default, the same in the registry and the settings', () => {
+    expect(DEFAULTS.ollamaModel).toBe(ollamaDefault());
+    expect(PREVIOUS_OLLAMA_DEFAULTS).not.toContain(ollamaDefault());
+  });
+
+  it('compares versions by number, not by string', () => {
+    expect(compareVersions('0.9.0', '0.40.2')).toBeLessThan(0);
+    expect(compareVersions('0.40.2', '0.40.2')).toBe(0);
+    expect(compareVersions('v0.41.0-rc1', '0.40.2')).toBeGreaterThan(0);
+    expect(compareVersions('1.0', '0.40.2')).toBeGreaterThan(0);
+  });
+
+  it('says plainly when Ollama is older than the one the bake-off ran on', () => {
+    const note = ollamaVersionNote('0.31.1');
+    expect(note).toContain('0.31.1');
+    expect(note).toContain(BAKEOFF_OLLAMA_VERSION);
+    expect(note).toMatch(/Update it/);
+  });
+
+  it('says nothing for the same or a newer server, or one that does not say', () => {
+    expect(ollamaVersionNote(BAKEOFF_OLLAMA_VERSION)).toBeNull();
+    expect(ollamaVersionNote('0.50.0')).toBeNull();
+    expect(ollamaVersionNote(null)).toBeNull();
+    expect(ollamaVersionNote('')).toBeNull();
+    expect(ollamaVersionNote('unknown')).toBeNull();
+  });
+
+  it('suggests the new default beside a stored old one, without changing it', () => {
+    const line = ollamaModelSuggestion(PREVIOUS_OLLAMA_DEFAULTS[0] ?? '');
+    expect(line).toContain(`ollama pull ${ollamaDefault()}`);
+    expect(line?.split('\n')).toHaveLength(1);
+  });
+
+  it('suggests nothing for the current default or a model the user chose', () => {
+    expect(ollamaModelSuggestion(ollamaDefault())).toBeNull();
+    expect(ollamaModelSuggestion('qwen2.5:7b-instruct')).toBeNull();
+    expect(ollamaModelSuggestion('')).toBeNull();
   });
 });

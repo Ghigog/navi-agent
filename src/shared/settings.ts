@@ -151,7 +151,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   provider: 'ollama',
   ollamaBaseUrl: 'http://localhost:11434',
-  ollamaModel: 'llama3.2:3b',
+  ollamaModel: 'gemma4:e2b',
   ollamaContext: 8192,
   ollamaKeepAlive: '30m',
   openaiApiKey: '',
