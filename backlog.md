@@ -2785,8 +2785,8 @@ after every one of them.
 | 18 | **NAV-165** | Where her brain lives, and what leaves this computer — **done** | 146, 156 | 157–162 |
 | 19 | **NAV-171** | Memory: a frozen snapshot she curates, and a searchable past — **done** | 147 | 156–165 |
 | 20 | **NAV-167** | What she can and cannot do — **done** | 154, 165 | 171 |
-| 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) | 153, 171 | 166 |
-| 21 | **NAV-166** | Goals: the steps, and where she stopped | 155, 167 | — |
+| 20b | **NAV-174** | She does not invent a memory, a forgetting, or a sent email (**needs a Mac with Ollama**) — **done** | 153, 171 | 166 |
+| 21 | **NAV-166** | Goals: the steps, and where she stopped — **done** | 155, 167 | — |
 | 22 | **NAV-170** | Guided connector setup, and picking the goal back up | 162, 166 | 168 |
 | 23 | **NAV-168** | Reminders that repeat — **done** | — | 146–167 |
 | 24 | **NAV-169** | Routines | 166, 168 | 172 |
@@ -3645,7 +3645,9 @@ so it either invents an ability or gives up without a reason. This ticket gives 
 - [ ] A state change produces a different prefix and a warm-up request.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-174: She does not invent a memory, a forgetting, or a sent email (Backlog — needs a Mac with Ollama)
+### NAV-174: She does not invent a memory, a forgetting, or a sent email (Done 2026-12-01)
+**Outcome:** **Two of five targets met.** False calls 3/20 → 0–1/20 by withholding `act_on_ui` until a look has succeeded this turn (cost: the request after a look re-reads the prompt, 2–3.5 s). Prefix 1,625 → 1,383 tokens. Not met: memory cases still miss 7–8 (`forget_memory` is never called; `save_memory` with `replaces` is not used; "sure" as a yes does not trigger the call), `memory-recall-trip` still invents a trip in some runs, and two repeating-reminder cases now put the time in `when` (the router still sets the right reminder; the harness scores raw arguments). No prompt wording survived a pair of full runs. The harness gained per-case memory snapshots, canned results, `says` checks and the abilities list. Tried afterwards on the merged branch: temperature 0.2 and 0.5 instead of the default 1.0 — 42 and 43 of 56 against 43, the same cases failing, so not kept.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi to search before she says she remembers, to forget only by forgetting, and not to click around in apps when asked to send something
@@ -3675,7 +3677,9 @@ NAV-173 was.
 - [ ] Before and after results committed under `eval/results/`, with each cause named.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-166: Goals: the steps, and where she stopped (Backlog)
+### NAV-166: Goals: the steps, and where she stopped (Done 2026-12-01)
+**Outcome:** Reducer and store (`src/shared/goals.ts`, `goals.json`), parking, restart survival, emotion outcomes, resuming on an abilities change, and a checklist in the chat window with a Drop button. The model-facing surface departs from the ticket after NAV-173: `start_goal { goal, steps }` always offered, `step_done` and `step_blocked` only while a goal is in hand, no `offer` or `finish` tools, and the per-turn block is one line. The app ticks or blocks a skill-backed step from the skill's own result and decides `not_built`/`needs_setup` from `abilities.ts`. **On the model (`gemma4-e2b-2026-12-01-7.json`): 0 of 4 goal cases pass and `start_goal` is never called.** She sets a reminder or looks at the screen instead. The checklist is unseen in the real window.
+
 **User Story:**
 - **As a:** User asking for something that takes several steps
 - **I want:** Navi to remember the goal, work out the steps, do what she can, and stop honestly
