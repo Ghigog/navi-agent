@@ -7,6 +7,7 @@
  * handler — it belongs here instead. That rule is the whole point of the module.
  */
 
+import { ABILITIES_TITLE, abilitiesBody } from './abilities.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
   CONFIDENCE_TONE,
@@ -316,6 +317,7 @@ export function sections(ctx: PromptContext): PromptSection[] {
     // Standing guidance, so Identity rather than Context: Layer 3 is only ever per turn.
     { layer: Layer.Identity, title: 'How you feel', body: feelingGuide() },
     { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
+    { layer: Layer.Capabilities, title: ABILITIES_TITLE, body: abilitiesBody(ctx.abilities) },
     { layer: Layer.User, title: 'The user’s standing instructions', body: userBody(ctx.userInstructions ?? '') },
   ];
   return all.filter((s) => s.body.trim() !== '');

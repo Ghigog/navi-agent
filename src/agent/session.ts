@@ -20,6 +20,7 @@ import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
 import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
+import type { Ability } from '../shared/abilities.js';
 import type { Settings } from '../shared/settings.js';
 
 /**
@@ -46,6 +47,8 @@ export interface TurnOptions {
    */
   cursorAnchored?: boolean;
   memory?: readonly string[];
+  /** What she cannot do right now (NAV-167): the same list a warm-up used. */
+  abilities?: readonly Ability[];
   /**
    * The blocks already written for earlier messages in `messages`. Without one only this turn's
    * block reaches the model, which is right for a one-off turn and wrong for a conversation.
@@ -119,6 +122,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.emotion ? { emotion: opts.emotion } : {}),
     ...(opts.cursorAnchored ? { cursorAnchored: true } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
+    ...(opts.abilities ? { abilities: opts.abilities } : {}),
     ...(opts.settings.systemPrompt ? { userInstructions: opts.settings.systemPrompt } : {}),
     ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
     now: opts.now ?? new Date(),

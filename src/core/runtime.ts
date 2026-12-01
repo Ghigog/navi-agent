@@ -180,6 +180,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     settings: deps.settings,
     createProvider: deps.createProvider,
     registry: deps.registry,
+    ...(deps.abilities ? { abilities: deps.abilities } : {}),
     onState: warmState,
     log: deps.log ?? ((line) => console.error(line)),
     now,

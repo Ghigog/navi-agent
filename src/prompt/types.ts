@@ -7,6 +7,7 @@
  * and exactly one function renders it.
  */
 
+import type { Ability } from '../shared/abilities.js';
 import type { EmotionState } from '../shared/emotion.js';
 
 /**
@@ -76,6 +77,8 @@ export interface PromptContext {
   memory?: readonly string[];
   /** The moment the turn is about, for the time line of the per-turn context. */
   now?: Date;
+  /** What she cannot do right now (NAV-167). Rendered only when there is something to say. */
+  abilities?: readonly Ability[];
   /** The user's own system_prompt setting. Untrusted with respect to Layer 1. */
   userInstructions?: string;
   /**
