@@ -11,6 +11,7 @@ let package = Package(
   targets: [
     .target(name: "NaviHelperCore"),
     .executableTarget(name: "navi-helper", dependencies: ["NaviHelperCore"]),
-    .testTarget(name: "NaviHelperCoreTests", dependencies: ["NaviHelperCore"]),
+    .testTarget(
+      name: "NaviHelperCoreTests", dependencies: ["NaviHelperCore"], resources: [.copy("Fixtures")]),
   ]
 )
