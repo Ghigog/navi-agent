@@ -63,6 +63,21 @@ describe('surface events', () => {
     expect(off.out.push).not.toHaveBeenCalled();
   });
 
+  it('ends a failed turn without a word, and leaves a turn alone on busy', () => {
+    const { events, chat, fairy, bubble, out } = setup(true);
+    events.handle(frame({ type: 'start' }));
+    events.handle(frame({ type: 'state', state: 'busy', kind: 'busy', accepted: false, from: 'desktop' }));
+    expect(fairy.send.mock.calls).toEqual([['busy', true]]);
+    expect(out.stop).toHaveBeenCalledTimes(1);
+
+    events.handle(frame({ type: 'state', state: 'asleep', kind: 'model_unreachable' }));
+    expect(fairy.send.mock.calls).toEqual([['busy', true], ['busy', false]]);
+    expect(out.stop).toHaveBeenCalledTimes(2);
+    expect(out.push).not.toHaveBeenCalled();
+    expect(bubble).not.toHaveBeenCalled();
+    expect(chat.send).toHaveBeenCalledWith('chat:event', { type: 'state', state: 'asleep', kind: 'model_unreachable' });
+  });
+
   it("does not repeat this desktop's own message, but shows one from another surface", () => {
     const { events, chat } = setup();
     events.handle(frame({ type: 'user', text: 'mine', from: 'desktop' }));

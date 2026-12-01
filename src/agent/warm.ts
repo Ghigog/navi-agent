@@ -21,6 +21,8 @@ export const WARM_TIMEOUT_MS = 120_000;
 export interface WarmOptions {
   signal?: AbortSignal;
   log?: (line: string) => void;
+  /** Given the error itself when the request fails, for the caller that has to say what kind it was. */
+  onError?: (error: unknown) => void;
 }
 
 /** The system prompt and tool list a turn would send now. Mirrors `takeTurn` in session.ts. */
@@ -65,6 +67,7 @@ export async function warm(
     return true;
   } catch (err) {
     opts.log?.(failure(err));
+    opts.onError?.(err);
     return false;
   }
 }
@@ -95,12 +98,18 @@ function warmKey(s: Settings): string {
 
 export type WarmState = 'warming' | 'ready';
 
+/** Why a warm-up did not reach the model, and with which settings it tried. */
+export interface WarmFailure {
+  error: unknown;
+  settings: Settings;
+}
+
 export interface WarmerDeps {
   settings(): Settings;
   createProvider(settings: Settings): Provider;
   registry: ToolRegistry;
-  /** `warming` as a warm-up starts, `ready` when it settles, however it went. */
-  onState(state: WarmState): void;
+  /** `warming` as a warm-up starts, `ready` when it settles; `failed` says it settled badly. */
+  onState(state: WarmState, failed?: WarmFailure): void;
   log?: (line: string) => void;
   now?: () => number;
 }
@@ -136,16 +145,22 @@ export function createWarmer(deps: WarmerDeps): Warmer {
 
   const key = (): string => warmKey(deps.settings());
 
-  async function attempt(settings: Settings): Promise<boolean> {
+  async function attempt(settings: Settings): Promise<WarmFailure | null> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(new Error('timed out')), WARM_TIMEOUT_MS);
     try {
       const provider = deps.createProvider(settings);
       const { system, tools } = await warmPrefix(provider, settings, deps.registry, abort.signal);
-      return await warm(provider, system, tools, { signal: abort.signal, ...(deps.log ? { log: deps.log } : {}) });
+      let error: unknown;
+      const ok = await warm(provider, system, tools, {
+        signal: abort.signal,
+        onError: (e) => { error = e; },
+        ...(deps.log ? { log: deps.log } : {}),
+      });
+      return ok ? null : { error, settings };
     } catch (err) {
       deps.log?.(failure(err));
-      return false;
+      return { error: err, settings };
     } finally {
       clearTimeout(timer);
     }
@@ -167,13 +182,13 @@ export function createWarmer(deps: WarmerDeps): Warmer {
     wanted = false;
     runningKey = next;
     deps.onState('warming');
-    running = attempt(settings).then((ok) => {
+    running = attempt(settings).then((failed) => {
       running = null;
-      if (ok) {
+      if (!failed) {
         sentKey = next;
         lastUsed = now();
       }
-      deps.onState('ready');
+      deps.onState('ready', failed ?? undefined);
       if (wanted && !busy) {
         wanted = false;
         if (key() !== next) request();

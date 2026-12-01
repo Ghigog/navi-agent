@@ -14,7 +14,7 @@ import { createRuntime } from '../src/core/runtime.js';
 import { createEmotionStore } from '../src/core/stores/index.js';
 import type { Surface } from '../src/core/server.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
-import { isClose, parseSurfaceFrame, type CoreFrame, type SurfaceFrame, type WireEvent } from '../src/shared/protocol.js';
+import { isClose, parseSurfaceFrame, PROTOCOL_VERSION, type CoreFrame, type SurfaceFrame, type WireEvent } from '../src/shared/protocol.js';
 import { fakeProvider, textEvent } from './fake-provider.js';
 
 let dir = '';
@@ -72,7 +72,7 @@ function core(opts: { provider?: Provider; settings?: Partial<Settings>; create?
   const connect = () => {
     let handle: (f: SurfaceFrame) => void = () => {};
     const surface: Surface = {
-      hello: { t: 'hello', v: 1, token: '', surface: { id: 'desk', kind: 'desktop' }, capabilities: [], lastSeq: 0, epoch: '' },
+      hello: { t: 'hello', v: PROTOCOL_VERSION, token: '', surface: { id: 'desk', kind: 'desktop' }, capabilities: [], lastSeq: 0, epoch: '' },
       address: 'test',
       send: (f) => frames.push(f),
       close: () => {},
@@ -246,7 +246,7 @@ describe('core warm-up', () => {
     expect(c.seen()).toEqual(['warming', 'user', 'done', 'ready']);
   });
 
-  it('emits ready and logs once when the request fails, and the waiting turn still runs', async () => {
+  it('logs a failed request once and still runs the waiting turn, which settles how she is', async () => {
     const model = gated();
     const c = core({ provider: model.provider });
     const send = c.connect();
@@ -256,16 +256,20 @@ describe('core warm-up', () => {
     model.releases[0]!(new Error('model not found'));
     await tick();
     expect(c.logs).toEqual(['navi: warm-up failed: model not found']);
-    expect(c.seen()).toEqual(['warming', 'user', 'ready', 'start']);
+    expect(c.seen()).toEqual(['warming', 'user', 'start']);
+    expect(c.events().some((e) => e.type === 'state')).toBe(false);
     model.releases[1]!();
+    await tick();
+    expect(c.seen()).toEqual(['warming', 'user', 'start', 'done', 'ready']);
   });
 
-  it('emits ready and logs once when no provider can be made', async () => {
+  it('falls asleep and logs once when no provider can be made', async () => {
     const c = core({ create: () => { throw new Error('nope'); } });
     c.connect();
     c.runtime.warmUp();
     await tick();
-    expect(c.seen()).toEqual(['warming', 'ready']);
+    expect(c.seen()).toEqual(['warming']);
+    expect(c.events().at(-1)).toEqual({ type: 'state', state: 'asleep', kind: 'unknown' });
     expect(c.logs).toEqual(['navi: warm-up failed: nope']);
   });
 
@@ -281,7 +285,8 @@ describe('core warm-up', () => {
     c.connect();
     c.runtime.warmUp();
     await vi.advanceTimersByTimeAsync(WARM_TIMEOUT_MS);
-    expect(c.seen()).toEqual(['warming', 'ready']);
+    expect(c.seen()).toEqual(['warming']);
+    expect(c.events().at(-1)).toEqual({ type: 'state', state: 'asleep', kind: 'model_unreachable' });
     expect(c.logs).toEqual(['navi: warm-up failed: timed out']);
   });
 
@@ -437,7 +442,7 @@ describe('wake', () => {
     const send = c.connect();
     send(wake('lunch', 5));
     await tick();
-    expect(c.frames).toContainEqual({ t: 'reply', id: 5, ok: false, reason: 'wake needs a reason of resume or chat.' });
+    expect(c.frames).toContainEqual({ t: 'reply', id: 5, ok: false, reason: 'wake needs a reason of resume, chat, poke or user.' });
     expect(model.streams).toEqual([]);
   });
 

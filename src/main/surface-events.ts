@@ -60,6 +60,8 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       case 'delta': out.push(event.text); break;
       case 'done': if (event.cancelled) out.stop(); else out.finish(); break;
       case 'error': out.stop(); break;
+      // A failure says nothing (NAV-156); `busy` leaves the reply being spoken alone.
+      case 'state': if (event.state !== 'busy') out.stop(); break;
       case 'reminder':
         out.push(`You asked me to remind you: ${event.text}. `);
         out.finish();
@@ -84,6 +86,9 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       case 'done':
       case 'error':
         deps.fairy.send('busy', false);
+        break;
+      case 'state':
+        if (event.state !== 'busy') deps.fairy.send('busy', false);
         break;
       case 'mcp':
         deps.settings?.send('mcp:servers', event.servers);

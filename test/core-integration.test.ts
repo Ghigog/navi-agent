@@ -16,12 +16,12 @@ import { createProvider } from '../src/agent/client.js';
 import { ToolRegistry } from '../src/agent/tools.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import { NEUTRAL } from '../src/shared/emotion.js';
-import { BUSY_MESSAGE, MAX_QUEUED, createRuntime } from '../src/core/runtime.js';
+import { MAX_QUEUED, createRuntime } from '../src/core/runtime.js';
 import { createCoreServer, type CoreServer } from '../src/core/server.js';
 import { createEmotionStore, createMemoryStore, createNotesStore } from '../src/core/stores/index.js';
 import { createQueries } from '../src/core/queries.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
-import type { CoreFrame, EventFrame } from '../src/shared/protocol.js';
+import { PROTOCOL_VERSION, type CoreFrame, type EventFrame } from '../src/shared/protocol.js';
 
 const TOKEN = 'integration-token';
 const DELTAS = ['She', ' is', ' outside.'];
@@ -110,7 +110,7 @@ async function startCore(seed?: (dir: string) => void): Promise<{ emotion: Retur
 }
 
 /** A fake surface: connects, says hello, and collects every frame it is sent. */
-async function connect(id = 'phone', kind = 'android') {
+async function connect(id = 'phone', kind = 'android', v = PROTOCOL_VERSION) {
   const ws = new WebSocket(`ws://127.0.0.1:${server!.port}`);
   sockets.push(ws);
   const frames: CoreFrame[] = [];
@@ -120,7 +120,7 @@ async function connect(id = 'phone', kind = 'android') {
     for (const w of waiters.splice(0)) w();
   });
   await new Promise<void>((resolve) => ws.once('open', () => resolve()));
-  ws.send(JSON.stringify({ t: 'hello', v: 1, token: TOKEN, surface: { id, kind }, capabilities: [], lastSeq: 0, epoch: '' }));
+  ws.send(JSON.stringify({ t: 'hello', v, token: TOKEN, surface: { id, kind }, capabilities: [], lastSeq: 0, epoch: '' }));
 
   const events = (): EventFrame[] => frames.filter((f): f is EventFrame => f.t === 'event');
   const until = async (done: () => boolean): Promise<void> => {
@@ -168,7 +168,7 @@ describe('navi-core runtime over a socket', () => {
     expect(saved.loveScore).toBeGreaterThan(400);
   });
 
-  it('answers a fifth send with a busy error to every surface, and runs the queue in order', async () => {
+  it('tells every surface a fifth send was not taken, and runs the queue in order', async () => {
     replyDelayMs = 150;
     await startCore();
     const a = await connect('a');
@@ -176,13 +176,31 @@ describe('navi-core runtime over a socket', () => {
     await a.until(() => a.events().length >= 2);
 
     for (let i = 0; i <= MAX_QUEUED + 1; i++) a.send(`message ${i}`);
-    await b.until(() => b.events().some((f) => f.event.type === 'error'));
-    const busy = b.events().find((f) => f.event.type === 'error')!.event;
-    expect(busy).toEqual({ type: 'error', message: BUSY_MESSAGE });
+    await b.until(() => b.events().some((f) => f.event.type === 'state'));
+    const busy = b.events().find((f) => f.event.type === 'state')!.event;
+    expect(busy).toEqual({ type: 'state', state: 'busy', kind: 'busy', accepted: false, from: 'a' });
 
     await a.until(() => a.events().filter((f) => f.event.type === 'done').length === MAX_QUEUED + 1);
     const users = a.events().flatMap((f) => (f.event.type === 'user' ? [f.event.text] : []));
     expect(users).toEqual(['message 0', 'message 1', 'message 2', 'message 3']);
+  });
+
+  it('sends a surface of the previous version an empty error where a current one gets the state', async () => {
+    replyDelayMs = 150;
+    await startCore();
+    const old = await connect('old', 'android', 1);
+    const current = await connect('new');
+    await current.until(() => current.events().length >= 2);
+
+    for (let i = 0; i <= MAX_QUEUED + 1; i++) current.send(`message ${i}`);
+    await old.until(() => old.events().some((f) => f.event.type === 'error'));
+    await current.until(() => current.events().some((f) => f.event.type === 'state'));
+    const sent = old.events().find((f) => f.event.type === 'error')!;
+    expect(sent.event).toEqual({ type: 'error', message: '' });
+    expect(old.events().some((f) => f.event.type === 'state')).toBe(false);
+    // The same event under the same seq: neither sees a gap.
+    expect(current.events().find((f) => f.event.type === 'state')!.seq).toBe(sent.seq);
+    await current.until(() => current.events().filter((f) => f.event.type === 'done').length === MAX_QUEUED + 1);
   });
 
   it('answers a query with core\'s own data, and a failed reply for one it does not know', async () => {

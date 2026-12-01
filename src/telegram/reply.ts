@@ -24,8 +24,8 @@ export interface Reply {
   text(text: string): void;
   /** The reply is complete; `foot` is appended on its own line. Resolves when it has all been sent. */
   done(text: string, foot?: string): Promise<void>;
-  /** The turn failed: `message` stands in place of the reply. */
-  error(message: string): Promise<void>;
+  /** The turn ended with nothing said: the placeholder is taken away. */
+  drop(): Promise<void>;
 }
 
 const chunks = (text: string): string[] => {
@@ -134,6 +134,12 @@ export function createReply({ api, chatId, log = () => {} }: ReplyOptions): Repl
       editTimer = setTimeout(flush, Math.max(0, lastEditAt + EDIT_INTERVAL_MS - Date.now()));
     },
     done: (text, foot) => settle(foot ? `${text || latest}\n\n${foot}` : text || latest),
-    error: (message) => settle(message),
+    async drop() {
+      finished = true;
+      stopTyping();
+      if (editTimer) clearTimeout(editTimer);
+      editTimer = null;
+      await enqueue(() => resend([]));
+    },
   };
 }

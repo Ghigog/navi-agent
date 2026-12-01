@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { createConversation, explain, type ChatEvent } from '../src/main/conversation.js';
+import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
@@ -216,7 +216,8 @@ describe('createConversation', () => {
     const { conversation, events } = setup({ fail: true });
     await conversation.send('hello');
 
-    expect(kinds(events)).toEqual(['start', 'emotion', 'error']);
+    expect(kinds(events)).toEqual(['start', 'emotion', 'state']);
+    expect(events.at(-1)).toEqual({ type: 'state', state: 'asleep', kind: 'model_unreachable', accepted: false });
     // Keeping it would send it twice on the retry.
     expect(conversation.history()).toHaveLength(0);
   });
@@ -341,18 +342,6 @@ describe('the two emotion passes (emotions.md §4.4)', () => {
 
     // What emotion-store.ts writes and reads back is this state through coerceState.
     expect(coerceState(JSON.parse(JSON.stringify(emotion.current())))).toEqual(emotion.current());
-  });
-});
-
-describe('explain', () => {
-  it('names the thing that is not running on the offline path', () => {
-    const settings: Settings = { ...DEFAULTS, ollamaBaseUrl: 'http://localhost:11434' };
-    expect(explain(new Error('fetch failed'), settings)).toContain('http://localhost:11434');
-  });
-
-  it('passes a real provider message through', () => {
-    const settings: Settings = { ...DEFAULTS, provider: 'openai' };
-    expect(explain(new Error('401 Incorrect API key'), settings)).toBe('401 Incorrect API key');
   });
 });
 

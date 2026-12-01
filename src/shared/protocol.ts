@@ -10,9 +10,12 @@ import type { ChatEvent } from '../main/conversation.js';
 export type { ChatEvent };
 import type { ActivityEvent } from './activity.js';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 /** Core supports the current version and the one before it (ADR § 3). */
 export const MIN_PROTOCOL_VERSION = PROTOCOL_VERSION - 1;
+
+/** The first version whose surfaces know the `state` event (NAV-156). */
+export const STATE_EVENT_VERSION = 2;
 
 export const CLOSE_BAD_FRAME = 4000;
 export const CLOSE_AUTH = 4001;
@@ -56,6 +59,14 @@ export type WireEvent =
   /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */
   | { type: 'presence'; state: 'warming' | 'ready' };
 
+/**
+ * An event as a surface of protocol version `v` is sent it. One too old for `state` gets the
+ * `error` it does know, with an empty message: it ends the turn there and shows nothing.
+ */
+export function eventFor(event: WireEvent, v: number): WireEvent {
+  return event.type === 'state' && v < STATE_EVENT_VERSION ? { type: 'error', message: '' } : event;
+}
+
 export type SurfaceKind = 'desktop' | 'telegram' | 'android';
 const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];
 
@@ -95,11 +106,13 @@ export interface ClearLogsFrame { t: 'clear_logs' }
 export interface QueryFrame { t: 'query'; id: number; name: string; args?: unknown }
 
 /**
- * The args of the `wake` query: the surface's machine woke from sleep (`resume`), or its chat was
- * opened (`chat`), which core acts on only after a long idle. Answered with an empty `reply`. A
- * query rather than a frame, so a core that predates it refuses it instead of closing the link.
+ * The args of the `wake` query: the surface's machine woke from sleep (`resume`), its chat was
+ * opened (`chat`) or she was poked (`poke`), which an awake core acts on only after a long idle, or
+ * the owner asked for it (`user`, "Wake her"). While she is asleep every one of them checks at
+ * once (NAV-156). Answered with an empty `reply`; the outcome arrives as events. A query rather
+ * than a frame, so a core that predates it refuses it instead of closing the link.
  */
-export interface WakeArgs { reason: 'resume' | 'chat' }
+export interface WakeArgs { reason: 'resume' | 'chat' | 'poke' | 'user' }
 
 export type SurfaceFrame =
   | HelloFrame | SendFrame | CancelFrame | AnswerFrame | DraftAnswerFrame | FeedbackFrame | RemarkActionFrame | ResultFrame

@@ -13,6 +13,11 @@
  * Warm-up (NAV-151): `warmUp` primes a local model, and so do a `wake` query and a query that
  * changes the model or what she is told. A turn that finds one in flight waits for it.
  *
+ * Asleep (NAV-156): a failure that stops her thinking puts her to sleep. No message is taken then;
+ * the warm-up is the health check, repeated on a backoff and at once on a send, a wake request or a
+ * settings change, until it succeeds and `ready` is sent. A hosted provider is never called
+ * without a message, so its check is only that it can be set up; the next message is the proof.
+ *
  * Plain Node: no Electron.
  */
 
@@ -20,22 +25,32 @@ import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
-import { createWarmer } from '../agent/warm.js';
+import { createWarmer, type WarmFailure, type WarmState } from '../agent/warm.js';
 import type { ToolSchema } from '../prompt/types.js';
+import { classify, isDown, stateEvent, type FailureKind } from '../shared/failures.js';
 import type { Action, Decision } from '../shared/policy.js';
-import type { DraftAnswerFrame, SendContext, SendImage, SurfaceFrame, WakeArgs, WireEvent } from '../shared/protocol.js';
+import { eventFor, type DraftAnswerFrame, type SendContext, type SendImage, type SurfaceFrame, type WakeArgs, type WireEvent } from '../shared/protocol.js';
+import { hasApiKey, providerById } from '../shared/providers.js';
 import { createDesktopSurface } from './desktop-surface.js';
 import type { Presence } from './presence/index.js';
 import type { Resume, Surface } from './server.js';
+import type { DiagnosticsStore } from './stores/diagnostics-store.js';
 
 /** Sends waiting behind the running turn. A fourth is refused. */
 export const MAX_QUEUED = 3;
-export const BUSY_MESSAGE = "I'm still busy";
+
+/** While asleep, the wait before the next health check: this, doubling up to the maximum. */
+export const RETRY_FIRST_MS = 5000;
+export const RETRY_MAX_MS = 60_000;
+/** Failures that can pass by themselves, so waiting is reason enough to try a hosted provider again. */
+const PASSING: readonly FailureKind[] = ['model_unreachable', 'model_loading', 'unknown'];
 
 /** How long a surface has to answer a `call`. act_on_ui waits for the user's yes, so it is long. */
 export const CALL_DEADLINE_MS = 120_000;
 
-export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend'> & {
+export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'> & {
+  /** Where failures are kept for Settings (NAV-156). */
+  diagnostics?: Pick<DiagnosticsStore, 'record'>;
   now?: () => number;
   callDeadlineMs?: number;
   /** Answers a surface's `query` (memory, notes, emotion, last prompt). Throwing becomes a failed reply. */
@@ -71,7 +86,10 @@ export interface Runtime {
    * surface; the first `answer` wins, and the rest are told with `confirmClosed`.
    */
   gate: Gate;
-  /** Primes a local model with the static prompt and tools. Call once the tools are registered. */
+  /**
+   * Primes a local model with the static prompt and tools, or finds a hosted one has no key.
+   * Call once the tools are registered.
+   */
   warmUp(): void;
   /** True while a surface of kind `desktop` is connected. */
   desktopActive(): boolean;
@@ -96,10 +114,20 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   let seq = 0;
   let turn = 0;
   let running = false;
+  /** Who sent the message of the turn in hand. */
+  let turnFrom = '';
+  /** Why she is asleep or waking; null while she can think. */
+  let down: FailureKind | null = null;
+  /** `modelKey()` as it stood when she last failed, so a change since can be seen. */
+  let fellWith = '';
+  let retryDelay = RETRY_FIRST_MS;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A warm-up failed under a waiting turn, so surfaces told `warming` have yet to hear more. */
+  let unsettled = false;
 
   const broadcast = (event: WireEvent): void => {
     const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event };
-    for (const s of surfaces) s.send(frame);
+    for (const s of surfaces) s.send({ ...frame, event: eventFor(event, s.hello.v) });
   };
 
   const emit = (event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void => {
@@ -138,16 +166,123 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     now,
   });
 
-  const conversation: Conversation = createConversation({ ...deps, emit });
+  const conversation: Conversation = createConversation({
+    ...deps,
+    emit: (event) =>
+      emit(event.type === 'state' && event.accepted === false ? { ...event, from: turnFrom } : event),
+    onFailure: (kind, error) => {
+      if (isDown(kind)) fall(kind, error);
+      else record(kind, error);
+    },
+  });
 
   const warmer = createWarmer({
     settings: deps.settings,
     createProvider: deps.createProvider,
     registry: deps.registry,
-    onState: (state) => broadcast({ type: 'presence', state }),
+    onState: warmState,
     log: deps.log ?? ((line) => console.error(line)),
     now,
   });
+
+  function record(kind: FailureKind, error: unknown, settings = deps.settings()): void {
+    deps.diagnostics?.record({ at: now(), kind, error }, settings);
+  }
+
+  /** Tells every surface how she is, and which message, if any, was not taken. */
+  function tell(kind: FailureKind, refused?: { from: string }): void {
+    const event = stateEvent(kind, refused ? { accepted: false, from: refused.from } : {});
+    if (event) broadcast(event);
+  }
+
+  /** The model, with the key that unlocks it: what has to change for a failure to be worth retrying. */
+  function modelKey(): string {
+    const settings = deps.settings();
+    const keySetting = providerById(settings.provider)?.keySetting;
+    return JSON.stringify([warmer.key(), keySetting ? settings[keySetting] : '']);
+  }
+
+  /**
+   * She cannot think. Sets up the next health check, and says whether this is news: a repeat of
+   * the same kind is not recorded again, or a night with Ollama closed would fill the list.
+   */
+  function fall(kind: FailureKind, error: unknown, settings = deps.settings()): boolean {
+    const news = down !== kind;
+    if (down === null) retryDelay = RETRY_FIRST_MS;
+    if (news) record(kind, error, settings);
+    down = kind;
+    fellWith = modelKey();
+    retryLater();
+    return news;
+  }
+
+  function rise(): void {
+    clearTimeout(retryTimer);
+    down = null;
+    broadcast({ type: 'presence', state: 'ready' });
+  }
+
+  function retryLater(): void {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+      check();
+    }, retryDelay);
+    // A pending check is no reason to keep a stopping process alive.
+    retryTimer.unref?.();
+  }
+
+  /** One health check, now. `asked` is the owner's "Wake her". Does nothing while she is awake. */
+  function check(asked = false): void {
+    if (down === null) return;
+    clearTimeout(retryTimer);
+    const settings = deps.settings();
+    if (providerById(settings.provider)?.kind === 'local') {
+      // `warmState` hears how it went. None starts while turns are in hand: try again later.
+      warmer.request();
+      if (!warmer.inFlight()) retryLater();
+      return;
+    }
+    try {
+      if (!hasApiKey(settings, settings.provider)) throw new Error('No API key is set.');
+      deps.createProvider(settings);
+    } catch (err) {
+      const kind = classify(err, settings);
+      if (fall(kind, err)) tell(kind);
+      return;
+    }
+    // A refused key or a missing model stays so until the settings change or the owner says otherwise.
+    if (asked || PASSING.includes(down) || modelKey() !== fellWith) rise();
+    else retryLater();
+  }
+
+  function warmState(state: WarmState, failed?: WarmFailure): void {
+    if (state === 'warming') {
+      // A check made while asleep stays quiet: she looks asleep until it works.
+      if (down === null) broadcast({ type: 'presence', state });
+    } else if (!failed) {
+      if (down === null) broadcast({ type: 'presence', state });
+      else rise();
+    } else if (abandonWait) {
+      // The waiting turn is about to find out for itself, and reports what it finds.
+      unsettled = true;
+    } else {
+      const kind = classify(failed.error, failed.settings);
+      if (fall(kind, failed.error, failed.settings)) tell(kind);
+    }
+  }
+
+  /** The model or what she is told may have changed: warm it, or see that there is a key at all. */
+  function prime(): void {
+    if (down !== null) return check();
+    const settings = deps.settings();
+    // Not part-way through a reply: that turn is still using the model it began with.
+    if (!running && providerById(settings.provider)?.kind === 'cloud' && !hasApiKey(settings, settings.provider)) {
+      if (fall('no_key', new Error('No API key is set.'))) tell('no_key');
+      return;
+    }
+    warmer.request();
+  }
   /** Set while a turn waits on a warm-up: drops that turn. */
   let abandonWait: (() => void) | null = null;
 
@@ -163,7 +298,13 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     running = true;
     warmer.turnsStarted();
     for (let next = queue.shift(); next; next = queue.shift()) {
+      // She fell asleep on an earlier message: the ones behind it go back unsent.
+      if (down !== null) {
+        tell(down, { from: next.from });
+        continue;
+      }
       turn++;
+      turnFrom = next.from;
       turnContext = next.context ?? {};
       broadcast({ type: 'user', text: next.text, from: next.from });
       gate.beginTurn();
@@ -179,8 +320,13 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         warmer.turnSending();
         await conversation.send(next.text, next.images);
         warmer.turnFinished();
+        if (unsettled && down === null) broadcast({ type: 'presence', state: 'ready' });
       } catch (err) {
-        emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+        const kind = classify(err, deps.settings());
+        fall(kind, err);
+        tell(kind);
+      } finally {
+        unsettled = false;
       }
     }
     running = false;
@@ -188,8 +334,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   }
 
   function send(text: string, from: string, context?: SendContext, images?: SendImage[]): void {
+    if (down !== null) {
+      // Not answered and not kept here: the surface holds on to it, and she tries to wake.
+      tell(down, { from });
+      check();
+      return;
+    }
     if (queue.length >= MAX_QUEUED) {
-      emit({ type: 'error', message: BUSY_MESSAGE });
+      tell('busy', { from });
       return;
     }
     queue.push({ text, from, ...(context ? { context } : {}), ...(images ? { images } : {}) });
@@ -242,9 +394,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         return;
       }
       if (!deps.query) throw new Error('This core answers no queries.');
-      const before = warmer.key();
+      const before = modelKey();
       const data = await deps.query(name, args);
-      if (warmer.key() !== before) warmer.request();
+      if (modelKey() !== before) prime();
       surface.send({ t: 'reply', id, ok: true, data });
     } catch (err) {
       surface.send({ t: 'reply', id, ok: false, reason: err instanceof Error ? err.message : String(err) });
@@ -253,9 +405,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   function wake(args: unknown): void {
     const reason = (args as Partial<WakeArgs> | null | undefined)?.reason;
-    if (reason === 'resume') warmer.request();
-    else if (reason === 'chat') warmer.requestIfIdle();
-    else throw new Error('wake needs a reason of resume or chat.');
+    if (reason !== 'resume' && reason !== 'chat' && reason !== 'poke' && reason !== 'user') {
+      throw new Error('wake needs a reason of resume, chat, poke or user.');
+    }
+    if (down !== null) check(reason === 'user');
+    else if (reason === 'resume' || reason === 'user') warmer.request();
+    else warmer.requestIfIdle();
   }
 
   function routedTool(schema: ToolSchema, needs: string): Tool {
@@ -309,7 +464,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // After hello_ok, which the server sends as soon as this returns.
       queueMicrotask(() => {
         conversation.describeState();
-        if (midWarmUp && warmer.inFlight()) broadcast({ type: 'presence', state: 'warming' });
+        if (down !== null) tell(down);
+        else if (midWarmUp && warmer.inFlight()) broadcast({ type: 'presence', state: 'warming' });
       });
       return { epoch, head: seq, resume: 'snapshot' };
     },
@@ -317,7 +473,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     routedTool,
     confirm,
     gate,
-    warmUp: () => warmer.request(),
+    warmUp: prime,
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     endSession: () => conversation.endSession(),
   };

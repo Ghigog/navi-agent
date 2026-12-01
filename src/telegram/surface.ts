@@ -88,11 +88,15 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         void r?.done(event.text || text, foot);
         return;
       }
+      case 'state':
       case 'error': {
+        // `busy` refuses a new message and leaves the running turn alone.
+        if (event.type === 'state' && event.state === 'busy') return;
         const r = reply;
         reply = null;
         ownTurn = false;
-        void r?.error(event.message);
+        // Nothing is said for her (NAV-156): words she did get out stand, and otherwise nothing.
+        void (text === '' ? r?.drop() : r?.done(text));
         return;
       }
       case 'confirm': return cards.confirm(event, ownTurn);

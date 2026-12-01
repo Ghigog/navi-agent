@@ -331,9 +331,17 @@ window.naviChat?.onEvent((event) => {
       break;
 
     case 'error':
-      bubble('error', event.message);
+      // An empty one is core ending a turn with nothing to show (NAV-156).
+      if (event.message !== '') bubble('error', event.message);
       reply = null;
       setBusy(false);
+      break;
+
+    case 'state':
+      // Nothing is shown for a failure yet (NAV-157 draws it). `busy` leaves the running turn be.
+      if (event.state === 'busy') break;
+      reply = null;
+      if (busy) setBusy(false);
       break;
 
     case 'reminder':

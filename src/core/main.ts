@@ -28,7 +28,7 @@ import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
-  createCalendarCacheStore, createEmotionStore, createInterruptionStore, createMcpStore, createMemoryStore,
+  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createInterruptionStore, createMcpStore, createMemoryStore,
   createNotesStore, createOutcomeLogStore, createSettingsStore,
 } from './stores/index.js';
 
@@ -56,6 +56,7 @@ async function main(): Promise<void> {
   const interruptionStore = createInterruptionStore(dir);
   const outcomeLogStore = createOutcomeLogStore(dir);
   const calendarStore = createCalendarCacheStore(dir);
+  const diagnostics = createDiagnosticsStore(dir);
 
   const registry = new ToolRegistry();
   // Today's tools by their own names; the model is offered the seven merged over them (NAV-154).
@@ -127,8 +128,9 @@ async function main(): Promise<void> {
     createProvider,
     registry,
     emotion,
+    diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
-    query: createQueries({ memory: memoryStore, notes: notesStore, emotion,
+    query: createQueries({ memory: memoryStore, notes: notesStore, emotion, diagnostics,
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
     }),

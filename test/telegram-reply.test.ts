@@ -93,11 +93,13 @@ describe('streamed reply', () => {
     expect(fake.callsTo('sendMessage').map((c) => c.params.text)).toEqual(['…', 'the whole reply']);
   });
 
-  it('sends an error as plain text in place of the reply', async () => {
+  it('takes the placeholder away when there is nothing to say', async () => {
     const r = make();
     r.start();
-    await r.error('The model is down.');
-    expect(fake.callsTo('editMessageText').at(-1)?.params.text).toBe('The model is down.');
+    await r.drop();
+    expect(fake.callsTo('deleteMessage')).toHaveLength(1);
+    expect(fake.callsTo('sendMessage').map((c) => c.params.text)).toEqual(['…']);
+    expect(fake.callsTo('editMessageText')).toEqual([]);
   });
 
   it('puts the foot on its own line', async () => {
