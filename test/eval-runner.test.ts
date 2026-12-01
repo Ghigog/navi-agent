@@ -66,7 +66,7 @@ describe('runCase', () => {
 
   it('gives a case its memory snapshot, its own tool results, and the abilities list (NAV-174)', async () => {
     const { h, streams } = harness([[toolCallEvent('recall', '{"query":"dog"}')], [textEvent("I don't remember.")]]);
-    h.withResults = evalRegistry;
+    h.withResults = (results) => evalRegistry(undefined, results);
     h.abilities = [{ id: 'email', status: 'needs_setup', fix: { kind: 'connector', connector: 'email' } }];
     await runCase(h, find('memory-recall-nothing'));
     expect(streams[0]?.system).toContain('email: not set up yet');
