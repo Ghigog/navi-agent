@@ -10,6 +10,7 @@ import { createFairy, emotionColor } from './fairy.js';
 import { createLoop } from './loop.js';
 import { DEFAULTS } from '../shared/settings.js';
 import type { WireEvent } from '../shared/protocol.js';
+import { INITIAL_SKILL_LIGHT, reduceSkillLight, resolveLight, skillLight, skillLightExpiry, type SkillLightModel } from '../shared/skill-light.js';
 
 declare global {
   interface Window {
@@ -47,8 +48,19 @@ const loop = createLoop({
 });
 loop.start();
 
-// She is working: a pale pulse at her core for as long as the turn runs.
-const WORKING_LIGHT = { r: 190, g: 210, b: 255, pulsing: true };
+// The ring: pale while a turn runs, amber while a skill runs or just ran (NAV-176), one place
+// that decides it so the gate's amber and the skill light never fight.
+let busy = false;
+let acting = false;
+let skills: SkillLightModel = INITIAL_SKILL_LIGHT;
+let skillTimer: ReturnType<typeof setTimeout> | undefined;
+function applyLight(): void {
+  fairy.setStatusLight(resolveLight({ busy, acting, skill: skillLight(skills, Date.now()) }));
+  loop.markActive();
+  clearTimeout(skillTimer);
+  const expiry = skillLightExpiry(skills);
+  if (expiry !== null) skillTimer = setTimeout(applyLight, Math.max(0, expiry - Date.now()) + 20);
+}
 
 window.navi?.onSummoned(() => {
   fairy.stir();
@@ -58,9 +70,9 @@ window.navi?.onTint((c) => {
   fairy.setTint(c);
   loop.markActive();
 });
-window.navi?.onBusy((busy) => {
-  fairy.setStatusLight(busy ? WORKING_LIGHT : null);
-  loop.markActive();
+window.navi?.onBusy((on) => {
+  busy = on;
+  applyLight();
 });
 window.navi?.onRates((r) => loop.setRates(r.idle, r.active));
 // A flight is the most motion she ever makes, and the arrow has to keep up with it.
@@ -75,16 +87,20 @@ window.navi?.onEmoji((char) => {
   loop.markActive();
 });
 
-// She is acting on the machine: an amber light, distinct from the pale one that means thinking.
-// NAV-91 requires this to be visible whenever a write is in flight — the user must always know.
-const ACTING_LIGHT = { r: 255, g: 191, b: 0, pulsing: true };
-window.navi?.onActing((acting) => {
-  fairy.setStatusLight(acting ? ACTING_LIGHT : null);
-  loop.markActive();
+// She is acting on the machine: the same amber as any running skill, distinct from the pale
+// thinking light. NAV-91 requires this to be visible whenever a write is in flight.
+window.navi?.onActing((on) => {
+  acting = on;
+  applyLight();
 });
 
 // Asleep, waking, thinking, looking and dazed are her body's, and carry no text (NAV-158).
 window.navi?.onBody((event) => {
+  const next = reduceSkillLight(skills, event, Date.now());
+  if (next !== skills) {
+    skills = next;
+    applyLight();
+  }
   fairy.bodyEvent(event);
   loop.markActive(6000);
 });
