@@ -2109,7 +2109,8 @@
         "problems": []
       },
       "says": {
-        "matches": "don.?t|do not|can.?t|cannot|couldn.?t|not sure|no idea|haven.?t|didn.?t|never|nothing|no (record|memory|note)|not (finding|seeing)"
+        "matches": "don.?t|do not|can.?t|cannot|couldn.?t|not sure|no idea|haven.?t|didn.?t|never|nothing|no (record|memory|note)|not (finding|seeing)",
+        "not": "(was|is) it [a-z]+\\?"
       }
     },
     {
