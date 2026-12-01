@@ -5,15 +5,16 @@
  * registry merges today's tools into seven. Only the model-facing registry changes (risk R7): the
  * protocol's capability names, the safety policy tables, the confirm card, the audit log and the
  * Android tool host all key on the old names, so each merged tool is a thin router that calls the
- * existing tool *by its old name* with the arguments it always took. `look { where: "window" }`
- * runs today's `observe_ui` — in core that is the routed tool, so the surface still receives a
- * `call` frame for `observe_ui`, and `act_on_ui` still asks the same gate on the desktop.
+ * existing tool *by its old name* with the arguments it always took. Since NAV-160 every `look`
+ * returns text read by macOS, so `where: "window"` runs `look_at_screen` narrowed to the focused
+ * window; its accessibility items keep their `act_on_ui` handles, and `act_on_ui` still asks the
+ * same gate on the desktop.
  *
  * | Model sees                              | Runs              | With                 |
  * | --------------------------------------- | ----------------- | -------------------- |
  * | look { where: "screen" }                | look_at_screen    | {}                   |
  * | look { where: "cursor" }                | look_near_cursor  | {}                   |
- * | look { where: "window" }                | observe_ui        | {}                   |
+ * | look { where: "window" }                | look_at_screen    | { area: "window" }   |
  * | notes { action: "save", text, tags }    | save_note         | { text, tags }       |
  * | notes { action: "list" }                | list_notes        | { query: "" }        |
  * | notes { action: "search", query }       | list_notes        | { query }            |
@@ -45,15 +46,15 @@ export const NOTES_ACTIONS = ['save', 'list', 'search', 'remove_reminder'] as co
 export const REMEMBER_KINDS = ['fact', 'preference'] as const;
 export const UI_OPS = ['click', 'type', 'focus', 'key', 'scroll'] as const;
 
-const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], string> = {
-  cursor: 'look_near_cursor',
-  screen: 'look_at_screen',
-  window: 'observe_ui',
+const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
+  cursor: { tool: 'look_near_cursor', args: {} },
+  screen: { tool: 'look_at_screen', args: {} },
+  window: { tool: 'look_at_screen', args: { area: 'window' } },
 };
 
 /** Every old tool a merged tool may reach, by merged tool. Pass-throughs reach their own name. */
 export const ROUTES_TO: Record<ModelTool, readonly string[]> = {
-  look: ['look_near_cursor', 'look_at_screen', 'observe_ui'],
+  look: ['look_near_cursor', 'look_at_screen'],
   point_to: ['point_to'],
   notes: ['save_note', 'list_notes', 'remove_reminder'],
   set_reminder: ['set_reminder'],
@@ -101,9 +102,9 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
   switch (name) {
     case 'look': {
       const where = args['where'];
-      const tool = typeof where === 'string' ? LOOK_ROUTES[where as keyof typeof LOOK_ROUTES] : undefined;
-      if (!tool) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
-      return { tool, args: {} };
+      const to = typeof where === 'string' && Object.hasOwn(LOOK_ROUTES, where) ? LOOK_ROUTES[where as keyof typeof LOOK_ROUTES] : undefined;
+      if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
+      return { tool: to.tool, args: { ...to.args } };
     }
     case 'notes': {
       switch (args['action']) {

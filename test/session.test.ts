@@ -24,7 +24,7 @@ describe('takeTurn', () => {
     expect(streams[0]?.system).toContain('You are Navi');
   });
 
-  it('does not offer the look tools to a model that cannot see', async () => {
+  it('offers the look tools to a model that cannot see, since a look returns text (NAV-160)', async () => {
     const { provider, streams } = makeProvider({ turns: [[textEvent('hi!')]], acceptsImages: async () => false });
     const registry = new ToolRegistry();
     const tool = (name: string): Tool => ({
@@ -34,7 +34,7 @@ describe('takeTurn', () => {
     registry.register(tool('look_at_screen'));
     registry.register(tool('recall'));
     await takeTurn({ provider, registry, settings: settings(), messages: [{ role: 'user', content: 'hey' }] });
-    expect(streams[0]?.tools).not.toContain('look_at_screen');
+    expect(streams[0]?.tools).toContain('look_at_screen');
     expect(streams[0]?.tools).toContain('recall');
     // And the prompt names no tool at all: the native schemas carry them (NAV-147).
     expect(streams[0]?.system).not.toContain('recall');

@@ -94,7 +94,7 @@ type Row = [merged: string, mergedArgs: Record<string, unknown>, old: string, ol
 const ROWS: Row[] = [
   ['look', { where: 'screen' }, 'look_at_screen', {}],
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
-  ['look', { where: 'window' }, 'observe_ui', {}],
+  ['look', { where: 'window' }, 'look_at_screen', { area: 'window' }],
   ['point_to', { x: 500, y: 500 }, 'point_to', { x: 500, y: 500 }],
   ['notes', { action: 'save', text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
   ['notes', { action: 'list' }, 'list_notes', { query: '' }],
@@ -284,10 +284,9 @@ describe('routing', () => {
 describe('a text-only model', () => {
   const provider = (acceptsImages: boolean) => ({ acceptsImages: async () => acceptsImages }) as unknown as Provider;
 
-  it('is not offered look, until NAV-160; everything else stays', async () => {
+  it('is offered look too, since a look returns text (NAV-160)', async () => {
     const schemas = stand().merged.map((t) => t.schema);
-    expect((await offeredTools(provider(false), schemas)).map((t) => t.name))
-      .toEqual(['point_to', 'notes', 'set_reminder', 'remember', 'guide_through', 'act_on_ui']);
+    expect((await offeredTools(provider(false), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
     expect((await offeredTools(provider(true), schemas)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
   });
 });
@@ -321,10 +320,10 @@ describe('in core, as registered on desktop', () => {
   });
 
   it.each([
-    [{ where: 'screen' }, 'look_at_screen', 'screen'],
-    [{ where: 'cursor' }, 'look_near_cursor', 'screen'],
-    [{ where: 'window' }, 'observe_ui', 'ui'],
-  ])('look %j reaches the surface as a call for %s needing %s', async (args, tool, needs) => {
+    [{ where: 'screen' }, 'look_at_screen', 'screen', {}],
+    [{ where: 'cursor' }, 'look_near_cursor', 'screen', {}],
+    [{ where: 'window' }, 'look_at_screen', 'screen', { area: 'window' }],
+  ])('look %j reaches the surface as a call for %s needing %s', async (args, tool, needs, sentArgs) => {
     const { registry, runtime } = core();
     const sent: CoreFrame[] = [];
     let deliver: (f: SurfaceFrame) => void = () => {};
@@ -344,14 +343,14 @@ describe('in core, as registered on desktop', () => {
       if (!c) throw new Error('no call yet');
       return c;
     });
-    expect(call).toMatchObject({ tool, needs, args: {} });
+    expect(call).toMatchObject({ tool, needs, args: sentArgs });
 
     deliver({ t: 'result', callId: call.callId, ok: true, data: { content: `ran ${tool}` } });
     expect((await pending).content).toBe(`DONE.\n${respell(`ran ${tool}`)}`);
   });
 
   it('with no desktop, says look is unavailable in the new spelling', async () => {
-    const result = await core().registry.run('look', { where: 'window' });
-    expect(result).toMatchObject({ isError: true, content: expect.stringMatching(/^FAILED: look \(where "window"\) is unavailable/) });
+    const result = await core().registry.run('look', { where: 'cursor' });
+    expect(result).toMatchObject({ isError: true, content: expect.stringMatching(/^FAILED: look \(where "cursor"\) is unavailable/) });
   });
 });

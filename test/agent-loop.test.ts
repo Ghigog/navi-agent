@@ -315,15 +315,26 @@ describe('an image from a tool (NAV-103)', () => {
       expect(acceptsImages).not.toHaveBeenCalled();
     });
 
-    it('does not offer the look tools at all, so "hello" cannot turn into a look', async () => {
+    it('offers the look tools anyway, since a look returns text (NAV-160), without asking', async () => {
       const acceptsImages = vi.fn(async () => false);
       const { provider, calls } = fakeProvider([textChunks('hi!')], acceptsImages);
       const registry = registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA' }), echoTool());
       await run({ ...base, provider, registry });
       const offered = (calls[0]!.tools ?? []).map((t: { name?: string; function?: { name: string } }) => t.function?.name ?? t.name);
-      expect(offered).not.toContain('look_near_cursor');
+      expect(offered).toContain('look_near_cursor');
       expect(offered).toContain('capture_near_cursor');
-      expect(acceptsImages).toHaveBeenCalledTimes(1);
+      expect(acceptsImages).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text of a look whose picture is extra, dropping only the picture (NAV-160)', async () => {
+      const acceptsImages = vi.fn(async () => false);
+      const { provider, calls } = fakeProvider([toolCallChunks('look_near_cursor', '{}'), textChunks('a button')], acceptsImages);
+      const ended: Array<[string, boolean]> = [];
+      const registry = registryWith(imageTool({ content: 'e1 button', imageBase64: 'AAAA', imageOptional: true } as never));
+      await run({ ...base, provider, registry, events: { onToolEnd: (n, ok) => ended.push([n, ok]) } });
+      expect(ended).toEqual([['look_near_cursor', true]]);
+      expect(JSON.stringify(calls)).not.toContain('image_url');
+      expect(calls[1]!.messages.find((m) => m.role === 'tool')?.content).toBe('DONE.\ne1 button');
     });
   });
 

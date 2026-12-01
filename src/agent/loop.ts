@@ -20,7 +20,7 @@
 
 import type { ChatCompletionMessageParam, Provider, StreamRequest } from './client.js';
 import { shortReason, withStatus, type ToolRegistry, type ToolResult } from './tools.js';
-import { SIGHT_TOOLS } from './screen.js';
+import { imageIsOptional, SIGHT_TOOLS } from './screen.js';
 
 export interface AgentEvents {
   /** A chunk of user-visible reply text. Passed through verbatim — never rewritten. */
@@ -137,6 +137,9 @@ export function imageMessage(name: string, result: ToolResult, note?: string): C
  * the ones that only return a picture: offered them, a small model reaches for a look on "hello"
  * and then explains why it could not see. The system prompt's tool list must use this too, or the
  * model reads about a tool it was not given and writes the call out as text.
+ *
+ * Since NAV-160 `look` returns text, so it is offered to a text-only model too: `SIGHT_TOOLS` is
+ * empty, and this filters only a picture-only tool, should one ever be added to that list again.
  */
 export async function offeredTools<T extends { name: string }>(
   provider: Provider,
@@ -286,9 +289,15 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       }
 
       opts.events?.onToolStart?.(call.name, parsed.args);
-      const result = await opts.registry.run(call.name, parsed.args);
+      let result = await opts.registry.run(call.name, parsed.args);
       const changed = opts.registry.changes(call.name, parsed.args);
-      const hasImage = result.imageBase64 !== undefined && result.imageBase64 !== '';
+      let hasImage = result.imageBase64 !== undefined && result.imageBase64 !== '';
+      if (hasImage && imageIsOptional(result) && !(await acceptsImages())) {
+        // A look's text stands on its own (NAV-160); the picture was extra, and this model has no use for it.
+        const { imageBase64: _dropped, ...text } = result;
+        result = text;
+        hasImage = false;
+      }
       if (hasImage && !(await acceptsImages())) {
         // Never a pretend success, and never an image_url the endpoint would reject with a 400.
         const content = withStatus(false, `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Do not guess at what is there. If the user asked about their screen, tell them in your own voice that you can't see it on this model; otherwise don't bring it up`);
