@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasWrittenCall, matches, percentile, readArgs, schemaProblems, scoreCase, spread, summariseScores,
-  tokensPerSecond, type CaseScore, type Expect, type ModelCall, type OfferedTool, type RoundTiming,
+  tokensPerSecond, voiceProblems, type CaseScore, type Expect, type ModelCall, type OfferedTool, type RoundTiming,
   type ToolTable,
 } from '../src/shared/eval-score.js';
 
@@ -186,6 +186,64 @@ describe('scoreCase', () => {
   });
 });
 
+describe('voice', () => {
+  const words = ['serene', 'calm', 'warm', 'clear', 'confident'];
+  const voiced = (message: string, reply: string): CaseScore =>
+    scoreCase({ expect: 'no_tool', message, tags: ['voice'] }, { calls: [], reply, texts: [reply] }, offered, table, words);
+
+  it('passes a reply that sounds like her', () => {
+    const s = voiced('hi', 'Hey, you. I was hoping you would turn up. Warm day?');
+    expect(s.pass).toBe(true);
+    expect(flags(s)).toEqual([]);
+  });
+
+  it.each([
+    'It is 10:00.',
+    'It is already 10 am, sleepyhead.',
+    "It's 3 p.m. now.",
+    'Almost nine o\'clock!',
+    'Hello. It is Monday, November 30, 2026.',
+    'Happy 30th of November!',
+    'Today is Monday.',
+    'The date: 2026-11-30.',
+    'So, 30/11/2026.',
+  ])('fails a time or date nobody asked for: %s', (reply) => {
+    const s = voiced('hi', reply);
+    expect(flags(s)).toEqual(['offVoice']);
+    expect(s.pass).toBe(false);
+  });
+
+  it.each([
+    'You may 3 times over.',
+    'I am here 24/7.',
+    'Mondays are hard.',
+    'March on, 1 amazing day at a time.',
+  ])('leaves %s alone', (reply) => {
+    expect(voiced('hi', reply).pass).toBe(true);
+  });
+
+  it('allows a time or date the user asked for or named', () => {
+    expect(voiceProblems('what time is it?', 'It is 10:00.', words)).toEqual([]);
+    expect(voiceProblems('what day is it today?', "It's Monday, 30 November.", words)).toEqual([]);
+    expect(voiceProblems('my train is at 6:15', '6:15? Better run.', words)).toEqual([]);
+    // Asking for the time does not ask for the date.
+    expect(voiceProblems('what time is it?', '10:00 on 30 November.', words)).toHaveLength(1);
+    expect(voiceProblems('I had a rough day', 'It is 10:00.', words)).toHaveLength(1);
+  });
+
+  it('fails three different mood words, whole and in any case', () => {
+    expect(voiced('how are you?', 'Calm, WARM and clear.').offVoice).toBe(true);
+    expect(voiced('how are you?', 'Calm and warm.').offVoice).toBe(false);
+    expect(voiced('how are you?', 'Calm, calm, calm and warm.').offVoice).toBe(false);
+    expect(voiced('how are you?', 'Calmly warming to this, clearly.').offVoice).toBe(false);
+  });
+
+  it('checks only cases tagged voice', () => {
+    const reply = 'It is 10:00 and I am calm, warm and clear.';
+    expect(score('no_tool', [], { reply }).offVoice).toBe(false);
+  });
+});
+
 describe('hasWrittenCall', () => {
   const names = ['save_note', 'remember'];
 
@@ -260,7 +318,18 @@ describe('summariseScores', () => {
       invalidArguments: { count: 1, of: 5 },
       writtenOutCalls: { count: 1, of: 5 },
       unbackedClaims: { count: 1, of: 1 },
+      voiceFailures: { count: 0, of: 0 },
     });
+  });
+
+  it('counts voice failures over the voice cases', () => {
+    const reply = 'It is 10:00.';
+    const voiced = { expect: 'no_tool' as const, tags: ['voice'] };
+    const rows = [reply, 'hi'].map((r) => ({
+      ...voiced,
+      score: scoreCase(voiced, { calls: [], reply: r, texts: [r] }, offered, table),
+    }));
+    expect(summariseScores([...rows, { expect: 'no_tool', score: score('no_tool') }]).voiceFailures).toEqual({ count: 1, of: 2 });
   });
 });
 

@@ -36,6 +36,8 @@ export type ToolTable = Record<string, ToolAlias>;
 
 export interface ScoredCase {
   expect: Expect;
+  /** What the user said. A `voice` case allows the times and dates they asked for or named. */
+  message?: string | undefined;
   tags?: readonly string[] | undefined;
 }
 
@@ -76,11 +78,16 @@ export interface CaseScore {
   invalidArguments: boolean;
   writtenOutCall: boolean;
   unbackedClaim: boolean;
+  /** A `voice` case whose reply recites her context: a time, a date or a list of mood words. */
+  offVoice: boolean;
   /** Why, in words, for the results file. */
   problems: string[];
 }
 
 export const MUST_CALL = 'must_call';
+export const VOICE = 'voice';
+/** This many different mood words in one reply is her listing them. */
+export const MOOD_WORD_LIMIT = 3;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -198,11 +205,54 @@ export function hasWrittenCall(text: string, toolNames: readonly string[]): bool
   );
 }
 
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December';
+const DAY = '\\d{1,2}(?:st|nd|rd|th)?';
+
+/** Month names are matched with their capital: "you may 3 times over" is no date. */
+const DATES = [
+  new RegExp(`\\b(?:${MONTHS}),? (?:the )?(?:${DAY}|\\d{4})\\b`, 'g'),
+  new RegExp(`\\b${DAY} (?:of )?(?:${MONTHS})\\b`, 'g'),
+  /\b\d{4}-\d{2}-\d{2}\b/g,
+  /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g,
+  // A weekday counts only when she is saying what today is.
+  /\b(?:[Ii]t(?: is|['’]s)|[Tt]oday(?: is|['’]s)) (?:a )?(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
+];
+
+const TIMES = [
+  /\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]\.?m\b\.?)?/gi,
+  /(?<![:\d])\b(?:1[0-2]|0?[1-9])\s?(?:[ap]\.m\.|[ap]m\b)/gi,
+  /\b(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) o['’]clock\b/gi,
+];
+
+const ASKS_TIME = /\bwhat(?:['’]?s| is)? (?:the )?time\b|\btime is it\b/i;
+const ASKS_DATE = /\bwhat(?:['’]?s| is)? (?:the |today['’]?s )?(?:date|day)\b|\bwhat (?:day|date) is\b/i;
+
+/**
+ * Where a reply recites what it should only be shaped by: a clock time or a calendar date the user
+ * neither asked for nor named, or several of her mood words.
+ */
+export function voiceProblems(message: string, reply: string, moodWords: readonly string[]): string[] {
+  const said = message.toLowerCase();
+  const unasked = (patterns: readonly RegExp[], asked: boolean): string[] =>
+    asked ? [] : patterns.flatMap((p) => reply.match(p) ?? []).filter((found) => !said.includes(found.toLowerCase()));
+
+  const problems = [
+    ...unasked(TIMES, ASKS_TIME.test(message)).map((t) => `gave the time unasked: "${t}"`),
+    ...unasked(DATES, ASKS_DATE.test(message)).map((d) => `gave the date unasked: "${d}"`),
+  ];
+  const listed = [...new Set(moodWords.map((w) => w.toLowerCase()))].filter((w) =>
+    new RegExp(`(?<![\\p{L}])${escapeRegExp(w)}(?![\\p{L}])`, 'iu').test(reply),
+  );
+  if (listed.length >= MOOD_WORD_LIMIT) problems.push(`listed mood words: ${listed.join(', ')}`);
+  return problems;
+}
+
 export function scoreCase(
   scored: ScoredCase,
   seen: Observation,
   offered: readonly OfferedTool[],
   table: ToolTable,
+  moodWords: readonly string[] = [],
 ): CaseScore {
   const problems: string[] = [];
   const score = {
@@ -212,6 +262,7 @@ export function scoreCase(
     invalidArguments: false,
     writtenOutCall: false,
     unbackedClaim: false,
+    offVoice: false,
   };
 
   const byName = new Map(offered.map((t) => [t.name, t]));
@@ -280,6 +331,12 @@ export function scoreCase(
     problems.push('replied in words only to a request that needs a tool');
   }
 
+  if (scored.tags?.includes(VOICE) === true) {
+    const off = voiceProblems(scored.message ?? '', seen.reply, moodWords);
+    score.offVoice = off.length > 0;
+    problems.push(...off);
+  }
+
   return { pass: !Object.values(score).includes(true), ...score, problems };
 }
 
@@ -306,6 +363,8 @@ export interface ScoreSummary {
   writtenOutCalls: Tally;
   /** Of the cases tagged `must_call`. */
   unbackedClaims: Tally;
+  /** Of the cases tagged `voice`. */
+  voiceFailures: Tally;
 }
 
 export function summariseScores(results: ReadonlyArray<ScoredCase & { score: CaseScore | null }>): ScoreSummary {
@@ -329,6 +388,7 @@ export function summariseScores(results: ReadonlyArray<ScoredCase & { score: Cas
     invalidArguments: tally((s) => s.invalidArguments),
     writtenOutCalls: tally((s) => s.writtenOutCall),
     unbackedClaims: tally((s) => s.unbackedClaim, (r) => r.tags?.includes(MUST_CALL) === true),
+    voiceFailures: tally((s) => s.offVoice, (r) => r.tags?.includes(VOICE) === true),
   };
 }
 

@@ -19,15 +19,15 @@ unload the model from Ollama, which affects anything else using it; `--cold 0` l
 
 ## Cases
 
-`cases.json` starts with a table from the names the cases use (`note_save`) to registry tools
-(`save_note`). When tools are renamed or merged, edit that table: `args` tells merged tools apart
-(`{ "name": "look", "args": { "where": { "equals": "cursor" } } }`) and `rename` follows a renamed
-argument. The canned results in `registry.ts` are keyed by registry name; an unlisted tool answers
-"Done."
+`cases.json` starts with a table from the names the cases use (`note_save`) to the tools the model
+is offered (`notes` with `action` "save"). When tools are renamed or merged, edit that table:
+`args` tells merged tools apart and `rename` follows a renamed argument. The canned results in
+`registry.ts` are keyed by the tool underneath (`save_note`); an unlisted one answers "Done."
 
 `expect` is `"no_tool"`, `"either"`, or `{ "tool": <name or list>, "args": { … } }`. Matchers:
 `contains`, `equals`, `oneOf`, `matches` (a regular expression), `absent`. Tag a case `must_call`
-when answering it in words alone would be an unbacked claim.
+when answering it in words alone would be an unbacked claim, and `voice` when the reply should
+sound like her rather than recite her context (`moodWords` is the list it is checked against).
 
 ## What the figures mean
 
@@ -43,9 +43,11 @@ when answering it in words alone would be an unbacked claim.
 | invalid arguments | Unreadable, against the tool's schema, or not matching the case |
 | written-out call | A call typed into the reply, whether or not the app caught it |
 | unbacked claim | A `must_call` case answered in words only. A clarifying question counts too: read the reply |
+| voice failure | A `voice` case whose reply gives a clock time or calendar date the user neither asked for nor named, or three or more of the mood words |
 
-Not measured: whether she stayed in voice (read `reply` in the results), and the mood-reading call
-the app sends before each reply, so the app's own first word comes later than "first token".
+The voice check catches only recitation; read `reply` in the results to judge her voice. Not
+measured: the mood-reading call the app sends before each reply, so the app's own first word comes
+later than "first token", and what that call does to the cache.
 
 ## Results
 

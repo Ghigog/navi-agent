@@ -29,12 +29,12 @@ function harness(turns: StreamEvent[][], fail?: number) {
 
 describe('runCase', () => {
   it('records the calls, rounds, reply and timings of a tool turn', async () => {
-    const { h, streams } = harness([[toolCallEvent('save_note', '{"text":"buy oat milk"}')], [textEvent('Saved.')]]);
+    const { h, streams } = harness([[toolCallEvent('notes', '{"action":"save","text":"buy oat milk"}')], [textEvent('Saved.')]]);
     const c = find('note-milk');
     const turn = await runCase(h, c);
 
     expect(turn.reply).toBe('Saved.');
-    expect(turn.calls).toEqual([{ name: 'save_note', args: '{"text":"buy oat milk"}' }]);
+    expect(turn.calls).toEqual([{ name: 'notes', args: '{"action":"save","text":"buy oat milk"}' }]);
     expect(turn.rounds).toHaveLength(2);
     expect(turn.rounds[0]).toMatchObject({ promptTokens: 100, promptReadMs: 2, loadMs: 0, outputTokens: 5, firstOutputMs: 10 });
     expect(turn.ttftMs).toBeGreaterThan(0);
@@ -43,7 +43,8 @@ describe('runCase', () => {
     expect(streams[0]?.messages.at(-1)?.content).toContain('<<<RIGHT_NOW');
     expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name));
 
-    const score = scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools);
+    const seen = { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply };
+    const score = scoreCase(c, seen, turn.tools, file.tools, file.moodWords);
     expect(score.pass).toBe(true);
   });
 
@@ -54,7 +55,7 @@ describe('runCase', () => {
   });
 
   it('keeps the written-out call the app hid, for the scorer', async () => {
-    const written = '{"name": "save_note", "parameters": {"text": "x"}}';
+    const written = '{"name": "notes", "parameters": {"action": "save", "text": "x"}}';
     const { h } = harness([[textEvent(written)], [textEvent('All done!')]]);
     const turn = await runCase(h, find('note-milk'));
     expect(turn.reply).toBe('All done!');

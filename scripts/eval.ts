@@ -209,6 +209,7 @@ const FLAGS: Array<[keyof CaseScore, string]> = [
   ['invalidArguments', 'bad args'],
   ['writtenOutCall', 'written out'],
   ['unbackedClaim', 'unbacked'],
+  ['offVoice', 'off voice'],
 ];
 
 async function cases(opts: Options, harness: Harness, base: string | null) {
@@ -242,7 +243,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
   for (const [i, c] of selected.entries()) {
     const turn = await runCase(harness, c);
     const score = turn.error === undefined
-      ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools)
+      ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords)
       : null;
     results.push({ ...c, ...record(turn), score });
     const verdict = score === null
@@ -277,6 +278,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     of('invalid arguments', summary.invalidArguments),
     of('written-out calls', summary.writtenOutCalls),
     of('unbacked claims', summary.unbackedClaims),
+    of('voice failures', summary.voiceFailures),
     ['errors', `${summary.errors} of ${summary.cases}`, '', ''],
   ].slice(1));
 

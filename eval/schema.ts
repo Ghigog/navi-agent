@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { DIMENSION_MAX, DIMENSION_MIN } from '../src/shared/emotion.js';
-import { MUST_CALL } from '../src/shared/eval-score.js';
+import { MOOD_WORD_LIMIT, MUST_CALL, VOICE } from '../src/shared/eval-score.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
@@ -45,7 +45,7 @@ const evalCase = z.strictObject({
   message: z.string().min(1),
   history: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) })).min(1).optional(),
   expect: expectation,
-  tags: z.array(z.enum([MUST_CALL])).optional(),
+  tags: z.array(z.enum([MUST_CALL, VOICE])).optional(),
 });
 
 const alias = z.strictObject({
@@ -55,7 +55,12 @@ const alias = z.strictObject({
 });
 
 export const casesFile = z
-  .strictObject({ tools: z.record(z.string(), alias), cases: z.array(evalCase).min(1) })
+  .strictObject({
+    tools: z.record(z.string(), alias),
+    /** Words for how she feels. A `voice` case fails when a reply lists several. */
+    moodWords: z.array(z.string().min(1)).min(MOOD_WORD_LIMIT),
+    cases: z.array(evalCase).min(1),
+  })
   .superRefine((file, ctx) => {
     const seen = new Set<string>();
     for (const c of file.cases) {

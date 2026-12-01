@@ -1,15 +1,17 @@
 /**
- * The app's tool registry with nothing behind it (NAV-152): the real schemas, in the order core
- * registers them (`src/core/main.ts`), and handlers that return a canned result so a run saves no
- * note, sets no reminder and captures no screen. The order matters: it is part of the prompt.
+ * The app's tool registry with nothing behind it (NAV-152). As in `src/core/main.ts`, the model is
+ * offered what `mergeTools` makes of the tools under their old names; here those return a canned
+ * result, so a run saves no note, sets no reminder and captures no screen. `takeTurn` still drops
+ * `look` for a model that cannot see, as it does in the app.
  *
  * No connector (MCP) tools: which servers a person has set up is theirs, and a run has none.
  */
 
 import { deflateSync } from 'node:zlib';
 import { createNoteTools } from '../src/agent/notes.js';
+import { mergeTools } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
-import { ToolRegistry, type ToolResult } from '../src/agent/tools.js';
+import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 
 function crc32(bytes: Buffer): number {
@@ -51,7 +53,7 @@ const picture: ToolResult = {
   imageMime: 'image/png',
 };
 
-/** Keyed by registry name. A tool not listed here answers "Done." */
+/** Keyed by the name of the tool underneath the merged one. A tool not listed here answers "Done." */
 const CANNED: Record<string, ToolResult> = {
   save_note: { content: 'Saved the note.' },
   set_reminder: { content: 'Reminder set for the time they asked for. Tell them the time you have set.' },
@@ -85,15 +87,13 @@ const never = (): never => {
 const unused = <T>(): T => new Proxy({}, { get: () => never }) as T;
 
 export function evalRegistry(): ToolRegistry {
-  const schemas = [
+  const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
     ...DESKTOP_TOOLS,
-  ].map((t) => t.schema);
+  ].map(({ schema }) => ({ schema, run: async () => ({ ...(CANNED[schema.name] ?? { content: 'Done.' }) }) }));
 
   const registry = new ToolRegistry();
-  for (const schema of schemas) {
-    registry.register({ schema, run: async () => ({ ...(CANNED[schema.name] ?? { content: 'Done.' }) }) });
-  }
+  for (const tool of mergeTools(underlying)) registry.register(tool);
   return registry;
 }

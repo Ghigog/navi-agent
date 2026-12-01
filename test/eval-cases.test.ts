@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { evalRegistry } from '../eval/registry.js';
 import { CATEGORIES, casesFile, conversationFile } from '../eval/schema.js';
-import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
-import type { ArgMatchers, ParameterSchema } from '../src/shared/eval-score.js';
+import { MODEL_TOOLS, route } from '../src/agent/merged-tools.js';
+import { scoreCase, VOICE, type ArgMatchers, type ParameterSchema } from '../src/shared/eval-score.js';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../eval/${name}`, import.meta.url), 'utf8'));
 
@@ -23,6 +23,12 @@ describe('eval/cases.json', () => {
     expect(file.cases.some((c) => c.id.startsWith('remind-') && JSON.stringify(c.expect).includes('repeat.every'))).toBe(true);
   });
 
+  it('tags the greeting, feeling and insult cases, and no others, for voice', () => {
+    for (const c of file.cases) {
+      expect(c.tags?.includes(VOICE) === true, c.id).toBe(['greeting', 'feeling', 'insult'].includes(c.category));
+    }
+  });
+
   it('ends every history with her turn, so the message is the next one', () => {
     for (const c of file.cases) {
       if (c.history) expect(c.history.at(-1)?.role, c.id).toBe('assistant');
@@ -32,6 +38,23 @@ describe('eval/cases.json', () => {
   it('names only registered tools in its table', () => {
     for (const [key, alias] of Object.entries(file.tools)) {
       expect(schemas.has(alias.name), `${key} → ${alias.name}`).toBe(true);
+    }
+  });
+
+  it('gives each name in the table its own call, which core can route', () => {
+    for (const [key, alias] of Object.entries(file.tools)) {
+      // The arguments the table says tell this name apart, as a model would send them.
+      const args = Object.fromEntries(Object.entries(alias.args ?? {}).map(([k, m]) => [
+        k, 'equals' in m ? m.equals : 'list',
+      ]));
+      expect(route(alias.name, args), key).not.toHaveProperty('error');
+      const satisfied = Object.keys(file.tools).filter((other) => scoreCase(
+        { expect: { tool: other } },
+        { calls: [{ name: alias.name, args: JSON.stringify(args) }], reply: '', texts: [] },
+        [{ name: alias.name, parameters: { type: 'object' } }],
+        file.tools,
+      ).pass);
+      expect(satisfied, key).toEqual([key]);
     }
   });
 
@@ -56,7 +79,8 @@ describe('eval/cases.json', () => {
 
   it('is rejected when a case is malformed', () => {
     const one = (over: object) => ({
-      tools: { note_save: { name: 'save_note' } },
+      tools: { note_save: { name: 'notes', args: { action: { equals: 'save' } } } },
+      moodWords: ['calm', 'warm', 'clear'],
       cases: [{ id: 'a-b', category: 'note', message: 'x', expect: { tool: 'note_save' }, ...over }],
     });
     expect(casesFile.safeParse(one({})).success).toBe(true);
@@ -74,6 +98,7 @@ describe('eval/cases.json', () => {
     const twice = one({});
     twice.cases.push(twice.cases[0]!);
     expect(casesFile.safeParse(twice).success).toBe(false);
+    expect(casesFile.safeParse({ ...one({}), moodWords: ['calm'] }).success).toBe(false);
   });
 });
 
@@ -86,21 +111,24 @@ describe('eval/conversation.json', () => {
 });
 
 describe('the eval registry', () => {
-  it('offers the note, memory and desktop tools with their real schemas', () => {
-    const names = evalRegistry().schemas().map((s) => s.name);
-    expect(names.slice(-DESKTOP_TOOLS.length)).toEqual(DESKTOP_TOOLS.map((t) => t.schema.name));
-    expect(names).toEqual(expect.arrayContaining(['save_note', 'set_reminder', 'list_notes', 'remember', 'note_preference']));
-    for (const { schema } of DESKTOP_TOOLS) {
-      expect(evalRegistry().schemas()).toContainEqual(schema);
-    }
+  it('offers the model what core offers it: the seven merged tools', () => {
+    expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS]);
   });
 
-  it('answers every tool with a canned result and runs nothing', async () => {
+  it('answers every call the table names with a canned result and runs nothing', async () => {
     const registry = evalRegistry();
-    for (const { name } of registry.schemas()) {
-      const result = await registry.run(name, {});
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['look', { where: 'cursor' }], ['look', { where: 'screen' }], ['look', { where: 'window' }],
+      ['point_to', {}], ['guide_through', {}], ['act_on_ui', {}], ['set_reminder', {}],
+      ['notes', { action: 'save' }], ['notes', { action: 'list' }], ['notes', { action: 'search' }],
+      ['notes', { action: 'remove_reminder' }], ['remember', { kind: 'fact' }], ['remember', { kind: 'preference' }],
+    ];
+    for (const [name, args] of calls) {
+      const result = await registry.run(name, args);
       expect(result.isError, name).toBeUndefined();
       expect(result.content, name).not.toBe('');
     }
+    // A reminder's id is what stopping one takes, spelled the way the merged tool reports it.
+    expect((await registry.run('notes', { action: 'list' })).content).toContain('[r1]');
   });
 });

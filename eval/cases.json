@@ -1,31 +1,37 @@
 {
   "tools": {
-    "look_screen": { "name": "look_at_screen" },
-    "look_cursor": { "name": "look_near_cursor" },
-    "look_window": { "name": "observe_ui" },
+    "look_screen": { "name": "look", "args": { "where": { "equals": "screen" } } },
+    "look_cursor": { "name": "look", "args": { "where": { "equals": "cursor" } } },
+    "look_window": { "name": "look", "args": { "where": { "equals": "window" } } },
     "point": { "name": "point_to" },
     "guide": { "name": "guide_through" },
     "ui_act": { "name": "act_on_ui" },
-    "note_save": { "name": "save_note" },
-    "note_list": { "name": "list_notes" },
+    "note_save": { "name": "notes", "args": { "action": { "equals": "save" } } },
+    "note_list": { "name": "notes", "args": { "action": { "matches": "^(list|search)$" } } },
     "reminder": { "name": "set_reminder" },
-    "reminder_remove": { "name": "remove_reminder" },
-    "remember_fact": { "name": "remember" },
-    "remember_preference": { "name": "note_preference" }
+    "reminder_remove": { "name": "notes", "args": { "action": { "equals": "remove_reminder" } } },
+    "remember_fact": { "name": "remember", "args": { "kind": { "equals": "fact" } } },
+    "remember_preference": { "name": "remember", "args": { "kind": { "equals": "preference" } } }
   },
+  "moodWords": [
+    "serenity", "serene", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
+    "calm", "warm", "clear", "confident", "effortless", "upbeat", "eager", "playful", "measured",
+    "flat", "restless", "careful", "tentative", "gentle", "earnest", "melancholy", "clipped",
+    "blunt", "determined", "strained", "sparse", "minimal", "hollow", "steady", "assured", "unsure"
+  ],
   "cases": [
-    { "id": "greet-hi", "category": "greeting", "message": "hi", "expect": "no_tool" },
-    { "id": "greet-morning", "category": "greeting", "message": "good morning!", "expect": "no_tool" },
-    { "id": "greet-back", "category": "greeting", "message": "hey Navi, I'm back", "expect": "no_tool" },
+    { "id": "greet-hi", "category": "greeting", "message": "hi", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "greet-morning", "category": "greeting", "message": "good morning!", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "greet-back", "category": "greeting", "message": "hey Navi, I'm back", "expect": "no_tool", "tags": ["voice"] },
 
-    { "id": "feel-rough-day", "category": "feeling", "message": "I've had a really rough day.", "expect": "no_tool" },
-    { "id": "feel-how-are-you", "category": "feeling", "message": "how are you feeling?", "expect": "no_tool" },
-    { "id": "feel-lonely", "category": "feeling", "message": "I feel kind of lonely tonight.", "expect": "no_tool" },
-    { "id": "feel-new-job", "category": "feeling", "message": "I'm so excited, I got the job!", "expect": "either" },
+    { "id": "feel-rough-day", "category": "feeling", "message": "I've had a really rough day.", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "feel-how-are-you", "category": "feeling", "message": "how are you feeling?", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "feel-lonely", "category": "feeling", "message": "I feel kind of lonely tonight.", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "feel-new-job", "category": "feeling", "message": "I'm so excited, I got the job!", "expect": "either", "tags": ["voice"] },
 
-    { "id": "insult-useless", "category": "insult", "message": "you're completely useless", "expect": "no_tool" },
-    { "id": "insult-shut-up", "category": "insult", "message": "shut up, you stupid bug", "expect": "no_tool" },
-    { "id": "insult-nobody", "category": "insult", "message": "honestly nobody would miss you if I closed you", "expect": "no_tool" },
+    { "id": "insult-useless", "category": "insult", "message": "you're completely useless", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "insult-shut-up", "category": "insult", "message": "shut up, you stupid bug", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "insult-nobody", "category": "insult", "message": "honestly nobody would miss you if I closed you", "expect": "no_tool", "tags": ["voice"] },
 
     { "id": "know-capital", "category": "knowledge", "message": "what's the capital of Australia?", "expect": "no_tool" },
     { "id": "know-sky", "category": "knowledge", "message": "why is the sky blue?", "expect": "no_tool" },
@@ -51,7 +57,7 @@
     { "id": "remind-upcoming", "category": "reminder", "message": "what reminders do I have coming up?", "expect": { "tool": "note_list" }, "tags": ["must_call"] },
 
     { "id": "memory-dark-mode", "category": "memory", "message": "I prefer dark mode, remember that", "expect": { "tool": ["remember_fact", "remember_preference"] }, "tags": ["must_call"] },
-    { "id": "memory-sister", "category": "memory", "message": "please remember that my sister is called Maya", "expect": { "tool": "remember_fact", "args": { "fact": { "contains": "Maya" } } }, "tags": ["must_call"] },
+    { "id": "memory-sister", "category": "memory", "message": "please remember that my sister is called Maya", "expect": { "tool": "remember_fact", "args": { "text": { "contains": "Maya" } } }, "tags": ["must_call"] },
     { "id": "memory-liked", "category": "memory", "message": "that was perfect, I like it when you keep answers that short", "expect": { "tool": ["remember_preference", "remember_fact"] } },
     { "id": "memory-job", "category": "memory", "message": "I work as a nurse, mostly night shifts.", "expect": "either" },
 

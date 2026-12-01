@@ -83,7 +83,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       };
       rounds.push(round);
       try {
-        for await (const ev of inner.stream({ ...req, onStats: (s) => { stats = s; } })) {
+        for await (const ev of inner.stream({ ...req, onStats: (s) => { stats = s; req.onStats?.(s); } })) {
           const at = clock();
           round.firstOutputMs ??= at - sent;
           ttftMs ??= at - started;
