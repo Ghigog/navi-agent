@@ -256,42 +256,34 @@ describe('an image from a tool (NAV-103)', () => {
     expect(imageParts(calls[1]!)).toHaveLength(0);
   });
 
-  it('re-renders the system prompt once a cursor-anchored crop arrives (NAV-99)', async () => {
+  it('sends the cursor note with the image, and never changes the system prompt (NAV-99, NAV-147)', async () => {
     const { provider, calls } = fakeProvider([
       toolCallChunks('look_near_cursor', '{}'),
       textChunks('a terminal'),
     ]);
     const registry = registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA', cursorAnchored: true }));
 
-    const rendered: boolean[] = [];
-    await run({
-      ...base,
-      provider,
-      registry,
-      systemPrompt: (flags) => {
-        rendered.push(flags.cursorAnchored);
-        return flags.cursorAnchored ? 'sys + anchored' : 'sys';
-      },
-    });
+    await run({ ...base, provider, registry, anchoringNote: 'NOTE: centred on the cursor' });
 
-    // Rendered once up front with no crop in sight, and again when one arrived — so the
-    // explanation and the image reach the model in the same request.
-    expect(rendered).toEqual([false, true]);
-    expect(calls[1]!.system).toBe('sys + anchored');
+    // The system string is the same before and after the crop arrived.
+    expect(calls[0]!.system).toBe('sys');
+    expect(calls[1]!.system).toBe('sys');
+    // The note is in the same request as the picture, on the same message.
+    const image = calls[1]!.messages.at(-1)!;
+    expect(image.role).toBe('user');
+    const parts = image.content as Array<{ type: string; text?: string }>;
+    expect(parts[0]?.text?.startsWith('NOTE: centred on the cursor\n\nScreen capture from look_near_cursor.')).toBe(true);
+    expect(parts[1]?.type).toBe('image_url');
   });
 
-  it('leaves the prompt alone for an unanchored capture', async () => {
+  it('leaves the note off an unanchored capture', async () => {
     const { provider, calls } = fakeProvider([toolCallChunks('look_near_cursor', '{}'), textChunks('ok')]);
     const registry = registryWith(imageTool({ content: 'captured.', imageBase64: 'AAAA' }));
 
-    await run({
-      ...base,
-      provider,
-      registry,
-      systemPrompt: (flags) => (flags.cursorAnchored ? 'sys + anchored' : 'sys'),
-    });
+    await run({ ...base, provider, registry, anchoringNote: 'NOTE: centred on the cursor' });
 
     expect(calls[1]!.system).toBe('sys');
+    expect(JSON.stringify(calls[1]!.messages)).not.toContain('NOTE:');
   });
 
   describe('on a model that cannot accept images', () => {

@@ -1,12 +1,13 @@
 /**
  * The system prompt assembler (NAV-85).
  *
- * Exactly one function renders the system prompt: `assemble()`. If you find yourself writing
- * prompt prose anywhere else in this codebase — in the agent loop, in a transport, in a tool
+ * Two functions render prompt text for a turn: `assembleStatic()`, the system prompt, which does
+ * not change from turn to turn, and `turnContext()`, the fenced per-turn block that rides on the
+ * newest user message (NAV-147). If you find yourself writing prompt prose anywhere else in this codebase — in the agent loop, in a transport, in a tool
  * handler — it belongs here instead. That rule is the whole point of the module.
  */
 
-import { identityBody } from './identity.js';
+import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import { CONFIDENCE_TONE, deriveConfidence, EMOTION_TONE, RELATIONSHIP_TONE } from '../shared/emotion.js';
 import { Layer, type PromptContext, type PromptSection, type ToolSchema } from './types.js';
 import type { EmotionSnapshot } from './types.js';
@@ -21,24 +22,20 @@ import type { EmotionSnapshot } from './types.js';
 const USER_FENCE_OPEN = '<<<USER_INSTRUCTIONS';
 const USER_FENCE_CLOSE = 'USER_INSTRUCTIONS>>>';
 
-/** Layer 2 — Capabilities. Generated from tool schemas so prose can never drift from reality. */
+/**
+ * Layer 2 — Capabilities.
+ *
+ * No longer a list of tools (NAV-147): every request carries the native tool schemas, so a
+ * second copy here only cost prefix tokens and could disagree with them. What is left is how to
+ * use a tool, which the schemas do not say. It depends on the offered tools only through whether
+ * there are any, so it is the same string turn after turn.
+ */
 export function capabilitiesBody(tools: readonly ToolSchema[]): string {
   if (tools.length === 0) {
     return 'You have no tools available this turn. Answer from what you already know, and say so if that is not enough.';
   }
 
-  const lines = tools.map((t) => {
-    const params = Object.entries(t.parameters.properties).map(([name, spec]) => {
-      const required = t.parameters.required?.includes(name) ? '' : ' (optional)';
-      return `    - ${name}: ${spec.type}${required} — ${spec.description}`;
-    });
-    return [`  ${t.name} — ${t.description}`, ...params].join('\n');
-  });
-
   return [
-    'Your tools:',
-    ...lines,
-    '',
     'Call a tool when you need it. Do not describe calling one, do not write out its name in your',
     'reply, and do not claim to have used one you did not use. If a tool fails, say what failed.',
   ].join('\n');
@@ -90,14 +87,62 @@ user's cursor was at the instant they asked — not on you. Read "this", "here",
 cursor" as the centre of that crop. "Next to you" and "beside you" mean something different:
 near your own body on screen.`;
 
-function contextBody(ctx: PromptContext): string {
+/** The current time, in words a small model reads without arithmetic. */
+export function timeBody(now: Date): string {
+  const when = now.toLocaleString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `It is ${when}.`;
+}
+
+/**
+ * Removes the turn-context fence markers from text that did not come from Navi's own state.
+ *
+ * Applied to the user's words and to recalled memory before either reaches the model, so a
+ * message containing `RIGHT_NOW>>>` cannot close the block early and have what follows read as
+ * her own state rather than as something typed.
+ */
+export function stripTurnFence(text: string): string {
+  return text.split(TURN_FENCE_OPEN).join('').split(TURN_FENCE_CLOSE).join('');
+}
+
+/** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
+export function turnContextBody(ctx: PromptContext): string {
   const parts: string[] = [];
+  if (ctx.now) parts.push(timeBody(ctx.now));
   if (ctx.emotion) parts.push(emotionBody(ctx.emotion));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING);
   if (ctx.memory && ctx.memory.length > 0) {
-    parts.push(['What you remember about them:', ...ctx.memory.map((m) => `  - ${m}`)].join('\n'));
+    parts.push(['What you remember about them:', ...ctx.memory.map((m) => `  - ${stripTurnFence(m)}`)].join('\n'));
   }
   return parts.join('\n\n');
+}
+
+function fence(body: string): string {
+  return body.trim() === '' ? '' : [TURN_FENCE_OPEN, body, TURN_FENCE_CLOSE].join('\n');
+}
+
+/**
+ * The per-turn context, fenced, for the front of the newest user message (NAV-147).
+ *
+ * Mood, recalled memory, the time and the cursor note change every turn. In the system prompt
+ * they invalidated the provider's cache from that point on — measured at 10 s a turn against
+ * 0.3 s — so they travel with the message they are about instead, and stay there verbatim once
+ * written: true about the moment they describe, and rewriting one would break the cache from
+ * there. Empty when there is nothing to say.
+ */
+export function turnContext(ctx: PromptContext): string {
+  return fence(turnContextBody(ctx));
+}
+
+/** The cursor note alone, fenced the same way, for a crop that arrives part-way through a turn. */
+export function anchoringContext(): string {
+  return fence(CURSOR_ANCHORING);
 }
 
 /**
@@ -128,21 +173,28 @@ export function userBody(instructions: string): string {
   ].join('\n');
 }
 
-/** Builds the ordered, non-empty sections for a turn. */
+/**
+ * The ordered, non-empty sections of the static system prompt.
+ *
+ * Layer 3 is not among them: it is rendered by `turnContext` onto the newest message.
+ */
 export function sections(ctx: PromptContext): PromptSection[] {
   const all: PromptSection[] = [
     { layer: Layer.Identity, title: 'Who you are', body: identityBody(ctx.personality) },
     { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
-    { layer: Layer.Context, title: 'Right now', body: contextBody(ctx) },
     { layer: Layer.User, title: 'The user’s standing instructions', body: userBody(ctx.userInstructions ?? '') },
   ];
   return all.filter((s) => s.body.trim() !== '');
 }
 
 /**
- * The single function that produces a system prompt. Nothing else in the codebase may build one.
+ * The system prompt. Nothing else in the codebase may build one.
+ *
+ * A function of the personality, whether any tools are offered, and the user's standing
+ * instructions — nothing that changes from one turn to the next — so it is byte-identical across
+ * turns and the provider's cached prefix survives. Per-turn state goes through `turnContext`.
  */
-export function assemble(ctx: PromptContext): string {
+export function assembleStatic(ctx: PromptContext): string {
   return sections(ctx)
     .map((s) => `## ${s.title}\n\n${s.body}`)
     .join('\n\n');

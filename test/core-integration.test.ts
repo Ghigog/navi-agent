@@ -228,7 +228,11 @@ describe('navi-core runtime over a socket', () => {
     surface.send('what is this?', [{ mime: 'image/jpeg', data: 'QUJD' }]);
     await surface.until(() => surface.events().some((f) => f.event.type === 'done'));
     const last = requests[0]!.messages.filter((m) => m.role === 'user').at(-1)!;
-    expect(last.content).toEqual([
+    // The per-turn context block (NAV-147) rides on the front of the text part.
+    const parts = (last.content as Array<{ type: string; text?: string }>).map((p) =>
+      p.type === 'text' ? { ...p, text: p.text?.replace(/^<<<RIGHT_NOW\n[\s\S]*?\nRIGHT_NOW>>>\n\n/, '') } : p,
+    );
+    expect(parts).toEqual([
       { type: 'text', text: 'what is this?' },
       { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } },
     ]);

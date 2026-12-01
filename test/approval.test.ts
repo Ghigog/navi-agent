@@ -28,7 +28,7 @@ import {
   SHORT_REPLY_WORDS,
   wordsIn,
 } from '../src/shared/approval.js';
-import { assemble } from '../src/prompt/builder.js';
+import { assembleStatic, turnContext } from '../src/prompt/builder.js';
 import { HONESTY } from '../src/prompt/identity.js';
 import { EMPTY, prefer, recall, TOTAL_BUDGET, type Memory } from '../src/shared/memory.js';
 
@@ -157,6 +157,7 @@ describe('accumulated approvals reach the prompt', () => {
 
 describe('confidence changes how she speaks, and not what is true', () => {
   const ctx = (confidence: number) => ({ personality: '', tools: [], emotion: at(confidence) });
+  const assemble = (c: ReturnType<typeof ctx>): string => `${assembleStatic(c)}\n\n${turnContext(c)}`;
 
   it('produces different guidance at each band', () => {
     const unsure = assemble(ctx(CONFIDENCE_MIN));

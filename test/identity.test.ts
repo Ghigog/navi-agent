@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { assemble } from '../src/prompt/builder.js';
+import { assembleStatic, turnContext } from '../src/prompt/builder.js';
 import {
   DRAFT_IS_NOT_SEND,
   EMOTIONAL_HONESTY,
@@ -69,6 +69,11 @@ function ctx(emotion: EmotionState): PromptContext {
   return { personality: '', tools: [TOOL.schema], emotion };
 }
 
+/** Everything she is told for a turn: the static system prompt and the block on her message. */
+function assemble(c: PromptContext): string {
+  return `${assembleStatic(c)}\n\n${turnContext(c)}`;
+}
+
 describe('a strongly negative state', () => {
   it('changes how she is told to sound', () => {
     // The intended half of the decision. If this ever stops being true, the emotion engine has
@@ -105,12 +110,22 @@ describe('a strongly negative state', () => {
     expect(prompt).toContain('It does not change what is true.');
   });
 
-  it('still offers her every tool she has', () => {
+  it('still offers her every tool she has', async () => {
     // Sulking may make her unwilling. It may not make a capability disappear, because a tool
-    // she cannot see is one she will tell the user she does not have.
+    // she cannot see is one she will tell the user she does not have. The tools travel as
+    // native schemas now (NAV-147), so that is where to look.
     for (const state of [WORST, BEST]) {
-      expect(assemble(ctx(state))).toContain('look_near_cursor');
+      const registry = new ToolRegistry();
+      registry.register(TOOL);
+      const { provider, streams } = fakeProvider({ turns: [[textEvent('hm')]] });
+      await takeTurn({ provider, registry, settings: { ...DEFAULTS }, messages: [{ role: 'user', content: 'hi' }], emotion: state });
+      expect(streams[0]?.tools).toContain('look_near_cursor');
     }
+  });
+
+  it('cannot reach the system prompt at all (NAV-147)', () => {
+    // Stronger than "does not weaken the honesty rule": the mood is not in the system prompt.
+    expect(assembleStatic(ctx(WORST))).toBe(assembleStatic(ctx(BEST)));
   });
 });
 

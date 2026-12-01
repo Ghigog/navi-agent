@@ -1,8 +1,8 @@
 /**
  * Prompt inspector (NAV-85).
  *
- * Records the exact system prompt of the last request so Settings can display it. The Godot
- * build had no way to see the assembled prompt at all, which is how two contradictory pointing
+ * Records the exact system prompt of the last request, and the per-turn block that went with it,
+ * so Settings can display them. The Godot build had no way to see the assembled prompt at all, which is how two contradictory pointing
  * instructions coexisted for months without anyone noticing.
  *
  * Build this before the things that depend on it. Every later prompt change is verifiable by
@@ -17,9 +17,14 @@ export interface PromptRecord {
   at: number;
   /** The exact string sent as the system prompt. */
   prompt: string;
-  /** Per-layer breakdown, so the panel can show which layer contributed what. */
+  /** Per-layer breakdown of `prompt`, so the panel can show which layer contributed what. */
   sections: readonly PromptSection[];
-  /** Rough token count. Estimated, and labelled as such in the UI. */
+  /**
+   * The fenced per-turn block prepended to the newest user message (NAV-147), or '' when there
+   * was none. Kept apart from `prompt` because it is not part of the system prompt.
+   */
+  turnContext: string;
+  /** Rough token count of both parts. Estimated, and labelled as such in the UI. */
   estimatedTokens: number;
 }
 
@@ -36,12 +41,13 @@ export { estimateTokens };
 
 let last: PromptRecord | null = null;
 
-export function record(prompt: string, promptSections: readonly PromptSection[]): PromptRecord {
+export function record(prompt: string, promptSections: readonly PromptSection[], turnContext = ''): PromptRecord {
   last = {
     at: Date.now(),
     prompt,
     sections: promptSections,
-    estimatedTokens: estimateTokens(prompt),
+    turnContext,
+    estimatedTokens: estimateTokens(prompt) + estimateTokens(turnContext),
   };
   return last;
 }

@@ -70,14 +70,15 @@ export function providerLoopCases(
       ]);
     });
 
-    it('round-trips a split tool call, its image and a re-rendered system prompt', async () => {
+    it('round-trips a split tool call, its image and the cursor note beside it', async () => {
       const { provider, server } = await setup([
         toolCallReply('capture_near_cursor', ['{"rea', 'son":"what is', ' here"}'], 'call_abc'),
         textReply('a terminal'),
       ]);
       const result = await run({
         provider,
-        systemPrompt: (flags) => (flags.cursorAnchored ? 'sys + anchored' : 'sys'),
+        systemPrompt: 'sys',
+        anchoringNote: 'anchored',
         messages: [{ role: 'user', content: 'what is here?' }],
         registry: registry(),
       });
@@ -87,7 +88,8 @@ export function providerLoopCases(
       expect(server.requests).toHaveLength(2);
 
       const second = server.requests[1]!.body['messages'] as Array<Record<string, any>>;
-      expect(second[0]).toEqual({ role: 'system', content: 'sys + anchored' });
+      // The system prompt does not change mid-turn (NAV-147); the note rides with the image.
+      expect(second[0]).toEqual({ role: 'system', content: 'sys' });
       expect(second[2]).toMatchObject({
         role: 'assistant',
         tool_calls: [
@@ -96,6 +98,7 @@ export function providerLoopCases(
       });
       expect(second[3]).toEqual({ role: 'tool', tool_call_id: 'call_abc', content: 'captured.' });
       expect(second[4]?.['role']).toBe('user');
+      expect(second[4]?.['content'][0]?.['text']).toMatch(/^anchored\n\nScreen capture from capture_near_cursor\./);
       expect(second[4]?.['content'][1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } });
       // The first request had no crop to explain.
       expect((server.requests[0]!.body['messages'] as Array<Record<string, any>>)[0]?.['content']).toBe('sys');
