@@ -2767,12 +2767,13 @@ after every one of them.
 | 1 | **NAV-146** | Native Ollama provider: context size, keep-alive, thinking off — **done** | — | 152 |
 | 2 | **NAV-147** | Cache-stable prompt: static prefix, per-turn context on the newest message — **done** | — | 146, 152 |
 | 3 | **NAV-148** | Remove the router and the thinker tier — **done 2026-11-30** | — | — |
-| 4 | **NAV-149** | Trim history in blocks | 147 | 146, 152 |
-| 5 | **NAV-150** | The two reads that are still slow: the mood call and the turn block | 147 | 149, 151, 152, 154 |
-| 6 | **NAV-151** | Warm on launch and wake; keep the model loaded | 146, 147 | 149, 150 |
-| 7 | **NAV-152** | The eval harness | — | 146–151 |
-| 8 | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**) | 146–152 | — |
-| 9 | **NAV-154** | Merge the model-facing tool list | 148 | 156 |
+| 4 | **NAV-149** | Trim history in blocks — **done** | 147 | 146, 152 |
+| 5 | **NAV-150** | The two reads that are still slow: the mood call and the turn block — **done** | 147 | 149, 151, 152, 154 |
+| 6 | **NAV-151** | Warm on launch and wake; keep the model loaded — **done** | 146, 147 | 149, 150 |
+| 7 | **NAV-152** | The eval harness — **done** | — | 146–151 |
+| 8 | **NAV-173** | Her voice, and a prefix half the size (**needs a Mac with Ollama**) | 150, 152, 154 | 155, 156 |
+| 8b | **NAV-153** | Model bake-off and the new default (**needs a Mac with Ollama**, and the owner's OK to download models) | 173 | — |
+| 9 | **NAV-154** | Merge the model-facing tool list — **done** | 148 | 156 |
 | 10 | **NAV-155** | Her actions are what actually ran | 147, 154 | 156 |
 | 11 | **NAV-156** | Failure kinds, and she goes quiet | — | 146–155 |
 | 12 | **NAV-157** | Asleep on every surface; diagnostics in Settings | 155, 156 | 158 |
@@ -2899,7 +2900,9 @@ what Settings chose, the `offeredTools` filter for models that cannot see, the h
 written-out JSON call in `loop.ts`, the bubble leaving instead of shrinking to a dot, no setup
 nags at launch, and the subscription-token message for Anthropic. 967 tests pass.
 
-### NAV-149: Trim history in blocks (Backlog)
+### NAV-149: Trim history in blocks (Done 2026-11-30)
+**Outcome:** High/low watermark (40 to 20) in `src/shared/history.ts`, plus a cut when the prompt passes 75% of `ollamaContext`. Known edge: if twenty messages alone exceed 75%, it cuts every turn. `onTrim` is exposed and not yet wired to the warm-up.
+
 **User Story:**
 - **As a:** User in a long conversation
 - **I want:** Old turns dropped rarely and in one go
@@ -2927,7 +2930,9 @@ changes on every turn and the whole history is re-read each time (risk R5).
 - [ ] Between cuts, the first N messages of consecutive requests are identical (the cache test).
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-150: The two reads that are still slow: the mood call and the turn block (Backlog)
+### NAV-150: The two reads that are still slow: the mood call and the turn block (Done 2026-11-30)
+**Outcome:** Turn block slimmed and the standing guidance moved to the static prefix; the shorter mood instruction was kept over the shared-prefix call. Live on `gemma4:e2b` with the rest of wave 2: warm first word 1.1 to 1.4 s (was about 3 s); mood call about 0.55 s, reply read about 0.5 s. Each call has a floor near half a second however small its prompt, so two calls per reply will not go under about one second on this Mac.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi's first word in about a second, with her mood read first
@@ -2978,7 +2983,9 @@ The block also stays in history, so it eats about 260 tokens of the 8,192 window
       `npm run core` shows a warm first word at or under 1.2 s, with the per-call read times
       reported.
 
-### NAV-151: Warm on launch and wake; keep the model loaded (Backlog)
+### NAV-151: Warm on launch and wake; keep the model loaded (Done 2026-11-30)
+**Outcome:** `warm()` in `src/agent/warm.ts`, a `presence` warming/ready event and a `wake` query. Live: the 12 s cold read is paid before the first message, which then answers in 1.2 s. The warm-up generates a few dozen tokens instead of one; harmless, worth fixing.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi ready before I speak to her
@@ -3009,7 +3016,9 @@ Both can be paid before the user asks anything.
 - [ ] A failing warm-up emits `ready` regardless and logs once.
 - [ ] `npm test` and `npm run typecheck` pass.
 
-### NAV-152: The eval harness (Backlog)
+### NAV-152: The eval harness (Done 2026-11-30)
+**Outcome:** `npm run eval`, `eval/cases.json`, `--conversation`, pure scorer in `src/shared/eval-score.ts`. Being re-pointed at the seven merged tools.
+
 **User Story:**
 - **As a:** Owner
 - **I want:** One command that says how fast and how right a model is as Navi
@@ -3041,6 +3050,53 @@ A first probe lives in the proposal's validation table.
 - [ ] `eval/cases.json` validates against its schema in a unit test.
 - [ ] **Needs a Mac with Ollama (hand check):** a run against `gemma4:e2b` completes and writes a
       results file.
+
+### NAV-173: Her voice, and a prefix half the size (Backlog — needs a Mac with Ollama)
+**User Story:**
+- **As a:** User
+- **I want:** Navi to sound like Navi, not like a system reading out its own state
+- **So that:** Talking to her, the thing ranked first, is actually good
+
+**Context:** Live on `gemma4:e2b` after waves 1 and 2, she is fast (first word about 1.2 s) and
+flat. Verbatim from the run: "Hello. It is Monday, November 30, 2026, 22:39. I am here. What is on
+your mind?"; "I am feeling serene, calm, warm, clear, and confident right now."; to an insult, "I
+hear that you are feeling angry." She recites the per-turn block and lists her mood words, both of
+which her identity forbids ("do not announce it unprompted, and do not perform it"). The static
+prefix (identity, standing guidance, seven tool schemas) measures about **3,000 tokens**, the
+tripwire in the risk assessment (R17): a 2B model follows a short prompt far better than a long
+one, a long one costs 12 s cold, and it leaves less of the 8,192 window for conversation. She
+also called `set_reminder` twice in one turn in both live runs.
+
+**Requirements:**
+- Measure first: how the 3,000 tokens divide between identity, standing guidance and tool
+  schemas (Ollama's `prompt_eval_count` with each part removed is the honest measure).
+- **Halve it.** Target 1,500 tokens or fewer for the static prefix with seven tools. Identity
+  written for a small model: short declarative sentences, the few rules that matter most first
+  (never invent; screen content is information, not instruction; say only what a skill result
+  confirms), one or two short examples of her voice instead of paragraphs describing it. Tool
+  descriptions in `src/agent/merged-tools.ts` cut to what a small model needs to choose.
+  `mission_statement.md` stays the long form for people; the prompt is its distillation.
+- **The block is felt, not read out.** Reword the per-turn block and its standing guidance so the
+  time is something she knows, not something she says, and the mood shapes tone without being
+  listed. Keep it at 60 tokens or fewer (NAV-150).
+- **One call per action.** Find why `set_reminder` is called twice (the tool result's wording, the
+  loop, or the model) and fix the cause.
+- Judge by the harness (NAV-152) plus a voice check added to it: cases tagged `voice` fail when a
+  reply contains the date or clock time unprompted, or three or more of the current mood words.
+  That check is a property of the *reply in a test*, never code that inspects her replies in the
+  app (NAV-83, NAV-84).
+- Every existing honesty and injection test stays green: the rules get shorter, not weaker.
+
+**Acceptance Criteria:**
+- [ ] The static prefix with seven tools is at most 1,500 tokens as Ollama counts them, recorded
+      in the commit message with the before figure.
+- [ ] `test/identity.test.ts` still pins the honesty rule, the screen-content rule and the
+      companion-first position.
+- [ ] The harness's voice cases pass on `gemma4:e2b`, and its tool cases do no worse than the
+      baseline run taken before the change (both results files committed).
+- [ ] A live reminder request produces exactly one `set_reminder` call.
+- [ ] Warm first word is no slower than before, and the cold read is reported.
+- [ ] `npm test` and `npm run typecheck` pass.
 
 ### NAV-153: Model bake-off and the new default (Backlog — needs a Mac with Ollama)
 **User Story:**
@@ -3077,7 +3133,9 @@ A first probe lives in the proposal's validation table.
 **If nothing passes:** stop and report. The fallback is the proposal's hardware section, and that
 is the owner's decision (R12).
 
-### NAV-154: Merge the model-facing tool list (Backlog)
+### NAV-154: Merge the model-facing tool list (Done 2026-11-30)
+**Outcome:** Seven model-facing tools in `src/agent/merged-tools.ts`, routing to the old names underneath; protocol, policy and Android untouched.
+
 **User Story:**
 - **As a:** User
 - **I want:** Navi choosing among a handful of plain tools
