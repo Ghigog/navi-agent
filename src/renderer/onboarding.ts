@@ -32,6 +32,7 @@ import {
 } from '../shared/onboarding.js';
 import { pauseAfter, typeStep } from '../shared/whisper.js';
 import { openGift } from './gift.js';
+import { mountHer } from './her.js';
 
 type Status = OnboardingState & {
   ollamaModels: string[];
@@ -59,7 +60,7 @@ declare global {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const say = $('say');
-const orb = $('orb');
+const orb = mountHer($<HTMLCanvasElement>('orb'), 120).fairy;
 const smoke = $('smoke');
 const leaves = $('leaves');
 const back = $<HTMLButtonElement>('back');
@@ -271,8 +272,7 @@ skip.addEventListener('click', () => void advance('sight'));
 
 /** She brightens a moment when you give her something. */
 function glow(): void {
-  orb.classList.add('glow');
-  setTimeout(() => orb.classList.remove('glow'), 700);
+  orb.react('kind');
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -73,25 +73,12 @@
     display: none;
   }
 
-  /* Her, as she is on screen: a soft light that brightens when you give her something. */
+  /* Her, as she is on the desktop, drawn by her own renderer (her.ts). */
   .orb {
     flex: none;
-    width: 56px;
-    height: 56px;
-    margin: 0 0 20px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #d9f1ff 22%, #7cc8ff 55%, rgba(41, 151, 255, 0) 72%);
-    filter: drop-shadow(0 0 18px rgba(41, 151, 255, 0.5));
-    animation: float 4s ease-in-out infinite;
-    transition: filter var(--slow) var(--ease);
-  }
-  .orb.glow {
-    filter: drop-shadow(0 0 30px rgba(41, 151, 255, 0.9));
-  }
-  @keyframes float {
-    50% {
-      transform: translateY(-5px);
-    }
+    width: 120px;
+    height: 120px;
+    margin: -24px 0 -8px;
   }
 
   /* The material on this window: the same glass as her bubble in the chat. */
@@ -532,8 +519,8 @@
     border-radius: 16px;
     background: var(--env-fill);
     box-shadow: var(--env-rim);
-    -webkit-backdrop-filter: blur(11px) saturate(180%);
-    backdrop-filter: blur(11px) saturate(180%);
+    -webkit-backdrop-filter: blur(7px) saturate(180%);
+    backdrop-filter: blur(7px) saturate(180%);
     clip-path: polygon(0 18%, 50% 62%, 100% 18%, 100% 100%, 0 100%);
   }
   .env-front .label {
@@ -612,30 +599,30 @@
   }
 
   /* Her, still inside. Positioned by the script, which flies her about. */
-  .light {
+  .inside-her {
     position: absolute;
     z-index: 2;
     left: 0;
     top: 0;
-    width: 46px;
-    height: 46px;
-    margin: -23px 0 0 -23px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #d9f1ff 22%, #7cc8ff 55%, rgba(41, 151, 255, 0) 72%);
-    filter: drop-shadow(0 0 16px rgba(41, 151, 255, 0.55));
+    width: 120px;
+    height: 120px;
+    margin: -60px 0 0 -60px;
     pointer-events: none;
     will-change: transform;
   }
-  /* Inside, she glows through the frost; out, she is herself. */
-  .light.in {
-    filter: drop-shadow(0 0 22px rgba(41, 151, 255, 0.9)) drop-shadow(0 0 8px rgba(41, 151, 255, 0.7));
-  }
-  .light.out {
-    z-index: 6;
-    filter: drop-shadow(0 0 16px rgba(41, 151, 255, 0.55));
+  .inside-her canvas {
+    display: block;
     transition: filter 600ms var(--ease);
   }
-  .light.gone {
+  /* A new Navi is white, and white light vanishes behind white frost. What you see of something
+     alive in an envelope is its shadow: her wings, fluttering, softened by the glass. */
+  .inside-her:not(.out) canvas {
+    filter: drop-shadow(0 3px 5px rgba(28, 36, 64, 0.5)) drop-shadow(0 0 1px rgba(28, 36, 64, 0.35));
+  }
+  .inside-her.out {
+    z-index: 6;
+  }
+  .inside-her.gone {
     opacity: 0;
     transition: opacity 260ms var(--ease);
   }
@@ -816,7 +803,7 @@
   <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the envelope">
     <div class="env-back"></div>
     <div class="folded" id="folded">For you</div>
-    <div class="light in" id="light"></div>
+    <div class="inside-her" id="light"><canvas id="light-her"></canvas></div>
     <div class="env-front"><span class="label">HANDLE WITH CARE</span></div>
     <div class="env-flap"></div>
     <div class="seal" aria-hidden="true">✦</div>
@@ -834,7 +821,7 @@
 <div class="titlebar"></div>
 
 <main>
-  <div class="orb" id="orb"></div>
+  <canvas class="orb" id="orb"></canvas>
   <div class="air" id="say" aria-live="polite"></div>
 
   <div id="panel">

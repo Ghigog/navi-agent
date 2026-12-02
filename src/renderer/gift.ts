@@ -7,11 +7,14 @@
  * cursor on her own. Left in the envelope is a letter, which rises out, unfolds, and asks one
  * thing of you before the setup begins: that you'll look after her.
  *
+ * She is her real self throughout, drawn by `fairy.ts` (via `her.ts`), not a stand-in.
+ *
  * Only the theatre lives here. What she is told to say is `shared/letter.ts`; letting her out is
  * `release`, which the page calls with the point she left from.
  */
 
 import { LETTER } from '../shared/letter.js';
+import { mountHer } from './her.js';
 
 export interface GiftOptions {
   /** She has left the envelope at this point in the page. */
@@ -42,6 +45,9 @@ export function openGift(opts: GiftOptions): Promise<void> {
   document.body.classList.add('gifting');
   gift.hidden = false;
 
+  const her = mountHer($<HTMLCanvasElement>('light-her'), 120);
+  // Your pointer near the envelope wakes her the way a hover does on the desktop.
+  envelope.addEventListener('pointerenter', () => her.fairy.stir());
   const stopFlutter = flutter(envelope, light, opts.reduceMotion);
   const hintTimer = setTimeout(() => hint.classList.add('on'), opts.reduceMotion ? 0 : 3200);
 
@@ -57,6 +63,7 @@ export function openGift(opts: GiftOptions): Promise<void> {
       if (opts.reduceMotion) {
         const r = light.getBoundingClientRect();
         opts.release({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+        her.stop();
         envelope.hidden = true;
         paper.classList.add('shown');
         promise.classList.add('on');
@@ -69,10 +76,12 @@ export function openGift(opts: GiftOptions): Promise<void> {
       await wait(420);
 
       // She rises out of the pocket, clears it, and looks around once.
+      her.fairy.react('kind');
       await escape(envelope, light, from);
       const r = light.getBoundingClientRect();
       opts.release({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
       light.classList.add('gone');
+      setTimeout(() => her.stop(), 300);
       await wait(500);
 
       // What she left behind comes out after her, and the envelope falls away.
@@ -131,7 +140,7 @@ function flutter(envelope: HTMLElement, light: HTMLElement, still: boolean): () 
   const w = envelope.offsetWidth;
   const h = envelope.offsetHeight;
   // Inside the pocket, below the flap's point, clear of the edges.
-  const box = { left: 58, right: w - 58, top: h * 0.52, bottom: h - 50 };
+  const box = { left: 58, right: w - 58, top: h * 0.64, bottom: h - 46 };
   const pos = { x: w / 2, y: h * 0.7 };
   const vel = { x: 0, y: 0 };
   let goal = { ...pos };
@@ -229,7 +238,6 @@ async function escape(envelope: HTMLElement, light: HTMLElement, from: { x: numb
     easing: ease,
     fill: 'forwards',
   }).finished;
-  light.classList.remove('in');
   light.classList.add('out');
   const r = 16;
   const loop: Keyframe[] = [{ transform: at(mid.x, mid.y, 1.05), offset: 0 }];
