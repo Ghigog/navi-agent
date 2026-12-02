@@ -19,7 +19,7 @@
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
-import { lingerMs, typeStep } from '../shared/whisper.js';
+import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -153,18 +153,18 @@ function puff(text: string, from: DOMRect): void {
   cloud.style.top = `${from.top}px`;
   cloud.style.width = `${from.width}px`;
   const letters = [...text];
-  const spread = Math.min(18, 700 / Math.max(1, letters.length));
+  const spread = Math.min(9, 360 / Math.max(1, letters.length));
   letters.forEach((ch, i) => {
     const span = document.createElement('span');
     span.textContent = ch;
     span.style.animationDelay = `${Math.round(i * spread)}ms`;
-    span.style.setProperty('--dx', `${(Math.random() - 0.3) * 26}px`);
-    span.style.setProperty('--dy', `${-24 - Math.random() * 34}px`);
-    span.style.setProperty('--rot', `${(Math.random() - 0.5) * 30}deg`);
+    span.style.setProperty('--dx', `${(Math.random() - 0.4) * 12}px`);
+    span.style.setProperty('--dy', `${-10 - Math.random() * 16}px`);
+    span.style.setProperty('--rot', `${(Math.random() - 0.5) * 10}deg`);
     cloud.append(span);
   });
   smoke.append(cloud);
-  setTimeout(() => cloud.remove(), 1600 + letters.length * spread);
+  setTimeout(() => cloud.remove(), 1000 + letters.length * spread);
 }
 
 function send(): void {
@@ -266,6 +266,10 @@ function think(): void {
   showBubble();
   target = '';
   shown = 0;
+  glyphs = [];
+  drawn = 0;
+  word = null;
+  hold = 0;
   settled = false;
   speech.classList.add('thinking');
   speech.classList.remove('typing');
@@ -280,49 +284,98 @@ function think(): void {
   speech.querySelector('.approval')?.remove();
 }
 
-/** Her words so far. The typewriter catches up at its own pace; nothing is ever rewritten. */
+/**
+ * Her words so far, by glyph (an emoji is one glyph, not two halves). Each new letter is its own
+ * span that condenses out of her light (`.g` in chat.html); letters sit inside a per-word span
+ * so lines still break between words. Nothing already shown is ever rewritten.
+ */
+let glyphs: string[] = [];
+let drawn = 0;
+let word: HTMLSpanElement | null = null;
+let hold = 0;
+
+function clearWords(): void {
+  words.textContent = '';
+  drawn = 0;
+  word = null;
+  hold = 0;
+}
+
 function say(text: string): void {
   if (speech.classList.contains('thinking') || speech.hidden || speech.classList.contains('gone')) {
     showBubble();
     speech.classList.remove('thinking');
-    words.textContent = '';
+    clearWords();
     shown = 0;
   }
+  const next = [...text];
   // A reply that restarts (a retried turn) replaces rather than appends.
-  if (!text.startsWith(target.slice(0, shown))) shown = 0;
+  if (next.slice(0, drawn).join('') !== glyphs.slice(0, drawn).join('')) {
+    clearWords();
+    shown = 0;
+  }
+  glyphs = next;
   target = text;
   speech.classList.add('typing');
   if (typing === null) typing = requestAnimationFrame(tick);
+}
+
+function drawGlyph(ch: string): void {
+  if (/\s/.test(ch)) {
+    words.append(ch);
+    word = null;
+    return;
+  }
+  if (word === null) {
+    word = document.createElement('span');
+    word.className = 'w';
+    words.append(word);
+  }
+  const g = document.createElement('span');
+  g.className = 'g';
+  g.textContent = ch;
+  word.append(g);
 }
 
 let last = 0;
 function tick(now: number): void {
   const dt = last === 0 ? 16 : Math.min(64, now - last);
   last = now;
-  shown = Math.min(target.length, shown + typeStep(target.length - shown, dt));
   const follow = words.scrollHeight - words.scrollTop - words.clientHeight < 24;
-  // Her newest letters fade in at the edge rather than behind a caret.
-  const end = Math.floor(shown);
-  const edge = Math.max(0, end - 6);
-  const fresh = document.createElement('span');
-  fresh.className = 'fresh';
-  fresh.textContent = target.slice(edge, end);
-  words.replaceChildren(document.createTextNode(target.slice(0, edge)), fresh);
+  if (hold > 0) {
+    hold -= dt;
+  } else {
+    shown = Math.min(glyphs.length, shown + typeStep(glyphs.length - shown, dt));
+    const end = Math.floor(shown);
+    while (drawn < end) {
+      const ch = glyphs[drawn++] ?? '';
+      drawGlyph(ch);
+      // A breath after punctuation that ends a phrase, not after the dot in "3.5".
+      const after = glyphs[drawn];
+      if (after === undefined || /\s/.test(after)) {
+        hold = pauseAfter(ch, glyphs.length - drawn);
+        if (hold > 0) {
+          shown = drawn;
+          break;
+        }
+      }
+    }
+  }
   if (follow) words.scrollTop = words.scrollHeight;
-  if (shown < target.length) {
+  if (drawn < glyphs.length) {
     typing = requestAnimationFrame(tick);
     return;
   }
   typing = null;
   last = 0;
-  words.textContent = target;
+  hold = 0;
   if (settled) speech.classList.remove('typing');
   linger();
 }
 
 /** Once she has finished and it is all on screen, the clock to evaporate starts. */
 function linger(): void {
-  if (!settled || shown < target.length || speech.hidden) return;
+  if (!settled || drawn < glyphs.length || speech.hidden) return;
   speech.classList.remove('typing');
   if (lingerTimer !== null) clearTimeout(lingerTimer);
   if (speech.matches(':hover')) return;
@@ -336,7 +389,8 @@ function evaporate(): void {
   goneTimer = setTimeout(() => {
     speech.hidden = true;
     speech.classList.remove('gone', 'thinking');
-    words.textContent = '';
+    clearWords();
+    glyphs = [];
     target = '';
     shown = 0;
     settle();

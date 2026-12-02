@@ -17,6 +17,17 @@ export function typeStep(backlog: number, dt: number): number {
   return Math.min(backlog, (TYPE_RATE + backlog * CATCH_UP) * dt);
 }
 
+/**
+ * A breath after punctuation, so she reads as speaking rather than printing: longest at the end
+ * of a sentence, shorter at a comma. It shrinks as the backlog grows, so a reply that arrives all
+ * at once is not held back by its own full stops.
+ */
+export function pauseAfter(ch: string, backlog: number): number {
+  const base = /[.!?…]/.test(ch) ? 260 : /[,;:—–]/.test(ch) ? 120 : ch === '\n' ? 300 : 0;
+  if (base === 0) return 0;
+  return Math.round(base / (1 + Math.max(0, backlog) / 40));
+}
+
 /** Shortest and longest a finished reply stays on screen. */
 export const LINGER_MIN_MS = 3500;
 export const LINGER_MAX_MS = 30_000;

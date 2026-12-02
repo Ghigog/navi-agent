@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINGER_MAX_MS, LINGER_MIN_MS, lingerMs, TYPE_RATE, typeStep } from '../src/shared/whisper.js';
+import { LINGER_MAX_MS, LINGER_MIN_MS, lingerMs, pauseAfter, TYPE_RATE, typeStep } from '../src/shared/whisper.js';
 
 describe('the whisper pacing', () => {
   it('types at her own pace when little is waiting', () => {
@@ -29,5 +29,17 @@ describe('the whisper pacing', () => {
     expect(lingerMs('word '.repeat(40))).toBe(14_000);
     expect(lingerMs('word '.repeat(500))).toBe(LINGER_MAX_MS);
     expect(lingerMs('   ')).toBe(LINGER_MIN_MS);
+  });
+});
+
+describe('pauseAfter', () => {
+  it('breathes longest at a sentence end, less at a comma, not at all mid-word', () => {
+    expect(pauseAfter('.', 0)).toBeGreaterThan(pauseAfter(',', 0));
+    expect(pauseAfter(',', 0)).toBeGreaterThan(0);
+    expect(pauseAfter('a', 0)).toBe(0);
+  });
+
+  it('hurries when a lot is still to come', () => {
+    expect(pauseAfter('.', 400)).toBeLessThan(pauseAfter('.', 0) / 5);
   });
 });
