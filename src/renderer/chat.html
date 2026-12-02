@@ -12,15 +12,6 @@
    * The window is click-through except over the glass itself (chat.ts tells main where that is),
    * so the empty air never eats a click meant for what is underneath.
    */
-  /* Over the desktop there is nothing in the page to blur, so the glass is a little denser. */
-  :root {
-    --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(250, 250, 252, 0.84) 100%);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --glass-fill: linear-gradient(180deg, rgba(44, 44, 48, 0.9) 0%, rgba(30, 30, 34, 0.86) 100%);
-    }
-  }
   html,
   body {
     margin: 0;
@@ -41,7 +32,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    gap: 10px;
+    gap: 14px;
   }
   /* Above her, everything hangs from the bottom so the bubble still sits closest to her. */
   body.above #stage {
@@ -509,6 +500,136 @@
       transform: translate(var(--dx), var(--dy)) scale(1.35) rotate(var(--rot));
     }
   }
+
+  /* ---------------------------------------------------------------- air: the material here */
+
+  /*
+   * Like a macOS notification, only quieter: no outline, no card edge. Each piece of glass is a
+   * pale haze that feathers out into the screen (a wide glow of its own colour), with just enough
+   * lift beneath it to float. Nothing here has a border; what you notice is the text.
+   */
+  :root {
+    --air: rgba(248, 248, 250, 0.8);
+    --air-halo: rgba(248, 248, 250, 0.5);
+    --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.28);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --air: rgba(30, 30, 32, 0.72);
+      --air-halo: rgba(30, 30, 32, 0.42);
+      --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.6);
+    }
+  }
+  #stage .glass {
+    background: var(--air);
+    border: 0;
+    box-shadow:
+      0 0 26px 12px var(--air-halo),
+      var(--air-lift);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  #speech {
+    padding: 12px 18px 13px;
+    border-radius: 20px;
+    font-size: 16px;
+    font-weight: 450;
+    line-height: 1.45;
+    letter-spacing: -0.015em;
+  }
+
+  /* The pill is barely there until you type into it. */
+  #ask {
+    padding: 10px 16px;
+  }
+  #input {
+    font-size: 16px;
+    font-weight: 450;
+    letter-spacing: -0.015em;
+  }
+  #input::placeholder {
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+  #dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  /* Controls on the haze are words, not buttons. */
+  #stage .card .btn,
+  #stage #goal .btn {
+    min-height: 0;
+    padding: 4px 10px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  #stage .card .btn:hover {
+    color: var(--ink);
+    background: var(--track);
+    filter: none;
+  }
+  #stage .card .btn.primary {
+    color: var(--aqua);
+    font-weight: 600;
+  }
+  .card.confirm {
+    box-shadow:
+      0 0 26px 12px var(--air-halo),
+      var(--air-lift);
+  }
+  .card.confirm .what::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 2px 0;
+    border-radius: 50%;
+    background: var(--amber);
+  }
+  .card.guide .step {
+    background: transparent;
+    color: var(--ink-3);
+    padding: 0;
+  }
+  .card.notice {
+    font-size: var(--t-s);
+  }
+
+  /* Approval: two faint marks under her words, no chrome. */
+  .approval {
+    bottom: -18px;
+    right: 14px;
+  }
+  .approval button {
+    width: 22px;
+    height: 22px;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    color: var(--ink-3);
+  }
+  .approval.used {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    color: var(--ink-3);
+  }
+
+  /* Receipts: plain small words. */
+  .receipt {
+    padding: 0;
+    background: transparent;
+    color: var(--ink-3);
+  }
+  .receipts {
+    gap: 10px;
+    margin-top: 6px;
+  }
 </style>
 
 <div id="stage">
@@ -517,7 +638,7 @@
   <div id="goal" class="glass hit" hidden></div>
   <form id="ask" class="glass hit" autocomplete="off">
     <span id="dot" aria-hidden="true"></span>
-    <textarea id="input" rows="1" placeholder="Say something to Navi" aria-label="Say something to Navi"></textarea>
+    <textarea id="input" rows="1" placeholder="Ask Navi" aria-label="Say something to Navi"></textarea>
     <span id="provider" title="">…</span>
   </form>
   <div id="hint"><span id="mood"></span><span id="status"></span></div>
