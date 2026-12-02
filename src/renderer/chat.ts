@@ -267,7 +267,13 @@ function tick(now: number): void {
   last = now;
   shown = Math.min(target.length, shown + typeStep(target.length - shown, dt));
   const follow = words.scrollHeight - words.scrollTop - words.clientHeight < 24;
-  words.textContent = target.slice(0, shown);
+  // Her newest letters fade in at the edge rather than behind a caret.
+  const end = Math.floor(shown);
+  const edge = Math.max(0, end - 6);
+  const fresh = document.createElement('span');
+  fresh.className = 'fresh';
+  fresh.textContent = target.slice(edge, end);
+  words.replaceChildren(document.createTextNode(target.slice(0, edge)), fresh);
   if (follow) words.scrollTop = words.scrollHeight;
   if (shown < target.length) {
     typing = requestAnimationFrame(tick);
@@ -275,6 +281,7 @@ function tick(now: number): void {
   }
   typing = null;
   last = 0;
+  words.textContent = target;
   if (settled) speech.classList.remove('typing');
   linger();
 }
@@ -333,15 +340,17 @@ function attachApproval(): void {
     row.replaceChildren(document.createTextNode(liked ? 'she took that to heart' : 'noted'));
     row.classList.add('used');
   };
-  for (const [label, liked, title] of [
-    ['👍', true, 'That was right. It raises her courage, and she remembers how you liked it.'],
-    ['👎', false, 'That was not what you wanted.'],
+  const THUMB = 'M5 7v6.5H3V7zM5 7l2.6-4.6c.9 0 1.6.8 1.4 1.7L8.6 6H12c.8 0 1.4.8 1.2 1.6l-1 4.5c-.1.8-.8 1.4-1.6 1.4H5';
+  for (const [liked, title, flip] of [
+    [true, 'That was right. It raises her courage, and she remembers how you liked it.', ''],
+    [false, 'That was not what you wanted.', ' transform="rotate(180 8 8)"'],
   ] as const) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn';
-    button.textContent = label;
     button.title = title;
+    button.setAttribute('aria-label', liked ? 'That was right' : 'Not what I wanted');
+    button.innerHTML = `<svg viewBox="0 0 16 16"><path d="${THUMB}"${flip}/></svg>`;
     button.addEventListener('click', press(liked));
     row.append(button);
   }
@@ -677,6 +686,7 @@ window.naviChat?.onEvent((event) => {
     case 'emotion':
       // How she feels and what she calls you (emotions.md §9.3).
       mood.textContent = `${event.emotion} · ${event.relationship.replace('_', ' ')}`;
+      dot.title = mood.textContent;
       dot.style.setProperty('--tint', `rgb(${event.tint.r}, ${event.tint.g}, ${event.tint.b})`);
       break;
 

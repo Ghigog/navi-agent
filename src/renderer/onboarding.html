@@ -20,18 +20,11 @@
   body {
     display: flex;
     flex-direction: column;
-    background:
-      radial-gradient(70% 50% at 50% 0%, rgba(255, 255, 255, 0.9), transparent 70%),
-      radial-gradient(80% 60% at 100% 100%, rgba(140, 220, 170, 0.45), transparent 60%),
-      radial-gradient(60% 50% at 0% 100%, rgba(120, 200, 255, 0.4), transparent 60%),
-      linear-gradient(180deg, rgba(225, 244, 255, 0.9), rgba(190, 228, 252, 0.9));
+    background: rgba(246, 246, 249, 0.82);
   }
   @media (prefers-color-scheme: dark) {
     body {
-      background:
-        radial-gradient(70% 50% at 50% 0%, rgba(80, 150, 210, 0.3), transparent 70%),
-        radial-gradient(80% 60% at 100% 100%, rgba(50, 140, 100, 0.25), transparent 60%),
-        linear-gradient(180deg, rgba(14, 30, 48, 0.92), rgba(8, 20, 34, 0.94));
+      background: rgba(28, 28, 30, 0.82);
     }
   }
 
@@ -60,11 +53,8 @@
     height: 72px;
     margin: 6px auto 14px;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff 0%, #bdeeff 30%, var(--aqua) 75%, #0a6fb8 100%);
-    box-shadow:
-      0 0 30px rgba(26, 163, 230, 0.6),
-      0 0 80px rgba(26, 163, 230, 0.25),
-      inset 0 -6px 12px rgba(0, 60, 120, 0.3);
+    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #d9f1ff 22%, #7cc8ff 55%, rgba(41, 151, 255, 0) 72%);
+    filter: drop-shadow(0 0 18px rgba(41, 151, 255, 0.45));
     animation: float 4s ease-in-out infinite;
   }
   .orb.small {
@@ -92,7 +82,8 @@
   .step > h1 {
     margin: 0 0 6px;
     text-align: center;
-    font: 600 var(--t-xxl) / 1.2 var(--font-round);
+    font: 600 var(--t-xxl) / 1.15 var(--font-round);
+    letter-spacing: -0.025em;
   }
   .step > .lede {
     margin: 0 auto 20px;
@@ -155,10 +146,9 @@
     transition: box-shadow var(--fast) var(--ease);
   }
   .path[aria-selected='true'] {
-    border-color: var(--aqua);
     box-shadow:
       var(--glass-shine),
-      0 0 0 3px var(--aqua-soft),
+      0 0 0 2px var(--aqua),
       var(--glass-shadow);
   }
   .path[aria-selected='true']::after {

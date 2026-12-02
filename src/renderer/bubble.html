@@ -40,19 +40,11 @@
     transform: none;
     filter: none;
   }
-  #card::after {
-    content: '';
-    position: absolute;
-    inset: 1px 1px 52% 1px;
-    border-radius: calc(var(--r-l) - 1px) calc(var(--r-l) - 1px) 10px 10px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
-    pointer-events: none;
-  }
-
   #text {
     position: relative;
     z-index: 1;
-    font: var(--t-l) / 1.4 var(--font-round);
+    font: 400 var(--t-l) / 1.45 var(--font-round);
+    letter-spacing: -0.01em;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
