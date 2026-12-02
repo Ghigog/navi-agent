@@ -120,12 +120,28 @@ function parseResult<T>(op: string, schema: z.ZodType<T>, result: unknown): T {
 
 export const parseElementAtResult = (result: unknown): ElementAtResult => parseResult('element_at', elementAtSchema, result);
 
+const openAppsSchema = z.object({ windows: z.array(z.object({ app: z.object({ bundleId: z.string(), name: z.string() }) })) });
+
+/** The applications with a window on screen, front first, each once. Names only, never window titles. */
+export function parseOpenApps(result: unknown): AppInfo[] {
+  const seen = new Set<string>();
+  const apps: AppInfo[] = [];
+  for (const { app } of parseResult('list_windows', openAppsSchema, result).windows) {
+    if (seen.has(app.bundleId)) continue;
+    seen.add(app.bundleId);
+    apps.push({ bundleId: app.bundleId, name: app.name });
+  }
+  return apps;
+}
+
 export const parseOcrResult = (result: unknown): OcrResult => parseResult('ocr', ocrSchema, result);
 
 export interface HelperHandle {
   port: UiPort;
   /** Whether the helper itself is accessibility-trusted — not the same grant as the Electron app's own. */
   status(): Promise<{ trusted: boolean }>;
+  /** The applications with a window on screen, front first (`list_windows`). */
+  openApps(): Promise<AppInfo[]>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
   requestTrust(): Promise<{ trusted: boolean }>;
   /** The element under a point and its labelled neighbours. Rejects `app_denied` over a denied app. */
@@ -269,6 +285,9 @@ export function startHelper(): HelperHandle {
     },
     async requestTrust() {
       return (await call('request_trust')) as { trusted: boolean };
+    },
+    async openApps() {
+      return parseOpenApps(await call('list_windows'));
     },
     async elementAt(query) {
       return parseElementAtResult(await call('element_at', { ...query }));

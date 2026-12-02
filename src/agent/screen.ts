@@ -99,6 +99,8 @@ export interface ScreenReader {
   frontmostApp(): Promise<AppInfo | null>;
   /** The focused window's accessibility tree. */
   focusedWindow(): Promise<UiNode>;
+  /** The applications with a window on screen, front first. Absent or failing: the line is left out. */
+  openApps?(): Promise<AppInfo[]>;
 }
 
 export interface ScreenToolsDeps {
@@ -353,6 +355,26 @@ const errorCode = (err: unknown): string | undefined =>
 const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
+/** Her own windows, which are not something the user has "open". Electron is what she is in a dev run. */
+const OWN_APPS: readonly string[] = ['com.navi.desktop', 'com.github.electron'];
+/** At most this many names: a line, not an inventory. */
+export const OPEN_APPS_MAX = 8;
+
+/**
+ * "Apps open, front first: Terminal, System Settings." The names come from macOS, not from the
+ * screen, so they sit outside the fence. Window titles are left out on purpose: a title is
+ * whatever a web page chose to call itself. A denied application is not named.
+ */
+export function openAppsLine(apps: readonly AppInfo[]): string {
+  const names = apps
+    .filter((app) => !isDenied(app) && !OWN_APPS.includes(app.bundleId.toLowerCase()))
+    // Some apps (WhatsApp) carry an invisible direction mark in their name.
+    .map((app) => app.name.replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim())
+    .filter((name) => name !== '');
+  const some = [...new Set(names)].slice(0, OPEN_APPS_MAX);
+  return some.length === 0 ? '' : `Apps open, front first: ${some.join(', ')}.`;
+}
+
 /** Converts a rectangle of capture pixels back to screen points. */
 function toScreen(region: Rect, display: Bounds, pixels: Size): Rect {
   const sx = pixels.width > 0 ? display.width / pixels.width : 1;
@@ -504,7 +526,10 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const ocr = image ? await readText(image, frame) : { lines: [], withheld: false };
 
     const items = arrange(tree ?? [], ocr.lines, title ? [title] : [], at);
-    const content = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
+    const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
+    // Which apps are open is not on the screen to be read: "what have I got open?" had no answer.
+    const apps = reader?.openApps ? openAppsLine(await reader.openApps().catch(() => [])) : '';
+    const content = apps === '' ? read : `${apps}\n${read}`;
     return result(content, items.length, image, ocr.withheld, false);
   };
 
