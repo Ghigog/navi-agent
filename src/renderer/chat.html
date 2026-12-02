@@ -530,6 +530,13 @@
     backdrop-filter: none;
   }
 
+  /* macOS: the glass is a real vibrant pane under this window (main/speech-glass.ts); the page
+     draws only the words, so the haze would sit on the glass as a second, duller layer. */
+  body.native-glass #stage #speech {
+    background: transparent;
+    box-shadow: none;
+  }
+
   #speech {
     padding: 12px 18px 13px;
     border-radius: 20px;

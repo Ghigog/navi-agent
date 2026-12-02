@@ -13,7 +13,8 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { bubblePlacement, chatBounds, type Size } from '../shared/geometry.js';
+import { bubblePlacement, chatBounds, type Size, type SpeechGlass } from '../shared/geometry.js';
+import { createSpeechPane } from './speech-glass.js';
 
 declare const __dirname: string;
 const here = __dirname;
@@ -46,6 +47,8 @@ export interface ChatWindow {
   summon(anchor: BrowserWindow): void;
   /** True while the pointer is over the glass: only then does the window take clicks. */
   setSolid(solid: boolean): void;
+  /** Where her bubble is and how visible, so real glass can sit under it (macOS only). */
+  setSpeechGlass(glass: SpeechGlass | null): void;
   isOpen(): boolean;
   /** Sends to the chat renderer, if it is still there. */
   send(channel: string, payload?: unknown): void;
@@ -73,6 +76,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.loadFile(join(here, '../renderer/chat.html'));
+  const pane = process.platform === 'darwin' ? createSpeechPane() : null;
+  win.on('hide', () => pane?.hide());
 
   // Closing the chat window is closing the chat, not quitting Navi. The overlay is the app.
   // The flag is what stops that from also making Navi unquittable: without it the same
@@ -130,6 +135,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       win.focus();
       win.webContents.send('chat:summon');
     },
+    setSpeechGlass: (glass) => pane?.update(win, glass),
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
     },

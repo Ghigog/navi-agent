@@ -79,3 +79,38 @@ export function bubblePlacement(fairy: Bounds, window: Bounds): { side: 'above' 
   const cy = fairy.y + fairy.height / 2;
   return { side: window.y >= cy ? 'below' : 'above', tailX: Math.round(cx - window.x) };
 }
+
+/** What the chat page reports about her bubble: its box in page pixels and how opaque it is. */
+export interface SpeechGlass {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity: number;
+}
+
+/**
+ * Where the native glass pane under her bubble goes on screen, or null when there is nothing to
+ * put it under. CSS cannot blur the desktop behind a transparent window, so on macOS the frosting
+ * is a separate vibrant window laid exactly under the bubble; this is the arithmetic for that.
+ */
+export function speechPaneBounds(window: Bounds, glass: SpeechGlass | null): Bounds | null {
+  if (glass === null || glass.opacity <= 0.01 || glass.width < 8 || glass.height < 8) return null;
+  const left = Math.round(window.x + glass.x);
+  const top = Math.round(window.y + glass.y);
+  return {
+    x: left,
+    y: top,
+    width: Math.round(window.x + glass.x + glass.width) - left,
+    height: Math.round(window.y + glass.y + glass.height) - top,
+  };
+}
+
+/** A speech-glass report off the wire, or null if it is not one. */
+export function asSpeechGlass(value: unknown): SpeechGlass | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const keys = ['x', 'y', 'width', 'height', 'opacity'] as const;
+  if (!keys.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k]))) return null;
+  return { x: v.x as number, y: v.y as number, width: v.width as number, height: v.height as number, opacity: v.opacity as number };
+}

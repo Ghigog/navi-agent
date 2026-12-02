@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
+import { asSpeechGlass } from '../shared/geometry.js';
 import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
@@ -476,6 +477,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('chat:hide', () => chat?.hide());
   ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
+  ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));
   // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.
   ipcMain.on('goal:drop', (_e, id: unknown) => {
     if (typeof id === 'string') void askCore('goals:drop', id).catch(() => undefined);

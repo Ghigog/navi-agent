@@ -53,6 +53,10 @@ declare global {
       onPlacement?(fn: (p: { side: 'above' | 'below'; tailX: number }) => void): void;
       /** Whether the window should take the pointer: true only over the glass (desktop only). */
       setSolid?(solid: boolean): void;
+      /** True where the system draws real glass under her bubble (macOS only). */
+      nativeGlass?: boolean;
+      /** Her bubble's box and opacity, or null once it has gone, for that glass to follow. */
+      speechGlass?(glass: { x: number; y: number; width: number; height: number; opacity: number } | null): void;
     };
   }
 }
@@ -210,6 +214,36 @@ function showBubble(): void {
   speech.hidden = false;
   speech.classList.remove('gone');
   requestAnimationFrame(() => speech.classList.add('shown'));
+  followGlass();
+}
+
+/**
+ * On macOS her bubble's frosting is a real vibrant pane under this window (main/speech-glass.ts),
+ * because CSS cannot blur the desktop through a transparent window. While the bubble is up, its
+ * box and opacity go to main every frame they change, so the glass grows with her words and
+ * fades with them. Elsewhere the bubble keeps its CSS haze and none of this runs.
+ */
+const nativeGlass = window.naviChat?.nativeGlass === true && typeof window.naviChat.speechGlass === 'function';
+document.body.classList.toggle('native-glass', nativeGlass);
+let glassFrame: number | null = null;
+let lastGlass = '';
+function followGlass(): void {
+  if (!nativeGlass || glassFrame !== null) return;
+  const step = (): void => {
+    let glass: { x: number; y: number; width: number; height: number; opacity: number } | null = null;
+    if (!speech.hidden) {
+      const r = speech.getBoundingClientRect();
+      const opacity = Math.round(Number(getComputedStyle(speech).opacity) * 100) / 100;
+      glass = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), opacity };
+    }
+    const key = JSON.stringify(glass);
+    if (key !== lastGlass) {
+      lastGlass = key;
+      window.naviChat?.speechGlass?.(glass);
+    }
+    glassFrame = glass === null ? null : requestAnimationFrame(step);
+  };
+  glassFrame = requestAnimationFrame(step);
 }
 
 /** Your words get the air to themselves for a moment before her motes appear. */

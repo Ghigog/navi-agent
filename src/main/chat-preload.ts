@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('naviChat', {
     ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; tailX: number }) => fn(p)),
   /** The pointer is over the glass (true) or the empty air around it (false). */
   setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
+  /** True where the system draws real glass under her bubble (macOS): the page draws no haze then. */
+  nativeGlass: process.platform === 'darwin',
+  /** Her bubble's box and opacity, or null when it is gone, for the glass under it. */
+  speechGlass: (glass: { x: number; y: number; width: number; height: number; opacity: number } | null) =>
+    ipcRenderer.send('chat:speechGlass', glass),
 
   /**
    * Voice (NAV-104). The microphone lives in this window because `getUserMedia` does; the main
