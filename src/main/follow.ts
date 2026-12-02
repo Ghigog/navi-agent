@@ -43,11 +43,13 @@ export interface FollowWindow {
  * `'asleep'` is NAV-158's: while she is asleep she lies where she is, and following resumes on
  * `ready`. Like the others it ends independently of the rest.
  *
+ * `'boxed'` is first run's: she waits in the envelope until it is opened, then sets off from it.
+ *
  * `'guidance'` is NAV-106's, kept separate from `'chat'` because the two end independently: a
  * guided walk-through can run with the chat window open the whole time, and closing the chat
  * window must not resume following out from under a walk-through still in progress.
  */
-export type PauseReason = 'chat' | 'guidance' | 'asleep';
+export type PauseReason = 'chat' | 'guidance' | 'asleep' | 'boxed';
 
 /** How long she holds a flight target before following again, when a caller does not say. */
 export const DEFAULT_HOLD_MS = 1500;

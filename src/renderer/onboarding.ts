@@ -31,6 +31,7 @@ import {
   type PermissionState,
 } from '../shared/onboarding.js';
 import { pauseAfter, typeStep } from '../shared/whisper.js';
+import { openGift } from './gift.js';
 
 type Status = OnboardingState & {
   ollamaModels: string[];
@@ -47,6 +48,8 @@ declare global {
       request(kind: string): Promise<PermissionState>;
       open(url: string): Promise<void>;
       finish(): void;
+      release(at: { x: number; y: number }): void;
+      onboarded(): Promise<boolean>;
       brainCheck(): Promise<BrainCheckResult>;
       brainFacts(): Promise<BrainFacts>;
     };
@@ -84,7 +87,7 @@ let last: Status | null = null;
 // What she says on each beat
 // ---------------------------------------------------------------------------------------------
 
-type Beat = 'hi' | 'log' | 'mood' | 'brain' | 'mac' | 'cloud' | 'else' | 'sight' | 'ready';
+type Beat = 'brain' | 'mac' | 'cloud' | 'else' | 'sight' | 'ready';
 
 /** The brain beats: "What leaves this computer" sits under them, and they can be skipped. */
 const BRAIN_BEATS: Beat[] = ['brain', 'mac', 'cloud', 'else'];
@@ -101,10 +104,7 @@ function macLine(): string {
 }
 
 const LINES: Record<Beat, () => string> = {
-  hi: () => 'Hi, I’m Navi. I live on your screen. Ask me about whatever’s near your cursor, and I’ll keep an eye on what’s coming up.',
-  log: () => 'I don’t keep a chat log. What you say drifts away, and what I say stays just long enough to read. Missed it? Ask me again.',
-  mood: () => 'And I have moods. Be kind and I’ll go out of my way for you. Either way, I never make things up.',
-  brain: () => 'First: where should I think?',
+  brain: () => (opened ? 'Thanks for letting me out. Now, where should I think?' : 'Where should I think?'),
   mac: macLine,
   cloud: () => 'Which one? I’ll need a key. It stays on this computer, but what you ask me goes to them.',
   else: () => 'Tell me where. My model is chosen there, so there’s nothing else to pick.',
@@ -213,7 +213,9 @@ const beats = new Map<Beat, HTMLElement>(
   [...document.querySelectorAll<HTMLElement>('[data-beat]')].map((el) => [el.dataset['beat'] as Beat, el]),
 );
 const trail: Beat[] = [];
-let current: Beat = 'hi';
+let current: Beat = 'brain';
+/** Whether she came out of the envelope this time, rather than the guide being reopened. */
+let opened = false;
 let showing = 0;
 
 async function show(beat: Beat, remember = true): Promise<void> {
@@ -263,7 +265,7 @@ for (const el of document.querySelectorAll<HTMLButtonElement>('[data-to]')) {
 back.addEventListener('click', () => {
   if (trail.length < 2) return;
   trail.pop();
-  void show(trail[trail.length - 1] ?? 'hi', false);
+  void show(trail[trail.length - 1] ?? 'brain', false);
 });
 skip.addEventListener('click', () => void advance('sight'));
 
@@ -545,4 +547,22 @@ buildVendorPicker();
 void refresh();
 setInterval(() => void refresh(), POLL_MS);
 void renderBrain();
-void show('hi');
+/**
+ * A new owner gets the gift first: the envelope, her release, the letter. Reopened from
+ * Settings, the guide goes straight to the setup.
+ */
+void (async () => {
+  const done = await window.naviOnboarding?.onboarded().catch(() => false);
+  if (!done) {
+    opened = true;
+    await openGift({
+      release: (at) => window.naviOnboarding?.release(at),
+      promised: (from) => {
+        puff(from);
+        glow();
+      },
+      reduceMotion,
+    });
+  }
+  void show('brain');
+})();

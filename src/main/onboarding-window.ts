@@ -22,9 +22,12 @@ export interface OnboardingWindow {
   hide(): void;
   isOpen(): boolean;
   send(channel: string, payload?: unknown): void;
+  /** A point in the page, on the screen. Null while the window is not built. */
+  toScreen(point: { x: number; y: number }): { x: number; y: number } | null;
 }
 
-export function createOnboardingWindow(): OnboardingWindow {
+/** `onHide`: the window went away, whether finished, closed or hidden. */
+export function createOnboardingWindow(opts: { onHide?: () => void } = {}): OnboardingWindow {
   let win: BrowserWindow | null = null;
   let quitting = false;
   app.on('before-quit', () => {
@@ -55,6 +58,8 @@ export function createOnboardingWindow(): OnboardingWindow {
       next.hide();
     });
 
+    next.on('hide', () => opts.onHide?.());
+
     next.loadFile(join(here, '../renderer/onboarding.html'));
     return next;
   };
@@ -69,6 +74,11 @@ export function createOnboardingWindow(): OnboardingWindow {
     },
     hide() {
       if (win !== null && !win.isDestroyed()) win.hide();
+    },
+    toScreen(point) {
+      if (win === null || win.isDestroyed()) return null;
+      const content = win.getContentBounds();
+      return { x: content.x + point.x, y: content.y + point.y };
     },
     send(channel, payload) {
       if (win !== null && !win.isDestroyed()) win.webContents.send(channel, payload);

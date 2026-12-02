@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('naviOnboarding', {
   /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
   brainCheck: () => ipcRenderer.invoke('brain:check'),
   brainFacts: () => ipcRenderer.invoke('brain:facts'),
+  /** Opens the envelope: she leaves it from this point in the page and starts following. */
+  release: (at: { x: number; y: number }) => ipcRenderer.send('onboarding:release', at),
+  /** Whether first run is done, so the guide reopened from Settings skips the envelope. */
+  onboarded: () => ipcRenderer.invoke('onboarding:onboarded'),
   /** Marks first run done and closes the window. */
   finish: () => ipcRenderer.send('onboarding:finish'),
 });

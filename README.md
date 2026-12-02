@@ -72,10 +72,12 @@ It is configured by environment variables:
 
 On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
 
-First launch opens a guided setup. It asks one question, "Where does Navi's brain live?": on this
+First launch opens on an envelope with her light inside. Opening it lets her out onto the desktop,
+where she starts following you, and leaves behind a letter about what she is and how her moods
+work (`src/shared/letter.ts`). Promising to look after her starts the guided setup. It asks one question, "Where does Navi's brain live?": on this
 computer, or somewhere else (an address and a token). Then it picks her model, Ollama locally
 or an online provider, and works through the macOS permissions, which are shown live with links
-to the right System Settings panes. Reopen it any time from Settings.
+to the right System Settings panes. Reopen it any time from Settings; that skips the envelope.
 
 The local default is `gemma4:e2b` (NAV-153), which sees, calls tools and is the fastest model
 that passed the harness; onboarding checks the Ollama version it was measured on (0.40.2) and

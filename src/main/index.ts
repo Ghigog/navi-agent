@@ -227,7 +227,9 @@ app.whenReady().then(() => {
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build', 'icon.png'));
 
-  win = createOverlay();
+  // First run: she starts in the envelope the guide opens on, and is let out when it is opened.
+  let boxed = !current.onboarded;
+  win = createOverlay({ boxed });
   // One poll, two readers. Click-through and following both act on the cursor, and two timers
   // would sample it at two rates and disagree about where it is (NAV-102).
   cursor = createCursorSource({ read: () => screen.getCursorScreenPoint(), fps: current.idleFps });
@@ -259,7 +261,28 @@ app.whenReady().then(() => {
     settings: load,
     fromCore: () => askCore<Diagnostic[]>('diagnostics:list'),
   });
-  onboarding = createOnboardingWindow();
+  /**
+   * Out of the envelope. She appears where it was opened and, a breath later, finds the cursor
+   * on her own. Anything that ends first run lets her out too, so she is never left in the box.
+   */
+  const release = (at?: { x: number; y: number } | null): void => {
+    if (!boxed || !win || win.isDestroyed()) return;
+    boxed = false;
+    if (at) {
+      const b = win.getBounds();
+      win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
+    }
+    win.showInactive();
+    setTimeout(() => follow?.setPaused('boxed', false), 900);
+  };
+  if (boxed) follow?.setPaused('boxed', true);
+  onboarding = createOnboardingWindow({ onHide: () => release() });
+  ipcMain.on('onboarding:release', (_e, at: unknown) => {
+    const p = at as { x?: unknown; y?: unknown } | null;
+    const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
+    release(ok ? onboarding?.toScreen({ x: Number(p.x), y: Number(p.y) }) : null);
+  });
+  ipcMain.handle('onboarding:onboarded', () => load().onboarded);
 
   // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
   // handed to the tool host below, which runs them when core routes a call to this surface.

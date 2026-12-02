@@ -8,7 +8,9 @@
    * light, her words condensing in a glass bubble, one thing at a time. Your answers are glass
    * choices under her words; picking one sends it up as smoke and she answers.
    *
-   * Four sections (hello, where she thinks, what she may see, ready), each a few beats. Every
+   * It opens on the gift: an envelope with her light inside. Opening it lets her out onto the
+   * desktop, and a letter is left behind saying what she is and how to look after her. After
+   * that, three sections (where she thinks, what she may see, ready), each a few beats. Every
    * setting control the old form had is still here, on the beat that needs it, and nothing is
    * required to move on: the last beat says plainly what is still missing.
    */
@@ -50,7 +52,7 @@
     position: fixed;
     inset: 0 0 auto 0;
     height: 38px;
-    z-index: 2;
+    z-index: 4;
     -webkit-app-region: drag;
   }
 
@@ -400,6 +402,395 @@
     background: var(--gel-aqua);
   }
 
+  /* ============================================================== The gift
+   * An envelope of frosted glass with her light inside, then the letter that came with her.
+   * Everything here sits over the conversation and is gone once you promise to look after her.
+   */
+  body.gifting main,
+  body.gifting footer {
+    visibility: hidden;
+  }
+  #gift {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -webkit-app-region: no-drag;
+  }
+  #gift::-webkit-scrollbar {
+    display: none;
+  }
+  #gift[hidden] {
+    display: none;
+  }
+  #gift.leaving {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(-10px);
+    transition:
+      opacity 700ms var(--ease),
+      filter 700ms var(--ease),
+      transform 700ms var(--ease);
+  }
+
+  :root {
+    --env-fill: rgba(255, 255, 255, 0.4);
+    --env-back: rgba(255, 255, 255, 0.28);
+    --env-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+    --env-shadow: 0 30px 60px -28px rgba(20, 40, 80, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.12);
+    --paper: #fbf8f2;
+    --paper-ink: #2b2824;
+    --paper-ink-2: rgba(43, 40, 36, 0.6);
+    --paper-shadow: 0 28px 60px -24px rgba(40, 30, 10, 0.28), 0 2px 6px rgba(40, 30, 10, 0.08);
+    --serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --env-fill: rgba(255, 255, 255, 0.1);
+      --env-back: rgba(255, 255, 255, 0.05);
+      --env-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+      --env-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.6);
+      --paper: #ece6da;
+      --paper-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.6);
+    }
+  }
+
+  .envelope {
+    --w: 340px;
+    --h: 220px;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: var(--w);
+    height: var(--h);
+    margin: calc(var(--h) / -2 - 10px) 0 0 calc(var(--w) / -2);
+    cursor: pointer;
+    outline: none;
+    animation: settle 1100ms var(--ease) both;
+    transition:
+      transform 900ms var(--ease),
+      opacity 900ms var(--ease);
+  }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.97);
+      filter: blur(6px);
+    }
+  }
+  .envelope.nudge-l {
+    animation: nudge-l 520ms var(--ease);
+  }
+  .envelope.nudge-r {
+    animation: nudge-r 520ms var(--ease);
+  }
+  @keyframes nudge-l {
+    30% {
+      transform: translateX(-3px) rotate(-1.4deg);
+    }
+  }
+  @keyframes nudge-r {
+    30% {
+      transform: translateX(3px) rotate(1.4deg);
+    }
+  }
+  /* Falling away, all but the letter, which is on its way somewhere else. */
+  .envelope > * {
+    transition:
+      translate 900ms var(--ease),
+      opacity 900ms var(--ease);
+  }
+  .envelope.away {
+    pointer-events: none;
+  }
+  .envelope.away > :not(.folded) {
+    translate: 0 90px;
+    opacity: 0;
+  }
+  .envelope:focus-visible .seal {
+    outline: 2px solid var(--aqua);
+    outline-offset: 3px;
+  }
+
+  .env-back,
+  .env-front,
+  .env-flap {
+    position: absolute;
+    inset: 0;
+  }
+  .env-back {
+    border-radius: 16px;
+    background: var(--env-back);
+    box-shadow: var(--env-rim), var(--env-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+  /* The pocket: frosted, so her light inside is only a glow until she gets out. */
+  .env-front {
+    z-index: 3;
+    border-radius: 16px;
+    background: var(--env-fill);
+    box-shadow: var(--env-rim);
+    -webkit-backdrop-filter: blur(11px) saturate(180%);
+    backdrop-filter: blur(11px) saturate(180%);
+    clip-path: polygon(0 18%, 50% 62%, 100% 18%, 100% 100%, 0 100%);
+  }
+  .env-front .label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    text-align: center;
+    font: 600 10px / 1 var(--font);
+    letter-spacing: 0.22em;
+    color: var(--ink-3);
+    opacity: 0.75;
+  }
+  .env-flap {
+    z-index: 4;
+    height: 64%;
+    transform-origin: 50% 0;
+    transition: transform 800ms var(--ease);
+  }
+  .env-flap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px 16px 0 0;
+    background: var(--env-fill);
+    box-shadow: var(--env-rim);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  /* A hairline under the flap, so it reads as a fold and not a drawing of one. */
+  .env-flap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    translate: 0 1px;
+    background: rgba(0, 0, 0, 0.07);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .envelope.open .env-flap {
+    transform: perspective(900px) rotateX(180deg);
+  }
+  .envelope.flap-behind .env-flap {
+    z-index: 0;
+  }
+
+  /* Her seal: the blue of her light. It lifts off first. */
+  .seal {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    top: 64%;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 13px;
+    background: var(--gel-aqua);
+    box-shadow:
+      0 6px 14px -6px rgba(0, 113, 227, 0.8),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.3);
+    transition:
+      transform 500ms var(--ease),
+      opacity 400ms var(--ease);
+  }
+  .envelope:hover .seal {
+    transform: scale(1.08);
+  }
+  .envelope.open .seal {
+    transform: translateY(-14px) scale(0.6);
+    opacity: 0;
+  }
+
+  /* Her, still inside. Positioned by the script, which flies her about. */
+  .light {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    top: 0;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #d9f1ff 22%, #7cc8ff 55%, rgba(41, 151, 255, 0) 72%);
+    filter: drop-shadow(0 0 16px rgba(41, 151, 255, 0.55));
+    pointer-events: none;
+    will-change: transform;
+  }
+  /* Inside, she glows through the frost; out, she is herself. */
+  .light.in {
+    filter: drop-shadow(0 0 22px rgba(41, 151, 255, 0.9)) drop-shadow(0 0 8px rgba(41, 151, 255, 0.7));
+  }
+  .light.out {
+    z-index: 6;
+    filter: drop-shadow(0 0 16px rgba(41, 151, 255, 0.55));
+    transition: filter 600ms var(--ease);
+  }
+  .light.gone {
+    opacity: 0;
+    transition: opacity 260ms var(--ease);
+  }
+
+  /* The letter as it sits folded in the envelope. */
+  .folded {
+    position: absolute;
+    z-index: 1;
+    left: 8%;
+    right: 8%;
+    top: 14%;
+    height: 56%;
+    border-radius: 3px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(40, 30, 10, 0.12);
+    display: grid;
+    place-items: center;
+    font: italic 400 15px / 1 var(--serif);
+    color: var(--paper-ink-2);
+    transform-origin: 0 0;
+    transition: color 300ms var(--ease);
+  }
+  .folded.gliding {
+    color: transparent;
+  }
+  .folded.out {
+    z-index: 7;
+  }
+
+  .hint {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(50% + 140px);
+    margin: 0;
+    text-align: center;
+    font-size: var(--t-m);
+    color: var(--ink-2);
+    opacity: 0;
+    transition: opacity 1200ms var(--ease);
+    pointer-events: none;
+  }
+  .hint.on {
+    opacity: 1;
+  }
+  .hint.off {
+    opacity: 0;
+    transition-duration: 300ms;
+  }
+
+  /* The letter. Paper, not glass: it is the one thing in her world someone wrote by hand. */
+  .letter-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 54px 24px 32px;
+  }
+  .paper {
+    position: relative;
+    width: min(500px, 100%);
+    perspective: 1400px;
+    visibility: hidden;
+  }
+  .paper.shown {
+    visibility: visible;
+  }
+  .note,
+  .flap-face,
+  .flap-back {
+    box-sizing: border-box;
+    background: var(--paper);
+    color: var(--paper-ink);
+  }
+  .note {
+    border-radius: 4px;
+    box-shadow: var(--paper-shadow);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .note-body {
+    box-sizing: border-box;
+    padding: 38px 44px 34px;
+    font: 400 15px / 1.6 var(--serif);
+    text-wrap: pretty;
+  }
+  .note-body p {
+    margin: 0 0 12px;
+  }
+  .note-body .greet {
+    margin-bottom: 16px;
+  }
+  .note-body .sign {
+    margin: 20px 0 0;
+    font-style: italic;
+  }
+  .note-body .ps {
+    margin: 18px 0 0;
+    font-style: italic;
+    color: var(--aqua);
+  }
+  /* The creases stay, faintly: it was folded once. */
+  .crease {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(60, 45, 20, 0.07) 12%, rgba(60, 45, 20, 0.07) 88%, transparent);
+    pointer-events: none;
+  }
+  .flap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    transform-style: preserve-3d;
+    pointer-events: none;
+  }
+  .flap-face,
+  .flap-back {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+  .flap-face > .note-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .flap-back {
+    transform: rotateX(180deg);
+    display: grid;
+    place-items: center;
+    font: italic 400 15px / 1 var(--serif);
+    color: var(--paper-ink-2);
+    box-shadow: 0 1px 3px rgba(40, 30, 10, 0.12);
+  }
+  .flap-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(40, 30, 10, 0.16), rgba(40, 30, 10, 0));
+    opacity: 0;
+    pointer-events: none;
+  }
+  #promise {
+    margin-top: 26px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #promise.on {
+    opacity: 1;
+    pointer-events: auto;
+    animation: arrive 900ms var(--ease) both;
+  }
+
   /* Your answer, going up as smoke where you clicked it. */
   #smoke {
     position: fixed;
@@ -420,6 +811,26 @@
   }
 </style>
 
+<!-- ======================================================== The gift -->
+<section id="gift" hidden>
+  <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the envelope">
+    <div class="env-back"></div>
+    <div class="folded" id="folded">For you</div>
+    <div class="light in" id="light"></div>
+    <div class="env-front"><span class="label">HANDLE WITH CARE</span></div>
+    <div class="env-flap"></div>
+    <div class="seal" aria-hidden="true">✦</div>
+  </div>
+  <p class="hint" id="hint">Open it</p>
+
+  <div class="letter-wrap">
+    <div class="paper" id="paper">
+      <article class="note" id="note"><div class="note-body" id="note-body"></div></article>
+    </div>
+    <button class="choice solo go" id="promise" type="button"></button>
+  </div>
+</section>
+
 <div class="titlebar"></div>
 
 <main>
@@ -427,25 +838,14 @@
   <div class="air" id="say" aria-live="polite"></div>
 
   <div id="panel">
-    <!-- ======================================================== Hello -->
-    <div class="beat" data-beat="hi" data-section="0" hidden>
-      <button class="choice air solo" type="button" data-to="log">Nice to meet you</button>
-    </div>
-    <div class="beat" data-beat="log" data-section="0" hidden>
-      <button class="choice air solo" type="button" data-to="mood">Got it</button>
-    </div>
-    <div class="beat" data-beat="mood" data-section="0" hidden>
-      <button class="choice air solo" type="button" data-to="brain">Deal</button>
-    </div>
-
     <!-- ======================================================== Where she thinks -->
-    <div class="beat" data-beat="brain" data-section="1" hidden>
+    <div class="beat" data-beat="brain" data-section="0" hidden>
       <button class="choice air" type="button" data-to="mac">Here, on this computer<small>Free and private. Nothing leaves.</small></button>
       <button class="choice air" type="button" data-to="cloud">In the cloud<small>Smarter with tools. Costs a little per message.</small></button>
       <button class="choice air" type="button" data-to="else">Somewhere else<small>My brain already lives on another computer.</small></button>
     </div>
 
-    <div class="beat" data-beat="mac" data-section="1" hidden>
+    <div class="beat" data-beat="mac" data-section="0" hidden>
       <div class="sheet air" id="path-local">
         <div class="row">
           <span class="lamp" id="ollama-light"></span>
@@ -460,7 +860,7 @@
       <button class="choice solo go" id="choose-ollama" type="button">Use this computer</button>
     </div>
 
-    <div class="beat" data-beat="cloud" data-section="1" hidden>
+    <div class="beat" data-beat="cloud" data-section="0" hidden>
       <div class="sheet air" id="path-cloud">
         <div class="segmented" id="vendors" role="group" aria-label="Cloud provider"></div>
         <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
@@ -471,7 +871,7 @@
       <button class="choice solo go" id="choose-cloud" type="button" disabled>Use the cloud</button>
     </div>
 
-    <div class="beat" data-beat="else" data-section="1" hidden>
+    <div class="beat" data-beat="else" data-section="0" hidden>
       <div class="sheet air" id="brain-elsewhere">
         <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
         <input type="password" id="brain-token" placeholder="Token, if it wants one" spellcheck="false" autocomplete="off" />
@@ -493,14 +893,14 @@
     </details>
 
     <!-- ======================================================== What she may see -->
-    <div class="beat" data-beat="sight" data-section="2" hidden>
+    <div class="beat" data-beat="sight" data-section="1" hidden>
       <div class="sheet air" id="permissions"></div>
       <p class="note" id="permissions-note"></p>
       <button class="choice solo go" type="button" data-to="ready">Continue</button>
     </div>
 
     <!-- ======================================================== Ready -->
-    <div class="beat" data-beat="ready" data-section="3" hidden>
+    <div class="beat" data-beat="ready" data-section="2" hidden>
       <p id="ready"></p>
       <button class="choice solo go" id="finish" type="button">Say hello</button>
     </div>
@@ -509,7 +909,7 @@
 
 <footer>
   <button class="quiet-link" id="back" type="button" hidden>Back</button>
-  <div class="dots" id="dots"><span class="on"></span><span></span><span></span><span></span></div>
+  <div class="dots" id="dots"><span class="on"></span><span></span><span></span></div>
   <button class="quiet-link" id="skip" type="button" hidden>Skip for now</button>
 </footer>
 
