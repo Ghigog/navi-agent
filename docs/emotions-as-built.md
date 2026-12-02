@@ -226,12 +226,12 @@ nothing unless a skill ran, and there is no Courage event. The same call adds th
   one-line `(RIGHT_NOW: … :RIGHT_NOW)` form from NAV-173, not the multi-line layout drawn in §8.
 - After that, in the same block, at most one short manner line (§6), 52 characters at most. The
   whole block stays one line and within 60 tokens in every mood.
-  - A kind or mean message, for that turn only: "They were just kind to you." or "That stung."
+  - A kind or mean message, for that turn only: "They were just kind to you." or "They were just mean to you."
   - Otherwise, when either remembered word is not even: "They are usually warm with you, and short
     today.", "They are usually harsh with you.", "They are kind to you today." (mood good), "They
     are short with you today."
   - When both apply, the reaction comes first and the record shrinks to what they are usually
-    like: "That stung. They are usually warm." Their mood now is left out, because the reaction
+    like: "They were just mean to you. They are usually warm." Their mood now is left out, because the reaction
     already says it.
   - A neutral message from someone even on both words adds nothing, which is most turns.
 - Once, in the static prompt: what each relationship word means, what each emotion says she is
@@ -328,4 +328,4 @@ Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is fear. Thi
 
 "Hmm. actually i think you're pretty silly" — read as mean chat.
 - No dimension has an event. Fear holds. Love −5.
-- She shows 🥺 or 😞, dims, and is told "That stung."
+- She shows 🥺 or 😞, dims, and is told "They were just mean to you."

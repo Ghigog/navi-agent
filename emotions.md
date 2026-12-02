@@ -248,7 +248,7 @@ cannot make her slow.
 
 **In the moment.** A kind message gets a happy emoji, a brief glow, and a line in her per-turn
 block ("They were just kind to you.") so her reply warms. A mean one gets a hurt emoji, a brief
-dim, and "That stung."
+dim, and "They were just mean to you."
 
 **On the relationship.** Kind adds 2 to the Love Meter and mean takes 5. That is less than a turn
 of real help earns, so help remains the main way to build the bond.
@@ -312,8 +312,8 @@ the UI unmodified (NAV-84) stands.
 
 The state is split in two (NAV-147, NAV-150) so the provider's prompt cache survives.
 
-- **The standing half** is in the system prompt and is identical every turn: what each
-  relationship level means, "let this shape your tone, do not perform it", how to answer "how are
+- **The standing half** is in the system prompt and is identical every turn: the
+  relationship levels in order, coldest to warmest, with nothing about how each sounds, "let this shape your tone, do not perform it", how to answer "how are
   you", and what each emotion says about Courage, Wisdom and Power. That last part is generated
   from the engine's own emotion map.
 - **The per-turn half** rides on the newest user message in a fenced block and holds only what is

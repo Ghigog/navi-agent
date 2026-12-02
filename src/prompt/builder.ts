@@ -140,19 +140,13 @@ export function feelingGuide(): string {
   const feelings = emotionPatterns().map(({ emotion, low }) =>
     `${emotion} (${low.length === 0 ? 'nothing is missing' : low.map((d) => LACK[d]).join(', ')})`);
   return [
-    `Relationship: ${RELATIONSHIPS.map((r) => `${relationshipWord(r)} (${RELATIONSHIP_FEEL[r]})`).join(', ')}.`,
+    // The scale and nothing about how each level sounds: she quoted those words back, as she did
+    // the tone lines. What a friend or an enemy sounds like is hers to work out.
+    `Relationship, coldest to warmest: ${RELATIONSHIPS.map(relationshipWord).join(', ')}.`,
     `What your feeling says you are short of: ${feelings.join(', ')}.`,
     `${LET_IT_SHAPE_YOU} If they ask how you are, answer from how you feel.`,
   ].join('\n');
 }
-
-const RELATIONSHIP_FEEL: Record<RelationshipLevel, string> = {
-  nemesis: 'cold, wary',
-  enemy: 'guarded, curt',
-  acquaintance: 'polite, not close',
-  friend: 'warm',
-  best_friend: 'openly fond, light teasing is fine',
-};
 
 /** What a Low dimension leaves her without, in her terms. */
 const LACK: Record<Dimension, string> = {

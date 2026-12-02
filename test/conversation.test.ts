@@ -337,7 +337,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     const mean = setup({ sentiment: 'mean' });
     await mean.conversation.send('you are useless');
     expect(mean.events.find((e) => e.type === 'emotion')).toMatchObject({ reaction: 'mean' });
-    expect(blockOf((mean.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '')).toContain('That stung.');
+    expect(blockOf((mean.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '')).toContain('They were just mean to you.');
 
     const neutral = setup();
     await neutral.conversation.send('what time is it');
@@ -373,7 +373,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     tone = 'mean';
     await conversation.send('useless');
     // Six kind against one mean is still a lead of five.
-    expect(block(7)).toContain('That stung. They are usually warm.');
+    expect(block(7)).toContain('They were just mean to you. They are usually warm.');
     expect(emotion.manner()).toBe('kkkkkknm');
     // Eight messages of praise and abuse moved no dimension at all.
     expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0 });

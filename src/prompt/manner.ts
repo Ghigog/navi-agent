@@ -5,7 +5,7 @@
  * stung."), and the remembered manner ("They are usually warm with you, and short today.").
  *
  * When both apply, the reaction comes first and the record shrinks to what they are usually
- * like: "That stung. They are usually warm." Their mood now is left out, because the reaction is
+ * like: "They were just mean to you. They are usually warm." Their mood now is left out, because the reaction is
  * already the freshest reading of it. That keeps the worst case within `MANNER_MAX_CHARS`.
  *
  * Nothing is added when the message was neutral and both words are "even", which is most turns.
@@ -19,7 +19,7 @@ import type { MannerNow } from '../shared/manner.js';
  */
 export const MANNER_MAX_CHARS = 52;
 
-const REACTION = { kind: 'They were just kind to you.', mean: 'That stung.' } as const;
+const REACTION = { kind: 'They were just kind to you.', mean: 'They were just mean to you.' } as const;
 
 /** "Good" is said as "kind today": it is their manner she is told about, in the fewest words. */
 const MOOD_TODAY = { good: 'kind today', short: 'short today' } as const;

@@ -190,10 +190,11 @@ describe('the emotion layer', () => {
     expect(turnContext(ctx({ emotion: mood(0, 0, 0, 0) }))).toContain('You are feeling: happy.');
   });
 
-  it('states the relationship level and how it should read', () => {
+  it('states the relationship level and the scale it sits on, not how it should sound', () => {
     const close = assemble(ctx({ emotion: mood(5, 5, 5, 800) }));
     expect(close).toContain('Relationship: best friend.');
-    expect(close).toContain('best friend (openly fond, light teasing is fine)');
+    expect(close).toContain('Relationship, coldest to warmest: nemesis, enemy, acquaintance, friend, best friend.');
+    expect(close).not.toContain('openly fond');
   });
 
   it('tells her her feelings are real rather than deny having them', () => {
@@ -308,7 +309,7 @@ describe('the slim turn block (NAV-150)', () => {
   it('moved what the one-word fields mean into the static prefix', () => {
     const p = assembleStatic(ctx());
     expect(p).toContain(feelingGuide());
-    for (const level of LEVELS) expect(p).toContain(`${level.replace('_', ' ')} (`);
+    for (const level of LEVELS) expect(p).toContain(level.replace('_', ' '));
     // What each feeling says about Courage, Wisdom and Power, from the engine's own map.
     for (const emotion of EMOTIONS) expect(p).toContain(`${emotion} (`);
     expect(p).toContain('happiness (nothing is missing)');
@@ -317,7 +318,7 @@ describe('the slim turn block (NAV-150)', () => {
     expect(p).not.toMatch(/serenity|how sure you are/i);
   });
 
-  it('gives every emotion its tone line beside the feeling', () => {
+  it('names every emotion in the block, with nothing about how to sound', () => {
     for (const { emotion, low } of emotionPatterns()) {
       const state = makeState(Object.fromEntries(low.map((d) => [d, -6])));
       expect(turnContext(ctx({ emotion: state }))).toContain(`You are feeling: ${feelingWords(state)}. Relationship:`);

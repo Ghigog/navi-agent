@@ -98,7 +98,7 @@ describe('what she is told', () => {
 
   it('reacts to a kind or mean message', () => {
     expect(mannerLine({ tone: 'kind', like: 'even', mood: 'even' })).toBe('They were just kind to you.');
-    expect(mannerLine({ tone: 'mean', like: 'even', mood: 'even' })).toBe('That stung.');
+    expect(mannerLine({ tone: 'mean', like: 'even', mood: 'even' })).toBe('They were just mean to you.');
   });
 
   it('says what they are like and their mood now when either is not even', () => {
@@ -110,10 +110,10 @@ describe('what she is told', () => {
   });
 
   it('puts the reaction first and drops the mood when both apply', () => {
-    expect(mannerLine({ tone: 'mean', like: 'warm', mood: 'short' })).toBe('That stung. They are usually warm.');
+    expect(mannerLine({ tone: 'mean', like: 'warm', mood: 'short' })).toBe('They were just mean to you. They are usually warm.');
     expect(mannerLine({ tone: 'kind', like: 'harsh', mood: 'good' })).toBe('They were just kind to you. They are usually harsh.');
     // Their mood alone is not repeated beside the reaction that already says it.
-    expect(mannerLine({ tone: 'mean', like: 'even', mood: 'short' })).toBe('That stung.');
+    expect(mannerLine({ tone: 'mean', like: 'even', mood: 'short' })).toBe('They were just mean to you.');
   });
 
   it('never exceeds its budget, in any combination', () => {
