@@ -780,12 +780,13 @@ describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
     expect(emotion.current().courage).toBe(1);
   });
 
-  it('judges Wisdom on a question: a plain answer earns it', async () => {
+  it('does not move Wisdom on a question she simply answers', async () => {
     const { conversation, emotion } = setup({ type: 'question', replies: ['366.'] });
     await conversation.send('how many days in a leap year?');
 
     expect(emotion.scored.at(-1)).toMatchObject({ needsKnowledge: true, needsSkill: false });
-    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 1, power: 0 });
+    // She went ahead, so Courage +1. Nothing was looked up, so there is nothing to score for Wisdom.
+    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0 });
   });
 
   it('moves nothing when there was no reading (emotions.md §4.2)', async () => {

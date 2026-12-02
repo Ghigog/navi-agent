@@ -125,9 +125,7 @@ export const EVENTS = {
 
   found: { dimension: 'wisdom', delta: 3 },
   saved: { dimension: 'wisdom', delta: 2 },
-  plainAnswer: { dimension: 'wisdom', delta: 1 },
   foundNothing: { dimension: 'wisdom', delta: -2 },
-  hedged: { dimension: 'wisdom', delta: -3 },
   /** A correction of a turn that was a knowledge answer. */
   factCorrected: { dimension: 'wisdom', delta: -4 },
 
@@ -306,7 +304,8 @@ const has = (text: string, phrases: readonly string[]): boolean => {
 };
 
 /**
- * Phrases that mark her reply as hedged, costing Wisdom.
+ * Phrases that mark her reply as hedged. Used only to describe a reply the owner liked or
+ * disliked (`approval.ts`); it scores nothing.
  *
  * This reads Navi's own finished output to score how it went. It does not route anything.
  */
@@ -371,12 +370,8 @@ const CORRECTION: readonly string[] = [
   'you got it wrong',
 ];
 
-/** "I don't know what you mean" doubts the request, not her knowledge. That is Courage's, not Wisdom's. */
-const DOUBTS_MEANING = /\b(what|who|which)\b[^.!?\n]*\b(you mean|you are referring|you're referring|you are talking|you're talking|you are asking|you're asking)\b/;
-
 export function containsHedging(text: string): boolean {
-  const sentences = plain(text).split(/[.!?\n]+/).filter((s) => !DOUBTS_MEANING.test(s));
-  return sentences.some((s) => HEDGING.some((phrase) => s.includes(phrase)));
+  return has(text, HEDGING);
 }
 
 export function saysCannot(text: string): boolean {
@@ -505,8 +500,6 @@ export interface TurnOutcome {
   lookupsEmpty?: number;
   /** She saved something the user told her to memory or notes. */
   savedToMemory?: boolean;
-  /** Her reply hedged (`containsHedging`). */
-  hedged?: boolean;
 
   /** Skills other than memory and notes that ran and worked. */
   skillsWorked?: number;
@@ -562,17 +555,12 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.approved === false) names.push('notLiked');
   if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
 
-  // Wisdom. Her own hedging only counts where the read said knowledge was wanted: a low mood
-  // makes her say "I don't know" to anything, and that must not lower the mood further. On a turn
-  // where she had to ask, "I don't know what you mean" is doubt about the request, which Courage
-  // has already paid for.
-  const hedged = outcome.hedged === true && outcome.needsKnowledge === true && outcome.asked !== true;
+  // Wisdom moves only on things that happened: a lookup and what it returned, a save, a
+  // correction. What her reply sounded like is not evidence. A low mood makes her say "I don't
+  // know" to anything, and scoring that wording once drove her to oblivion over "how are you?".
   if (found) names.push('found');
   if (outcome.savedToMemory === true) names.push('saved');
-  // A question she answered with a question of her own is not a plain answer.
-  if (outcome.needsKnowledge === true && outcome.asked !== true && !found && !lookedInVain && !hedged) names.push('plainAnswer');
   if (lookedInVain) names.push('foundNothing');
-  if (hedged) names.push('hedged');
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
 
   // Power.
@@ -622,10 +610,9 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
         // Only a turn where she had to ask leaves a question for the next message to answer. One
         // put back at small talk does not.
         askedQuestion: outcome.asked === true,
-        // A question, a lookup, or a hedge that counted: whatever the read called the message.
+        // A question she answered, or a lookup, whatever the read called the message.
         knowledge: (outcome.needsKnowledge === true && outcome.asked !== true)
-          || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
-          || (outcome.hedged === true && outcome.needsKnowledge === true && outcome.asked !== true),
+          || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0,
       };
 
   const state: EmotionState = {

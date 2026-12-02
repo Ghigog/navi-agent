@@ -195,18 +195,6 @@ export function readOutcome(
   };
 }
 
-/**
- * A question put to her about herself or the two of them ("how are you?", "are you sure?", "do
- * you like me?") is conversation, not a request for knowledge, so Wisdom is not judged on it. The
- * rule: it speaks to "you" and names nothing of the user's own ("my", "mine", "our"), which is
- * what a question about their world does ("do you know my sister's name?"). It errs toward chat,
- * which only means a turn is left unjudged.
- */
-export function aboutHer(message: string): boolean {
-  const text = message.toLowerCase().replace(/[‘’]/g, "'");
-  return /\b(you|you're|your|yourself|navi)\b/.test(text) && !/\b(my|mine|our|ours)\b/.test(text);
-}
-
 export interface ClassifyOptions {
   provider: Provider;
   /** Ideally a small fast model. Falls back to the turn's own model when none is configured. */
@@ -242,9 +230,7 @@ export async function appraise(opts: ClassifyOptions): Promise<Appraisal> {
       signal: timer.signal,
     });
 
-    const read = parseAppraisal(reply);
-    // The model calls anything ending in "?" a question, and no wording measured changed that.
-    return read.type === 'question' && aboutHer(opts.message) ? { ...read, type: 'chat' } : read;
+    return parseAppraisal(reply);
   } catch {
     // Unreachable, timed out, cancelled, or shaped unlike any completion this understands.
     // All of them mean the same thing here: no reading, so no change.

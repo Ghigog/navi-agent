@@ -280,8 +280,6 @@ suite('events (§4.1, §4.3)', () => {
     it('remembers a turn as a knowledge answer when she looked something up, whatever the read called it', () => {
       const looked = evaluate(well(), { needsKnowledge: false, lookupsFound: 1 }).state;
       expect(looked.lastTurn.knowledge).toBe(true);
-      // Her wording on a turn that needed no knowledge does not make it one.
-      expect(evaluate(well(), { needsKnowledge: false, hedged: true }).state.lastTurn.knowledge).toBe(false);
     });
   });
 
@@ -290,9 +288,8 @@ suite('events (§4.1, §4.3)', () => {
       ['she looked something up and found it', { lookupsFound: 1 }, 3],
       ['she saved what she was told', { savedToMemory: true }, 2],
       ['she looked and found nothing', { lookupsEmpty: 1 }, -2],
-      ['she hedged on a question', { hedged: true, needsKnowledge: true }, -3],
-      ['she hedged when no knowledge was asked for', { hedged: true }, 0],
-      ['she hedged in chat', { hedged: true, needsKnowledge: false }, 0],
+      // Answering a question, however it was worded, is not an event: nothing was observed.
+      ['she answered a question without looking anything up', { needsKnowledge: true }, 0],
     ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
       const after = evaluate(well(), outcome).state;
       expect(after.wisdom).toBe(delta);
@@ -384,14 +381,14 @@ suite('events (§4.1, §4.3)', () => {
   });
 
   suite('the read\'s two missing answers', () => {
-    it('lets a plain knowledge answer earn Wisdom once the read says knowledge was needed', () => {
-      expect(evaluate(well(), { needsKnowledge: true }).state.wisdom).toBe(1);
-      expect(evaluate(well(), { needsKnowledge: true, hedged: true }).state.wisdom).toBe(-3);
+    it('moves Wisdom on what a lookup returned, never on the question alone', () => {
+      expect(evaluate(well(), { needsKnowledge: true }).state.wisdom).toBe(0);
       expect(evaluate(well(), { needsKnowledge: true, lookupsFound: 1 }).state.wisdom).toBe(3);
+      expect(evaluate(well(), { needsKnowledge: true, lookupsEmpty: 1 }).state.wisdom).toBe(-2);
     });
 
     it('does not judge her wording on a turn the read says needed neither', () => {
-      const result = evaluate(well(), { needsKnowledge: false, needsSkill: false, hedged: true, saidCannot: true });
+      const result = evaluate(well(), { needsKnowledge: false, needsSkill: false, saidCannot: true });
       expect(result.events).toEqual([]);
     });
 
@@ -405,10 +402,6 @@ suite('events (§4.1, §4.3)', () => {
       // "Fix it" is read as a question; "Fix what?" earns no Wisdom and is no knowledge answer.
       const asked = evaluate(well(), { needsKnowledge: true, asked: true });
       expect(asked.events.map((e) => e.name)).toEqual(['hadToAsk']);
-      // "I don't know what you mean. Fix what?" is the same turn: Courage pays, Wisdom does not.
-      const unsure = evaluate(well(), { needsKnowledge: true, asked: true, hedged: true });
-      expect(unsure.events.map((e) => e.name)).toEqual(['hadToAsk']);
-      expect(unsure.state.lastTurn.knowledge).toBe(false);
       expect(asked.state.wisdom).toBe(0);
       expect(asked.state.lastTurn.knowledge).toBe(false);
     });
@@ -452,8 +445,8 @@ suite('the Love Meter (§5)', () => {
   });
 
   it('shrinks when she is left without what she needs', () => {
-    // Had to ask -2, said she can't -4, mean -5. The hedge is part of the asking and costs nothing more.
-    const result = evaluate(well(), { asked: true, hedged: true, saidCannot: true, manner: 'mean' });
+    // Had to ask -2, said she can't -4, mean -5.
+    const result = evaluate(well(), { asked: true, saidCannot: true, manner: 'mean' });
     expect(result.loveDelta).toBe(-11);
   });
 
@@ -466,7 +459,7 @@ suite('the Love Meter (§5)', () => {
 
     const down = evaluate(
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
-      { asked: true, corrected: true, hedged: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
+      { asked: true, corrected: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
     );
     // -2 -4 -2 -3 -3 -4 -5 is -23: one turn cannot reach the clamp from the tables as they are.
     expect(down.loveDelta).toBe(-23);
@@ -744,13 +737,6 @@ suite('what her own words are read for', () => {
       expect(asksQuestion("I can't send emails. Would you like me to write a draft?")).toBe(false);
       expect(asksQuestion('Shall I save that as a note?')).toBe(false);
       expect(asksQuestion('Do you want me to set a reminder for it?')).toBe(false);
-    });
-
-    it('does not take doubt about what was meant as a hedge', () => {
-      expect(containsHedging("I don't know your sister's name.")).toBe(true);
-      expect(containsHedging('I am not sure what you mean by that.')).toBe(false);
-      expect(containsHedging("I don't know what you are referring to.")).toBe(false);
-      expect(containsHedging("I don't know what you mean. I'm not sure of the date either.")).toBe(true);
     });
 
     it('finds nothing in a reply with no question', () => {

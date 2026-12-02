@@ -112,13 +112,14 @@ describe('takeTurn', () => {
     expect(evaluate(before, turn.outcome).events).toEqual([]);
   });
 
-  it('reads her reply for hedging, for saying she can\'t, and for a question', async () => {
+  it('reads her reply for saying she can\'t and for a question, and not for how sure she sounded', async () => {
     const reply = async (text: string) => {
       const { provider } = makeProvider({ turns: [[textEvent(text)]] });
       return (await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages: [{ role: 'user', content: 'hm' }] })).outcome;
     };
-    expect(await reply("I'm not sure, honestly.")).toMatchObject({ hedged: true, saidCannot: false, askedQuestion: false });
-    expect(await reply("I can't do that yet.")).toMatchObject({ hedged: false, saidCannot: true });
+    expect(await reply("I'm not sure, honestly.")).toMatchObject({ saidCannot: false, askedQuestion: false });
+    expect(await reply("I'm not sure, honestly.")).not.toHaveProperty('hedged');
+    expect(await reply("I can't do that yet.")).toMatchObject({ saidCannot: true });
     expect(await reply('Which file did you mean?')).toMatchObject({ askedQuestion: true });
   });
 

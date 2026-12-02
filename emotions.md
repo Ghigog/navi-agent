@@ -138,20 +138,24 @@ Whether she understood is taken from what she did, not from the read. She reliab
 request is vague, and the read does not reliably spot one. Repeating your own words back with a
 question mark ("Silly?") is not asking.
 
-**Wisdom** is judged only on a turn that needed knowledge or used memory or notes. A question
-about her or the two of you ("how are you?", "do you like me?") is chat. Her own "I don't know"
-counts only on a real question: a low mood makes her say it to anything, and her wording must
-never lower her mood further. "I don't know what you mean" is doubt about the request, not a
-lack of knowledge.
+**Wisdom** moves only on things that happened: a lookup and what it returned, a save, a
+correction. Any turn can move it, chat included.
 
 | Event | Change |
 |---|---|
 | She looked something up and found it | +3 |
 | You told her something and she saved it to memory | +2 |
-| She answered a knowledge question plainly | +1 |
 | She looked and found nothing | −2 |
-| She hedged ("I don't know", "I'm not sure") | −3 |
 | You corrected a fact she gave | −4 |
+
+How her reply sounded is not evidence. "I don't know" used to cost Wisdom, and a plain answer used
+to earn it, but a low mood makes her say "I don't know" to anything: scoring that wording drove
+her to Oblivion over "how are you?", with nothing the user could do. The rule for every dimension
+is the same: score what the code can observe, not what a phrase seems to mean.
+
+**Not covered:** when she answers "I don't know your sister's name" without looking anything up,
+nothing moves. Having the app search on every question was considered and rejected, because a
+miss on "what's the capital of Australia?" is not a gap in what she knows about you.
 
 **Power** is judged only on a turn that needed a skill.
 

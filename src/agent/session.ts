@@ -215,7 +215,6 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     lookupsFound,
     lookupsEmpty,
     savedToMemory,
-    hedged: containsHedging(result.text),
     skillsWorked,
     skillsFailed,
     // Hitting the iteration ceiling is a turn that did not finish, not a turn that went well.

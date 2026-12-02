@@ -98,12 +98,6 @@ an email before sending it.
 "Tell me what…" and "Let me know which…" count without a question mark. A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
 silly") is an echo and does not count either.
 
-A message the read calls a question is treated as chat when it is about her or the two of them:
-it speaks to "you" and names nothing of the user's own ("my", "mine", "our"). This is `aboutHer`
-in `src/agent/sentiment.ts`, a rule in code because the model calls anything ending in "?" a
-question; two rewordings of the read were measured on 30 messages and got 8 and 9 of 14 such
-messages right against 6, while losing requests.
-
 Chat is not judged for Courage at all: replying to a greeting, a compliment or an insult earns
 nothing, and a question back at it costs nothing and leaves nothing for the next message to
 answer. 👍, 👎 and a correction still count on any turn. When the read failed, Courage is not
@@ -117,9 +111,7 @@ outcome and drives nothing.
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something |
 | She saved what she was told | +2 | `save_memory` or `save_note` worked |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
-| She hedged | −3 | a phrase list on her reply, counted only when the read's type was question and she did not have to ask; "I don't know what you mean" is not a hedge |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
-| She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up, hedged, nor had to ask |
 
 **Power**
 
@@ -136,7 +128,7 @@ A turn needed a skill when the read's type was request, or when any skill other 
 and notes ones ran or failed, whatever the read said.
 
 A turn's "last turn was a knowledge answer" is true when the read's type was question, or the turn
-looked something up, or it hedged and the hedge counted.
+looked something up.
 
 A turn that was cancelled, or never reached the model, is not scored.
 
@@ -205,7 +197,7 @@ manner record is not yet saved. Then the behaviour line is chosen (below) and th
 written with this state.
 
 **After the reply.** One call scores the whole exchange: what `session.ts` saw (lookups, saves,
-skills, the ceiling, hedging, "can't", a correction, whether her reply asked a question), what
+skills, the ceiling, "can't", a correction, whether her reply asked a question), what
 goals changed, and what the read adds: manner from the tone word, what the turn needed from the
 type word, and whether she had to ask. With no reading, manner is neutral, the turn needed
 nothing unless a skill ran, and there is no Courage event. The same call adds the message's tone to the manner record.
