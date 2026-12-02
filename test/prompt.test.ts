@@ -8,18 +8,15 @@ import {
   sections,
   turnContext,
   userBody,
-  FEEL,
-  SURE,
 } from '../src/prompt/builder.js';
 import { estimateTokens } from '../src/prompt/inspector.js';
 import { HONESTY, TURN_CONTEXT_IS_YOURS } from '../src/prompt/identity.js';
 import { Layer, type PromptContext, type ToolSchema } from '../src/prompt/types.js';
 import {
-  CONFIDENCE_TONE,
-  deriveEmotion,
-  deriveRelationship,
+  emotionPatterns,
   EMOTION_TONE,
-  NEUTRAL,
+  feelingWords,
+  makeState,
   RELATIONSHIP_TONE,
   type Emotion,
   type EmotionState,
@@ -48,16 +45,8 @@ function assemble(c: PromptContext): string {
 }
 
 /** A valid emotion state from the three scores, so the labels can never be invented here. */
-function mood(courage: number, wisdom: number, power: number, loveScore: number, confidence = 0): EmotionState {
-  return {
-    courage,
-    wisdom,
-    power,
-    loveScore,
-    emotion: deriveEmotion(courage, wisdom, power),
-    relationshipLevel: deriveRelationship(loveScore),
-    confidence,
-  };
+function mood(courage: number, wisdom: number, power: number, loveScore: number): EmotionState {
+  return makeState({ courage, wisdom, power, loveScore });
 }
 
 describe('layer ordering', () => {
@@ -91,7 +80,7 @@ describe('the system prompt is the same every turn (NAV-147)', () => {
     });
     const b = assembleStatic({
       ...calm,
-      emotion: mood(-9, -9, -9, -800, -5),
+      emotion: mood(-9, -9, -9, -800),
       now: new Date('2027-03-01T23:59:00Z'),
       cursorAnchored: true,
     });
@@ -117,7 +106,8 @@ describe('the system prompt is the same every turn (NAV-147)', () => {
     const p = assembleStatic(
       ctx({ emotion: mood(5, 5, -5, 0), now: new Date(2026, 10, 30, 9, 5), cursorAnchored: true }),
     );
-    expect(p).not.toContain(FEEL.boredom);
+    expect(p).not.toContain(EMOTION_TONE.boredom);
+    expect(p).not.toContain('You are feeling');
     expect(p).not.toContain('Monday');
     expect(p).not.toContain('centred on where the');
     expect(p).not.toContain('(RIGHT_NOW: ');
@@ -132,11 +122,11 @@ describe('the system prompt is the same every turn (NAV-147)', () => {
 describe('the per-turn context (NAV-147)', () => {
   const state = mood(5, 5, -5, 800);
 
-  it('contains the emotion tone line, relationship and confidence as words, and no memory (NAV-171)', () => {
+  it('contains the feeling with its strength and tone line, the relationship, and no memory (NAV-171)', () => {
     const block = turnContext(ctx({ emotion: state, memory: 'f001: They like kestrels.' }));
-    expect(block).toContain(`${FEEL.boredom}.`);
-    expect(block).toContain(`Them: ${state.relationshipLevel.replace('_', ' ')}.`);
-    expect(block).toContain(`${SURE.steady}.`);
+    expect(block).toContain(`You are feeling bored. ${EMOTION_TONE.boredom}`);
+    expect(block).toContain('Relationship: best friend.');
+    expect(block).not.toMatch(/unsure|steady|sure of yourself/i);
     expect(block).not.toContain('kestrels');
   });
 
@@ -189,16 +179,22 @@ describe('layer 4 is fenced and subordinate', () => {
 
 describe('the emotion layer', () => {
   it('carries how the feeling sounds, not a bare label', () => {
-    // A small model handed the bare word "boredom" either ignores it or performs it; handed
-    // EMOTION_TONE's four adjectives, it read them out (NAV-173).
+    // A small model handed the bare word "boredom" either ignores it or denies having feelings,
+    // so the tone line is always beside the word (emotions.md §8).
     const bored = assemble(ctx({ emotion: mood(5, 5, -5, 0) }));
-    expect(bored).toContain(`${FEEL.boredom}.`);
-    expect(bored).not.toContain(EMOTION_TONE.boredom);
+    expect(bored).toContain(`You are feeling bored. ${EMOTION_TONE.boredom}`);
+  });
+
+  it('says how strongly she feels it (emotions.md §3.2)', () => {
+    expect(turnContext(ctx({ emotion: mood(-3, 0, 0, 0) }))).toContain('You are feeling a little afraid.');
+    expect(turnContext(ctx({ emotion: mood(-6, 0, 0, 0) }))).toContain('You are feeling afraid.');
+    expect(turnContext(ctx({ emotion: mood(-9, 0, 0, 0) }))).toContain('You are feeling very afraid.');
+    expect(turnContext(ctx({ emotion: mood(0, 0, 0, 0) }))).toContain('You are feeling happy.');
   });
 
   it('states the relationship level and how it should read', () => {
     const close = assemble(ctx({ emotion: mood(5, 5, 5, 800) }));
-    expect(close).toContain('Them: best friend.');
+    expect(close).toContain('Relationship: best friend.');
     expect(close).toContain('best friend (openly fond, light teasing is fine)');
   });
 
@@ -282,18 +278,18 @@ describe('token estimate', () => {
 });
 
 describe('the slim turn block (NAV-150)', () => {
-  const EMOTIONS: Emotion[] = ['serenity', 'happiness', 'boredom', 'fear', 'sadness', 'anger', 'pain', 'oblivion'];
+  const EMOTIONS: Emotion[] = ['happiness', 'curiosity', 'boredom', 'fear', 'sadness', 'anger', 'pain', 'oblivion'];
   const LEVELS: RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
   // The longest weekday and month there are, so the time line is at its widest.
   const now = new Date(2026, 8, 30, 22, 22);
 
   it('is at most 60 tokens for a typical turn, whatever the mood', () => {
     let worst = 0;
-    for (const emotion of EMOTIONS) {
-      for (const relationshipLevel of LEVELS) {
-        for (const confidence of [-100, 0, 100]) {
-          const block = turnContext(ctx({ emotion: { ...NEUTRAL, emotion, relationshipLevel, confidence }, now }));
-          worst = Math.max(worst, estimateTokens(block));
+    for (const { low } of emotionPatterns()) {
+      for (const loveScore of [-800, -300, 0, 300, 800]) {
+        for (const value of [-3, -6, -10]) {
+          const emotion = makeState({ ...Object.fromEntries(low.map((d) => [d, value])), loveScore });
+          worst = Math.max(worst, estimateTokens(turnContext(ctx({ emotion, now }))));
         }
       }
     }
@@ -306,7 +302,7 @@ describe('the slim turn block (NAV-150)', () => {
     expect(block).not.toMatch(/courage|wisdom|power|love/i);
     expect(block).not.toContain('Let this shape your tone');
     expect(block).not.toContain('If they ask');
-    for (const tone of [...Object.values(RELATIONSHIP_TONE), ...Object.values(CONFIDENCE_TONE)]) {
+    for (const tone of Object.values(RELATIONSHIP_TONE)) {
       expect(block).not.toContain(tone);
     }
   });
@@ -315,15 +311,18 @@ describe('the slim turn block (NAV-150)', () => {
     const p = assembleStatic(ctx());
     expect(p).toContain(feelingGuide());
     for (const level of LEVELS) expect(p).toContain(`${level.replace('_', ' ')} (`);
-    for (const sure of Object.values(SURE)) expect(p).toContain(`${sure.toLowerCase()} (`);
+    // What each feeling says about Courage, Wisdom and Power, from the engine's own map.
+    for (const emotion of EMOTIONS) expect(p).toContain(`${emotion} (`);
+    expect(p).toContain('happiness (nothing is missing)');
+    expect(p).toContain('fear (not sure what they want)');
+    expect(p).toContain('pain (not enough knowledge, no way to do it)');
+    expect(p).not.toMatch(/serenity|how sure you are/i);
   });
 
-  it('gives every emotion a few words of how it sounds, and never her mood list', () => {
-    for (const emotion of EMOTIONS) {
-      const block = turnContext(ctx({ emotion: { ...NEUTRAL, emotion } }));
-      expect(block).toContain(`${FEEL[emotion]}.`);
-      expect(block).not.toContain(EMOTION_TONE[emotion]);
-      expect(FEEL[emotion].split(/\s+/).length).toBeLessThanOrEqual(6);
+  it('gives every emotion its tone line beside the feeling', () => {
+    for (const { emotion, low } of emotionPatterns()) {
+      const state = makeState(Object.fromEntries(low.map((d) => [d, -6])));
+      expect(turnContext(ctx({ emotion: state }))).toContain(`You are feeling ${feelingWords(state)}. ${EMOTION_TONE[emotion]}`);
     }
   });
 

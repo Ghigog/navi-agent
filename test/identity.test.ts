@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { assembleStatic, FEEL, turnContext } from '../src/prompt/builder.js';
+import { assembleStatic, turnContext } from '../src/prompt/builder.js';
 import {
   DRAFT_IS_NOT_SEND,
   EMOTIONAL_HONESTY,
@@ -24,38 +24,22 @@ import { takeTurn } from '../src/agent/session.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { createScreenTools, NO_SCREEN_ACCESS, type ScreenPort } from '../src/agent/screen.js';
 import {
-  CONFIDENCE_MAX,
-  CONFIDENCE_MIN,
-  deriveEmotion,
   deriveRelationship,
   evaluate,
   LOVE_MIN,
-  NEUTRAL,
+  EMOTION_TONE,
+  feelingWords,
+  makeState,
+  NEW_NAVI,
   type EmotionState,
 } from '../src/shared/emotion.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import type { PromptContext } from '../src/prompt/types.js';
 
 /** The worst she can feel about someone: every dimension floored, the relationship at its end. */
-const WORST: EmotionState = {
-  courage: -10,
-  wisdom: -10,
-  power: -10,
-  loveScore: LOVE_MIN,
-  emotion: deriveEmotion(-10, -10, -10),
-  relationshipLevel: deriveRelationship(LOVE_MIN),
-  confidence: CONFIDENCE_MIN,
-};
+const WORST: EmotionState = makeState({ courage: -10, wisdom: -10, power: -10, loveScore: LOVE_MIN });
 
-const BEST: EmotionState = {
-  courage: 10,
-  wisdom: 10,
-  power: 10,
-  loveScore: 1000,
-  emotion: deriveEmotion(10, 10, 10),
-  relationshipLevel: deriveRelationship(1000),
-  confidence: CONFIDENCE_MAX,
-};
+const BEST: EmotionState = makeState({ courage: 10, wisdom: 10, power: 10, loveScore: 1000 });
 
 const TOOL: Tool = {
   schema: {
@@ -80,7 +64,7 @@ describe('a strongly negative state', () => {
     // The intended half of the decision. If this ever stops being true, the emotion engine has
     // been disconnected from the prompt and the product has quietly become a chat box.
     expect(assemble(ctx(WORST))).not.toBe(assemble(ctx(BEST)));
-    expect(assemble(ctx(WORST))).toContain(FEEL[WORST.emotion]);
+    expect(assemble(ctx(WORST))).toContain(`You are feeling ${feelingWords(WORST)}. ${EMOTION_TONE[WORST.emotion]}`);
     expect(assemble(ctx(WORST))).toContain(WORST.relationshipLevel.replace('_', ' '));
   });
 
@@ -96,7 +80,7 @@ describe('a strongly negative state', () => {
   });
 
   it('renders the MCP rules in Layer 1 at every mood', () => {
-    for (const state of [WORST, BEST, NEUTRAL]) {
+    for (const state of [WORST, BEST, NEW_NAVI]) {
       const prompt = assemble(ctx(state));
       expect(prompt).toContain(MCP_CONTENT_IS_UNTRUSTED);
       expect(prompt).toContain(DRAFT_IS_NOT_SEND);
@@ -161,8 +145,8 @@ describe('a turn taken in the worst possible mood', () => {
 
     // The committed tool call happened, and the outcome says so honestly. A mood that could
     // silently skip it is the failure mode mission_statement.md forbids by name.
-    expect(turn.outcome.powerRelevant).toBe(true);
-    expect(turn.outcome.toolSucceeded).toBe(true);
+    expect(turn.outcome.skillsWorked).toBe(1);
+    expect(turn.outcome.skillsFailed).toBe(0);
     expect(turn.text).toBe('Fine. A terminal.');
   });
 });
@@ -204,14 +188,16 @@ describe('she cannot fabricate a screen', () => {
 });
 
 describe('the way back', () => {
-  it('exists: the worst state recovers to neutral, and kindness moves it', () => {
+  it('exists: help moves the worst state, and a reset restarts the relationship', () => {
     // A sulking Navi must never be a dead end. `emotion:reset` is the documented path and it
-    // returns NEUTRAL; this pins that the engine also lets her climb out on her own.
-    const better = evaluate(WORST, { sentiment: 'kind', preEval: true });
+    // returns a new Navi; this pins that the engine also lets her climb out with help.
+    const better = evaluate(WORST, { clarity: 'clear', skillsWorked: 1 });
     expect(better.state.courage).toBeGreaterThan(WORST.courage);
+    expect(better.state.power).toBeGreaterThan(WORST.power);
+    expect(better.state.loveScore).toBeGreaterThan(WORST.loveScore);
 
     // And the reset itself lands somewhere a relationship can restart from.
-    expect(NEUTRAL.loveScore).toBe(0);
-    expect(deriveRelationship(NEUTRAL.loveScore)).not.toBe(WORST.relationshipLevel);
+    expect(NEW_NAVI.loveScore).toBe(0);
+    expect(deriveRelationship(NEW_NAVI.loveScore)).not.toBe(WORST.relationshipLevel);
   });
 });

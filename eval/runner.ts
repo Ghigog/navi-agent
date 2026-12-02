@@ -9,7 +9,7 @@ import type { ChatCompletionMessageParam, Provider, StreamRequest, StreamStats }
 import { takeTurn, type TurnContexts } from '../src/agent/session.js';
 import type { ToolRegistry } from '../src/agent/tools.js';
 import type { Ability } from '../src/shared/abilities.js';
-import { deriveEmotion, NEUTRAL } from '../src/shared/emotion.js';
+import { coerceState, makeState } from '../src/shared/emotion.js';
 import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
 import type { EmotionSnapshot } from '../src/prompt/types.js';
 import type { Settings } from '../src/shared/settings.js';
@@ -132,7 +132,8 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       settings: harness.settings,
       messages: input.messages,
       ...(input.goal ? { goal: input.goal } : {}),
-      emotion: input.emotion ?? NEUTRAL,
+      // All three High with nothing missing, so a case is about the request and not her mood.
+      emotion: input.emotion ?? makeState(),
       now: input.now ?? NOW,
       ...(input.contexts ? { contexts: input.contexts } : {}),
       ...(input.memory ? { memory: input.memory } : {}),
@@ -187,7 +188,8 @@ export async function runConversation(
       ...(await runTurn(harness, {
         messages,
         contexts,
-        emotion: { ...NEUTRAL, ...mood, emotion: deriveEmotion(mood.courage, mood.wisdom, mood.power) },
+        // A script gives numbers only; `coerceState` reads a negative one as Low.
+        emotion: coerceState(mood),
         now: new Date(NOW.getTime() + i * 60_000),
       })),
     };

@@ -94,7 +94,10 @@ export function createQueries({ memory, sessions, notes, emotion, diagnostics, m
       case 'mcp:list': return list();
       case 'mcp:save': {
         if (!mcp) throw new Error('This core has no MCP.');
+        const before = mcp.store.load().length;
         mcp.store.save(mergeSave(mcp.store.load(), args));
+        // A connector that was not there before is a skill she has been given (emotions.md §4.3).
+        if (mcp.store.load().length > before) emotion.record({ skillAdded: true });
         return mcp.manager.sync(mcp.store.load()).then(list);
       }
       case 'mcp:remove': {

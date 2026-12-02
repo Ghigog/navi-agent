@@ -62,7 +62,7 @@ import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagn
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
-import { describe, NEUTRAL, tintFor, type EmotionState } from '../shared/emotion.js';
+import { describe, NEW_NAVI, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
 /**
@@ -423,7 +423,7 @@ app.whenReady().then(() => {
   // core's own emotion event says otherwise. Sent once the renderer is listening — before that
   // the fairy draws in its neutral colour at the default rates and would keep both.
   win.webContents.once('did-finish-load', () => {
-    win?.webContents.send('tint', tintFor(NEUTRAL));
+    win?.webContents.send('tint', tintFor(NEW_NAVI));
     sendRates(current);
   });
 
@@ -751,7 +751,7 @@ app.whenReady().then(() => {
     read: loadLeaveBy,
     write: (next) => saveLeaveBy(next),
     fire: async (due) => {
-      const emotion = await askCore<EmotionState>('emotion:get').then((state) => state.emotion, () => NEUTRAL.emotion);
+      const emotion = await askCore<EmotionState>('emotion:get').then((state) => state.emotion, () => NEW_NAVI.emotion);
       const said = due.map((note) => ({ note, text: leaveByMessage(emotion, note.text) }));
       for (const { text } of said) {
         // Same path as NAV-100's reminders: kept in the transcript, never steals focus (NAV-112).

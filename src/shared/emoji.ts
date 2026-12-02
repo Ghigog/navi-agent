@@ -2,7 +2,7 @@
  * Floating emoji notifications (emotions.md §9.2, originally NAV-64).
  *
  * Navi has no face. Her emotional state reaches the user through her body's colour and through
- * these, and the colour alone is a slow signal — a shift from serenity to boredom is a few
+ * these, and the colour alone is a slow signal — a shift from happiness to boredom is a few
  * degrees of hue that nobody notices while reading. The emoji is the moment she visibly *feels*
  * something, which is most of what makes the emotion engine legible rather than internal.
  *
@@ -17,8 +17,8 @@ import type { Emotion } from './emotion.js';
 
 /** Straight from emotions.md §9.2. If these drift from that table, the table is right. */
 export const EMOJI_POOLS: Record<Emotion, readonly string[]> = {
-  serenity: ['😌', '✨', '💫', '🌟'],
   happiness: ['😊', '🌟', '💛', '🎉'],
+  curiosity: ['🤔', '👀', '🔍', '💡'],
   boredom: ['😑', '💤', '🌀', '😶'],
   fear: ['😨', '😰', '🫨', '💙'],
   sadness: ['😢', '💙', '🌧️', '😔'],

@@ -16,6 +16,9 @@ import { describeRepeat, describeWhen, nextOccurrence, resolveRepeat, resolveWhe
 import type { Note } from '../shared/notes.js';
 import type { Tool, ToolResult } from './tools.js';
 
+/** What the notes lookup says when there is nothing. The turn's outcome reads it as a lookup that came back empty. */
+export const NOTES_EMPTY = 'They have not saved any notes or reminders yet.';
+
 export interface NoteWriter {
   save(text: string, tags: readonly string[]): Note;
   /** With `repeat`, `due` is the first occurrence. */
@@ -176,7 +179,7 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
       const ahead = writer.upcoming().filter((n) => n.repeat === undefined);
 
       if (notes.length === 0 && ahead.length === 0 && repeats.length === 0) {
-        return { content: 'They have not saved any notes or reminders yet.' };
+        return { content: NOTES_EMPTY };
       }
 
       const parts: string[] = [];

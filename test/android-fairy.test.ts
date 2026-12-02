@@ -37,7 +37,7 @@ describe('android fairy bridge', () => {
 
   it('floats an emoji only when the emotion changes, not for the first reading', () => {
     const t = setup();
-    t.emotion('serenity');
+    t.emotion('curiosity');
     expect(t.emojis).toEqual([]);
     t.emotion('happiness');
     expect(t.emojis).toHaveLength(1);

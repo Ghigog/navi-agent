@@ -13,7 +13,7 @@ import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { assembleStatic, capabilitiesBody, LEDGER_MAX_CHARS, ledgerLine } from '../src/prompt/builder.js';
 import { NEVER_CLAIM_A_SEND } from '../src/prompt/identity.js';
-import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
+import { evaluate, makeState, NEW_NAVI, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import type { WireEvent } from '../src/shared/protocol.js';
 import { INITIAL_SKILL_LIGHT, reduceSkillLight, skillLight, SKILL_FAILED_LIGHT } from '../src/shared/skill-light.js';
@@ -117,7 +117,7 @@ describe('a tool that fails twice in a turn is withdrawn for the rest of it', ()
 function talk(turns: StreamEvent[][], opts: { lookFails?: boolean; state?: EmotionState } = {}) {
   const { registry } = tools(opts);
   const { provider, streams } = fakeProvider({ turns });
-  let state = opts.state ?? { ...NEUTRAL };
+  let state = opts.state ?? { ...NEW_NAVI };
   const events: ChatEvent[] = [];
   const conversation = createConversation({
     settings: () => DEFAULTS,
@@ -210,30 +210,30 @@ describe('the rule in her prompt', () => {
 });
 
 describe('a failed skill frustrates her', () => {
-  it('reports toolSucceeded false with powerRelevant true', async () => {
+  it('reports the skill as failed', async () => {
     const { registry } = tools({ lookFails: true });
     const { takeTurn } = await import('../src/agent/session.js');
     const { provider } = fakeProvider({ turns: [[toolCallEvent('look', '{"where":"screen"}')], [textEvent('I could not see it.')]] });
     const result = await takeTurn({ provider, registry, settings: DEFAULTS, messages: [{ role: 'user', content: 'look' }] });
-    expect(result.outcome).toMatchObject({ toolSucceeded: false, powerRelevant: true });
+    expect(result.outcome).toMatchObject({ skillsFailed: 1, skillsWorked: 0 });
   });
 
   it('three failed-skill turns in a row take her from able to frustrated', async () => {
     const turn: StreamEvent[][] = [[toolCallEvent('look', '{"where":"screen"}')], [textEvent('I tried to look at your screen and it did not work.')]];
     // She starts out able: the last thing she tried worked.
-    const { conversation, state } = talk([...turn, ...turn, ...turn], { lookFails: true, state: { ...NEUTRAL, power: 7 } });
+    const { conversation, state } = talk([...turn, ...turn, ...turn], { lookFails: true, state: makeState({ power: 7 }) });
 
     const seen: EmotionState[] = [];
     for (let i = 0; i < 3; i++) {
       await conversation.send('look at my screen');
       seen.push(state());
     }
-    // One stumble leaves her able; repeated ones take Power low. emotions.md names that state
-    // Boredom, "full context and clarity, but no ... ability to act on it": the frustration.
-    expect(seen.map((s) => s.power)).toEqual([3, -1, -5]);
-    expect(seen[0]!.emotion).toBe('serenity');
+    // Each failure costs Power 3. One stumble leaves her able; the third takes Power to -2 and
+    // Low, which emotions.md names Boredom: she knows what to do and has nothing to do it with.
+    expect(seen.map((s) => s.power)).toEqual([4, 1, -2]);
+    expect(seen[0]!.emotion).toBe('happiness');
+    expect(seen[1]!.emotion).toBe('happiness');
     expect(seen[2]!.emotion).toBe('boredom');
-    expect(seen[2]!.confidence).toBeLessThan(NEUTRAL.confidence);
   });
 });
 

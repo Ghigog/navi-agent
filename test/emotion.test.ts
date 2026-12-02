@@ -1,403 +1,693 @@
-import { describe, expect, it } from 'vitest';
+/**
+ * The emotion engine (emotions.md, the 1 December 2026 design).
+ *
+ * Every rule here is deterministic, and the clock is passed in, so nothing in this file waits or
+ * reads the time.
+ */
+
+import { describe as suite, expect, it } from 'vitest';
 import {
+  asksQuestion,
   coerceState,
+  containsCorrection,
   containsHedging,
-  deriveEmotion,
   deriveRelationship,
+  describe,
+  DIMENSIONS,
+  drift,
+  DRIFT_HALF_LIFE_MS,
   emotionColor,
+  emotionFor,
+  emotionPatterns,
+  EMOTION_TONE,
   evaluate,
+  EVENTS,
+  feelingWords,
+  intensityOf,
+  makeState,
   MAX_LOVE_DELTA,
-  NEUTRAL,
-  retrievalRelevance,
-  tintFor,
+  NEW_NAVI,
+  newNavi,
+  RESTING_POINT,
+  saysCannot,
+  settle,
+  type Emotion,
   type EmotionState,
+  type Level,
   type TurnOutcome,
 } from '../src/shared/emotion.js';
 
-/** A turn that exercised everything, so relevance is not what is under test. */
-function fullTurn(over: TurnOutcome = {}): TurnOutcome {
-  return {
-    courageRelevant: true,
-    wisdomRelevant: true,
-    powerRelevant: true,
-    ...over,
-  };
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+/** All three High at zero: nothing is missing and nothing is about to flip. */
+const well = (over: Parameters<typeof makeState>[0] = {}): EmotionState => makeState(over);
+
+/** Runs outcomes in order, with no clock. */
+function play(start: EmotionState, ...outcomes: TurnOutcome[]): EmotionState {
+  return outcomes.reduce((state, outcome) => evaluate(state, outcome).state, start);
 }
 
-describe('composite emotion', () => {
-  it('maps every high/low combination to its emotion', () => {
-    expect(deriveEmotion(5, 5, 5)).toBe('serenity');
-    expect(deriveEmotion(5, -5, 5)).toBe('happiness');
-    expect(deriveEmotion(5, 5, -5)).toBe('boredom');
-    expect(deriveEmotion(-5, 5, 5)).toBe('fear');
-    expect(deriveEmotion(-5, 5, -5)).toBe('sadness');
-    expect(deriveEmotion(-5, -5, 5)).toBe('anger');
-    expect(deriveEmotion(5, -5, -5)).toBe('pain');
-    expect(deriveEmotion(-5, -5, -5)).toBe('oblivion');
+suite('the emotion map (§3)', () => {
+  const H: Level = 'high';
+  const L: Level = 'low';
+  const table: [Level, Level, Level, Emotion][] = [
+    [H, H, H, 'happiness'],
+    [H, L, H, 'curiosity'],
+    [H, H, L, 'boredom'],
+    [L, H, H, 'fear'],
+    [L, H, L, 'sadness'],
+    [L, L, H, 'anger'],
+    [H, L, L, 'pain'],
+    [L, L, L, 'oblivion'],
+  ];
+
+  it.each(table)('courage %s, wisdom %s, power %s is %s', (courage, wisdom, power, emotion) => {
+    expect(emotionFor({ courage, wisdom, power })).toBe(emotion);
   });
 
-  it('reads exactly zero as High, so a fresh Navi is serene rather than oblivious', () => {
-    expect(deriveEmotion(0, 0, 0)).toBe('serenity');
-    expect(NEUTRAL.emotion).toBe('serenity');
-  });
-});
-
-describe('relationship bands', () => {
-  it('places each score in its band, including at the boundaries', () => {
-    expect(deriveRelationship(1000)).toBe('best_friend');
-    expect(deriveRelationship(600)).toBe('best_friend');
-    expect(deriveRelationship(599)).toBe('friend');
-    expect(deriveRelationship(200)).toBe('friend');
-    expect(deriveRelationship(199)).toBe('acquaintance');
-    expect(deriveRelationship(0)).toBe('acquaintance');
-    expect(deriveRelationship(-199)).toBe('acquaintance');
-    expect(deriveRelationship(-200)).toBe('enemy');
-    expect(deriveRelationship(-599)).toBe('enemy');
-    expect(deriveRelationship(-600)).toBe('nemesis');
-    expect(deriveRelationship(-1000)).toBe('nemesis');
-  });
-});
-
-describe('relevance gating', () => {
-  // The reason this exists: without it, every ordinary conversational turn scores Power as
-  // "no tool available" and she decays into Oblivion just by being talked to.
-  it('leaves a dimension untouched when the turn did not exercise it', () => {
-    const prev: EmotionState = { ...NEUTRAL, courage: 6, wisdom: 4, power: -3 };
-    const { state, promptScore } = evaluate(prev, { toolsAvailable: false });
-
-    expect(state.courage).toBe(6);
-    expect(state.wisdom).toBe(4);
-    expect(state.power).toBe(-3);
-    expect(promptScore).toBe(0);
+  it('has no serenity anywhere', () => {
+    const emotions = emotionPatterns().map((p) => p.emotion);
+    expect(emotions).toHaveLength(8);
+    expect(emotions).not.toContain('serenity');
+    expect(Object.keys(EMOTION_TONE).sort()).toEqual([...emotions].sort());
   });
 
-  it('does not move the Love Meter for an irrelevant dimension', () => {
-    const chatty = evaluate({ ...NEUTRAL, loveScore: 300 }, { responseText: 'Hello.' });
-    expect(chatty.state.loveScore).toBe(300);
-    expect(chatty.state.relationshipLevel).toBe('friend');
-  });
-
-  it('scores a relevant dimension from zero rather than accumulating', () => {
-    const proud: EmotionState = { ...NEUTRAL, courage: 10 };
-    const { state } = evaluate(proud, { courageRelevant: true, intentClear: true });
-    // +5 for clear intent, and nothing carried over from the 10.
-    expect(state.courage).toBe(5);
+  it('reports which dimensions are Low in each emotion, from the map itself', () => {
+    const low = Object.fromEntries(emotionPatterns().map((p) => [p.emotion, p.low]));
+    expect(low['happiness']).toEqual([]);
+    expect(low['curiosity']).toEqual(['wisdom']);
+    expect(low['fear']).toEqual(['courage']);
+    expect(low['pain']).toEqual(['wisdom', 'power']);
+    expect(low['oblivion']).toEqual(DIMENSIONS);
   });
 });
 
-describe('courage', () => {
-  it('rewards a clear intent and punishes an unclear one', () => {
-    expect(evaluate(NEUTRAL, { courageRelevant: true, intentClear: true }).state.courage).toBe(5);
-    expect(evaluate(NEUTRAL, { courageRelevant: true, intentClear: false }).state.courage).toBe(-5);
+suite('High and Low (§3.1)', () => {
+  it('becomes Low at -2 and High at +2', () => {
+    expect(settle(-2, 'high')).toBe('low');
+    expect(settle(2, 'low')).toBe('high');
+    expect(settle(-10, 'high')).toBe('low');
+    expect(settle(10, 'low')).toBe('high');
   });
 
-  it('adds for history and subtracts for a long, tangled prompt', () => {
-    const withHistory = evaluate(NEUTRAL, { courageRelevant: true, memoryEntries: 3 });
-    expect(withHistory.state.courage).toBe(8);
+  it('keeps the last state anywhere between them', () => {
+    for (const v of [-1.99, -1, 0, 1, 1.99]) {
+      expect(settle(v, 'high')).toBe('high');
+      expect(settle(v, 'low')).toBe('low');
+    }
+  });
 
-    const rambling = evaluate(NEUTRAL, { courageRelevant: true, promptWords: 200 });
-    expect(rambling.state.courage).toBe(1);
+  it('does not flip her emotion on wobbles around zero', () => {
+    // Clear, vague, clear, vague: Courage goes 0, 1, -1, 0, -2 and only the last is a flip.
+    let state = well();
+    const seen: Emotion[] = [];
+    for (const clarity of ['clear', 'vague', 'clear'] as const) {
+      state = evaluate(state, { clarity }).state;
+      seen.push(state.emotion);
+    }
+    expect(state.courage).toBe(0);
+    expect(seen).toEqual(['happiness', 'happiness', 'happiness']);
+
+    state = evaluate(state, { clarity: 'vague' }).state;
+    expect(state.courage).toBe(-2);
+    expect(state.emotion).toBe('fear');
+  });
+
+  it('stays Low on the way back up until +2', () => {
+    let state = makeState({ courage: -3 });
+    state = play(state, { clarity: 'clear' }, { clarity: 'clear' }, { clarity: 'clear' }, { clarity: 'clear' });
+    expect(state.courage).toBe(1);
+    expect(state.levels.courage).toBe('low');
+    state = play(state, { clarity: 'clear' });
+    expect(state.courage).toBe(2);
+    expect(state.levels.courage).toBe('high');
+    expect(state.emotion).toBe('happiness');
   });
 });
 
-describe('wisdom', () => {
-  it('scores on how much of the prompt the available context actually covered', () => {
-    const strong = evaluate(NEUTRAL, { wisdomRelevant: true, retrievalRelevance: 0.9 });
-    expect(strong.state.wisdom).toBe(6);
-
-    const partial = evaluate(NEUTRAL, { wisdomRelevant: true, retrievalRelevance: 0.5 });
-    expect(partial.state.wisdom).toBe(3);
-
-    const nothing = evaluate(NEUTRAL, { wisdomRelevant: true, retrievalRelevance: 0 });
-    expect(nothing.state.wisdom).toBe(-5);
+suite('intensity (§3.2)', () => {
+  it('comes from the lowest value among her Low dimensions', () => {
+    expect(intensityOf(makeState({ courage: -4 }))).toBe(1);
+    expect(intensityOf(makeState({ courage: -5 }))).toBe(2);
+    expect(intensityOf(makeState({ courage: -8 }))).toBe(2);
+    expect(intensityOf(makeState({ courage: -9 }))).toBe(3);
+    expect(intensityOf(makeState({ courage: -3, power: -9 }))).toBe(3);
   });
 
-  it('penalises a hedged reply', () => {
-    const hedged = evaluate(NEUTRAL, {
-      wisdomRelevant: true,
-      retrievalRelevance: 0.9,
-      responseText: "I'm not sure what that window is.",
+  it('ignores a High dimension however low its number', () => {
+    // Power at -1 is High: it never crossed -2. Only Courage is Low.
+    expect(intensityOf(makeState({ courage: -3, power: -1 }))).toBe(1);
+  });
+
+  it('gives the wording of the design', () => {
+    expect(feelingWords(makeState({ courage: -4 }))).toBe('a little afraid');
+    expect(feelingWords(makeState({ courage: -6 }))).toBe('afraid');
+    expect(feelingWords(makeState({ courage: -9 }))).toBe('very afraid');
+  });
+
+  it('gives happiness no qualifier', () => {
+    expect(intensityOf(well())).toBe(0);
+    expect(feelingWords(well())).toBe('happy');
+  });
+
+  it('has words for every emotion at every strength', () => {
+    for (const { emotion, low } of emotionPatterns()) {
+      for (const value of [-3, -6, -10]) {
+        const state = makeState(Object.fromEntries(low.map((d) => [d, value])));
+        expect(state.emotion).toBe(emotion);
+        expect(feelingWords(state)).toMatch(/\S/);
+      }
+    }
+  });
+});
+
+suite('the shy start (§10)', () => {
+  it('is Courage -4 and Low, Wisdom and Power 0 and High, Love 0', () => {
+    expect(NEW_NAVI).toMatchObject({
+      courage: -4,
+      wisdom: 0,
+      power: 0,
+      levels: { courage: 'low', wisdom: 'high', power: 'high' },
+      loveScore: 0,
+      relationshipLevel: 'acquaintance',
+      emotion: 'fear',
     });
-    expect(hedged.state.wisdom).toBe(3);
+    expect(feelingWords(NEW_NAVI)).toBe('a little afraid');
   });
 
-  it('detects hedging regardless of case', () => {
-    expect(containsHedging("I DON'T KNOW")).toBe(true);
-    expect(containsHedging('That is the Finder window.')).toBe(false);
-  });
-});
-
-describe('power', () => {
-  it('scores highest for a tool that ran and succeeded', () => {
-    expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: true, toolSucceeded: true }).state.power).toBe(7);
-    expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: true, toolSucceeded: false }).state.power).toBe(-4);
-    expect(evaluate(NEUTRAL, { powerRelevant: true, toolsAvailable: false }).state.power).toBe(-6);
+  it('hands out a fresh copy each time', () => {
+    const a = newNavi();
+    a.levels.courage = 'high';
+    expect(newNavi()).toEqual(NEW_NAVI);
   });
 
-  it('costs Power on a failed turn even when no tool was involved', () => {
-    // The one path where a dimension moves without its relevance flag: she tried and could not.
-    const { state, promptScore } = evaluate(NEUTRAL, { analysisFailed: true });
-    expect(state.power).toBe(-5);
-    expect(promptScore).toBe(-5);
+  it('heals as she gets to know the user', () => {
+    // Six clear messages: -4 to +2.
+    const state = play(newNavi(), ...Array.from({ length: 6 }, () => ({ clarity: 'clear' as const })));
+    expect(state.courage).toBe(2);
+    expect(state.emotion).toBe('happiness');
   });
 });
 
-describe('user sentiment', () => {
-  it('rewards kindness and punishes hostility, asymmetrically', () => {
-    const kind = evaluate(NEUTRAL, { sentiment: 'kind' });
-    expect(kind.promptScore).toBe(15);
-    expect(kind.state.courage).toBe(3);
-    expect(kind.state.wisdom).toBe(2);
-
-    const mean = evaluate(NEUTRAL, { sentiment: 'mean' });
-    expect(mean.promptScore).toBe(-40);
-    expect(mean.state.courage).toBe(-5);
-    expect(mean.state.power).toBe(-4);
-    // Courage and Power drop, but Wisdom is untouched: she still knows what she knows.
-    expect(mean.state.emotion).toBe('sadness');
+suite('events (§4.1, §4.3)', () => {
+  it('moves nothing on an empty outcome', () => {
+    const before = makeState({ courage: 3, wisdom: -4, power: 6, loveScore: 250 });
+    const result = evaluate(before, {});
+    expect(result.state).toEqual(before);
+    expect(result.events).toEqual([]);
+    expect(result.loveDelta).toBe(0);
   });
 
-  it('leaves everything alone when the message was neutral', () => {
-    const { state, promptScore } = evaluate(NEUTRAL, { sentiment: 'neutral' });
-    expect(state).toEqual(NEUTRAL);
-    expect(promptScore).toBe(0);
+  it('adds to the value it had, never scoring from zero', () => {
+    const state = evaluate(makeState({ wisdom: 5 }), { lookupsFound: 1 }).state;
+    expect(state.wisdom).toBe(8);
   });
 
-  it('cannot be farmed past the ceiling', () => {
-    let state: EmotionState = { ...NEUTRAL, loveScore: 995 };
-    for (let i = 0; i < 5; i++) state = evaluate(state, { sentiment: 'kind' }).state;
-    expect(state.loveScore).toBe(1000);
+  it('holds a dimension with no event', () => {
+    const before = makeState({ courage: 3, wisdom: -4, power: 6 });
+    const after = evaluate(before, { skillsWorked: 1 }).state;
+    expect(after.courage).toBe(3);
+    expect(after.wisdom).toBe(-4);
+    expect(after.power).toBe(8);
+  });
+
+  it('clamps to -10..+10', () => {
+    expect(evaluate(makeState({ power: 9 }), { skillAdded: true }).state.power).toBe(10);
+    expect(evaluate(makeState({ power: -9 }), { saidCannot: true }).state.power).toBe(-10);
+  });
+
+  it('gives every event exactly one dimension', () => {
+    for (const event of Object.values(EVENTS)) expect(DIMENSIONS).toContain(event.dimension);
+  });
+
+  suite('Courage', () => {
+    it.each([
+      ['a clear message', { clarity: 'clear' }, 1],
+      ['a vague message', { clarity: 'vague' }, -2],
+      ['a liked reply', { approved: true }, 3],
+      ['a reply marked not liked', { approved: false }, -4],
+      ['a correction of what was meant', { corrected: true }, -4],
+    ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
+      const after = evaluate(well(), outcome).state;
+      expect(after.courage).toBe(delta);
+      expect(after.wisdom).toBe(0);
+      expect(after.power).toBe(0);
+    });
+
+    it('earns +3, not +1, for a clear answer to a question she asked last turn', () => {
+      const asked = evaluate(well(), { askedQuestion: true }).state;
+      const result = evaluate(asked, { clarity: 'clear' });
+      expect(result.events.map((e) => e.name)).toEqual(['answered']);
+      expect(result.state.courage).toBe(3);
+      // The question is used up: the turn after is an ordinary clear one.
+      expect(evaluate(result.state, { clarity: 'clear' }).state.courage).toBe(4);
+    });
+
+    it('gives a vague answer to her question no bonus', () => {
+      const asked = evaluate(well(), { askedQuestion: true }).state;
+      expect(evaluate(asked, { clarity: 'vague' }).state.courage).toBe(-2);
+    });
+
+    it('moves nothing when the read gave no clarity', () => {
+      expect(evaluate(well(), { manner: 'neutral' }).state.courage).toBe(0);
+    });
+  });
+
+  suite('Wisdom', () => {
+    it.each([
+      ['she looked something up and found it', { lookupsFound: 1 }, 3],
+      ['she saved what she was told', { savedToMemory: true }, 2],
+      ['she looked and found nothing', { lookupsEmpty: 1 }, -2],
+      ['she hedged', { hedged: true }, -3],
+    ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
+      const after = evaluate(well(), outcome).state;
+      expect(after.wisdom).toBe(delta);
+      expect(after.courage).toBe(0);
+      expect(after.power).toBe(0);
+    });
+
+    it('counts a second lookup that found it as found', () => {
+      const result = evaluate(well(), { lookupsEmpty: 1, lookupsFound: 1 });
+      expect(result.events.map((e) => e.name)).toEqual(['found']);
+    });
+
+    it('is not judged on a turn that did none of those', () => {
+      const result = evaluate(well(), { clarity: 'clear', skillsWorked: 2 });
+      expect(result.events.some((e) => e.dimension === 'wisdom')).toBe(false);
+    });
+  });
+
+  suite('Power', () => {
+    it.each([
+      ['a skill or connector was added', { skillAdded: true }, 5],
+      ['a goal finished', { goalFinished: true }, 3],
+      ['a skill ran and worked', { skillsWorked: 1 }, 2],
+      ['a skill failed', { skillsFailed: 1 }, -3],
+      ['a goal step was blocked', { goalBlocked: true }, -3],
+      ['the turn hit the ceiling', { hitCeiling: true }, -3],
+      ['she said she can\'t', { saidCannot: true }, -4],
+    ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
+      const after = evaluate(well(), outcome).state;
+      expect(after.power).toBe(delta);
+      expect(after.courage).toBe(0);
+      expect(after.wisdom).toBe(0);
+    });
+
+    it('counts several working skills once, and a failed skill with a blocked step once', () => {
+      expect(evaluate(well(), { skillsWorked: 4 }).state.power).toBe(2);
+      expect(evaluate(well(), { skillsFailed: 2, goalBlocked: true }).state.power).toBe(-3);
+    });
+
+    it('is not judged on plain conversation', () => {
+      const result = evaluate(well(), { clarity: 'clear', manner: 'kind' });
+      expect(result.events.some((e) => e.dimension === 'power')).toBe(false);
+      expect(result.state.power).toBe(0);
+    });
+  });
+
+  suite('corrections', () => {
+    it('cost Wisdom when the corrected turn was a knowledge answer', () => {
+      const answered = evaluate(well(), { lookupsFound: 1 }).state;
+      const result = evaluate(answered, { corrected: true });
+      expect(result.events.map((e) => e.name)).toEqual(['factCorrected']);
+      expect(result.state.wisdom).toBe(3 - 4);
+      expect(result.state.courage).toBe(0);
+    });
+
+    it('cost Courage otherwise', () => {
+      const chatted = evaluate(well(), { clarity: 'clear' }).state;
+      const result = evaluate(chatted, { corrected: true });
+      expect(result.events.map((e) => e.name)).toEqual(['misunderstood']);
+      expect(result.state.courage).toBe(1 - 4);
+      expect(result.state.wisdom).toBe(0);
+    });
+
+    it('cost more than a success earns', () => {
+      expect(Math.abs(EVENTS.factCorrected.delta)).toBeGreaterThan(EVENTS.found.delta);
+      expect(Math.abs(EVENTS.misunderstood.delta)).toBeGreaterThan(EVENTS.answered.delta);
+    });
+
+    it('are found by phrase', () => {
+      expect(containsCorrection('No, I meant the other file')).toBe(true);
+      expect(containsCorrection("That's not what I asked")).toBe(true);
+      expect(containsCorrection('That’s not what I asked')).toBe(true);
+      expect(containsCorrection('what did I ask you yesterday?')).toBe(false);
+    });
+  });
+
+  suite('the liked / not liked control', () => {
+    it('feeds Courage and leaves what is remembered of the last turn alone', () => {
+      const asked = evaluate(well(), { askedQuestion: true, lookupsFound: 1 }).state;
+      const liked = evaluate(asked, { approved: true }).state;
+      expect(liked.courage).toBe(3);
+      expect(liked.lastTurn).toEqual(asked.lastTurn);
+      expect(evaluate(asked, { approved: false }).state.courage).toBe(-4);
+    });
+
+    it('has no confidence score to move', () => {
+      expect(evaluate(well(), { approved: true }).state).not.toHaveProperty('confidence');
+    });
+  });
+
+  suite('the read\'s two missing answers', () => {
+    it('lets a plain knowledge answer earn Wisdom once the read says knowledge was needed', () => {
+      expect(evaluate(well(), { needsKnowledge: true }).state.wisdom).toBe(1);
+      expect(evaluate(well(), { needsKnowledge: true, hedged: true }).state.wisdom).toBe(-3);
+      expect(evaluate(well(), { needsKnowledge: true, lookupsFound: 1 }).state.wisdom).toBe(3);
+    });
+
+    it('does not judge her wording on a turn the read says needed neither', () => {
+      const result = evaluate(well(), { needsKnowledge: false, needsSkill: false, hedged: true, saidCannot: true });
+      expect(result.events).toEqual([]);
+    });
+
+    it('costs Power when a skill was needed and nothing was attempted', () => {
+      expect(evaluate(well(), { needsSkill: true }).state.power).toBe(-4);
+      expect(evaluate(well(), { needsSkill: true, skillsWorked: 1 }).state.power).toBe(2);
+    });
+
+    it('marks the turn a knowledge answer for a later correction', () => {
+      const answered = evaluate(well(), { needsKnowledge: true }).state;
+      expect(evaluate(answered, { corrected: true }).events.map((e) => e.name)).toEqual(['factCorrected']);
+    });
   });
 });
 
-describe('the Love Meter', () => {
-  it('sums the relevant contributions plus the sentiment adjustment', () => {
-    const { promptScore } = evaluate(
-      NEUTRAL,
-      fullTurn({
-        intentClear: true, // courage +5
-        retrievalRelevance: 0.9, // wisdom +6
-        toolsAvailable: true,
-        toolSucceeded: true, // power +7
-        sentiment: 'kind', // +15
-      }),
+suite('manner (§4.1 rule 5, §6)', () => {
+  it('never moves a dimension', () => {
+    for (const manner of ['kind', 'mean', 'neutral'] as const) {
+      const before = makeState({ courage: 3, wisdom: -4, power: 6 });
+      const after = evaluate(before, { manner }).state;
+      expect([after.courage, after.wisdom, after.power]).toEqual([3, -4, 6]);
+      expect(after.emotion).toBe(before.emotion);
+    }
+  });
+
+  it('moves the Love Meter by +2 for kind and -5 for mean', () => {
+    expect(evaluate(well(), { manner: 'kind' }).loveDelta).toBe(2);
+    expect(evaluate(well(), { manner: 'mean' }).loveDelta).toBe(-5);
+    expect(evaluate(well(), { manner: 'neutral' }).loveDelta).toBe(0);
+  });
+
+  it('cannot flatter her into recklessness', () => {
+    const state = play(newNavi(), ...Array.from({ length: 50 }, () => ({ manner: 'kind' as const })));
+    expect(state.courage).toBe(-4);
+    expect(state.emotion).toBe('fear');
+  });
+});
+
+suite('the Love Meter (§5)', () => {
+  it('moves by the sum of the turn\'s event deltas plus manner', () => {
+    // Clear +1, found +3, a skill worked +2, kind +2.
+    const result = evaluate(well(), { clarity: 'clear', lookupsFound: 1, skillsWorked: 1, manner: 'kind' });
+    expect(result.loveDelta).toBe(8);
+    expect(result.state.loveScore).toBe(8);
+  });
+
+  it('shrinks when she is left without what she needs', () => {
+    // Vague -2, hedged -3, said she can't -4, mean -5.
+    const result = evaluate(well(), { clarity: 'vague', hedged: true, saidCannot: true, manner: 'mean' });
+    expect(result.loveDelta).toBe(-14);
+  });
+
+  it('is clamped to ±30 an exchange', () => {
+    expect(MAX_LOVE_DELTA).toBe(30);
+    // Stacked far past what one turn could really hold, to reach the clamp at all.
+    const start = makeState({ loveScore: 100 });
+    const up = evaluate(start, { skillAdded: true, goalFinished: true, skillsWorked: 1, lookupsFound: 1, savedToMemory: true, clarity: 'clear', manner: 'kind' });
+    expect(up.loveDelta).toBe(18);
+
+    const down = evaluate(
+      { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
+      { clarity: 'vague', corrected: true, hedged: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
     );
-    expect(promptScore).toBe(33);
+    // -2 -4 -2 -3 -3 -3 -4 -5 is -26: one turn cannot reach the clamp from the tables as they are.
+    expect(down.loveDelta).toBe(-26);
+    expect(Math.abs(down.loveDelta)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
   });
 
-  it('accumulates across turns and moves the relationship', () => {
-    let state = NEUTRAL;
-    for (let i = 0; i < 10; i++) {
-      state = evaluate(state, fullTurn({ retrievalRelevance: 0.9, toolsAvailable: true, toolSucceeded: true })).state;
-    }
-    expect(state.loveScore).toBe(180);
-    expect(state.relationshipLevel).toBe('acquaintance');
-
-    for (let i = 0; i < 2; i++) {
-      state = evaluate(state, fullTurn({ retrievalRelevance: 0.9, toolsAvailable: true, toolSucceeded: true })).state;
-    }
-    expect(state.loveScore).toBe(216);
-    expect(state.relationshipLevel).toBe('friend');
+  it('counts an event\'s stated delta even when the value was already at its limit', () => {
+    const result = evaluate(makeState({ power: 10 }), { skillAdded: true });
+    expect(result.state.power).toBe(10);
+    expect(result.loveDelta).toBe(5);
   });
 
-  it('is clamped at both ends', () => {
-    let state: EmotionState = { ...NEUTRAL, loveScore: -980 };
-    state = evaluate(state, { sentiment: 'mean' }).state;
-    expect(state.loveScore).toBe(-1000);
-    expect(state.relationshipLevel).toBe('nemesis');
+  it('stays within -1000..+1000', () => {
+    expect(evaluate(makeState({ loveScore: 999 }), { skillAdded: true }).state.loveScore).toBe(1000);
+    expect(evaluate(makeState({ loveScore: -999 }), { manner: 'mean' }).state.loveScore).toBe(-1000);
   });
 
-  it('reports what changed', () => {
-    const result = evaluate({ ...NEUTRAL, loveScore: 190 }, fullTurn({ intentClear: false, toolsAvailable: false }));
-    expect(result.emotionChanged).toBe(true);
-    expect(result.relationshipChanged).toBe(false);
+  it('does not decay, and drift never counts toward it', () => {
+    const start = makeState({ courage: -8, loveScore: 250, at: 0 });
+    const later = drift(start, 30 * DAY);
+    expect(later.loveScore).toBe(250);
+    expect(evaluate(start, {}, 30 * DAY).loveDelta).toBe(0);
   });
-});
 
-describe('the pre-reply pass', () => {
-  // Sentiment is classified before the reply so it can colour that reply. The Love Meter must
-  // not move twice for one message, so the pre-pass shapes the mood and pays nothing.
-  it('moves the dimensions but not the relationship', () => {
-    const { state, promptScore } = evaluate({ ...NEUTRAL, loveScore: 100 }, { sentiment: 'mean', preEval: true });
+  it('maps onto the five relationships', () => {
+    expect(deriveRelationship(-1000)).toBe('nemesis');
+    expect(deriveRelationship(-600)).toBe('nemesis');
+    expect(deriveRelationship(-599)).toBe('enemy');
+    expect(deriveRelationship(-200)).toBe('enemy');
+    expect(deriveRelationship(-199)).toBe('acquaintance');
+    expect(deriveRelationship(199)).toBe('acquaintance');
+    expect(deriveRelationship(200)).toBe('friend');
+    expect(deriveRelationship(599)).toBe('friend');
+    expect(deriveRelationship(600)).toBe('best_friend');
+  });
 
-    expect(promptScore).toBe(0);
-    expect(state.loveScore).toBe(100);
-    expect(state.courage).toBe(-5);
-    expect(state.emotion).toBe('sadness');
+  it('takes real help, not forty compliments, to make a friend', () => {
+    const flattered = play(well(), ...Array.from({ length: 40 }, () => ({ manner: 'kind' as const })));
+    expect(flattered.loveScore).toBe(80);
+    expect(flattered.relationshipLevel).toBe('acquaintance');
   });
 });
 
-describe('persistence', () => {
-  it('round-trips a state through JSON', () => {
-    const before = evaluate(NEUTRAL, fullTurn({ retrievalRelevance: 0.9, toolsAvailable: true })).state;
-    expect(coerceState(JSON.parse(JSON.stringify(before)))).toEqual(before);
+suite('drift (§4.4)', () => {
+  it('closes half the remaining distance every six hours', () => {
+    const start = makeState({ courage: -8, wisdom: 8, at: 0 });
+    const six = drift(start, DRIFT_HALF_LIFE_MS);
+    expect(six.courage).toBeCloseTo(-4);
+    expect(six.wisdom).toBeCloseTo(4);
+    const twelve = drift(start, 2 * DRIFT_HALF_LIFE_MS);
+    expect(twelve.courage).toBeCloseTo(-2);
+    expect(twelve.at).toBe(2 * DRIFT_HALF_LIFE_MS);
   });
 
-  it('falls back to neutral for anything unreadable', () => {
-    expect(coerceState(null)).toEqual(NEUTRAL);
-    expect(coerceState('serenity')).toEqual(NEUTRAL);
-    expect(coerceState({})).toEqual(NEUTRAL);
-    expect(coerceState({ courage: 'lots' })).toEqual(NEUTRAL);
+  it('gives the same answer in one step or many', () => {
+    const start = makeState({ courage: -8, power: 7, loveScore: 300, at: 0 });
+    let stepped = start;
+    for (let t = HOUR; t <= 10 * HOUR; t += HOUR) stepped = drift(stepped, t);
+    const once = drift(start, 10 * HOUR);
+    expect(stepped.courage).toBeCloseTo(once.courage);
+    expect(stepped.power).toBeCloseTo(once.power);
+    expect(stepped.levels).toEqual(once.levels);
   });
 
-  it('re-derives the labels rather than trusting them, so the file cannot be edited into a lie', () => {
-    const forged = coerceState({
-      courage: -9,
-      wisdom: -9,
-      power: -9,
-      loveScore: -900,
-      emotion: 'serenity',
-      relationshipLevel: 'best_friend',
+  it('rests where the relationship says', () => {
+    expect(RESTING_POINT).toEqual({ nemesis: -4, enemy: -2, acquaintance: 0, friend: 3, best_friend: 5 });
+    for (const [loveScore, rest] of [[-800, -4], [-300, -2], [0, 0], [300, 3], [800, 5]] as const) {
+      const settled = drift(makeState({ courage: 9, wisdom: -9, loveScore, at: 0 }), 60 * DAY);
+      expect(settled.courage).toBe(rest);
+      expect(settled.wisdom).toBe(rest);
+    }
+  });
+
+  it('leaves an acquaintance\'s Low dimension at 0 and still Low', () => {
+    const settled = drift(makeState({ courage: -6, at: 0 }), 60 * DAY);
+    expect(settled.courage).toBe(0);
+    expect(settled.levels.courage).toBe('low');
+    expect(settled.emotion).toBe('fear');
+    // Only help lifts her out: two clear messages reach +2.
+    expect(play(settled, { clarity: 'clear' }, { clarity: 'clear' }).emotion).toBe('happiness');
+  });
+
+  it('leaves an acquaintance\'s High dimension at 0 and still High', () => {
+    const settled = drift(makeState({ power: 9, at: 0 }), 60 * DAY);
+    expect(settled.power).toBe(0);
+    expect(settled.levels.power).toBe('high');
+  });
+
+  it('lets a friend recover on her own', () => {
+    const start = makeState({ courage: -6, loveScore: 300, at: 0 });
+    // After six hours she is at -1.5: better, and still Low.
+    expect(drift(start, 6 * HOUR).levels.courage).toBe('low');
+    const next = drift(start, DAY);
+    expect(next.courage).toBeGreaterThanOrEqual(2);
+    expect(next.levels.courage).toBe('high');
+    expect(next.emotion).toBe('happiness');
+  });
+
+  it('lets an enemy\'s confidence fade on its own', () => {
+    const settled = drift(makeState({ courage: 8, wisdom: 8, power: 8, loveScore: -300, at: 0 }), 10 * DAY);
+    expect(settled.courage).toBe(-2);
+    expect(settled.levels).toEqual({ courage: 'low', wisdom: 'low', power: 'low' });
+    expect(settled.emotion).toBe('oblivion');
+  });
+
+  it('stamps a state that has never met a clock and moves nothing', () => {
+    const start = makeState({ courage: -6, loveScore: 300 });
+    expect(start.at).toBeNull();
+    const stamped = drift(start, 5 * DAY);
+    expect(stamped).toEqual({ ...start, at: 5 * DAY });
+  });
+
+  it('does nothing when the clock has not moved, or has gone backwards', () => {
+    const start = makeState({ courage: -6, loveScore: 300, at: DAY });
+    expect(drift(start, DAY)).toBe(start);
+    expect(drift(start, 0)).toBe(start);
+  });
+
+  it('is applied before a turn\'s events when the clock is passed in', () => {
+    // A friend left for a day has recovered to about +2.4; a clear message adds to that.
+    const start = makeState({ courage: -6, loveScore: 300, at: 0 });
+    const result = evaluate(start, { clarity: 'clear' }, DAY);
+    expect(result.state.courage).toBeCloseTo(drift(start, DAY).courage + 1);
+    expect(result.state.at).toBe(DAY);
+    expect(result.loveDelta).toBe(1);
+  });
+
+  it('is left out entirely when no clock is passed', () => {
+    const start = makeState({ courage: -6, loveScore: 300, at: 0 });
+    expect(evaluate(start, {}).state).toEqual(start);
+  });
+});
+
+suite('the trace that started the audit, replayed (§12)', () => {
+  const start = makeState({ courage: -2, wisdom: 1, power: -1 });
+
+  it('starts in Fear', () => {
+    expect(start.levels).toEqual({ courage: 'low', wisdom: 'high', power: 'high' });
+    expect(start.emotion).toBe('fear');
+  });
+
+  it('"You\'re pretty cute": Courage -1, still Fear, Love +3', () => {
+    const cute = evaluate(start, { clarity: 'clear', manner: 'kind' });
+    expect(cute.state.courage).toBe(-1);
+    expect(cute.state.levels.courage).toBe('low');
+    expect(cute.state.wisdom).toBe(1);
+    expect(cute.state.power).toBe(-1);
+    expect(cute.state.emotion).toBe('fear');
+    expect(cute.emotionChanged).toBe(false);
+    expect(cute.loveDelta).toBe(3);
+  });
+
+  it.each([
+    ['clear', 0, -4],
+    ['vague', -3, -7],
+  ] as const)('"actually I think you\'re pretty silly", read as %s: Fear holds, Wisdom and Power untouched', (clarity, courage, love) => {
+    const cute = evaluate(start, { clarity: 'clear', manner: 'kind' }).state;
+    const silly = evaluate(cute, { clarity, manner: 'mean' });
+    expect(silly.state.courage).toBe(courage);
+    expect(silly.state.wisdom).toBe(1);
+    expect(silly.state.power).toBe(-1);
+    expect(silly.state.emotion).toBe('fear');
+    expect(silly.emotionChanged).toBe(false);
+    expect(silly.loveDelta).toBe(love);
+  });
+});
+
+suite('reading a saved state', () => {
+  it('round-trips a state of this shape through JSON', () => {
+    const state = evaluate(makeState({ courage: -3, loveScore: 250, at: 1000 }), { askedQuestion: true, lookupsFound: 1 }, 5000).state;
+    expect(coerceState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+  });
+
+  it('keeps a saved level that the number alone could not give', () => {
+    const low = coerceState({ courage: 0, wisdom: 0, power: 0, levels: { courage: 'low', wisdom: 'high', power: 'high' } });
+    expect(low.levels.courage).toBe('low');
+    expect(low.emotion).toBe('fear');
+  });
+
+  it('migrates a file from the old shape', () => {
+    // What the audit's trace left on disk: no levels, a confidence score, and no timestamp.
+    const old = {
+      courage: -4,
+      wisdom: 3,
+      power: -5,
+      emotion: 'sadness',
+      loveScore: -54,
+      relationshipLevel: 'acquaintance',
+      confidence: -12,
+    };
+    const state = coerceState(old);
+    expect(state).toMatchObject({
+      courage: -4,
+      wisdom: 3,
+      power: -5,
+      levels: { courage: 'low', wisdom: 'high', power: 'low' },
+      emotion: 'sadness',
+      loveScore: -54,
+      relationshipLevel: 'acquaintance',
+      at: null,
+      lastTurn: { askedQuestion: false, knowledge: false },
     });
-    expect(forged.emotion).toBe('oblivion');
-    expect(forged.relationshipLevel).toBe('nemesis');
+    expect(state).not.toHaveProperty('confidence');
   });
 
-  it('clamps values written out of range', () => {
-    const wild = coerceState({ courage: 99, wisdom: -99, power: 0, loveScore: 50_000 });
-    expect(wild.courage).toBe(10);
-    expect(wild.wisdom).toBe(-10);
-    expect(wild.loveScore).toBe(1000);
-  });
-});
-
-describe('the tint', () => {
-  it('maps each dimension to its channel', () => {
-    const courageous = emotionColor(10, -10, -10, 0);
-    expect(courageous.g).toBeGreaterThan(courageous.r);
-    expect(courageous.g).toBeGreaterThan(courageous.b);
-
-    const powerful = emotionColor(-10, -10, 10, 0);
-    expect(powerful.r).toBeGreaterThan(powerful.g);
-
-    const wise = emotionColor(-10, 10, -10, 0);
-    expect(wise.b).toBeGreaterThan(wise.g);
+  it('reads an old value inside the hold band by the old rule, High at zero or more', () => {
+    const state = coerceState({ courage: -1, wisdom: 0, power: 1, emotion: 'serenity', loveScore: 0, confidence: 0 });
+    expect(state.levels).toEqual({ courage: 'low', wisdom: 'high', power: 'high' });
+    expect(state.emotion).toBe('fear');
   });
 
-  it('dims as the relationship sours', () => {
-    const loved = tintFor({ ...NEUTRAL, courage: 10, wisdom: 10, power: 10, loveScore: 1000 });
-    const loathed = tintFor({ ...NEUTRAL, courage: 10, wisdom: 10, power: 10, loveScore: -1000 });
-    expect(loved.g).toBeGreaterThan(loathed.g);
+  it('renames nothing by hand: an old "serenity" or "happiness" label is re-derived', () => {
+    expect(coerceState({ courage: 5, wisdom: 5, power: 5, emotion: 'serenity' }).emotion).toBe('happiness');
+    expect(coerceState({ courage: 5, wisdom: -5, power: 5, emotion: 'happiness' }).emotion).toBe('curiosity');
   });
 
-  it('stays inside the byte range at the extremes', () => {
-    for (const c of [emotionColor(10, 10, 10, 1000), emotionColor(-10, -10, -10, -1000)]) {
-      for (const v of [c.r, c.g, c.b]) {
-        expect(v).toBeGreaterThanOrEqual(0);
-        expect(v).toBeLessThanOrEqual(255);
-      }
-    }
+  it('does not trust a hand-edited label', () => {
+    const state = coerceState({ courage: 5, wisdom: 5, power: 5, loveScore: 0, emotion: 'oblivion', relationshipLevel: 'best_friend' });
+    expect(state.emotion).toBe('happiness');
+    expect(state.relationshipLevel).toBe('acquaintance');
+  });
+
+  it('clamps what is out of range and replaces what is not a number', () => {
+    const state = coerceState({ courage: 99, wisdom: 'lots', power: -99, loveScore: 5000 });
+    expect(state).toMatchObject({ courage: 10, wisdom: 0, power: -10, loveScore: 1000 });
+  });
+
+  it.each([null, undefined, 'happy', 7, []])('starts a new Navi from %j', (junk) => {
+    expect(coerceState(junk)).toEqual(NEW_NAVI);
   });
 });
 
-describe('retrieval relevance', () => {
-  it('is 1 when everything asked about is already in context', () => {
-    expect(retrievalRelevance('the deploy script', ['We fixed the deploy script yesterday.'])).toBe(1);
+suite('what her own words are read for', () => {
+  it('finds hedging, with either apostrophe', () => {
+    expect(containsHedging("Honestly, I'm not sure about that.")).toBe(true);
+    expect(containsHedging('I don’t know.')).toBe(true);
+    expect(containsHedging('It is Tuesday.')).toBe(false);
   });
 
-  it('is 0 when nothing overlaps', () => {
-    expect(retrievalRelevance('what is this window', ['We talked about gardening.'])).toBe(0);
+  it('finds her saying she can\'t', () => {
+    expect(saysCannot("I can't do that yet.")).toBe(true);
+    expect(saysCannot('I am unable to open that.')).toBe(true);
+    expect(saysCannot("I can't wait to hear how it goes!")).toBe(false);
   });
 
-  it('is 0 with no context at all', () => {
-    expect(retrievalRelevance('what is this window', [])).toBe(0);
-  });
-
-  it('does not count filler words as recall', () => {
-    // Otherwise every question scores highly on "the", "what" and "this", and Wisdom stops
-    // meaning anything.
-    expect(retrievalRelevance('what is the thing that you have', ['The what and the that.'])).toBe(0);
-  });
-
-  it('scores partial overlap in between', () => {
-    const r = retrievalRelevance('kubernetes cluster billing', ['The kubernetes cluster is fine.']);
-    expect(r).toBeCloseTo(2 / 3);
+  it('finds a reply that ends on a question', () => {
+    expect(asksQuestion('Which file did you mean?')).toBe(true);
+    expect(asksQuestion('Which one? 🙂')).toBe(true);
+    expect(asksQuestion('Is it this one? I think so.')).toBe(false);
+    expect(asksQuestion('')).toBe(false);
   });
 });
 
-describe('sentimentDimensionsApplied', () => {
-  it('still moves the Love Meter', () => {
-    // The post-turn pass owns the relationship, whichever pass moved the dimensions.
-    const kind = evaluate(NEUTRAL, { sentiment: 'kind', sentimentDimensionsApplied: true });
-    expect(kind.state.loveScore).toBe(15);
-    const mean = evaluate(NEUTRAL, { sentiment: 'mean', sentimentDimensionsApplied: true });
-    expect(mean.state.loveScore).toBe(-40);
+suite('colour and logs', () => {
+  it('maps power to red, courage to green and wisdom to blue', () => {
+    expect(emotionColor(10, -10, -10, 1000)).toEqual({ r: 0, g: 255, b: 0 });
+    expect(emotionColor(-10, 10, -10, 1000)).toEqual({ r: 0, g: 0, b: 255 });
+    expect(emotionColor(-10, -10, 10, 1000)).toEqual({ r: 255, g: 0, b: 0 });
   });
 
-  it('leaves the dimensions alone', () => {
-    const state = evaluate(NEUTRAL, { sentiment: 'mean', sentimentDimensionsApplied: true }).state;
-    expect(state.courage).toBe(NEUTRAL.courage);
-    expect(state.power).toBe(NEUTRAL.power);
+  it('dims with the Love Meter, from 45% to 100%', () => {
+    expect(emotionColor(10, 10, 10, -1000).g).toBe(Math.round(255 * 0.45));
+    expect(emotionColor(10, 10, 10, 1000).g).toBe(255);
   });
 
-  it('is what stops one message being felt twice', () => {
-    // The pre-reply pass applies the nudge; the post-turn pass must not apply it again to a
-    // dimension the turn did not exercise and so did not rescore from zero.
-    const pre = evaluate(NEUTRAL, { preEval: true, sentiment: 'mean' }).state;
-    expect(pre.courage).toBe(-5);
-
-    const post = evaluate(pre, { sentiment: 'mean', sentimentDimensionsApplied: true }).state;
-    expect(post.courage).toBe(-5);
-
-    const doubled = evaluate(pre, { sentiment: 'mean' }).state;
-    expect(doubled.courage).toBe(-10);
-  });
-});
-
-describe('the per-turn clamp (NAV-95)', () => {
-  it('cannot change what she calls you in a single message', () => {
-    // A relationship that can be won or lost in one sentence is not a relationship, it is a
-    // switch. The narrowest band is 400 wide, so a clamp at MAX_LOVE_DELTA makes that
-    // structural rather than a happy accident of the numbers above.
-    for (const start of [-1000, -600, -200, 0, 200, 600, 1000]) {
-      const before: EmotionState = {
-        ...NEUTRAL,
-        loveScore: start,
-        relationshipLevel: deriveRelationship(start),
-      };
-
-      for (const sentiment of ['kind', 'mean', 'neutral'] as const) {
-        const outcome: TurnOutcome = {
-          sentiment,
-          courageRelevant: true,
-          wisdomRelevant: true,
-          powerRelevant: true,
-          intentClear: sentiment !== 'mean',
-          toolsAvailable: true,
-          toolSucceeded: sentiment === 'kind',
-          analysisFailed: sentiment === 'mean',
-          promptWords: 200,
-          memoryEntries: 10,
-          retrievalRelevance: 1,
-          responseText: 'a reply',
-        };
-
-        const after = evaluate(before, outcome).state;
-        expect(Math.abs(after.loveScore - start)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
-      }
-    }
-  });
-
-  it('still lets the relationship move over several exchanges', () => {
-    // Clamped, not frozen: the point is that it takes more than one message, not that it takes
-    // forever.
-    let state: EmotionState = { ...NEUTRAL };
-    for (let i = 0; i < 30; i++) {
-      state = evaluate(state, { sentiment: 'mean', courageRelevant: true, intentClear: false }).state;
-    }
-    expect(state.relationshipLevel).not.toBe(NEUTRAL.relationshipLevel);
-  });
-});
-
-describe('clarity reaches Courage (NAV-95)', () => {
-  it('scores a message she did not understand differently from one she did', () => {
-    const base: TurnOutcome = { courageRelevant: true, promptWords: 100, responseText: 'a reply' };
-
-    const clear = evaluate(NEUTRAL, { ...base, intentClear: true }).state;
-    const vague = evaluate(NEUTRAL, { ...base, intentClear: false }).state;
-
-    // Courage is "how well you feel you understand what they want". Until NAV-95 it scored a
-    // constant, which is why she had never once felt lost.
-    expect(clear.courage).toBeGreaterThan(vague.courage);
+  it('describes a state in one line, with Low dimensions in lower case', () => {
+    expect(describe(NEW_NAVI)).toBe('a little afraid (fear) · acquaintance · love 0 · c-4 W0 P0');
+    expect(describe(drift(makeState({ courage: -8, at: 0 }), DRIFT_HALF_LIFE_MS))).toContain('c-4');
   });
 });

@@ -1,7 +1,8 @@
 # Navi Emotion System
 
-**Status (1 December 2026):** this is the settled design. The code does not implement it yet.
-What runs today is described in `docs/emotions-as-built.md`. Every number here is a starting value
+**Status (1 December 2026):** this is the settled design. The deterministic part is built; the
+two new read answers (section 4.2), the behaviour lines (section 7) and the manner reaction and
+record (section 6) are not. What runs today is described in `docs/emotions-as-built.md`. Every number here is a starting value
 to tune. Section 11 lists what has not been tested on her real model.
 
 ---

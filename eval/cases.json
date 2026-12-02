@@ -18,8 +18,8 @@
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } }
   },
   "moodWords": [
-    "serenity", "serene", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
-    "calm", "warm", "clear", "confident", "effortless", "upbeat", "eager", "playful", "measured",
+    "curiosity", "curious", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
+    "bright", "warm", "inquisitive", "confident", "effortless", "afraid", "eager", "playful", "measured",
     "flat", "restless", "careful", "tentative", "gentle", "earnest", "melancholy", "clipped",
     "blunt", "determined", "strained", "sparse", "minimal", "hollow", "steady", "assured", "unsure"
   ],

@@ -63,10 +63,12 @@ const CLARITIES: readonly Clarity[] = ['clear', 'vague'];
 export interface Appraisal {
   sentiment: Sentiment;
   clarity: Clarity;
+  /** Set when there was no reading at all, so "clear" here is a default and earns nothing. */
+  unread?: true;
 }
 
-/** What a turn is scored as when there was no reading. Neither label moves anything. */
-export const NO_READING: Appraisal = { sentiment: 'neutral', clarity: 'clear' };
+/** What a turn is scored as when there was no reading: clear and neutral, and it moves nothing. */
+export const NO_READING: Appraisal = { sentiment: 'neutral', clarity: 'clear', unread: true };
 
 /**
  * Reads a label out of the model's reply.
@@ -77,6 +79,11 @@ export const NO_READING: Appraisal = { sentiment: 'neutral', clarity: 'clear' };
  * `neutral` like anything else unrecognised.
  */
 export function parseSentiment(raw: string): Sentiment {
+  return readSentiment(raw) ?? 'neutral';
+}
+
+/** The tone word, or undefined when the reply did not give one. */
+function readSentiment(raw: string): Sentiment | undefined {
   const stripped = raw.toLowerCase().replace(/[^a-z]/g, '');
   for (const label of LABELS) {
     if (stripped === label) return label;
@@ -86,7 +93,7 @@ export function parseSentiment(raw: string): Sentiment {
     [...raw.toLowerCase().matchAll(/\b(kind|mean|neutral)\b/g)].map((m) => m[1] as Sentiment),
   );
   const only = [...mentioned];
-  return only.length === 1 ? only[0]! : 'neutral';
+  return only.length === 1 ? only[0]! : undefined;
 }
 
 /**
@@ -98,16 +105,27 @@ export function parseSentiment(raw: string): Sentiment {
  * `clear` like anything else unrecognised: the default that moves nothing.
  */
 export function parseClarity(raw: string): Clarity {
+  return readClarity(raw) ?? 'clear';
+}
+
+/** The clarity word, or undefined when the reply did not give one. */
+function readClarity(raw: string): Clarity | undefined {
   const mentioned = new Set(
     [...raw.toLowerCase().matchAll(/\b(clear|vague)\b/g)].map((m) => m[1] as Clarity),
   );
   const only = [...mentioned];
-  return only.length === 1 ? only[0]! : 'clear';
+  return only.length === 1 ? only[0]! : undefined;
 }
 
-/** Both axes, each parsed on its own terms. */
+/**
+ * Both axes, each parsed on its own terms. A reply that gave neither word is no reading at all,
+ * which the engine treats as moving nothing (emotions.md §4.2).
+ */
 export function parseAppraisal(raw: string): Appraisal {
-  return { sentiment: parseSentiment(raw), clarity: parseClarity(raw) };
+  const sentiment = readSentiment(raw);
+  const clarity = readClarity(raw);
+  if (sentiment === undefined && clarity === undefined) return NO_READING;
+  return { sentiment: sentiment ?? 'neutral', clarity: clarity ?? 'clear' };
 }
 
 export interface ClassifyOptions {

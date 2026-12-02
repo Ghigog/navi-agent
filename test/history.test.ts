@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatCompletionMessageParam, StreamEvent, StreamStats } from '../src/agent/client.js';
 import { ToolRegistry } from '../src/agent/tools.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
-import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
+import { evaluate, NEW_NAVI, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 import { cutPoint, HISTORY_HIGH, HISTORY_LOW, overContext } from '../src/shared/history.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
@@ -97,7 +97,7 @@ describe('cutPoint (NAV-149)', () => {
 
 /** The real engine over an in-memory state. */
 function store() {
-  let state: EmotionState = { ...NEUTRAL };
+  let state: EmotionState = { ...NEW_NAVI };
   return {
     load: () => state,
     record: (outcome: TurnOutcome) => {

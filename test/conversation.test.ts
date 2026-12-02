@@ -4,14 +4,14 @@ import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-p
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
-import { FEEL } from '../src/prompt/builder.js';
 import { NUDGE_SYSTEM } from '../src/prompt/memory.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
   coerceState,
   evaluate,
-  NEUTRAL,
+  makeState,
+  NEW_NAVI,
   type EmotionState,
   type Sentiment,
   type TurnOutcome,
@@ -41,8 +41,11 @@ function fakeProvider(replies: string[] = ['hello'], opts: { fail?: boolean; han
   return { provider, bodies: bodies as unknown as Array<{ messages: unknown }> };
 }
 
-/** The real engine over an in-memory state, which is all `main/emotion-store.ts` adds to it. */
-function fakeStore(initial: EmotionState = { ...NEUTRAL }) {
+/** All three High at zero, so a test sees exactly what its own turn moved. */
+const CALM: EmotionState = makeState();
+
+/** The real engine over an in-memory state. The clock is left out: drift has its own tests. */
+function fakeStore(initial: EmotionState = CALM) {
   let state = initial;
   const scored: TurnOutcome[] = [];
   return {
@@ -75,7 +78,7 @@ function setup(
     ...(opts.fail === undefined ? {} : { fail: opts.fail }),
     ...(opts.hang === undefined ? {} : { hang: opts.hang }),
   });
-  const emotion = fakeStore(opts.state ?? { ...NEUTRAL });
+  const emotion = fakeStore(opts.state ?? CALM);
   const events: ChatEvent[] = [];
   const settings: Settings = { ...DEFAULTS, ...opts.settings };
 
@@ -250,9 +253,9 @@ describe('createConversation', () => {
     conversation.cancel();
     await running;
 
-    // Only the pre-reply pass ran. An interrupted turn is not a reading of how she did.
-    expect(emotion.scored).toHaveLength(1);
-    expect(emotion.scored[0]?.preEval).toBe(true);
+    // An interrupted turn is not a reading of how she did, and moves nothing.
+    expect(emotion.scored).toHaveLength(0);
+    expect(emotion.current()).toEqual(CALM);
   });
 
   it('drops a second message sent while one is in flight', async () => {
@@ -270,7 +273,8 @@ describe('createConversation', () => {
     conversation.describeState();
 
     expect(events[0]).toEqual({ type: 'provider', model: 'llama3.2:3b', remote: false });
-    expect(events[1]).toMatchObject({ type: 'emotion', emotion: 'serenity' });
+    expect(events[1]).toMatchObject({ type: 'emotion', emotion: 'happiness' });
+    expect(events[1]).not.toHaveProperty('confidence');
   });
 
   it('says so when the request leaves the machine', async () => {
@@ -282,70 +286,85 @@ describe('createConversation', () => {
   });
 });
 
-describe('the two emotion passes (emotions.md §4.4)', () => {
-  it('feels the message before answering it, and moves the meter after', async () => {
+describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
+  it('shows how she feels before answering, and scores the exchange once after', async () => {
     const { conversation, emotion, events } = setup({ sentiment: 'kind' });
     await conversation.send('you are wonderful');
 
-    expect(emotion.scored[0]).toMatchObject({ preEval: true, sentiment: 'kind' });
-    expect(emotion.scored[1]).toMatchObject({ sentiment: 'kind', sentimentDimensionsApplied: true });
+    expect(emotion.scored).toHaveLength(1);
+    expect(emotion.scored[0]).toMatchObject({ clarity: 'clear', manner: 'kind' });
     // The tint reaches the UI before the reply as well as after it.
     const order = kinds(events);
     expect(order.indexOf('emotion')).toBeLessThan(order.indexOf('done'));
+    expect(events.filter((e) => e.type === 'emotion')).toHaveLength(2);
   });
 
-  it('generates the reply in the mood the message put her in', async () => {
-    const { conversation, bodies } = setup({ sentiment: 'mean' });
+  it('writes the reply in the mood she was already in, whatever the message\'s manner', async () => {
+    const { conversation, bodies, emotion } = setup({ sentiment: 'mean', state: NEW_NAVI });
     await conversation.send('you are useless');
 
-    // Courage -5 and Power -4 read as Low/High/Low: sadness. If the prompt still said serenity,
-    // the pre-reply pass would be shaping the turn after this one instead of this one.
-    // On the message itself now, not the system prompt (NAV-147).
+    // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
-    expect(blockOf(asked)).toContain(FEEL.sadness);
+    expect(blockOf(asked)).toContain('You are feeling a little afraid.');
+    // Being mean did not make her more afraid: the message was clear, so Courage rose by one.
+    expect(emotion.current().courage).toBe(-3);
+    expect(emotion.current().emotion).toBe('fear');
   });
 
-  it('counts a kind message once, not once per pass', async () => {
+  it('lets a kind message move the Love Meter and no dimension', async () => {
     const { conversation, emotion } = setup({ sentiment: 'kind' });
     await conversation.send('thank you');
 
-    // emotions.md §4.4 states courage +3 and the Love Meter +15 for a kind message, each once.
-    expect(emotion.current().courage).toBe(3);
-    expect(emotion.current().wisdom).toBe(2);
-    expect(emotion.current().loveScore).toBe(15);
+    // Clear is Courage +1. Kind is Love +2 and nothing else.
+    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: 3 });
   });
 
-  it('counts a mean message once, not once per pass', async () => {
-    const { conversation, emotion } = setup({ sentiment: 'mean' });
+  it('lets a mean message move the Love Meter and no dimension', async () => {
+    const { conversation, emotion } = setup({ sentiment: 'mean', clarity: 'vague' });
     await conversation.send('you are useless');
 
-    expect(emotion.current().courage).toBe(-5);
-    expect(emotion.current().power).toBe(-4);
-    expect(emotion.current().loveScore).toBe(-40);
+    // Vague is Courage -2. Mean is Love -5 and nothing else.
+    expect(emotion.current()).toMatchObject({ courage: -2, wisdom: 0, power: 0, loveScore: -7 });
   });
 
-  it('leaves an ordinary message alone', async () => {
+  it('moves only Courage on an ordinary clear message', async () => {
     const { conversation, emotion } = setup({ sentiment: 'neutral' });
     await conversation.send('what time is it');
 
-    // Nothing was exercised: no tool, no history to recall from, a short prompt. She should
-    // come out exactly where she went in, rather than decaying for having been spoken to.
-    expect(emotion.current()).toEqual(NEUTRAL);
+    // No skill ran and nothing was looked up, so Wisdom and Power are not judged at all.
+    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: 1 });
   });
 
   it('does not decay her over a long ordinary conversation', async () => {
     const { conversation, emotion } = setup({ replies: Array.from({ length: 12 }, () => 'sure') });
     for (let i = 0; i < 12; i++) await conversation.send(`just chatting ${i}`);
 
-    expect(emotion.current().emotion).toBe('serenity');
-    expect(emotion.current().loveScore).toBeGreaterThanOrEqual(0);
+    expect(emotion.current().emotion).toBe('happiness');
+    expect(emotion.current()).toMatchObject({ courage: 10, wisdom: 0, power: 0, loveScore: 12 });
+  });
+
+  it('earns more Courage for a clear answer to a question she asked', async () => {
+    const { conversation, emotion } = setup({ replies: ['Which file did you mean?', 'Got it.'] });
+    await conversation.send('open the file');
+    expect(emotion.current().courage).toBe(1);
+    await conversation.send('the budget one');
+    expect(emotion.current().courage).toBe(4);
+  });
+
+  it('costs Courage when the next message corrects her', async () => {
+    const { conversation, emotion } = setup({ replies: ['Opening it.', 'Sorry.'] });
+    await conversation.send('open the file');
+    await conversation.send('no, I meant the other one');
+    // +1 for the first, then +1 clear and -4 for the correction.
+    expect(emotion.current().courage).toBe(-2);
+    expect(emotion.current().wisdom).toBe(0);
   });
 
   it('reloads the state it left behind', async () => {
     const { conversation, emotion } = setup({ sentiment: 'mean' });
     await conversation.send('you are useless');
 
-    // What emotion-store.ts writes and reads back is this state through coerceState.
+    // What the store writes and reads back is this state through coerceState.
     expect(coerceState(JSON.parse(JSON.stringify(emotion.current())))).toEqual(emotion.current());
   });
 });
@@ -649,21 +668,20 @@ describe('the appraisal reaches the turn (NAV-95)', () => {
     const { conversation, emotion } = setup({ clarity: 'vague' });
     await conversation.send('fix it');
 
-    const post = emotion.scored.find((o) => o.preEval !== true);
-    expect(post?.intentClear).toBe(false);
+    expect(emotion.scored.at(-1)?.clarity).toBe('vague');
+    expect(emotion.current().courage).toBe(-2);
   });
 
   it('scores a clear one as clear', async () => {
     const { conversation, emotion } = setup({ clarity: 'clear' });
     await conversation.send('what does this error mean?');
 
-    const post = emotion.scored.find((o) => o.preEval !== true);
-    expect(post?.intentClear).toBe(true);
+    expect(emotion.scored.at(-1)?.clarity).toBe('clear');
+    expect(emotion.current().courage).toBe(1);
   });
 
-  it('treats no reading as clear, so a failed appraisal changes nothing', async () => {
-    // The rule engine is the primary path and this is an enhancement on it: a malformed
-    // appraisal has to be indistinguishable from a turn where the request made sense.
+  it('moves nothing when there was no reading (emotions.md §4.2)', async () => {
+    // A failed read counts as clear and neutral, and earns nothing for it.
     const { provider } = fakeProvider(['hello']);
     const emotion = fakeStore();
     const conversation = createConversation({
@@ -676,9 +694,9 @@ describe('the appraisal reaches the turn (NAV-95)', () => {
     });
 
     await conversation.send('anything');
-    const post = emotion.scored.find((o) => o.preEval !== true);
-    expect(post?.intentClear).toBe(true);
-    expect(post?.sentiment).toBe('neutral');
+    expect(emotion.scored.at(-1)?.clarity).toBeUndefined();
+    expect(emotion.scored.at(-1)?.manner).toBe('neutral');
+    expect(emotion.current()).toEqual(CALM);
   });
 });
 
@@ -702,8 +720,8 @@ describe('a mood reading that fails (NAV-150)', () => {
 
     await conversation.send('you are wonderful');
     expect(completes).toHaveLength(1);
-    const pre = emotion.scored.find((o) => o.preEval === true);
-    expect(pre?.sentiment).toBe(NO_READING.sentiment);
+    expect(emotion.scored.at(-1)?.manner).toBe(NO_READING.sentiment);
+    expect(emotion.scored.at(-1)?.clarity).toBeUndefined();
     expect(events.find((e) => e.type === 'done')).toMatchObject({ text: 'still here', cancelled: false });
   });
 });
@@ -733,12 +751,13 @@ describe('the approval loop (NAV-101)', () => {
     return { conversation, preferences, emotion, events };
   }
 
-  it('raises confidence and says what was approved', async () => {
+  it('raises Courage by 3 and says what was approved', async () => {
     const s = withPreferences();
     await s.conversation.send('what is this?');
 
+    const before = s.emotion.current().courage;
     expect(s.conversation.approve(true)).toBe(true);
-    expect(s.emotion.current().confidence).toBeGreaterThan(0);
+    expect(s.emotion.current().courage).toBe(before + 3);
     // Not just that approval happened: what shape of answer earned it.
     expect(s.preferences).toEqual([['answering from what you already knew, answering briefly', true]]);
   });
@@ -746,9 +765,10 @@ describe('the approval loop (NAV-101)', () => {
   it('records a thumbs-down as a dislike rather than as nothing', async () => {
     const s = withPreferences();
     await s.conversation.send('what is this?');
+    const before = s.emotion.current().courage;
     s.conversation.approve(false);
 
-    expect(s.emotion.current().confidence).toBeLessThan(0);
+    expect(s.emotion.current().courage).toBe(before - 4);
     expect(s.preferences[0]?.[1]).toBe(false);
   });
 
@@ -760,7 +780,8 @@ describe('the approval loop (NAV-101)', () => {
     s.conversation.approve(true);
     const after = s.events.filter((e) => e.type === 'emotion');
     expect(after.length).toBe(before + 1);
-    expect(after.at(-1)).toMatchObject({ confidence: 'steady' });
+    expect(after.at(-1)).toMatchObject({ type: 'emotion', emotion: 'happiness' });
+    expect(after.at(-1)).not.toHaveProperty('confidence');
   });
 
   it('cannot be pressed twice for the same reply', async () => {

@@ -54,7 +54,7 @@ function setup() {
 const message = (from: number, text: string, chat = from, type = 'private') =>
   fake.queueUpdate({ message: { message_id: 1, from: { id: from }, chat: { id: chat, type }, text } });
 const emotion = (name: string, relationship = 'friend'): WireEvent =>
-  ({ type: 'emotion', emotion: name, relationship, tint: { r: 0, g: 0, b: 0 }, confidence: 'steady' }) as WireEvent;
+  ({ type: 'emotion', emotion: name, relationship, tint: { r: 0, g: 0, b: 0 } }) as WireEvent;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('telegram surface', () => {
@@ -186,10 +186,10 @@ describe('telegram surface', () => {
       await vi.waitFor(() => expect(fake.callsTo('editMessageText').length).toBeGreaterThanOrEqual(n));
       return fake.callsTo('editMessageText')[n - 1]?.params.text as string;
     };
-    const first = await reply('serenity', 1);
+    const first = await reply('curiosity', 1);
     const second = await reply('happiness', 2);
     const third = await reply('happiness', 3);
-    expect(first).toMatch(/^reply 1\n\n\S+ Serenity · Friend$/u);
+    expect(first).toMatch(/^reply 1\n\n\S+ Curiosity · Friend$/u);
     expect(second).toMatch(/^reply 2\n\n(\S+) Happiness · Friend$/u);
     expect(EMOJI_POOLS.happiness).toContain(/\n\n(\S+) /u.exec(second)?.[1]);
     expect(third).toBe('reply 3');

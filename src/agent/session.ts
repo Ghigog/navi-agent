@@ -16,7 +16,9 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
 import { Layer, type EmotionSnapshot, type SkillUse } from '../prompt/types.js';
-import { retrievalRelevance, type TurnOutcome } from '../shared/emotion.js';
+import { asksQuestion, containsCorrection, containsHedging, saysCannot, type TurnOutcome } from '../shared/emotion.js';
+import { NOTES_EMPTY } from './notes.js';
+import { RECALL_EMPTY } from './recall.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
 import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
@@ -81,6 +83,14 @@ export interface TurnResult extends RunResult {
    */
   outcome: TurnOutcome;
 }
+
+/**
+ * The memory and notes skills, by the names the model calls them and the older ones behind them.
+ * A lookup or a save that works is a Wisdom event, not a Power one; one that fails is a failed
+ * skill like any other.
+ */
+const LOOKUP_SKILLS: ReadonlySet<string> = new Set(['recall', 'find_notes', 'list_notes']);
+const SAVE_SKILLS: ReadonlySet<string> = new Set(['save_memory', 'save_note', 'remember', 'note_preference']);
 
 /** Position of the user's own last message: the one this turn is answering. */
 function lastUserIndex(messages: readonly ChatCompletionMessageParam[]): number {
@@ -158,14 +168,22 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     block,
   );
 
-  let toolsRan = 0;
-  let toolsFailed = 0;
+  // What the turn visibly did, which is all Wisdom and Power are judged on (emotions.md §4.3).
+  let skillsWorked = 0;
+  let skillsFailed = 0;
+  let lookupsFound = 0;
+  let lookupsEmpty = 0;
+  let savedToMemory = false;
   const events: AgentEvents = {
     ...opts.events,
-    onToolEnd(name, ok, reason) {
-      toolsRan++;
-      if (!ok) toolsFailed++;
-      opts.events?.onToolEnd?.(name, ok, reason);
+    onToolResult(name, ok, content) {
+      if (!ok) skillsFailed++;
+      else if (LOOKUP_SKILLS.has(name)) {
+        if (content.includes(RECALL_EMPTY) || content.includes(NOTES_EMPTY)) lookupsEmpty++;
+        else lookupsFound++;
+      } else if (SAVE_SKILLS.has(name)) savedToMemory = true;
+      else skillsWorked++;
+      opts.events?.onToolResult?.(name, ok, content);
     },
   };
 
@@ -181,37 +199,22 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
 
-  const asked = lastUserIndex(opts.messages);
-  const prompt = userText(opts.messages[asked]);
-  const promptWords = prompt.trim() === '' ? 0 : prompt.trim().split(/\s+/).length;
-  // What she had to work with *before* this message. The message is excluded from its own
-  // context on purpose: leave it in and every prompt overlaps its context perfectly, which
-  // scores full Wisdom on every turn including the first, when she in fact knew nothing.
-  const history = opts.messages
-    .filter((_, i) => i !== asked)
-    .map((m) => (typeof m.content === 'string' ? m.content : ''))
-    .filter((c) => c !== '');
-  const recalled = [...history, ...(opts.memory ?? '').split('\n').filter((l) => l !== '')];
+  const prompt = userText(opts.messages[lastUserIndex(opts.messages)]);
 
+  // Clarity and manner come from the read before the reply, which the caller has and this does
+  // not. `needsKnowledge` and `needsSkill` are left unset until the read can answer them.
   const outcome: TurnOutcome = {
-    // Relevance gating, emotions.md §4.1: a dimension the turn did not exercise must not move.
-    // Courage is only in play when the intent was genuinely work to read; Wisdom only when
-    // there was something to recall from; Power only when a tool actually ran.
-    courageRelevant: promptWords > 80,
-    wisdomRelevant: recalled.length > 0,
-    powerRelevant: toolsRan > 0,
-
-    // No intent analyser exists on this stack yet, so a turn that completed is treated as
-    // understood. NAV-95's model-driven appraisal is the seam that fills this in.
-    intentClear: true,
-    memoryEntries: recalled.length,
-    promptWords,
-    retrievalRelevance: retrievalRelevance(prompt, recalled),
-    responseText: result.text,
-    toolsAvailable: opts.registry.schemas().length > 0,
-    toolSucceeded: toolsRan > 0 && toolsFailed === 0,
+    corrected: containsCorrection(prompt),
+    lookupsFound,
+    lookupsEmpty,
+    savedToMemory,
+    hedged: containsHedging(result.text),
+    skillsWorked,
+    skillsFailed,
     // Hitting the iteration ceiling is a turn that did not finish, not a turn that went well.
-    analysisFailed: result.exhausted,
+    hitCeiling: result.exhausted,
+    saidCannot: saysCannot(result.text),
+    askedQuestion: asksQuestion(result.text),
   };
 
   return { ...result, outcome };

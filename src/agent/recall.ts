@@ -48,6 +48,8 @@ export const MAX_FACT_CHARS = MAX_ENTRY_CHARS;
 
 /** Fence around what `recall` found, so it reads as her own memory and not as instruction. */
 export const RECALL_OPEN = '<your_memory>';
+/** What `recall` says when it found nothing. The turn's outcome reads it as a lookup that came back empty. */
+export const RECALL_EMPTY = 'Nothing in your memory matches that.';
 export const RECALL_CLOSE = '</your_memory>';
 
 const STORE: Record<EntryKind, string> = { fact: 'Facts', like: 'Likes', dislike: 'Dislikes' };
@@ -181,7 +183,7 @@ export function createMemoryTools(access: MemoryAccess): Tool[] {
       const memory = access.load();
       const at = now();
       const found = searchPast(memory.episodes, access.past?.list() ?? [], query, at);
-      if (found.lines.length === 0) return { content: 'Nothing in your memory matches that.' };
+      if (found.lines.length === 0) return { content: RECALL_EMPTY };
       // Marked as retrieved, which is what decay and promotion read.
       if (found.episodes.length > 0) access.save(markUsed(memory, found.episodes, at));
       if (found.sessions.length > 0) access.past?.used(found.sessions);

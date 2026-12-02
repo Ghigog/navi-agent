@@ -251,21 +251,15 @@ store and where events go all arrive as dependencies, which is what lets a whole
 under test — including `test/integration.test.ts`, which runs one over real HTTP against a
 server it starts itself. `main/index.ts` is wiring and holds no decisions; keep it that way.
 
-**An exchange is scored twice, and that is emotions.md, not a mistake.** The pre-reply pass
-classifies how the message was written and applies it to the dimensions, so the reply is
-generated in the mood the message put her in rather than the one after it. The post-turn pass
-scores what the turn actually did and moves the Love Meter. Sentiment reaches the second pass
-as its Love adjustment only — `sentimentDimensionsApplied` is what stops one message being felt
-twice, and emotions.md §4.4 states each magnitude once.
+**An exchange is scored once, after the reply.** Before the reply the state is only read (and
+drifted up to the clock), so the reply is written in the mood she was already in. Every event of
+the exchange lands in one `record` call afterwards, which is what lets a cancelled turn, or one
+that never reached the model, move nothing (emotions.md §4.3).
 
 **Sentiment classification fails towards `neutral` and never throws.** It is a second model
 call in front of every message, so a provider that is down, slow or babbling must cost a mood
 reading and not the user's turn. `neutral` is the label that moves nothing, which is why it is
 the one to fail towards.
-
-**A message is not context for itself.** `session.ts` excludes the message being answered from
-what it counts as recalled. Leave it in and every prompt overlaps its own context perfectly,
-which scores full Wisdom on every turn — including the first, when she knew nothing.
 
 **The settings window is never sent the API key.** It is told whether one is set and nothing
 more (NAV-81 — route nothing derived from settings to a renderer unredacted), so it sends a key
@@ -279,14 +273,16 @@ and bounds the frame rates — `typeof` alone would let `'banana'` through as a 
 `9000` through as an idle frame rate, and the second is a way to fail ADR 0001's CPU bar from
 the settings window.
 
-**An emotion dimension only moves when the turn exercised it.** Ordinary conversation does not
-touch a tool, so it must not score Power as "no tool available" — otherwise Navi decays into
-Oblivion just by being talked to. `TurnOutcome`'s three relevance flags default to false and
-`session.ts` sets them from what actually happened. Deleting them looks like a simplification and
-is a behaviour change.
+**An emotion dimension only moves by an event, and holds otherwise.** Ordinary conversation runs
+no skill and looks nothing up, so it must not move Wisdom or Power. Every field of `TurnOutcome`
+defaults to "did not happen", and `session.ts` sets them from what the turn visibly did. Nothing
+rescores a value from zero; `EVENTS` in `shared/emotion.ts` is the whole table (emotions.md §4.3).
 
-**A relevant dimension is scored from zero, not adjusted from its last value.** The score is a
-reading of this turn. Accumulation happens in the Love Meter and nowhere else.
+**How the user speaks never moves a dimension.** Kind and mean reach the Love Meter and nothing
+else, so flattery cannot make her reckless and rudeness cannot make her slow (emotions.md §6).
+
+**The engine has no clock.** `drift` and `evaluate` are handed the time. The store owns the real
+clock and drifts the state on every read, so tests of either decide how long she was left alone.
 
 **Emotion state is its own file, not part of settings.** Resetting your preferences should not
 wipe the relationship. `coerceState` also re-derives the emotion and relationship labels from
@@ -339,10 +335,8 @@ nobody watching. `shared/when.ts` also refuses "later" and "soon" rather than gu
 reminder set for a time the user did not mean is worse than a question, because they find out
 too late.
 
-**Confidence is not a fourth Triforce dimension.** emotions.md maps exactly three onto the eight
-composite emotions and onto her colour. Confidence sits beside them, accumulates like the Love
-Meter, and says how she carries herself rather than how she feels. It changes hedging and
-willingness and may not change what she reports as true (NAV-97).
+**There is no Confidence score.** Courage does that job (emotions.md §12). The liked / not liked
+control feeds Courage, +3 and -4.
 
 **The safety gate ships before the capability, and gates nothing yet.** That is the settled
 ordering, not an oversight: `shared/policy.ts` decides and `main/gate.ts` remembers, and no tool
@@ -406,8 +400,8 @@ A purple ring around her means a skill is running, and it holds steady for a mom
 worked (burnt orange if it failed), so you can tell her doing something from her talking. When
 she cannot think she looks asleep, with no text; Settings › Diagnostics says why.
 
-A 👍 or 👎 on any reply tells her plainly how it went. It raises or lowers her confidence — the
-fourth stat, shown in the chat header beside her mood — and records *what* she did that you
+A 👍 or 👎 on any reply tells her plainly how it went. It raises or lowers her Courage, and
+records *what* she did that you
 liked, which is what she carries into the next conversation.
 
 With voice turned on in Settings, `Shift+Cmd+V` starts listening and stops it again. Both halves

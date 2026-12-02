@@ -20,7 +20,7 @@ import {
 import { EMPTY_CACHE } from '../src/shared/calendar.js';
 import { INITIAL_INTERRUPTION_STATE, remarkMade } from '../src/shared/interruption.js';
 import { EMPTY_OUTCOME_LOG, muteSubject } from '../src/shared/outcome-log.js';
-import { coerceState, evaluate, NEUTRAL } from '../src/shared/emotion.js';
+import { evaluate, makeState, NEW_NAVI } from '../src/shared/emotion.js';
 import { coerceMemory, EMPTY, remember } from '../src/shared/memory.js';
 import { addNote } from '../src/shared/notes.js';
 import { coerce, DEFAULTS } from '../src/shared/settings.js';
@@ -46,42 +46,85 @@ describe('dataDir', () => {
 });
 
 describe('emotion and memory stores', () => {
+  const T0 = 1_800_000_000_000;
+  const HOUR = 60 * 60 * 1000;
+
   it('load files in today\'s format unchanged', () => {
-    const emotion = { ...NEUTRAL, courage: 12, wisdom: -5, power: 30, loveScore: 42 };
+    const emotion = evaluate(makeState({ courage: 3, wisdom: -5, loveScore: 42, at: T0 }), { askedQuestion: true }).state;
     write('emotion.json', emotion);
     const memory = remember(EMPTY, 'likes tea', 1000);
     write('memory.json', memory);
 
-    expect(createEmotionStore(dir).load()).toEqual(coerceState(emotion));
+    expect(createEmotionStore(dir, () => T0).load()).toEqual(emotion);
     expect(createMemoryStore(dir).load()).toEqual(coerceMemory(memory));
   });
 
-  it('start from NEUTRAL and EMPTY when files are missing', () => {
-    expect(createEmotionStore(dir).load()).toEqual(NEUTRAL);
+  it('load an emotion file from the old shape without crashing', () => {
+    // Before the redesign: no levels, no timestamp, a confidence score and a "serenity" label.
+    write('emotion.json', { courage: 12, wisdom: -5, power: 30, emotion: 'serenity', loveScore: 42, relationshipLevel: 'acquaintance', confidence: 20 });
+    const state = createEmotionStore(dir, () => T0).load();
+    expect(state).toMatchObject({
+      courage: 10,
+      wisdom: -5,
+      power: 10,
+      levels: { courage: 'high', wisdom: 'low', power: 'high' },
+      emotion: 'curiosity',
+      loveScore: 42,
+      // Nobody knows how long the old file sat, so drift starts counting from this first load.
+      at: T0,
+    });
+    expect(state).not.toHaveProperty('confidence');
+  });
+
+  it('start a new, shy Navi and EMPTY memory when files are missing', () => {
+    expect(createEmotionStore(dir, () => T0).load()).toEqual({ ...NEW_NAVI, at: T0 });
     expect(createMemoryStore(dir).load()).toEqual(EMPTY);
     expect(createNotesStore(dir).load()).toEqual({ notes: [] });
     expect(createSettingsStore(dir, {}).load()).toEqual(DEFAULTS);
   });
 
   it('write back to the same directory and a fresh instance reads it', () => {
-    const emotion = createEmotionStore(dir);
-    const { state } = emotion.record({ sentiment: 'kind' });
+    const emotion = createEmotionStore(dir, () => T0);
+    const { state } = emotion.record({ clarity: 'clear', manner: 'kind' });
     const memory = createMemoryStore(dir);
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000));
 
     expect(read('emotion.json')).toEqual(state);
     expect(read('memory.json')).toEqual(saved);
-    expect(createEmotionStore(dir).load()).toEqual(state);
+    expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
-    expect(state).toEqual(evaluate(NEUTRAL, { sentiment: 'kind' }).state);
+    expect(state).toEqual(evaluate(NEW_NAVI, { clarity: 'clear', manner: 'kind' }, T0).state);
+  });
+
+  it('drift by the clock while closed, and on every read while open', () => {
+    let now = T0;
+    write('emotion.json', makeState({ courage: -8, loveScore: 300, at: T0 }));
+
+    // Reopened a day later: a friend has recovered on her own.
+    now = T0 + 24 * HOUR;
+    const reopened = createEmotionStore(dir, () => now);
+    expect(reopened.load().courage).toBeCloseTo(3 - 11 / 16);
+    expect(reopened.load().emotion).toBe('happiness');
+
+    // Still open six hours on: the same store keeps drifting.
+    now += 6 * HOUR;
+    expect(reopened.load().courage).toBeCloseTo(3 - 11 / 32);
+    expect(reopened.load().loveScore).toBe(300);
+  });
+
+  it('reset to the shy start', () => {
+    const emotion = createEmotionStore(dir, () => T0);
+    emotion.record({ skillAdded: true, clarity: 'clear' });
+    expect(emotion.reset()).toEqual({ ...NEW_NAVI, at: T0 });
+    expect(createEmotionStore(dir, () => T0).load()).toEqual({ ...NEW_NAVI, at: T0 });
   });
 
   it('keep no cache shared between instances', () => {
-    const a = createEmotionStore(dir);
+    const a = createEmotionStore(dir, () => T0);
     const other = mkdtempSync(join(tmpdir(), 'navi-core-'));
     try {
-      a.record({ sentiment: 'kind' });
-      expect(createEmotionStore(other).load()).toEqual(NEUTRAL);
+      a.record({ manner: 'kind' });
+      expect(createEmotionStore(other, () => T0).load()).toEqual({ ...NEW_NAVI, at: T0 });
     } finally {
       rmSync(other, { recursive: true, force: true });
     }

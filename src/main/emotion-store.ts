@@ -15,7 +15,8 @@ import {
   coerceState,
   describe,
   evaluate,
-  NEUTRAL,
+  drift,
+  newNavi,
   type EmotionState,
   type Evaluation,
   type TurnOutcome,
@@ -28,15 +29,17 @@ function file(): string {
 }
 
 export function load(): EmotionState {
-  if (cached) return cached;
-  try {
-    cached = coerceState(JSON.parse(readFileSync(file(), 'utf8')));
-    console.log('emotion restored:', describe(cached));
-  } catch {
-    // Missing or unreadable is the normal first-run case. She starts serene.
-    cached = { ...NEUTRAL };
-    console.log('emotion starting fresh:', describe(cached));
+  if (cached === null) {
+    try {
+      cached = coerceState(JSON.parse(readFileSync(file(), 'utf8')));
+      console.log('emotion restored:', describe(cached));
+    } catch {
+      // Missing or unreadable is the normal first-run case. She starts shy.
+      cached = newNavi();
+      console.log('emotion starting fresh:', describe(cached));
+    }
   }
+  cached = drift(cached, Date.now());
   return cached;
 }
 
@@ -54,14 +57,15 @@ function persist(state: EmotionState): void {
 
 /** Scores a turn against the stored state, persists the result, and returns it. */
 export function record(outcome: TurnOutcome): Evaluation {
-  const result = evaluate(load(), outcome);
+  const result = evaluate(load(), outcome, Date.now());
   persist(result.state);
-  console.log(`emotion: ${describe(result.state)}  (${result.promptScore >= 0 ? '+' : ''}${result.promptScore})`);
+  console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta})`);
   return result;
 }
 
 /** Test seam, and the hook for a "start over" action in settings. */
 export function reset(): EmotionState {
-  persist({ ...NEUTRAL });
-  return { ...NEUTRAL };
+  const fresh = drift(newNavi(), Date.now());
+  persist(fresh);
+  return fresh;
 }

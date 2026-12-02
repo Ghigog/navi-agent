@@ -12,7 +12,7 @@ import { createConversation, type ChatEvent } from '../src/main/conversation.js'
 import { assembleStatic, turnContext } from '../src/prompt/builder.js';
 import { GOAL_RULE, GOAL_TITLE, STEP_DONE_TOOL } from '../src/prompt/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
-import { evaluate, NEUTRAL, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
+import { evaluate, NEW_NAVI, type EmotionState, type TurnOutcome } from '../src/shared/emotion.js';
 import {
   activeGoal, checklistView, coerceGoals, dropGoal, EMPTY_GOALS, goalLine, goalOutcome, MAX_STEPS, reduceGoals, stepFacts,
   type GoalAction, type Goals,
@@ -190,8 +190,8 @@ describe('the goals reducer', () => {
 
 describe('what a goal does to her mood', () => {
   it('makes a blocked step a failed action and a goal finished done a success', () => {
-    expect(goalOutcome([{ kind: 'blocked', id: 'g1', step: 1, why: 'not_built' }])).toEqual({ powerRelevant: true, toolSucceeded: false });
-    expect(goalOutcome([{ kind: 'finished', id: 'g1', outcome: 'done' }])).toEqual({ powerRelevant: true, toolSucceeded: true });
+    expect(goalOutcome([{ kind: 'blocked', id: 'g1', step: 1, why: 'not_built' }])).toEqual({ goalBlocked: true });
+    expect(goalOutcome([{ kind: 'finished', id: 'g1', outcome: 'done' }])).toEqual({ goalFinished: true });
     expect(goalOutcome([{ kind: 'finished', id: 'g1', outcome: 'dropped' }])).toBeNull();
     expect(goalOutcome([{ kind: 'offered', id: 'g1' }])).toBeNull();
   });
@@ -359,7 +359,7 @@ describe('the keeper in core', () => {
     expect(activeGoal(t.store.load())!.steps[1]!.status).toBe('todo');
     t.k.toolEnded('set_reminder', false);
     expect(activeGoal(t.store.load())!.steps[1]).toMatchObject({ status: 'blocked', why: 'failed' });
-    expect(t.k.turnOutcome()).toEqual({ powerRelevant: true, toolSucceeded: false });
+    expect(t.k.turnOutcome()).toEqual({ goalBlocked: true });
     // Her retry worked: the step it blocked is done after all.
     t.k.toolEnded('set_reminder', true);
     expect(activeGoal(t.store.load())!.steps[1]!.status).toBe('done');
@@ -421,7 +421,7 @@ describe('the prompt while a goal is in hand', () => {
 
 describe('a conversation with goals', () => {
   function emotionStore() {
-    let state: EmotionState = { ...NEUTRAL };
+    let state: EmotionState = { ...NEW_NAVI };
     const scored: TurnOutcome[] = [];
     return {
       scored,
@@ -467,7 +467,7 @@ describe('a conversation with goals', () => {
 
     await conversation.send('give me a summary of all my emails every Friday afternoon');
     // A blocked step is a failed action: Power, and so frustration.
-    expect(emotion.scored.at(-1)).toMatchObject({ powerRelevant: true, toolSucceeded: false });
+    expect(emotion.scored.at(-1)).toMatchObject({ goalBlocked: true });
     expect(t.names()).toContain(STEP_DONE);
 
     t.state.abilities = CONNECTED;
@@ -512,7 +512,7 @@ describe('a conversation with goals', () => {
     });
     await conversation.send('save it');
     expect(t.store.load().goals[0]!.state).toBe('done');
-    expect(emotion.scored.at(-1)).toMatchObject({ powerRelevant: true, toolSucceeded: true });
+    expect(emotion.scored.at(-1)).toMatchObject({ goalFinished: true });
   });
 });
 

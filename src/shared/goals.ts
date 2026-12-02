@@ -360,10 +360,11 @@ export function dropGoal(goals: Goals, id: string, at: number): GoalResult {
  * and so, repeated, frustration; a goal finished done is a success. An offer is neither: it is
  * what she can really do, not a failure to do something.
  */
-export function goalOutcome(effects: readonly GoalEffect[]): { powerRelevant: true; toolSucceeded: boolean } | null {
-  if (effects.some((e) => e.kind === 'blocked')) return { powerRelevant: true, toolSucceeded: false };
-  if (effects.some((e) => e.kind === 'finished' && e.outcome === 'done')) return { powerRelevant: true, toolSucceeded: true };
-  return null;
+export function goalOutcome(effects: readonly GoalEffect[]): { goalBlocked?: true; goalFinished?: true } | null {
+  const blocked = effects.some((e) => e.kind === 'blocked');
+  const finished = effects.some((e) => e.kind === 'finished' && e.outcome === 'done');
+  if (!blocked && !finished) return null;
+  return { ...(blocked ? { goalBlocked: true as const } : {}), ...(finished ? { goalFinished: true as const } : {}) };
 }
 
 // --- Her line in the turn block --------------------------------------------------------------

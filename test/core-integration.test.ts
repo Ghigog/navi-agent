@@ -15,7 +15,7 @@ import { createConversation, type ChatEvent } from '../src/main/conversation.js'
 import { createProvider } from '../src/agent/client.js';
 import { ToolRegistry } from '../src/agent/tools.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
-import { NEUTRAL } from '../src/shared/emotion.js';
+import { NEW_NAVI } from '../src/shared/emotion.js';
 import { MAX_QUEUED, createRuntime } from '../src/core/runtime.js';
 import { createCoreServer, type CoreServer } from '../src/core/server.js';
 import { createEmotionStore, createMemoryStore, createNotesStore } from '../src/core/stores/index.js';
@@ -152,11 +152,11 @@ describe('navi-core runtime over a socket', () => {
     expect(seqs.every((s, i) => i === 0 || s > seqs[i - 1]!)).toBe(true);
 
     const state = JSON.parse(readFileSync(join(dir, 'emotion.json'), 'utf8')) as { loveScore: number };
-    expect(state.loveScore).not.toBe(NEUTRAL.loveScore);
+    expect(state.loveScore).not.toBe(NEW_NAVI.loveScore);
   });
 
   it('shows the stored mood on connect and saves the updated state', async () => {
-    const { emotion } = await startCore((d) => writeFileSync(join(d, 'emotion.json'), JSON.stringify({ ...NEUTRAL, loveScore: 400 })));
+    const { emotion } = await startCore((d) => writeFileSync(join(d, 'emotion.json'), JSON.stringify({ ...NEW_NAVI, loveScore: 400 })));
     const surface = await connect();
     await surface.until(() => surface.events().some((f) => f.event.type === 'emotion'));
     const first = surface.events().find((f) => f.event.type === 'emotion')!.event;
@@ -216,7 +216,7 @@ describe('navi-core runtime over a socket', () => {
 
     const byId = (id: number) => replies().find((r) => r.id === id)!;
     expect(JSON.stringify(byId(7).data)).toContain('she likes tea');
-    expect(byId(8)).toMatchObject({ ok: true, data: { loveScore: NEUTRAL.loveScore } });
+    expect(byId(8)).toMatchObject({ ok: true, data: { loveScore: NEW_NAVI.loveScore } });
     expect(byId(9)).toMatchObject({ ok: false });
   });
 

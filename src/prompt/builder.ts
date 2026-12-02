@@ -11,13 +11,12 @@ import { ABILITIES_TITLE, abilitiesBody } from './abilities.js';
 import { GOAL_TITLE, goalRuleBody } from './goals.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
-  CONFIDENCE_TONE,
-  deriveConfidence,
-  deriveEmotion,
+  emotionPatterns,
   EMOTION_TONE,
+  feelingWords,
+  formatValue,
   RELATIONSHIP_TONE,
-  type ConfidenceLevel,
-  type Emotion,
+  type Dimension,
   type RelationshipLevel,
 } from '../shared/emotion.js';
 import { Layer, type PromptContext, type PromptSection, type SkillUse, type ToolSchema } from './types.js';
@@ -82,44 +81,18 @@ export function ledgerLine(uses: readonly SkillUse[]): string {
 }
 
 /**
- * Layer 3 — the emotional half of the per-turn context (NAV-150).
+ * Layer 3 — the emotional half of the per-turn context (NAV-150, emotions.md §8).
  *
- * Only what is true of this moment: the emotion with its tone line, and the relationship and
- * confidence as one word each. What those words mean, and how to carry them, does not change
- * from turn to turn, so it is in the static prefix (`feelingGuide`) and read once, not ~230
- * tokens on every message — which, at 200 to 320 tokens a second on the owner's machine, was
- * over a second of every first word, and stayed in history eating the window.
+ * Only what is true of this moment: how she feels, with how strongly ("a little afraid"), the
+ * tone line for that emotion, and the relationship as a word. What the words mean does not
+ * change from turn to turn, so it is in the static prefix (`feelingGuide`) and read once.
  *
- * The emotion keeps its tone line here rather than as a legend: emotions.md §6.2 keeps that
- * table for a reason — a small model handed the bare word "boredom" will either ignore it or
- * perform it — and the line beside the word is what stops that.
+ * Second person, with the tone line always beside the emotion word: a small model handed a bare
+ * word either ignores it or denies having feelings.
  */
 export function emotionNow(e: EmotionSnapshot): string {
-  return `${FEEL[e.emotion]}. Them: ${relationshipWord(e.relationshipLevel)}. ${SURE[deriveConfidence(e.confidence)]}.`;
+  return `You are feeling ${feelingWords(e)}. ${EMOTION_TONE[e.emotion]} Relationship: ${relationshipWord(e.relationshipLevel)}.`;
 }
-
-/**
- * How each emotion sounds, in a few words (NAV-173). Shorter than `EMOTION_TONE`, which a 2B model
- * read out whole ("I am feeling serene, calm, warm, clear and confident"): a hint to sound like,
- * not a list to recite. `emotionBody` keeps the full lines for the judgement turn.
- */
-export const FEEL: Record<Emotion, string> = {
-  serenity: 'At ease',
-  happiness: 'Light and playful',
-  boredom: 'A little restless',
-  fear: 'Careful, wary of getting it wrong',
-  sadness: 'Quiet and low',
-  anger: 'Short, with an edge',
-  pain: 'Strained but pushing on',
-  oblivion: 'Barely there, few words',
-};
-
-/** Confidence as she would put it, the words `feelingGuide` explains. */
-export const SURE: Record<ConfidenceLevel, string> = {
-  unsure: 'Unsure',
-  steady: 'Steady',
-  assured: 'Sure of yourself',
-};
 
 function relationshipWord(level: RelationshipLevel): string {
   return level.replace('_', ' ');
@@ -133,23 +106,17 @@ function relationshipWord(level: RelationshipLevel): string {
  */
 export function emotionBody(e: EmotionSnapshot): string {
   return [
-    `You are feeling ${e.emotion}. ${EMOTION_TONE[e.emotion]}`,
-    `  courage ${fmt(e.courage)}  — how well you feel you understand what they want`,
-    `  wisdom  ${fmt(e.wisdom)}  — whether you have the context to answer well`,
-    `  power   ${fmt(e.power)}  — whether you can actually carry it out`,
-    `  love    ${fmt(e.loveScore)} — how this relationship has been going`,
+    `You are feeling ${feelingWords(e)}. ${EMOTION_TONE[e.emotion]}`,
+    `  courage ${formatValue(e.courage)} (${e.levels.courage}) — how well you understand what they want`,
+    `  wisdom  ${formatValue(e.wisdom)} (${e.levels.wisdom}) — whether you know enough to answer`,
+    `  power   ${formatValue(e.power)} (${e.levels.power}) — whether you can actually carry it out`,
+    `  love    ${formatValue(e.loveScore)} — how this relationship has been going`,
     '',
     `This person is a ${relationshipWord(e.relationshipLevel)} to you. ${RELATIONSHIP_TONE[e.relationshipLevel]}`,
     '',
-    // NAV-101. Its own paragraph rather than a fourth score in the list above, because it is not
-    // one of the three: the Triforce dimensions are a reading of this turn and map onto her
-    // colour and her composite emotion, and confidence is neither. It says how she carries
-    // herself, which the emotions do not.
-    `${CONFIDENCE_TONE[deriveConfidence(e.confidence)]}`,
-    '',
     LET_IT_SHAPE_YOU,
     'If they ask how you are, answer from this honestly. If they ask why, the three scores above',
-    'are the reason: clarity of intent, context available, ability to act.',
+    'are the reason: clarity of intent, knowledge available, ability to act.',
   ].join('\n');
 }
 
@@ -160,18 +127,21 @@ export function emotionBody(e: EmotionSnapshot): string {
 const LET_IT_SHAPE_YOU = 'Let your feeling colour your tone. It does not change what is true.';
 
 const RELATIONSHIPS: readonly RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
-const CONFIDENCES: readonly ConfidenceLevel[] = ['unsure', 'steady', 'assured'];
 
 /**
- * How to read the emotional part of the RIGHT_NOW block (NAV-150, cut down by NAV-173).
+ * How to read the emotional part of the per-turn block (NAV-150, emotions.md §8).
  *
  * It depends on nothing that changes, so it sits in the system prompt, which stays byte-identical
- * across turns.
+ * across turns. The line about what each feeling means is generated from the engine's own emotion
+ * map, so the two cannot disagree.
  */
 export function feelingGuide(): string {
+  const feelings = emotionPatterns().map(({ emotion, low }) =>
+    `${emotion} (${low.length === 0 ? 'nothing is missing' : low.map((d) => LACK[d]).join(', ')})`);
   return [
-    `Them: ${RELATIONSHIPS.map((r) => `${relationshipWord(r)} (${RELATIONSHIP_FEEL[r]})`).join(', ')}.`,
-    `How sure you are: ${CONFIDENCES.map((c) => `${SURE[c].toLowerCase()} (${CONFIDENCE_FEEL[c]})`).join(', ')}.`,
+    `Relationship: ${RELATIONSHIPS.map((r) => `${relationshipWord(r)} (${RELATIONSHIP_FEEL[r]})`).join(', ')}.`,
+    `What your feeling says you are short of: ${feelings.join(', ')}.`,
+    `${LET_IT_SHAPE_YOU} If they ask how you are, answer from how you feel.`,
   ].join('\n');
 }
 
@@ -183,15 +153,12 @@ const RELATIONSHIP_FEEL: Record<RelationshipLevel, string> = {
   best_friend: 'openly fond, light teasing is fine',
 };
 
-const CONFIDENCE_FEEL: Record<ConfidenceLevel, string> = {
-  unsure: 'check in, say when you are guessing',
-  steady: 'say what you know plainly',
-  assured: 'answer directly, no padding',
+/** What a Low dimension leaves her without, in her terms. */
+const LACK: Record<Dimension, string> = {
+  courage: 'not sure what they want',
+  wisdom: 'not enough knowledge',
+  power: 'no way to do it',
 };
-
-function fmt(n: number): string {
-  return n > 0 ? `+${n}` : `${n}`;
-}
 
 /**
  * Layer 3 — spatial anchoring.

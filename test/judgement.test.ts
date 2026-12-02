@@ -15,7 +15,7 @@ import {
   SCREEN_FENCE_CLOSE,
   SCREEN_FENCE_OPEN,
 } from '../src/prompt/judgement.js';
-import { NEUTRAL, type EmotionState } from '../src/shared/emotion.js';
+import { NEW_NAVI, type EmotionState } from '../src/shared/emotion.js';
 import type { Facts } from '../src/shared/interruption.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 
@@ -59,7 +59,7 @@ function input(overrides: Partial<JudgementInput> = {}): JudgementInput {
     facts: facts(),
     memory: ['Hates being late to the team standup.'],
     screen: 'League of Legends client, queue button just pressed.',
-    emotion: NEUTRAL,
+    emotion: NEW_NAVI,
     ...overrides,
   };
 }
@@ -196,8 +196,8 @@ describe('judge', () => {
     const low = fakeClient('SILENT');
     const high = fakeClient('SILENT');
 
-    const nemesis: EmotionState = { ...NEUTRAL, loveScore: -900, relationshipLevel: 'nemesis' };
-    const bestFriend: EmotionState = { ...NEUTRAL, loveScore: 900, relationshipLevel: 'best_friend' };
+    const nemesis: EmotionState = { ...NEW_NAVI, loveScore: -900, relationshipLevel: 'nemesis' };
+    const bestFriend: EmotionState = { ...NEW_NAVI, loveScore: 900, relationshipLevel: 'best_friend' };
 
     await judge({ provider: low.client, input: input({ emotion: nemesis }) });
     await judge({ provider: high.client, input: input({ emotion: bestFriend }) });

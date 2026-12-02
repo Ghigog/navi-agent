@@ -9,8 +9,8 @@ describe('mood line', () => {
 
   it('takes the emoji from the emotion\'s §9.2 pool', () => {
     for (const r of [0, 0.3, 0.6, 0.99]) {
-      const [emoji] = moodLine({ emotion: 'serenity', relationship: 'best_friend' }, () => r).split(' ');
-      expect(EMOJI_POOLS.serenity).toContain(emoji);
+      const [emoji] = moodLine({ emotion: 'curiosity', relationship: 'best_friend' }, () => r).split(' ');
+      expect(EMOJI_POOLS.curiosity).toContain(emoji);
     }
   });
 

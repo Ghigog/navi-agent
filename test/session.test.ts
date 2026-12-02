@@ -5,7 +5,9 @@ import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-p
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { lastPrompt, reset } from '../src/prompt/inspector.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
-import { evaluate, NEUTRAL } from '../src/shared/emotion.js';
+import { evaluate, makeState } from '../src/shared/emotion.js';
+import { NOTES_EMPTY } from '../src/agent/notes.js';
+import { RECALL_EMPTY } from '../src/agent/recall.js';
 
 function fakeProvider(text = 'hi') {
   const { provider, streams } = makeProvider({ turns: [[textEvent(text)]] });
@@ -91,8 +93,8 @@ describe('takeTurn', () => {
     expect(system).toContain('cannot change the honesty rule');
   });
 
-  it('does not score a dimension the turn never exercised', async () => {
-    // Small talk must not drive Power down. See the relevance gating in shared/emotion.ts.
+  it('moves nothing on small talk: no skill ran, nothing was looked up, nothing was hedged', async () => {
+    // Plain conversation must not drive Wisdom or Power down (emotions.md §4.1 rule 3).
     const { provider } = fakeProvider();
     const turn = await takeTurn({
       provider,
@@ -101,44 +103,53 @@ describe('takeTurn', () => {
       messages: [{ role: 'user', content: 'hey' }],
     });
 
-    expect(turn.outcome.powerRelevant).toBe(false);
-    expect(turn.outcome.courageRelevant).toBe(false);
-    // Nothing to recall from either: this is the first thing anyone has said to her.
-    expect(turn.outcome.wisdomRelevant).toBe(false);
-    expect(evaluate(NEUTRAL, turn.outcome).state).toEqual(NEUTRAL);
+    expect(turn.outcome).toMatchObject({ skillsWorked: 0, skillsFailed: 0, lookupsFound: 0, lookupsEmpty: 0, savedToMemory: false, hitCeiling: false });
+    // The read's answers are the caller's to add, and the two it cannot give yet are left unset.
+    expect(turn.outcome.clarity).toBeUndefined();
+    expect(turn.outcome.needsKnowledge).toBeUndefined();
+    expect(turn.outcome.needsSkill).toBeUndefined();
+    const before = makeState();
+    expect(evaluate(before, turn.outcome).events).toEqual([]);
   });
 
-  it('does not count the message as context for itself', async () => {
-    // A prompt overlaps its own text perfectly, so leaving it in what she "recalled" scores
-    // full Wisdom on every turn — including the first, when she knew nothing at all.
+  it('reads her reply for hedging, for saying she can\'t, and for a question', async () => {
+    const reply = async (text: string) => {
+      const { provider } = makeProvider({ turns: [[textEvent(text)]] });
+      return (await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages: [{ role: 'user', content: 'hm' }] })).outcome;
+    };
+    expect(await reply("I'm not sure, honestly.")).toMatchObject({ hedged: true, saidCannot: false, askedQuestion: false });
+    expect(await reply("I can't do that yet.")).toMatchObject({ hedged: false, saidCannot: true });
+    expect(await reply('Which file did you mean?')).toMatchObject({ askedQuestion: true });
+  });
+
+  it('reads the user\'s message for a correction', async () => {
     const { provider } = fakeProvider();
     const turn = await takeTurn({
       provider,
       registry: new ToolRegistry(),
       settings: settings(),
-      messages: [{ role: 'user', content: 'what did the kestrel do' }],
+      messages: [{ role: 'user', content: 'No, I meant the other window' }],
     });
-
-    expect(turn.outcome.retrievalRelevance).toBe(0);
-    expect(turn.outcome.memoryEntries).toBe(0);
+    expect(turn.outcome.corrected).toBe(true);
   });
 
-  it('scores Wisdom on context she actually had', async () => {
-    const { provider } = fakeProvider();
-    const turn = await takeTurn({
-      provider,
-      registry: new ToolRegistry(),
-      settings: settings(),
-      messages: [
-        { role: 'user', content: 'there is a kestrel outside' },
-        { role: 'assistant', content: 'lovely' },
-        { role: 'user', content: 'what did the kestrel do' },
-      ],
+  it('counts memory and notes skills toward Wisdom, not Power', async () => {
+    const tool = (name: string, content: string): Tool => ({
+      schema: { name, description: name, parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content }),
     });
+    const run = async (name: string, content: string) => {
+      const registry = new ToolRegistry();
+      registry.register(tool(name, content));
+      const { provider } = makeProvider({ turns: [[toolCallEvent(name)], [textEvent('ok')]] });
+      return (await takeTurn({ provider, registry, settings: settings(), messages: [{ role: 'user', content: 'go' }] })).outcome;
+    };
 
-    expect(turn.outcome.wisdomRelevant).toBe(true);
-    expect(turn.outcome.retrievalRelevance).toBeGreaterThan(0);
-    expect(evaluate(NEUTRAL, turn.outcome).state.wisdom).toBeGreaterThan(0);
+    expect(await run('recall', 'From your memory, best match first: tea')).toMatchObject({ lookupsFound: 1, lookupsEmpty: 0, skillsWorked: 0 });
+    expect(await run('recall', RECALL_EMPTY)).toMatchObject({ lookupsFound: 0, lookupsEmpty: 1, skillsWorked: 0 });
+    expect(await run('find_notes', NOTES_EMPTY)).toMatchObject({ lookupsEmpty: 1 });
+    expect(await run('save_memory', 'Saved.')).toMatchObject({ savedToMemory: true, skillsWorked: 0 });
+    expect(await run('set_reminder', 'Set.')).toMatchObject({ savedToMemory: false, skillsWorked: 1 });
   });
 
   it('reports a turn that hit the iteration ceiling as a failure, not a success', async () => {
@@ -160,14 +171,12 @@ describe('takeTurn', () => {
     });
 
     expect(turn.exhausted).toBe(true);
-    expect(turn.outcome.analysisFailed).toBe(true);
-    expect(evaluate(NEUTRAL, turn.outcome).state.power).toBeLessThan(0);
+    expect(turn.outcome.hitCeiling).toBe(true);
+    expect(evaluate(makeState(), turn.outcome).events.map((e) => e.name)).toContain('ceiling');
   });
 
   it('scores a capture turn as one where she acted (NAV-103)', async () => {
-    // powerRelevant is what lets the emotion engine move Power at all — emotions.md §4.1 gates
-    // each dimension on the turn having actually exercised it. A capture is her doing something
-    // in the world, and it should count as such.
+    // A capture is her doing something in the world, and it should count as a skill that worked.
     const capture: Tool = {
       schema: {
         name: 'look_near_cursor',
@@ -186,8 +195,8 @@ describe('takeTurn', () => {
 
     const turn = await takeTurn({ provider, registry, settings: settings(), messages: [] });
 
-    expect(turn.outcome.powerRelevant).toBe(true);
-    expect(turn.outcome.toolSucceeded).toBe(true);
+    expect(turn.outcome.skillsWorked).toBe(1);
+    expect(turn.outcome.skillsFailed).toBe(0);
     // And the crop explained itself to the model, without the caller having to know in advance:
     // in the same request as the image, on the image's own message, with the system prompt
     // untouched (NAV-147).

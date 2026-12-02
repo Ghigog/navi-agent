@@ -106,7 +106,7 @@ function attachApproval(target: HTMLDivElement): void {
   };
 
   for (const [label, liked, title] of [
-    ['👍', true, 'Tell her that was right. It raises her confidence and she remembers how you liked it.'],
+    ['👍', true, 'Tell her that was right. It raises her courage and she remembers how you liked it.'],
     ['👎', false, 'Tell her that was not what you wanted.'],
   ] as const) {
     const button = document.createElement('button');
@@ -404,9 +404,8 @@ window.naviChat?.onEvent((event) => {
       break;
 
     case 'emotion':
-      // Her three stats, in the order a person cares about them: how she feels, how she carries
-      // herself, and what she calls you. A pet whose stats are invisible cannot be looked after.
-      mood.textContent = `${event.emotion} · ${event.confidence} · ${event.relationship.replace('_', ' ')}`;
+      // How she feels and what she calls you (emotions.md §9.3).
+      mood.textContent = `${event.emotion} · ${event.relationship.replace('_', ' ')}`;
       dot.style.background = `rgb(${event.tint.r}, ${event.tint.g}, ${event.tint.b})`;
       break;
 

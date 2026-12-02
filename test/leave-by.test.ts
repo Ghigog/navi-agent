@@ -49,7 +49,7 @@ describe('templated wording', () => {
   });
 
   it('changes with mood while the event never does', () => {
-    const calm = leaveByMessage('serenity', 'Standup');
+    const calm = leaveByMessage('happiness', 'Standup');
     const angry = leaveByMessage('anger', 'Standup');
     expect(calm).not.toBe(angry);
   });

@@ -6,7 +6,7 @@ import type { EventFrame, WireEvent } from '../src/shared/protocol.js';
 let seq = 0;
 const frame = (event: WireEvent): EventFrame => ({ t: 'event', seq: ++seq, at: 0, turn: 1, event });
 const emotion = (name: string): WireEvent => ({
-  type: 'emotion', emotion: name, relationship: 'friend', tint: { r: 1, g: 2, b: 3 }, confidence: 'steady',
+  type: 'emotion', emotion: name, relationship: 'friend', tint: { r: 1, g: 2, b: 3 },
 } as WireEvent);
 
 function setup(voiceOn = false) {
@@ -32,12 +32,12 @@ describe('surface events', () => {
 
   it('tints on every emotion and shows an emoji only when the emotion changes', () => {
     const { events, fairy } = setup();
-    events.handle(frame(emotion('serenity')));
-    events.handle(frame(emotion('serenity')));
+    events.handle(frame(emotion('curiosity')));
+    events.handle(frame(emotion('curiosity')));
     events.handle(frame(emotion('happiness')));
     const sent = fairy.send.mock.calls.map((c) => c[0]);
     expect(sent.filter((c) => c === 'tint')).toHaveLength(3);
-    // The first reading is a baseline, the repeat is no change: one emoji, for serenity -> happiness.
+    // The first reading is a baseline, the repeat is no change: one emoji, for curiosity -> happiness.
     expect(sent.filter((c) => c === 'emoji')).toHaveLength(1);
   });
 
@@ -90,7 +90,7 @@ describe('surface events', () => {
   it('replays the last provider and emotion to a chat window that loaded late', () => {
     const { events, chat } = setup();
     events.handle(frame({ type: 'provider', model: 'm', remote: false }));
-    events.handle(frame(emotion('serenity')));
+    events.handle(frame(emotion('curiosity')));
     chat.send.mockClear();
     events.replayState();
     expect(chat.send.mock.calls.map((c) => (c[1] as WireEvent).type)).toEqual(['provider', 'emotion']);
@@ -127,7 +127,7 @@ describe('surface events', () => {
     send({ type: 'tool', name: 'look', state: 'ok' });
     expect(onLooking.mock.calls).toEqual([[true], [false]]);
     expect(fairy.send.mock.calls.filter((c) => c[0] === 'body')).toHaveLength(6);
-    send(emotion('serenity'));
+    send(emotion('curiosity'));
     expect(fairy.send.mock.calls.filter((c) => c[0] === 'body')).toHaveLength(6);
   });
 

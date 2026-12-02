@@ -31,8 +31,8 @@ function leaveByNoteId(eventId: string): string {
  * only thing substituted in, straight from the calendar event, so nothing here can invent a fact.
  */
 export const LEAVE_BY_TEMPLATES: Record<Emotion, string> = {
-  serenity: "Time to head out for {title}.",
-  happiness: "Ooh — almost time for {title}! Better get moving.",
+  happiness: "Time to head out for {title}.",
+  curiosity: "Ooh — almost time for {title}! Better get moving.",
   boredom: "Time to leave for {title}, if you're still going.",
   fear: "You should leave now for {title} — you don't want to be late.",
   sadness: "It's about time to go for {title}.",

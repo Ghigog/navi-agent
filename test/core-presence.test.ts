@@ -12,7 +12,7 @@ import {
   createCalendarCacheStore, createEmotionStore, createInterruptionStore, createMemoryStore, createNotesStore,
   createOutcomeLogStore, createSettingsStore,
 } from '../src/core/stores/index.js';
-import { NEUTRAL } from '../src/shared/emotion.js';
+import { NEW_NAVI } from '../src/shared/emotion.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import type { CoreFrame, SurfaceFrame, SurfaceKind } from '../src/shared/protocol.js';
 import { fakeProvider } from './fake-provider.js';
@@ -55,7 +55,7 @@ function build() {
     calendar: calendar.load,
     recall: () => [],
     notes: () => [],
-    emotion: () => NEUTRAL,
+    emotion: () => NEW_NAVI,
     model: () => fakeProvider({ complete: async () => 'SPEAK: Heads up.' }).provider,
   });
   const runtime: Runtime = createRuntime({

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPresence, REMARK_CHOICES, type PresenceDeps, type PresenceSurface } from '../src/core/presence/index.js';
 import { EMPTY_CACHE } from '../src/shared/calendar.js';
-import { NEUTRAL } from '../src/shared/emotion.js';
+import { NEW_NAVI } from '../src/shared/emotion.js';
 import { INITIAL_INTERRUPTION_STATE, REMARK_ANSWER_MS, type InterruptionState } from '../src/shared/interruption.js';
 import { EMPTY_OUTCOME_LOG, type OutcomeLog } from '../src/shared/outcome-log.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
@@ -43,7 +43,7 @@ function setup(opts: { reply?: string; settings?: Partial<Settings>; commitment?
     calendar: () => cache,
     recall: () => [],
     notes: () => [],
-    emotion: () => NEUTRAL,
+    emotion: () => NEW_NAVI,
     model: () => fake.provider,
   };
   const surface = (kind: 'desktop' | 'telegram') => {

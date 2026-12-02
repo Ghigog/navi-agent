@@ -38,13 +38,10 @@ import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
 import {
   containsHedging,
-  deriveConfidence,
   tintFor,
-  type ConfidenceLevel,
   type EmotionState,
   type Evaluation,
   type Rgb,
-  type Sentiment,
   type TurnOutcome,
 } from '../shared/emotion.js';
 
@@ -77,7 +74,7 @@ export type ChatEvent =
   | { type: 'error'; message: string }
   /** She could not think, or ended a turn with nothing to say (NAV-156). Carries no text. */
   | StateEvent
-  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; confidence: ConfidenceLevel }
+  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb }
   /**
    * The talk key went down or up (NAV-104). Emitted by the main process rather than by a turn:
    * listening happens before there is a turn to belong to. It lives in this union because this
@@ -160,7 +157,7 @@ export interface GoalHooks {
   /** A model-facing tool finished, and whether it said `DONE.`. */
   toolEnded(name: string, ok: boolean): void;
   /** A blocked step is a failed action, a goal finished done a success; null when goals changed neither. */
-  turnOutcome(): Pick<TurnOutcome, 'powerRelevant' | 'toolSucceeded'> | null;
+  turnOutcome(): Pick<TurnOutcome, 'goalBlocked' | 'goalFinished'> | null;
   checklist(): Checklist | null;
 }
 
@@ -251,9 +248,6 @@ export function createConversation(deps: ConversationDeps): Conversation {
       emotion: state.emotion,
       relationship: state.relationshipLevel,
       tint: tintFor(state),
-      // A pet whose stats are invisible cannot be looked after (NAV-101). The band, not the
-      // number: "unsure" is something a person can respond to.
-      confidence: deriveConfidence(state.confidence),
     });
   };
 
@@ -436,12 +430,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
         const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
         const appraisal: Appraisal = await classify({ provider, model: fastModel, message: asked, signal: controller.signal });
 
-        const { sentiment } = appraisal;
-
-        // Pre-reply pass: she feels it before she answers, and the tint changes now rather
-        // than after the reply lands.
-        const pre = deps.emotion.record({ preEval: true, sentiment });
-        emitEmotion(pre.state);
+        // How she feels as the reply is written: the saved state brought up to the clock.
+        // Nothing is scored yet. Every event of the exchange lands once, after the reply, so a
+        // turn that is cancelled or never reaches the model moves nothing (emotions.md §4.3).
+        const feeling = deps.emotion.load();
+        emitEmotion(feeling);
 
         deps.goals?.turnStarted();
         const goal = deps.goals?.line() ?? '';
@@ -451,7 +444,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           settings,
           messages,
           contexts,
-          emotion: pre.state,
+          emotion: feeling,
           ...(lastTurn ? { lastTurn } : {}),
           ...(deps.abilities ? { abilities: deps.abilities() } : {}),
           ...(deps.memory ? { memory: snapshot() } : {}),
@@ -495,12 +488,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...result.outcome,
           // A blocked step is a failed action; a goal finished done a success (NAV-166).
           ...(deps.goals?.turnOutcome() ?? {}),
-          // NAV-95: Courage scores on whether she understood what was wanted, and until now
-          // `session.ts` handed it a hardcoded true. The appraisal is where a real reading comes
-          // from — and when there was no reading, `clear` is the value that changes nothing.
-          intentClear: appraisal.clarity === 'clear',
-          sentiment,
-          sentimentDimensionsApplied: true,
+          // The read's two answers. With no reading there is no clarity event at all.
+          ...(appraisal.unread ? {} : { clarity: appraisal.clarity }),
+          // Manner reaches the Love Meter and nothing else.
+          manner: appraisal.sentiment,
         });
         emitEmotion(post.state);
         if (result.muddled !== undefined) {
