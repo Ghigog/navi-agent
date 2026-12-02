@@ -171,6 +171,10 @@
   .field > .note {
     grid-column: 1 / -1;
   }
+  /* A segmented control keeps its width; the label gives way instead. */
+  .field:has(> div > .segmented) {
+    grid-template-columns: minmax(64px, 1fr) auto;
+  }
   .field.stacked {
     grid-template-columns: 1fr;
   }
@@ -217,11 +221,6 @@
     max-width: 280px;
   }
 
-  /* Relationship: her state as a light and a line. */
-  #relationship {
-    font: 500 var(--t-m) / 1.3 var(--font-round);
-    color: var(--ink);
-  }
 
   /* Connections (MCP) */
   .mcp-list {
@@ -257,7 +256,8 @@
     gap: 5px;
     color: var(--ink-2);
   }
-  #mcp-form {
+  #mcp-form,
+  .connect-form {
     display: grid;
     gap: 8px;
     padding: 10px 0 12px;
@@ -272,28 +272,38 @@
     min-height: 54px;
   }
 
-  /* Lists of things that happened: monospace, newest first. */
-  .log-list,
-  #policy-log {
-    width: 100%;
-    max-height: 190px;
-    overflow-y: auto;
-    font: 11.5px/1.6 var(--mono);
-    color: var(--ink-2);
-    -webkit-user-select: text;
-    user-select: text;
-  }
-  .log-list div,
-  #policy-log div {
-    padding: 3px 0;
-    border-top: 1px solid var(--hairline);
-  }
-  .log-list div.silent {
-    color: var(--ink-3);
-  }
-  #halted-state.stopped {
+  #halted-state {
     color: var(--coral);
     font-weight: 600;
+  }
+
+  /* "Add a connection": one button, and the kinds of connection as a small menu under it. */
+  .add-wrap {
+    position: relative;
+    padding: 4px 0 6px;
+  }
+  .add-menu {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% - 2px);
+    left: 0;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    padding: 5px;
+    border-radius: var(--r-s);
+  }
+  .add-menu button {
+    border: 0;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font: var(--t-m) / 1.2 var(--font);
+    text-align: left;
+    color: var(--ink);
+    background: transparent;
+  }
+  .add-menu button:hover {
+    background: var(--track);
   }
 
   details.more {
@@ -495,102 +505,18 @@
     <div class="orb"></div>
     <div><b>Navi</b><span id="relationship-short"></span></div>
   </div>
-  <button data-go="her" aria-selected="true"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z"/></svg>Her</button>
-  <button data-go="brain" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2"/></svg>Brain</button>
-  <button data-go="voice" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>Keys &amp; voice</button>
-  <button data-go="noticing" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>Noticing</button>
-  <button data-go="skills" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5v3M10 1.5v3M4 4.5h8v3a4 4 0 0 1-8 0zM8 11.5v3"/></svg>Skills</button>
+  <button data-go="navi" aria-selected="true"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z"/></svg>Navi</button>
+  <button data-go="interact" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>Interact</button>
+  <button data-go="actions" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5v3M10 1.5v3M4 4.5h8v3a4 4 0 0 1-8 0zM8 11.5v3"/></svg>Actions</button>
   <button data-go="memory" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2h9v12.5L8 11.5l-4.5 3z"/></svg>Memory</button>
   <div class="spacer"></div>
   <button data-go="diagnostics" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>Diagnostics<span class="badge" id="diagnostics-badge" hidden></span></button>
 </nav>
 
 <main>
-  <!-- ======================================================================== Her -->
-  <div class="page" data-page="her">
-    <h1>Her</h1>
-    <p class="lede">Who she is to you. Her mood is real, and changes how helpful she feels like being — never what is true.</p>
-
-    <div class="group glass">
-      <div class="field">
-        <span class="label">Relationship</span>
-        <div class="row">
-          <span id="relationship">…</span>
-          <button class="btn small danger" id="reset-emotion" type="button" data-armed="false">Start over</button>
-        </div>
-        <p class="note">Starting over resets her mood and the Love Meter, and keeps everything else.</p>
-      </div>
-      <div class="field stacked">
-        <label for="personality">Personality</label>
-        <textarea id="personality" data-setting="personality"></textarea>
-        <p class="note">How she speaks. It cannot change what she reports as true.</p>
-      </div>
-      <div class="field stacked">
-        <label for="systemPrompt">Standing instructions</label>
-        <textarea id="systemPrompt" data-setting="systemPrompt"></textarea>
-        <p class="note">Preferences she follows, never overrides of her rules.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ======================================================================== Brain -->
-  <div class="page" data-page="brain" hidden>
-    <h1>Brain</h1>
-    <p class="lede">Where she thinks, with what, and what leaves this computer.</p>
-
-    <section id="abilities-section" hidden>
-      <div class="group-title">What she can’t do right now</div>
-      <div class="group glass"><ul class="note" id="abilities-list" style="margin: 10px 0"></ul></div>
-    </section>
-
-    <section id="brain-section">
-      <div class="group-title" id="brain-question"></div>
-      <div class="group glass">
-        <div class="field">
-          <span class="label">She lives</span>
-          <div>
-            <div class="segmented" id="brain-home">
-              <button type="button" data-home="here" aria-pressed="true"></button>
-              <button type="button" data-home="elsewhere" aria-pressed="false"></button>
-            </div>
-          </div>
-          <p class="note" id="brain-home-note"></p>
-        </div>
-        <div id="brain-elsewhere" hidden>
-          <div class="field">
-            <label for="coreUrl">Address</label>
-            <input type="text" id="coreUrl" data-setting="coreUrl" spellcheck="false" placeholder="ws://" />
-            <p class="note">Takes effect the next time she starts.</p>
-          </div>
-          <div class="field">
-            <label for="coreToken">Token</label>
-            <div class="row">
-              <input type="password" id="coreToken" spellcheck="false" />
-              <button class="btn small" id="clear-core-token" type="button">Clear</button>
-            </div>
-            <p class="note" id="core-token-note"></p>
-          </div>
-        </div>
-        <div class="field">
-          <span class="label">Speed</span>
-          <div><button class="btn small" id="brain-check" type="button">Check her home</button></div>
-          <p class="note" id="brain-check-note"></p>
-        </div>
-        <p class="note" id="brain-moving" style="padding: 0 0 12px"></p>
-      </div>
-    </section>
-
-    <section id="mind-section" hidden>
-      <div class="group-title">Her mind</div>
-      <div class="group glass">
-        <div class="field">
-          <p class="note" id="mind-offer" style="margin: 0"></p>
-          <div class="mind-bar" id="mind-bar" hidden><span id="mind-fill"></span></div>
-          <p class="note" id="mind-note"></p>
-          <div><button class="btn small primary" id="mind-go" type="button"></button></div>
-        </div>
-      </div>
-    </section>
+  <!-- ======================================================================== Navi -->
+  <div class="page" data-page="navi">
+    <h1>Navi</h1>
 
     <section id="model-section">
       <div class="group-title">Model</div>
@@ -611,7 +537,7 @@
             <span class="label">Runs</span>
             <div>
               <div class="segmented" id="provider">
-                <button data-mode="local" aria-pressed="true">On this Mac</button>
+                <button data-mode="local" aria-pressed="true">On this computer</button>
                 <button data-mode="cloud" aria-pressed="false">In the cloud</button>
               </div>
             </div>
@@ -642,153 +568,99 @@
       </div>
     </section>
 
-    <section id="keeps-section">
-      <div class="group-title">What she keeps, and where it goes</div>
+    <section id="brain-section">
+      <div class="group-title">Her mind</div>
       <div class="group glass">
-        <div id="keeps-new" class="field" hidden>
-          <p class="note" style="color: var(--coral)" id="keeps-new-note">This changed where what she keeps goes.</p>
-          <div><button class="btn small" id="keeps-seen" type="button">Got it</button></div>
+        <div class="field">
+          <span class="label">She lives</span>
+          <div>
+            <div class="segmented" id="brain-home">
+              <button type="button" data-home="here" aria-pressed="true"></button>
+              <button type="button" data-home="elsewhere" aria-pressed="false"></button>
+            </div>
+          </div>
+          <p class="note" id="brain-home-note"></p>
         </div>
-        <ul class="note" id="keeps-list"></ul>
-        <p class="note" id="keeps-nothing"></p>
-        <div class="actions">
-          <button class="btn small" id="keeps-memory" type="button">See what she remembers</button>
-          <button class="btn small" id="open-onboarding" type="button">Setup &amp; permissions…</button>
+        <div id="brain-elsewhere" hidden>
+          <div class="field">
+            <label for="coreUrl">Address</label>
+            <input type="text" id="coreUrl" data-setting="coreUrl" spellcheck="false" placeholder="ws://" />
+            <p class="note">Takes effect the next time she starts.</p>
+          </div>
+          <div class="field">
+            <label for="coreToken">Token</label>
+            <div class="row">
+              <input type="password" id="coreToken" spellcheck="false" />
+              <button class="btn small" id="clear-core-token" type="button">Clear</button>
+            </div>
+            <p class="note" id="core-token-note"></p>
+          </div>
+          <p class="note" id="brain-moving" style="padding: 0 0 12px"></p>
+        </div>
+        <div class="field stacked" id="mind-section" hidden>
+          <p class="note" id="mind-offer" style="margin: 0"></p>
+          <div class="mind-bar" id="mind-bar" hidden><span id="mind-fill"></span></div>
+          <p class="note" id="mind-note"></p>
+          <div><button class="btn small primary" id="mind-go" type="button"></button></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ======================================================================== Keys & voice -->
-  <div class="page" data-page="voice" id="voice-section" hidden>
-    <h1>Keys &amp; voice</h1>
-    <p class="lede">How you call her, how you stop her, and whether you talk out loud.</p>
+  <!-- ======================================================================== Interact -->
+  <div class="page" data-page="interact" hidden>
+    <h1>Interact</h1>
 
     <div class="group-title">Keys</div>
     <div class="group glass">
       <div class="field">
         <label for="hotkey">Summon</label>
         <input type="text" id="hotkey" data-setting="hotkey" spellcheck="false" />
-        <p class="note">Opens the whisper box. Clicking her does too.</p>
       </div>
       <div class="field">
         <label for="killHotkey">Stop</label>
         <input type="text" id="killHotkey" data-setting="killHotkey" spellcheck="false" />
-        <p class="note">Halts everything at once — reply, voice and actions — and stays stopped across a restart.</p>
       </div>
-      <div class="field">
+      <div class="field" id="talk-field" hidden>
         <label for="voiceHotkey">Talk</label>
         <input type="text" id="voiceHotkey" data-setting="voiceHotkey" spellcheck="false" />
-        <p class="note">Press to start listening, press again to stop.</p>
       </div>
     </div>
 
-    <div class="group-title">Voice</div>
+    <div class="group-title">Senses</div>
     <div class="group glass">
       <div class="field">
-        <label for="voiceOutput">She speaks aloud</label>
-        <div><input type="checkbox" class="switch" id="voiceOutput" data-setting="voiceOutput" /></div>
+        <label for="voice-on">Voice</label>
+        <div><input type="checkbox" class="switch" id="voice-on" /></div>
+        <p class="note" id="voice-note"></p>
       </div>
       <div class="field">
-        <label for="voiceName">Her voice</label>
-        <input type="text" id="voiceName" data-setting="voiceName" spellcheck="false" />
-      </div>
-      <div class="field">
-        <label for="voiceSpeed">Pace</label>
-        <div><input type="number" id="voiceSpeed" data-setting="voiceSpeed" min="0.5" max="2" step="0.1" /></div>
-      </div>
-      <div class="field">
-        <label for="voiceInput">You speak to her</label>
-        <div><input type="checkbox" class="switch" id="voiceInput" data-setting="voiceInput" /></div>
-        <p class="note">Uses the Talk key. Hearing and speaking both run offline.</p>
-      </div>
-      <div class="field">
-        <label for="speechModel">Hearing model</label>
-        <input type="text" id="speechModel" data-setting="speechModel" spellcheck="false" />
+        <label for="seeScreen">See the screen</label>
+        <div><input type="checkbox" class="switch" id="seeScreen" /></div>
       </div>
     </div>
   </div>
 
-  <!-- ======================================================================== Noticing -->
-  <div class="page" data-page="noticing" hidden>
-    <h1>Noticing</h1>
-    <p class="lede" id="ambient-capture-statement"></p>
+  <!-- ======================================================================== Actions -->
+  <div class="page" data-page="actions" hidden>
+    <h1>Actions</h1>
 
-    <div class="group glass">
+    <div class="group glass" id="halted-group" hidden>
       <div class="field">
-        <label for="noticeActivity">Notice what I’m doing</label>
-        <div><input type="checkbox" class="switch" id="noticeActivity" data-setting="noticeActivity" /></div>
-        <p class="note">Which app has your attention. Off unless you turn it on.</p>
-      </div>
-      <div class="field">
-        <span class="label">Calendar</span>
-        <div class="row">
-          <span id="calendar-status">…</span>
-          <button class="btn small" id="calendar-connect" type="button">Connect</button>
-          <button class="btn small" id="calendar-disconnect" type="button" hidden>Disconnect</button>
-        </div>
-        <p class="note" id="calendar-note"></p>
-      </div>
-      <div class="field">
-        <span class="label">Quiet hours</span>
-        <div class="row">
-          <input type="time" id="quietHoursStart" />
-          <span class="note">to</span>
-          <input type="time" id="quietHoursEnd" />
-        </div>
-        <p class="note">Nothing breaks these, not even something she thinks is urgent. Same times means none.</p>
-      </div>
-      <div class="field">
-        <label for="ambientPaused">Pause all of it</label>
-        <div><input type="checkbox" class="switch" id="ambientPaused" data-setting="ambientPaused" /></div>
+        <span class="label" id="halted-state"></span>
+        <div><button class="btn small primary" id="resume" type="button">Start her again</button></div>
       </div>
     </div>
 
-    <div class="group-title">Muted</div>
-    <div class="group glass">
-      <div class="field stacked">
-        <div id="outcome-muted-list"></div>
-        <div class="row" style="padding-top: 6px">
-          <input type="text" id="outcome-mute-add" placeholder="An app, e.g. League of Legends" />
-          <button class="btn small" id="outcome-mute-add-button" type="button">Mute</button>
-        </div>
-        <p class="note">“Stop bringing this up” on one of her remarks adds to this list.</p>
-      </div>
-    </div>
-
-    <div class="group glass">
-      <details class="more" style="border-top: 0">
-        <summary>What she has noticed</summary>
-        <p class="note" id="ambient-status-note"></p>
-        <div class="field">
-          <span class="label">Calendar</span>
-          <p class="note" id="ambient-calendar-snapshot" style="grid-column: 2"></p>
-        </div>
-        <div class="field stacked">
-          <span class="label">Recent activity</span>
-          <div id="ambient-activity" class="log-list"></div>
-        </div>
-        <div class="field stacked">
-          <span class="label">Recent judgements</span>
-          <div id="ambient-judgements" class="log-list"></div>
-        </div>
-        <div class="actions">
-          <button class="btn small" id="refresh-ambient" type="button">Refresh</button>
-          <button class="btn small danger" id="ambient-delete" type="button" data-armed="false">Delete all of it</button>
-        </div>
-      </details>
-    </div>
-  </div>
-
-  <!-- ======================================================================== Skills -->
-  <div class="page" data-page="skills" hidden>
-    <h1>Skills</h1>
-    <p class="lede">What she can reach beyond your screen, and what she may touch on it.</p>
-
-    <div class="group-title">Connections</div>
     <div class="group glass" id="mcp-field">
       <div class="field stacked">
         <div class="mcp-list" id="mcp-list"></div>
+        <p class="note" id="connections-empty" style="padding: 4px 0; justify-content: flex-start">No connections yet.</p>
+        <div id="apps-form" class="connect-form" hidden>
+          <label for="allowedApps">Apps she may use</label>
+          <input type="text" id="allowedApps" data-setting="allowedApps" spellcheck="false" placeholder="com.example.notes, com.apple.mail" />
+          <div class="row"><button class="btn small primary" id="apps-done" type="button">Done</button></div>
+        </div>
         <div id="mcp-form" hidden>
           <input type="text" id="mcp-name" placeholder="Name (letters, digits, dashes)" spellcheck="false" />
           <select id="mcp-transport" aria-label="Transport">
@@ -806,37 +678,21 @@
             <button class="btn small" id="mcp-cancel" type="button">Cancel</button>
           </div>
         </div>
-        <div class="row"><button class="btn small" id="mcp-add" type="button">Add a connection</button></div>
-        <p class="note">Reading is free. Anything that sends, posts, deletes or writes asks you first, every time.</p>
-      </div>
-    </div>
-
-    <div class="group-title">Acting on your Mac</div>
-    <div class="group glass">
-      <div class="field">
-        <label for="allowedApps">Apps she may use</label>
-        <input type="text" id="allowedApps" data-setting="allowedApps" spellcheck="false" placeholder="com.example.notes, com.apple.mail" />
-        <p class="note">Bundle ids, comma-separated. Empty means none. Terminals, keychains, password managers, System Settings and Finder are always refused.</p>
-      </div>
-      <div class="field">
-        <span class="label">Status</span>
-        <div class="row">
-          <span id="halted-state">…</span>
-          <button class="btn small primary" id="resume" type="button" hidden>Start her again</button>
+        <div class="add-wrap">
+          <button class="btn small" id="mcp-add" type="button" aria-haspopup="menu" aria-expanded="false">Add a connection</button>
+          <div class="add-menu glass" id="add-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-add="calendar">Google Calendar</button>
+            <button type="button" role="menuitem" data-add="apps">Apps on this computer</button>
+            <button type="button" role="menuitem" data-add="custom">Custom connector…</button>
+          </div>
         </div>
       </div>
-      <details class="more">
-        <summary>What she has tried</summary>
-        <div id="policy-log"></div>
-        <div class="actions"><button class="btn small" id="refresh-log" type="button">Refresh</button></div>
-      </details>
     </div>
   </div>
 
   <!-- ======================================================================== Memory -->
   <div class="page" data-page="memory" id="panel-memory" hidden>
     <h1>Memory</h1>
-    <p class="lede">Everything she remembers, kept on this computer. Anything here, you can remove.</p>
     <div class="group glass">
       <div class="field stacked">
         <label for="memory-add">Tell her something</label>

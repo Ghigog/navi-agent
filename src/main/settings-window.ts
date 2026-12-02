@@ -22,7 +22,7 @@ export const SETTINGS_SIZE = { width: 640, height: 720 };
 export const SETTINGS_MIN = { width: 520, height: 420 };
 
 export interface SettingsWindow {
-  /** Opens it, on `page` when one is named (the sidebar's names: 'brain', 'her', …). */
+  /** Opens it, on `page` when one is named (the sidebar's names: 'navi', 'interact', …). */
   show(page?: string): void;
   hide(): void;
   isOpen(): boolean;

@@ -380,12 +380,14 @@ app.whenReady().then(() => {
     });
     return mindKnown;
   };
-  const openMind = (): void => settings?.show('brain');
+  const openMind = (): void => settings?.show('navi');
 
   /** Ollama and her model, fetched on the person's yes in Settings (`main/mind-setup.ts`). */
   const mindSetup = createMindSetup({
     baseUrl: () => load().ollamaBaseUrl,
     model: () => String(load().ollamaModel),
+    local: () => brainHome(load().coreUrl) === 'here' && load().provider === 'ollama',
+    voiceWanted: () => load().voiceOutput || load().voiceInput,
     progress: (p) => {
       if (p.step === 'done') mindKnown = true;
       settings?.send('mind:progress', p);
@@ -397,7 +399,7 @@ app.whenReady().then(() => {
     const plan = setupPlan(facts);
     const model = String(s.ollamaModel);
     return {
-      here: brainHome(s.coreUrl) === 'here' && s.provider === 'ollama',
+      here: facts.local === true,
       plan,
       offer: setupOffer(plan, model, facts.platform),
       action: setupAction(plan, facts.platform),
@@ -682,6 +684,12 @@ app.whenReady().then(() => {
     onboarding?.hide();
   });
 
+  // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
+  ipcMain.handle('settings:request', (_e, kind: unknown) => {
+    if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
+    return request(kind, helper?.requestTrust);
+  });
+
   ipcMain.on('settings:open', () => settings?.show());
   ipcMain.on('settings:close', () => settings?.hide());
 
@@ -726,6 +734,8 @@ app.whenReady().then(() => {
     sendPresenceSettings(next);
     sendModelSettings(next);
     void sendAbilityState();
+    // "See the screen" adds or withholds her screen tools; core is told at once, not next connect.
+    link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -956,7 +966,7 @@ app.whenReady().then(() => {
       ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
       { capability: 'setup', tool: permissionTool },
     ],
-    enabled: () => ['screen', 'pointing', 'ui', 'setup'],
+    enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup'] : ['pointing', 'ui', 'setup']),
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),

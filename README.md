@@ -78,22 +78,29 @@ work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the 
 live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Promising to look after her closes the window.
 
 Until her mind is connected (`mindReady` in `src/shared/onboarding.ts`), the summon key and a
-click on her open Settings at Brain instead of the chat. Choosing to run her on this computer
-offers to fetch what is missing, Ollama and her model, on one press (`src/main/mind-setup.ts`;
+click on her open Settings at Navi instead of the chat. Choosing to run her on this computer
+offers to fetch what is missing, Ollama and her model (and her voice and hearing, when voice is
+on), on one press (`src/main/mind-setup.ts`;
 macOS installs the app into Applications, elsewhere the Ollama site opens). Once connected, the
 key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
 her abilities section tells her what she lacks, and `ask_permission` (a desktop tool,
-`src/agent/permission.ts`) shows macOS's prompt once you agree. The old setup guide, with its live
-permission checklist, still opens from Settings.
+`src/agent/permission.ts`) shows macOS's prompt once you agree.
+
+Settings has four pages. **Navi**: the model, then where her mind lives. **Interact**: the keys,
+one Voice switch (speaking and hearing together; turning it on asks for the microphone) and
+"See the screen" (`seeScreen`; off withholds her screen tools, on asks for Screen Recording).
+**Actions**: her connections in one list, like Claude desktop's, with one "Add a connection"
+menu for the calendar, apps on this computer and custom MCP connectors. **Memory**. Her voice
+and hearing models are ours, not a setting: they download into `userData/voice` and are found
+there before `bin/`.
 
 The local default is `gemma4:e2b` (NAV-153), which sees, calls tools and is the fastest model
 that passed the harness; onboarding checks the Ollama version it was measured on (0.40.2) and
 says so when yours is older. Pull it with `ollama pull gemma4:e2b`. A stored `llama3.2:3b` is
-left alone and Settings suggests the new default beside it. A **speed check** times the brain's
-home and says in plain words when it is too slow to think locally (below 10 tokens a second):
-the same check runs headless as `npm run core -- --check`. When the brain is somewhere else,
-Settings shows its model read-only; the model is changed where she lives. The same screen says
-what she remembers and each way it can leave the computer, from the real configuration.
+left alone and Settings suggests the new default beside it. A **speed check**,
+`npm run core -- --check`, times the brain's home and says in plain words when it is too slow to
+think locally (below 10 tokens a second). When the brain is somewhere else, Settings shows its
+model read-only; the model is changed where she lives.
 
 Settings that matter for speed: `ollamaContext` (8192) and `ollamaKeepAlive` (`30m`), forwarded
 to core. She is warmed on launch and on wake, so the first message of the day is not the slow

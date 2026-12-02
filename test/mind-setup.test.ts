@@ -52,3 +52,26 @@ describe('getting her mind onto this computer', () => {
     expect(pullProgress('not json')).toBeNull();
   });
 });
+
+describe('her voice, fetched with her mind', () => {
+  const ready = { platform: 'darwin', appInstalled: true, reachable: true, hasModel: true };
+
+  it('adds the voice step only when voice is on and its files are missing', () => {
+    expect(setupPlan({ ...ready, voiceMissing: true })).toEqual(['voice']);
+    expect(setupPlan({ ...ready, voiceMissing: false })).toEqual([]);
+  });
+
+  it('asks only for her voice when her mind is elsewhere', () => {
+    const elsewhere = { platform: 'darwin', appInstalled: false, reachable: false, hasModel: false, local: false };
+    expect(setupPlan(elsewhere)).toEqual([]);
+    expect(setupPlan({ ...elsewhere, voiceMissing: true })).toEqual(['voice']);
+  });
+
+  it('names the voice in the offer and the button', () => {
+    expect(setupOffer(['voice'], 'gemma3:4b', 'darwin')).toMatch(/voice and hearing/);
+    expect(setupAction(['voice'], 'darwin')).toBe('Download her voice');
+    expect(setupOffer(['model', 'voice'], 'gemma3:4b', 'darwin')).toContain('gemma3:4b, and her voice');
+    expect(setupAction(['model', 'voice'], 'darwin')).toBe('Download her model and voice');
+    expect(setupAction(['app', 'start', 'model', 'voice'], 'darwin')).toBe('Download Ollama, her model and voice');
+  });
+});

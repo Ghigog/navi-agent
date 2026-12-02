@@ -33,18 +33,29 @@ export function binDir(): string {
   return candidates.find((dir) => dir !== 'bin' && existsSync(dir)) ?? candidates[1]!;
 }
 
+/** Where her voice and hearing are downloaded to (`main/mind-setup.ts`), laid out as `bin/` is. */
+export function voiceHome(): string {
+  return join(app.getPath('userData'), 'voice');
+}
+
+/** A voice or hearing file, downloaded or bundled, wherever it is; null when neither has it. */
+export function voiceFile(relative: string): string | null {
+  return [join(voiceHome(), relative), join(binDir(), relative)].find((p) => existsSync(p)) ?? null;
+}
+
 export function speakerPaths(voiceName: string): SpeakerPaths {
   const dir = binDir();
+  const voice = `voices/${voiceName}.onnx`;
   return {
     piper: join(dir, 'piper'),
-    voice: join(dir, 'voices', `${voiceName}.onnx`),
+    voice: voiceFile(voice) ?? join(dir, voice),
     scratch: (name) => join(tmpdir(), name),
   };
 }
 
 export function whisperPaths(modelFile: string): { whisper: string; model: string } {
   const dir = binDir();
-  return { whisper: join(dir, 'whisper-cli'), model: join(dir, modelFile) };
+  return { whisper: join(dir, 'whisper-cli'), model: voiceFile(modelFile) ?? join(dir, modelFile) };
 }
 
 /**

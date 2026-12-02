@@ -10,10 +10,12 @@
 import { app, net, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, setupPlan, type SetupFacts, type SetupProgress, type SetupStep } from '../shared/mind-setup.js';
+import { dirname } from 'node:path';
+import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, setupPlan, VOICE_FILES, type SetupFacts, type SetupProgress, type SetupStep } from '../shared/mind-setup.js';
+import { voiceFile, voiceHome } from './exec.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
 
@@ -22,6 +24,10 @@ const APP_DIRS = ['/Applications', join(homedir(), 'Applications')];
 export interface MindSetupDeps {
   baseUrl(): string;
   model(): string;
+  /** Her mind runs on this computer, so Ollama and her model are needed here. */
+  local(): boolean;
+  /** Voice is on, so her voice and hearing files are needed. */
+  voiceWanted(): boolean;
   progress(p: SetupProgress): void;
 }
 
@@ -41,26 +47,29 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
   let busy = false;
 
   const facts = async (): Promise<SetupFacts> => {
-    const reachable = await ollamaReachable(deps.baseUrl());
+    const local = deps.local();
+    const reachable = local && (await ollamaReachable(deps.baseUrl()));
     return {
       platform: process.platform,
       appInstalled: process.platform === 'darwin' ? installedApp() !== null : reachable,
       reachable,
       hasModel: reachable && hasOllamaModel(await ollamaModels(deps.baseUrl()), deps.model()),
+      local,
+      voiceMissing: deps.voiceWanted() && VOICE_FILES.some((f) => voiceFile(f.file) === null),
     };
   };
 
   const say = (step: SetupProgress['step'], fraction: number | null, message: string): void =>
     deps.progress({ step, fraction, message });
 
-  /** Downloads the zip with progress, and unpacks it into the first Applications folder that takes it. */
-  async function installApp(): Promise<void> {
-    const zip = join(app.getPath('temp'), 'Ollama-darwin.zip');
-    say('app', 0, 'Downloading Ollama…');
-    const response = await net.fetch(OLLAMA_APP_URL);
+  /** Streams a URL to a file, reporting each chunk as a fraction of the whole when it is known. */
+  async function download(url: string, to: string, onProgress: (fraction: number | null) => void): Promise<void> {
+    const response = await net.fetch(url);
     if (!response.ok || !response.body) throw new Error(`the download failed (${response.status})`);
     const total = Number(response.headers.get('content-length') ?? 0);
-    const file = createWriteStream(zip);
+    await mkdir(dirname(to), { recursive: true });
+    const partial = `${to}.part`;
+    const file = createWriteStream(partial);
     let got = 0;
     const reader = response.body.getReader();
     for (;;) {
@@ -68,9 +77,18 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
       if (done) break;
       got += value.byteLength;
       if (!file.write(value)) await new Promise<void>((r) => file.once('drain', () => r()));
-      say('app', total > 0 ? got / total : null, 'Downloading Ollama…');
+      onProgress(total > 0 ? got / total : null);
     }
     await new Promise<void>((r, f) => file.end((err?: Error | null) => (err ? f(err) : r())));
+    // Renamed only once whole, so a cut-off download is never mistaken for her voice.
+    await rename(partial, to);
+  }
+
+  /** Downloads the zip with progress, and unpacks it into the first Applications folder that takes it. */
+  async function installApp(): Promise<void> {
+    const zip = join(app.getPath('temp'), 'Ollama-darwin.zip');
+    say('app', 0, 'Downloading Ollama…');
+    await download(OLLAMA_APP_URL, zip, (f) => say('app', f, 'Downloading Ollama…'));
     say('app', null, 'Installing Ollama…');
     let lastError: unknown = null;
     for (const dir of APP_DIRS) {
@@ -128,6 +146,17 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
     if (!finished && !hasOllamaModel(await ollamaModels(deps.baseUrl()), model)) throw new Error(`${model} did not finish downloading`);
   }
 
+  /** Her voice and hearing, into her own folder, one file after another as one bar. */
+  async function fetchVoice(): Promise<void> {
+    const missing = VOICE_FILES.filter((f) => voiceFile(f.file) === null);
+    say('voice', 0, 'Downloading her voice…');
+    for (const [i, f] of missing.entries()) {
+      await download(f.url, join(voiceHome(), f.file), (fraction) =>
+        say('voice', (i + (fraction ?? 0)) / missing.length, 'Downloading her voice…'),
+      );
+    }
+  }
+
   return {
     facts,
     running: () => busy,
@@ -145,7 +174,8 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
         if (plan.includes('app')) await installApp();
         if (plan.includes('start')) await start();
         if (plan.includes('model')) await pull();
-        say('done', 1, 'Her mind is connected.');
+        if (plan.includes('voice')) await fetchVoice();
+        say('done', 1, 'Ready.');
         return true;
       } catch (err) {
         say('failed', null, `${err instanceof Error ? err.message : String(err)}.`.replace(/\.\.$/, '.'));
