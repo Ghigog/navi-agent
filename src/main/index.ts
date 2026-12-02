@@ -564,7 +564,7 @@ app.whenReady().then(() => {
    * and a permission state read a second apart.
    */
   const onboardingState = async (): Promise<
-    OnboardingState & { ollamaModels: string[]; ollamaVersion: string | null; hasApiKey: Record<string, boolean> }
+    OnboardingState & { ollamaModels: string[]; ollamaVersion: string | null; hasApiKey: Record<string, boolean>; hotkey: string }
   > => {
     const s = load();
     const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
@@ -575,6 +575,7 @@ app.whenReady().then(() => {
       ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],
       ollamaVersion: reachable ? await ollamaVersion(s.ollamaBaseUrl) : null,
       hasApiKey: Object.fromEntries(PROVIDERS.map((p) => [p.id, hasApiKey(s, p.id)])),
+      hotkey: s.hotkey,
     };
   };
 

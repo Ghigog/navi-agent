@@ -4,9 +4,13 @@
 <link rel="stylesheet" href="./glass.css" />
 <style>
   /*
-   * First run, in four short steps rather than one long form: hello, where she thinks, what she
-   * may see, and the one thing about her. Each step is one glass card with one question on it.
-   * Every step can be skipped forward; the last one says plainly what is still missing.
+   * First run, as a conversation. She introduces herself the way she talks everywhere else: her
+   * light, her words condensing in a glass bubble, one thing at a time. Your answers are glass
+   * choices under her words; picking one sends it up as smoke and she answers.
+   *
+   * Four sections (hello, where she thinks, what she may see, ready), each a few beats. Every
+   * setting control the old form had is still here, on the beat that needs it, and nothing is
+   * required to move on: the last beat says plainly what is still missing.
    */
   html,
   body {
@@ -20,11 +24,24 @@
   body {
     display: flex;
     flex-direction: column;
-    background: rgba(246, 246, 249, 0.82);
+    background: rgba(246, 246, 249, 0.62);
+    overflow: hidden;
   }
   @media (prefers-color-scheme: dark) {
     body {
-      background: rgba(28, 28, 30, 0.82);
+      background: rgba(28, 28, 30, 0.6);
+    }
+  }
+  :root {
+    --say-fill: rgba(255, 255, 255, 0.62);
+    --say-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 0.5px rgba(255, 255, 255, 0.45);
+    --say-lift: 0 14px 34px -18px rgba(0, 0, 0, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --say-fill: rgba(255, 255, 255, 0.08);
+      --say-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+      --say-lift: 0 14px 34px -18px rgba(0, 0, 0, 0.5);
     }
   }
 
@@ -41,26 +58,33 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 38px 40px 24px;
+    scrollbar-width: none;
+    padding: 52px 40px 8px;
     display: flex;
     flex-direction: column;
     align-items: center;
   }
+  main > * {
+    flex-shrink: 0;
+  }
+  main::-webkit-scrollbar {
+    display: none;
+  }
 
-  /* Her, as a glowing orb: the same light the fairy is drawn in. */
+  /* Her, as she is on screen: a soft light that brightens when you give her something. */
   .orb {
-    width: 72px;
-    height: 72px;
-    margin: 6px auto 14px;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    margin: 0 0 20px;
     border-radius: 50%;
     background: radial-gradient(circle at 50% 45%, #ffffff 0%, #d9f1ff 22%, #7cc8ff 55%, rgba(41, 151, 255, 0) 72%);
-    filter: drop-shadow(0 0 18px rgba(41, 151, 255, 0.45));
+    filter: drop-shadow(0 0 18px rgba(41, 151, 255, 0.5));
     animation: float 4s ease-in-out infinite;
+    transition: filter var(--slow) var(--ease);
   }
-  .orb.small {
-    width: 40px;
-    height: 40px;
-    margin-bottom: 10px;
+  .orb.glow {
+    filter: drop-shadow(0 0 30px rgba(41, 151, 255, 0.9));
   }
   @keyframes float {
     50% {
@@ -68,350 +92,427 @@
     }
   }
 
-  .step {
+  /* The material on this window: the same glass as her bubble in the chat. */
+  .air {
+    background: var(--say-fill);
+    box-shadow: var(--say-rim), var(--say-lift);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  #say {
+    max-width: 460px;
+    min-height: 50px;
+    box-sizing: border-box;
+    padding: 13px 20px 14px;
+    border-radius: 22px;
+    font: 450 17px / 1.45 var(--font-round);
+    letter-spacing: -0.015em;
+    text-align: center;
+    text-wrap: pretty;
+    transition:
+      opacity 500ms var(--ease),
+      filter 500ms var(--ease),
+      transform 500ms var(--ease);
+  }
+  #say.gone {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-6px);
+  }
+  #say .w {
+    white-space: nowrap;
+  }
+  #say .g {
+    display: inline-block;
+    animation: condense 720ms var(--ease) both;
+  }
+
+  /* What you can answer, under her words. One beat's worth shows at a time. */
+  #panel {
     width: 100%;
-    max-width: 520px;
-    animation: arrive var(--base) var(--ease);
+    max-width: 460px;
+    margin-top: 20px;
+  }
+  .beat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .beat > * {
+    animation: arrive 600ms var(--ease) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
   }
   @keyframes arrive {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(8px);
+      filter: blur(3px);
     }
   }
-  .step > h1 {
-    margin: 0 0 6px;
-    text-align: center;
-    font: 600 var(--t-xxl) / 1.15 var(--font-round);
-    letter-spacing: -0.025em;
-  }
-  .step > .lede {
-    margin: 0 auto 20px;
-    max-width: 430px;
-    text-align: center;
-    font-size: var(--t-l);
-    color: var(--ink-2);
+  .beat.released > * {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-6px);
+    transition:
+      opacity 450ms,
+      filter 450ms,
+      transform 450ms var(--ease);
   }
 
-  .card {
-    border-radius: var(--r-l);
-    padding: 16px 18px;
-    margin-bottom: 14px;
+  .choice {
+    -webkit-app-region: no-drag;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 360px;
+    min-height: 44px;
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 18px;
+    font: 500 var(--t-l) / 1.3 var(--font);
+    color: var(--ink);
+    text-align: left;
+    cursor: default;
+    transition:
+      transform var(--fast) var(--ease),
+      opacity var(--fast);
   }
-  .card h2 {
-    margin: 0 0 4px;
-    font: 600 var(--t-l) / 1.3 var(--font-round);
+  .choice small {
+    display: block;
+    margin-top: 2px;
+    font: 400 var(--t-m) / 1.35 var(--font);
+    color: var(--ink-2);
+  }
+  .choice.solo {
+    width: auto;
+    padding: 11px 24px;
+    border-radius: var(--r-pill);
+    text-align: center;
+  }
+  .choice:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .choice:focus-visible {
+    outline: 2px solid var(--aqua);
+    outline-offset: 2px;
+  }
+  .choice.go {
+    color: #fff;
+    background: var(--gel-aqua);
+    box-shadow: 0 8px 20px -10px rgba(0, 113, 227, 0.7);
+  }
+  .choice:disabled {
+    opacity: 0.4;
+  }
+
+  /* A sheet of glass holding the details for the path you picked. */
+  .sheet {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 18px;
+    font-size: 14px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+  }
+  .row + .row {
+    border-top: 0.5px solid var(--hairline);
+  }
+  .row .t {
+    flex: 1;
+  }
+  .row b {
+    display: block;
+    font-weight: 600;
+  }
+  .why {
+    display: block;
+    font-size: var(--t-m);
+    line-height: 1.4;
+    color: var(--ink-2);
   }
   .note {
-    margin: 6px 0 0;
-    font-size: var(--t-s);
+    margin: 8px 2px 0;
+    font-size: var(--t-m);
     color: var(--ink-2);
   }
   .note:empty {
     display: none;
   }
-  ul.note {
-    padding-left: 18px;
+  .sheet input + input {
+    margin-top: 8px;
   }
-  .row {
+  .note .btn.quiet {
+    min-height: 0;
+    padding: 0 2px;
+    vertical-align: baseline;
+    font-size: inherit;
+  }
+  .sheet .segmented {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 12px;
+    margin-bottom: 10px;
   }
-  .row .note {
-    margin: 0;
-  }
-  .center {
-    display: flex;
-    justify-content: center;
-  }
-  input[type='text'],
-  input[type='password'] {
-    margin-top: 10px;
-  }
-
-  /* Two ways for her to think, side by side. */
-  .paths {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .path {
-    position: relative;
-    border-radius: var(--r-l);
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    transition: box-shadow var(--fast) var(--ease);
-  }
-  .path[aria-selected='true'] {
-    box-shadow:
-      var(--glass-shine),
-      0 0 0 2px var(--aqua),
-      var(--glass-shadow);
-  }
-  .path[aria-selected='true']::after {
-    content: '✓';
-    position: absolute;
-    top: 12px;
-    right: 14px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    font: 700 11px/20px var(--font);
-    text-align: center;
-    color: #fff;
-    background: var(--gel-aqua);
-  }
-  .path h3 {
-    margin: 0;
-    font: 600 var(--t-l) / 1.3 var(--font-round);
-  }
-  .path .grow {
+  .sheet .segmented button {
     flex: 1;
-  }
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    font-size: var(--t-xs);
-    color: var(--ink-2);
-  }
-  .segmented.wide {
-    display: flex;
-    margin-top: 10px;
-  }
-  .segmented.wide button {
-    flex: 1;
-  }
-  .segmented.small button {
-    padding: 4px 8px;
-    font-size: var(--t-s);
   }
   ol.steps {
-    margin: 8px 0 0;
+    margin: 6px 0 0;
     padding-left: 18px;
-    font-size: var(--t-s);
     color: var(--ink-2);
   }
   ol.steps li {
-    margin-bottom: 4px;
+    margin-bottom: 3px;
   }
-  @media (max-width: 560px) {
-    .paths {
-      grid-template-columns: 1fr;
+
+  /* A light per permission: empty until allowed, breathing while macOS asks, then lit. */
+  .lamp {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+    transition:
+      background var(--slow) var(--ease),
+      box-shadow var(--slow) var(--ease);
+  }
+  .lamp.on {
+    background: var(--leaf);
+    box-shadow:
+      0 0 0 4px rgba(40, 167, 69, 0.16),
+      0 0 12px rgba(40, 167, 69, 0.45);
+  }
+  .lamp.wait {
+    box-shadow: inset 0 0 0 1.5px var(--aqua);
+    animation: breathe 1.2s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.35;
     }
   }
+  .perm-action:disabled {
+    opacity: 1;
+    color: var(--leaf);
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
 
-  /* The permission checklist, live. */
-  .perm {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 0;
-    border-top: 1px solid var(--hairline);
-  }
-  .perm:first-child {
-    border-top: 0;
-  }
-  .perm .body {
-    flex: 1;
-  }
-  .perm .title {
-    font-weight: 600;
-  }
-  .perm .tag {
-    margin: 0 0 0 4px;
-    font-weight: 400;
-  }
-  .perm .why {
-    font-size: var(--t-s);
+  details.leaves {
+    margin-top: 10px;
+    animation: arrive 600ms var(--ease) 210ms both;
+    transition:
+      opacity 450ms,
+      filter 450ms;
+    width: 100%;
+    text-align: center;
+    font-size: var(--t-m);
     color: var(--ink-2);
   }
+  details.leaves.released {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  details.leaves summary {
+    -webkit-app-region: no-drag;
+    list-style: none;
+    padding: 6px;
+  }
+  details.leaves summary::-webkit-details-marker {
+    display: none;
+  }
+  details.leaves summary::after {
+    content: ' ›';
+  }
+  details.leaves[open] summary::after {
+    content: ' ⌄';
+  }
+  details.leaves ul {
+    max-width: 400px;
+    margin: 4px auto 0;
+    padding-left: 18px;
+    text-align: left;
+  }
+  details.leaves .row {
+    justify-content: center;
+  }
 
-  /* The one thing about her. */
-  .promise {
-    display: grid;
-    grid-template-columns: 28px 1fr;
-    gap: 10px;
-    align-items: start;
-    padding: 8px 0;
-  }
-  .promise .ico {
-    font-size: 18px;
-    line-height: 1.3;
+  #ready {
+    max-width: 380px;
+    margin: 0;
     text-align: center;
+    font-size: var(--t-m);
+    color: var(--ink-2);
   }
-  .promise b {
-    font-weight: 600;
+  #ready.blocked {
+    color: var(--amber);
   }
 
   footer {
     flex: none;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 12px;
-    padding: 14px 24px 18px;
+    padding: 12px 20px 16px;
+    min-height: 32px;
+  }
+  .quiet-link {
+    -webkit-app-region: no-drag;
+    justify-self: start;
+    border: 0;
+    background: transparent;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font: 500 var(--t-l) var(--font);
+    color: var(--ink-2);
+  }
+  .quiet-link:hover {
+    color: var(--ink);
+  }
+  .quiet-link:focus-visible {
+    outline: 2px solid var(--aqua);
+  }
+  #skip {
+    justify-self: end;
+  }
+  .quiet-link[hidden] {
+    display: block !important;
+    visibility: hidden;
   }
   .dots {
     display: flex;
     gap: 6px;
-    margin-right: auto;
   }
   .dots span {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
     background: var(--ink-3);
     transition: all var(--base) var(--ease);
   }
   .dots span.on {
-    width: 20px;
-    border-radius: var(--r-pill);
+    width: 18px;
     background: var(--gel-aqua);
   }
-  #ready {
-    flex: 1;
-    text-align: right;
-    font-size: var(--t-s);
-    color: var(--ink-2);
+
+  /* Your answer, going up as smoke where you clicked it. */
+  #smoke {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
   }
-  #ready.blocked {
-    color: var(--coral);
+  .cloud {
+    position: absolute;
+    white-space: pre;
+    font: 500 var(--t-l) / 1.3 var(--font);
+    color: var(--ink);
+  }
+  .cloud span {
+    display: inline-block;
+    white-space: pre;
+    animation: smoke 850ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
   }
 </style>
 
 <div class="titlebar"></div>
 
 <main>
-  <!-- ========================================================== 1. Hello -->
-  <section class="step" data-step="0">
-    <div class="orb"></div>
-    <h1>Hi. I’m Navi.</h1>
-    <p class="lede">
-      I live on your screen. Ask me about whatever’s near your cursor, tell me things to remember,
-      and I’ll keep an eye on what’s coming up.
-    </p>
-    <div class="card glass">
-      <div class="promise">
-        <span class="ico">💬</span>
-        <div><b>Press your summon key</b> and just type. What you say floats away; what I say
-          stays only long enough to read. If you miss it, ask me again.</div>
-      </div>
-      <div class="promise">
-        <span class="ico">💛</span>
-        <div><b>I have moods.</b> Be kind and I’ll go out of my way for you. Be mean and I’ll be
-          short with you. Either way I won’t make things up.</div>
-      </div>
+  <div class="orb" id="orb"></div>
+  <div class="air" id="say" aria-live="polite"></div>
+
+  <div id="panel">
+    <!-- ======================================================== Hello -->
+    <div class="beat" data-beat="hi" data-section="0" hidden>
+      <button class="choice air solo" type="button" data-to="log">Nice to meet you</button>
     </div>
-    <p class="note" style="text-align: center">Setup takes about a minute.</p>
-  </section>
+    <div class="beat" data-beat="log" data-section="0" hidden>
+      <button class="choice air solo" type="button" data-to="mood">Got it</button>
+    </div>
+    <div class="beat" data-beat="mood" data-section="0" hidden>
+      <button class="choice air solo" type="button" data-to="brain">Deal</button>
+    </div>
 
-  <!-- ========================================================== 2. Where she thinks -->
-  <section class="step" data-step="1" hidden>
-    <div class="orb small"></div>
-    <h1>Where do I think?</h1>
-    <p class="lede">Everything I do runs through a language model. Pick where it lives.</p>
+    <!-- ======================================================== Where she thinks -->
+    <div class="beat" data-beat="brain" data-section="1" hidden>
+      <button class="choice air" type="button" data-to="mac">Here, on this computer<small>Free and private. Nothing leaves.</small></button>
+      <button class="choice air" type="button" data-to="cloud">In the cloud<small>Smarter with tools. Costs a little per message.</small></button>
+      <button class="choice air" type="button" data-to="else">Somewhere else<small>My brain already lives on another computer.</small></button>
+    </div>
 
-    <div class="card glass" id="brain-section">
-      <h2 id="brain-question"></h2>
-      <div class="segmented wide" id="brain-home" role="group">
-        <button type="button" data-home="here" aria-pressed="true"></button>
-        <button type="button" data-home="elsewhere" aria-pressed="false"></button>
-      </div>
-      <p class="note" id="brain-home-note"></p>
-      <div id="brain-elsewhere" hidden>
-        <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
-        <input type="password" id="brain-token" placeholder="Token, if she wants one" spellcheck="false" autocomplete="off" />
+    <div class="beat" data-beat="mac" data-section="1" hidden>
+      <div class="sheet air" id="path-local">
         <div class="row">
-          <button class="btn primary" id="brain-use" type="button">Connect</button>
-          <span class="note" id="brain-moving"></span>
+          <span class="lamp" id="ollama-light"></span>
+          <div class="t"><b id="ollama-tag">Looking for Ollama…</b><span class="why" id="ollama-detail"></span></div>
         </div>
-      </div>
-    </div>
-
-    <div class="paths" id="model-paths">
-      <div class="path glass" id="path-local">
-        <h3>On this Mac</h3>
-        <span class="tag"><span class="light" id="ollama-light"></span><span id="ollama-tag">checking…</span></span>
-        <p class="note">Free and private. Nothing leaves this computer.</p>
-        <ol class="steps grow">
+        <ol class="steps" id="ollama-steps" hidden>
           <li>Install <button class="btn quiet small" id="ollama-link" type="button">Ollama</button></li>
           <li><code id="ollama-pull">ollama pull gemma4:e2b</code></li>
-          <li>Leave it running — I’ll notice.</li>
+          <li>Leave it running. I’ll notice.</li>
         </ol>
-        <div class="row">
-          <button class="btn" id="choose-ollama" type="button">Use this Mac</button>
-        </div>
-        <p class="note" id="ollama-detail"></p>
       </div>
-
-      <div class="path glass" id="path-cloud">
-        <h3>In the cloud</h3>
-        <span class="tag">Smarter with tools, costs a little per message</span>
-        <div class="segmented wide small" id="vendors" role="group" aria-label="Cloud provider"></div>
-        <p class="note" id="vendor-copy">Choose a provider.</p>
-        <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
-        <p class="note" id="vendor-privacy" style="color: var(--amber)"></p>
-        <div class="row grow" style="align-items: flex-end">
-          <button class="btn" id="choose-cloud" type="button" disabled>Use the cloud</button>
-        </div>
-        <p class="note" id="key-detail"></p>
-      </div>
+      <button class="choice solo go" id="choose-ollama" type="button">Use this computer</button>
     </div>
 
-    <div class="card glass" style="margin-top: 14px">
-      <h2>What leaves this computer</h2>
-      <ul class="note" id="keeps-list"></ul>
+    <div class="beat" data-beat="cloud" data-section="1" hidden>
+      <div class="sheet air" id="path-cloud">
+        <div class="segmented" id="vendors" role="group" aria-label="Cloud provider"></div>
+        <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
+        <p class="note" id="vendor-copy">Pick a provider first.</p>
+        <p class="note" id="key-detail"></p>
+        <p class="note" id="vendor-privacy" style="color: var(--amber)"></p>
+      </div>
+      <button class="choice solo go" id="choose-cloud" type="button" disabled>Use the cloud</button>
+    </div>
+
+    <div class="beat" data-beat="else" data-section="1" hidden>
+      <div class="sheet air" id="brain-elsewhere">
+        <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
+        <input type="password" id="brain-token" placeholder="Token, if it wants one" spellcheck="false" autocomplete="off" />
+        <p class="note" id="brain-moving"></p>
+        <p class="note" id="brain-use-note"></p>
+      </div>
+      <button class="choice solo go" id="brain-use" type="button">Connect</button>
+    </div>
+
+    <!-- What leaves this computer: under whichever brain you are looking at. -->
+    <details class="leaves" id="leaves" hidden>
+      <summary>What leaves this computer</summary>
+      <ul id="keeps-list"></ul>
       <p class="note" id="keeps-nothing"></p>
       <div class="row">
         <button class="btn small" id="brain-check" type="button">Check my speed</button>
         <span class="note" id="brain-check-note"></span>
       </div>
-    </div>
-  </section>
+    </details>
 
-  <!-- ========================================================== 3. What she may see -->
-  <section class="step" data-step="2" hidden>
-    <div class="orb small"></div>
-    <h1>What may I see?</h1>
-    <p class="lede">macOS asks for these one at a time. Each one lights up as soon as you grant it.</p>
-    <div class="card glass">
-      <div id="permissions"></div>
+    <!-- ======================================================== What she may see -->
+    <div class="beat" data-beat="sight" data-section="2" hidden>
+      <div class="sheet air" id="permissions"></div>
       <p class="note" id="permissions-note"></p>
+      <button class="choice solo go" type="button" data-to="ready">Continue</button>
     </div>
-  </section>
 
-  <!-- ========================================================== 4. Ready -->
-  <section class="step" data-step="3" hidden>
-    <div class="orb"></div>
-    <h1>That’s everything.</h1>
-    <p class="lede">You can change any of this later in Settings.</p>
-    <div class="card glass">
-      <div class="promise">
-        <span class="ico">⌨️</span>
-        <div><b id="summon-line">Press your summon key</b>, or click me, whenever you want me.</div>
-      </div>
-      <div class="promise">
-        <span class="ico">🔁</span>
-        <div><b>Missed what I said?</b> Ask me to say it again. I remember even though the screen doesn’t.</div>
-      </div>
-      <div class="promise">
-        <span class="ico">🌱</span>
-        <div><b>If things go wrong between us,</b> Settings › Her › Start over resets my mood and keeps everything else.</div>
-      </div>
+    <!-- ======================================================== Ready -->
+    <div class="beat" data-beat="ready" data-section="3" hidden>
+      <p id="ready"></p>
+      <button class="choice solo go" id="finish" type="button">Say hello</button>
     </div>
-  </section>
+  </div>
 </main>
 
 <footer>
+  <button class="quiet-link" id="back" type="button" hidden>Back</button>
   <div class="dots" id="dots"><span class="on"></span><span></span><span></span><span></span></div>
-  <span id="ready">Checking…</span>
-  <button class="btn" id="back" type="button" hidden>Back</button>
-  <button class="btn primary" id="next" type="button">Let’s start</button>
-  <button class="btn primary" id="finish" type="button" hidden>Say hello</button>
+  <button class="quiet-link" id="skip" type="button" hidden>Skip for now</button>
 </footer>
+
+<div id="smoke"></div>
 
 <script type="module" src="./onboarding.js"></script>

@@ -264,3 +264,20 @@ export function ollamaModelSuggestion(stored: string, providers: readonly Provid
   if (next === '' || model === next || !PREVIOUS_OLLAMA_DEFAULTS.includes(model)) return null;
   return `Suggested: ${next}, which can see and use tools (ollama pull ${next}).`;
 }
+
+/**
+ * An Electron accelerator as macOS writes it in menus: "Shift+Command+N" is "⇧⌘N". First run
+ * names the real key rather than "your summon key", because a new user does not know theirs.
+ */
+export function keyLabel(accelerator: string): string {
+  const symbols: Record<string, string> = {
+    command: '⌘', cmd: '⌘', commandorcontrol: '⌘', cmdorctrl: '⌘', super: '⌘', meta: '⌘',
+    shift: '⇧', alt: '⌥', option: '⌥', altgr: '⌥', control: '⌃', ctrl: '⌃',
+    space: 'Space', return: '↩', enter: '↩', tab: '⇥', escape: '⎋', esc: '⎋',
+  };
+  return accelerator
+    .split('+')
+    .map((part) => symbols[part.trim().toLowerCase()] ?? part.trim().toUpperCase())
+    .join('')
+    .replace(/(.)Space$/, '$1 Space');
+}

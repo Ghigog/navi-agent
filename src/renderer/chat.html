@@ -103,26 +103,6 @@
     display: inline-block;
     animation: condense 720ms var(--ease) both;
   }
-  @keyframes condense {
-    0% {
-      opacity: 0;
-      filter: blur(5px);
-      transform: translateY(0.18em) scale(0.92);
-      text-shadow: 0 0 10px rgba(124, 200, 255, 0.95);
-    }
-    45% {
-      opacity: 0.85;
-      filter: blur(0.6px);
-      text-shadow: 0 0 8px rgba(124, 200, 255, 0.55);
-    }
-    100% {
-      opacity: 1;
-      filter: none;
-      transform: none;
-      text-shadow: 0 0 0 rgba(124, 200, 255, 0);
-    }
-  }
-
   /* Thinking: three motes breathing, before her first word. */
   #speech.thinking #words {
     display: flex;
@@ -523,23 +503,6 @@
     display: inline-block;
     animation: smoke 850ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
   }
-  @keyframes smoke {
-    0% {
-      opacity: 1;
-      filter: blur(0);
-      transform: translate(0, 0) scale(1);
-    }
-    30% {
-      opacity: 0.7;
-      filter: blur(1px);
-    }
-    100% {
-      opacity: 0;
-      filter: blur(4px);
-      transform: translate(var(--dx), var(--dy)) scale(1.12) rotate(var(--rot));
-    }
-  }
-
   /* ---------------------------------------------------------------- air: the material here */
 
   /*
