@@ -384,6 +384,15 @@ function linger(): void {
 
 function evaporate(): void {
   clearTimers();
+  // Each letter gets its own drift, a little later along the line, like your words when you send them.
+  const letters = words.querySelectorAll<HTMLSpanElement>('.g');
+  const spread = Math.min(9, 380 / Math.max(1, letters.length));
+  letters.forEach((g, i) => {
+    g.style.setProperty('--d', `${Math.round(i * spread)}ms`);
+    g.style.setProperty('--dx', `${(Math.random() - 0.4) * 12}px`);
+    g.style.setProperty('--dy', `${-10 - Math.random() * 16}px`);
+    g.style.setProperty('--rot', `${(Math.random() - 0.5) * 10}deg`);
+  });
   speech.classList.remove('shown', 'typing');
   speech.classList.add('gone');
   goneTimer = setTimeout(() => {
@@ -394,7 +403,7 @@ function evaporate(): void {
     target = '';
     shown = 0;
     settle();
-  }, 1150);
+  }, 1250);
 }
 
 // Reading it is a reason to keep it: the pointer on the bubble holds it, and leaving restarts the clock.

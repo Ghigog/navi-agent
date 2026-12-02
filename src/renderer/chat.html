@@ -68,12 +68,19 @@
     filter: none;
   }
   /* Evaporating: slower than arriving, and upwards, like breath on glass clearing. */
+  /* Evaporating: her letters lift off as smoke in reading order (chat.ts sets each one's drift),
+     and the glass thins away just behind them, so the last wisp leaves an empty pane, then air. */
   #speech.gone {
     opacity: 0;
-    transform: translateY(-10px) scale(1.01);
-    filter: blur(6px);
-    transition-duration: 1100ms;
-    transition-timing-function: var(--ease-in);
+    transform: translateY(-6px) scale(1.02);
+    filter: blur(8px);
+    transition:
+      opacity 750ms cubic-bezier(0.4, 0, 0.7, 1) 350ms,
+      transform 1100ms var(--ease) 200ms,
+      filter 900ms cubic-bezier(0.4, 0, 0.7, 1) 300ms;
+  }
+  #speech.gone #words .g {
+    animation: smoke 850ms cubic-bezier(0.3, 0, 0.6, 1) var(--d, 0ms) forwards;
   }
   #words {
     position: relative;
