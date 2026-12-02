@@ -93,10 +93,11 @@ suite('High and Low (§3.1)', () => {
   });
 
   it('keeps the last state anywhere between them', () => {
-    for (const v of [-1.99, -1, 0, 1, 1.99]) {
+    for (const v of [-1.99, -1, 0]) {
       expect(settle(v, 'high')).toBe('high');
       expect(settle(v, 'low')).toBe('low');
     }
+    expect(settle(0.01, 'low')).toBe('high');
   });
 
   it('does not flip her emotion on wobbles around zero', () => {
@@ -119,13 +120,13 @@ suite('High and Low (§3.1)', () => {
     expect(state.emotion).toBe('fear');
   });
 
-  it('stays Low on the way back up until +2', () => {
+  it('stays Low on the way back up until it is above 0', () => {
     let state = makeState({ courage: -3 });
-    state = play(state, { asked: false }, { asked: false }, { asked: false }, { asked: false });
-    expect(state.courage).toBe(1);
+    state = play(state, { asked: false }, { asked: false }, { asked: false });
+    expect(state.courage).toBe(0);
     expect(state.levels.courage).toBe('low');
     state = play(state, { asked: false });
-    expect(state.courage).toBe(2);
+    expect(state.courage).toBe(1);
     expect(state.levels.courage).toBe('high');
     expect(state.emotion).toBe('happiness');
   });
@@ -538,8 +539,8 @@ suite('drift (§4.4)', () => {
     expect(settled.courage).toBe(0);
     expect(settled.levels.courage).toBe('low');
     expect(settled.emotion).toBe('fear');
-    // Only help lifts her out: two clear messages reach +2.
-    expect(play(settled, { asked: false }, { asked: false }).emotion).toBe('happiness');
+    // Only help lifts her out: one clear message takes her above 0.
+    expect(play(settled, { asked: false }).emotion).toBe('happiness');
   });
 
   it('leaves an acquaintance\'s High dimension at 0 and still High', () => {

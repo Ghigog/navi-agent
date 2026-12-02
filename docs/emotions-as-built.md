@@ -51,8 +51,8 @@ does a redeploy, which calls the same reset.
 
 ## From three numbers to one emotion
 
-Each dimension is High or Low with a hold band (§3.1): it becomes Low at −2 or below and High at
-+2 or above, and between those it keeps the state it last had.
+Each dimension is High or Low with a hold band (§3.1): it becomes Low at −2 or below and High above
+0, and from −2 to 0 it keeps the state it last had.
 
 | Courage | Wisdom | Power | Emotion |
 |---|---|---|---|
@@ -150,7 +150,7 @@ The store applies drift on every read and before every scoring, from the saved t
 carries on while the app is closed. The Love Meter does not drift.
 
 With the hold band this gives: an acquaintance's Low dimension drifts to 0 and stays Low until
-events lift it to +2; a friend's recovers on its own in under a day; an enemy's High dimensions
+an event lifts it above 0; a friend's recovers on its own in under a day; an enemy's High dimensions
 fade to −2 and turn Low.
 
 ## How you speak to her (§6)
@@ -297,7 +297,7 @@ withholds a skill by emotion.
 An `emotion.json` without `levels` loads through `coerceState`:
 
 - The three values and the Love Meter are kept.
-- Each level comes from its value: Low at −2 or below, High at +2 or above. In between there is
+- Each level comes from its value: Low at −2 or below, High above 0. In between there is
   no saved level, so it takes the old rule's answer (High at zero or more), which is the state she
   was last shown in.
 - `confidence` is dropped. An old `serenity` label is ignored; the emotion is derived again.

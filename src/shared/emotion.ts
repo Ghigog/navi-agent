@@ -78,8 +78,12 @@ export const LOVE_MAX = 1000;
 
 /** At or below this a dimension becomes Low. */
 export const LOW_AT = -2;
-/** At or above this a dimension becomes High. */
-export const HIGH_AT = 2;
+/**
+ * Above this a dimension becomes High. Above, not at: drift settles an acquaintance on exactly 0,
+ * and resting there must not heal her without help. It sits at 0 so the label turns when her
+ * colour does; +2 left her green and still called afraid.
+ */
+export const HIGH_ABOVE = 0;
 
 /** The most the Love Meter may move in one exchange (§5). */
 export const MAX_LOVE_DELTA = 30;
@@ -187,7 +191,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 /** The hold band (§3.1): a value between the thresholds keeps the state it last had. */
 export function settle(value: number, previous: Level): Level {
   if (value <= LOW_AT) return 'low';
-  if (value >= HIGH_AT) return 'high';
+  if (value > HIGH_ABOVE) return 'high';
   return previous;
 }
 

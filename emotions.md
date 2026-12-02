@@ -61,9 +61,11 @@ Each dimension is either High or Low. The combination picks the emotion.
 
 ### 3.1 High and Low
 
-A dimension does not flip at zero. It becomes **Low** when its value falls to −2 or below, and
-**High** when it rises to +2 or above. Between those it keeps whichever state it last had. Small
-wobbles around zero therefore never change her emotion.
+A dimension becomes **Low** when its value falls to −2 or below, and **High** when it rises above
+0. From −2 up to and including 0 it keeps whichever state it last had, so a High dimension has to
+fall two points before it turns Low, and a Low one resting at exactly 0 stays Low until something
+lifts it. High starts just above 0 so that the label changes when her colour does: at +2 she had
+already turned green while still being called afraid.
 
 ### 3.2 Intensity
 
