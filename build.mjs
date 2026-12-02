@@ -2,9 +2,15 @@
 // wants CJS; the renderer stays ESM and is loaded as a module.
 
 import { build, context } from 'esbuild';
+import { randomBytes } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const watch = process.argv.includes('--watch');
+// The build stamp (emotions.md § 10, src/core/redeploy.ts): new on every build made to be deployed,
+// so the first start of a redeploy resets her. `--dev` and `--watch` builds are runs from source
+// and carry 'dev', which never resets anything.
+const dev = watch || process.argv.includes('--dev');
+const stamp = dev ? 'dev' : `${new Date().toISOString()}-${randomBytes(4).toString('hex')}`;
 
 const targets = [
   { entryPoints: ['src/main/index.ts'], outfile: 'dist/main/index.cjs', platform: 'node', format: 'cjs' },
@@ -48,7 +54,7 @@ const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
 await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
-  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'] };
+  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp) } };
   if (watch) {
     const ctx = await context(config);
     await ctx.watch();
@@ -57,4 +63,4 @@ for (const t of targets) {
   }
 }
 
-console.log(watch ? 'watching…' : 'built');
+console.log(watch ? 'watching…' : `built (stamp ${stamp})`);

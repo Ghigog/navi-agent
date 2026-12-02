@@ -18,7 +18,9 @@ import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } fr
 import { applyWrite, prefer, recall, recordEpisode } from '../shared/memory.js';
 import { snapshotBody } from '../prompt/memory.js';
 import { resolvePort } from './bind.js';
+import { BUILD_STAMP } from './build-stamp.js';
 import { dataDir } from './paths.js';
+import { resetOnRedeploy } from './redeploy.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
 import { createMcpManager } from './mcp/index.js';
 import { toViews } from './mcp/view.js';
@@ -79,6 +81,8 @@ async function main(): Promise<void> {
   const calendarStore = createCalendarCacheStore(dir);
   const diagnostics = createDiagnosticsStore(dir);
   const goalsStore = createGoalsStore(dir);
+  // Before anything loads emotion or memory: a redeploy starts her new (emotions.md § 10).
+  resetOnRedeploy({ dir, stamp: BUILD_STAMP, emotion, memory: memoryStore, sessions: sessionStore, log });
 
   const registry = new ToolRegistry();
   // Today's tools by their own names; the model is offered the seven merged over them (NAV-154).
