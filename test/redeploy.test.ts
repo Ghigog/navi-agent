@@ -27,7 +27,9 @@ const bytes = (name: string): string => readFileSync(join(dir, name), 'utf8');
 const write = (name: string, value: unknown): void => writeFileSync(join(dir, name), JSON.stringify(value, null, 2));
 
 /** What a new Navi is, by whatever the emotion store says today. */
-const newNavi = (): unknown => createEmotionStore(fresh).load();
+// A fixed clock: the store drifts her on every read, so two reads a millisecond apart differ.
+const clock = (): number => 1_796_000_000_000;
+const newNavi = (): unknown => createEmotionStore(fresh, clock).load();
 
 /** A data directory she has lived in: a mood, memories, a kept session, and things that are not hers. */
 function livedIn(): Record<string, string> {
@@ -46,7 +48,7 @@ function livedIn(): Record<string, string> {
 
 /** As core start-up does it: stores made, nothing loaded, then the check. */
 function start(stamp: string) {
-  const emotion = createEmotionStore(dir);
+  const emotion = createEmotionStore(dir, clock);
   const memory = createMemoryStore(dir);
   const sessions = createSessionStore(dir);
   const result = resetOnRedeploy({ dir, stamp, emotion, memory, sessions });
@@ -81,7 +83,7 @@ describe('resetOnRedeploy', () => {
     expect(sessions.list()).toEqual([]);
     expect(readStamp(dir)).toBe('build-b');
     // And on disk, for the next process: a restart of build-b finds her new and leaves her be.
-    expect(createEmotionStore(dir).load()).toEqual(newNavi());
+    expect(createEmotionStore(dir, clock).load()).toEqual(newNavi());
     expect(createMemoryStore(dir).load()).toEqual(EMPTY);
     expect(createSessionStore(dir).list()).toEqual([]);
     expect(start('build-b').result).toBe('same');
