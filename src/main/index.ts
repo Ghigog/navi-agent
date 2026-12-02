@@ -56,7 +56,7 @@ import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
-import { dismissCursorMarker, showCursorMarker, showItemMarker } from './marker.js';
+import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import type { Diagnostic } from '../core/stores/diagnostics-store.js';
 import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
 import { stateEvent, type FailureKind } from '../shared/failures.js';
@@ -271,7 +271,8 @@ app.whenReady().then(() => {
     // Never rejects — a pointing gesture that goes wrong costs the gesture, not the turn.
     point: async (target) => follow?.flyTo(target),
     markAnchor: showCursorMarker,
-    markItem: showItemMarker,
+    // No outline on the item she points at: she flies to it, and that is the pointing. The
+    // outline was drawn in the wrong place and added nothing to her being there.
   });
 
   /**
