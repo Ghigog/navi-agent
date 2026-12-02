@@ -880,7 +880,13 @@ app.whenReady().then(() => {
 
   // The overlay is the app. It has no frame and cannot be closed by hand, but if it ever goes
   // away the hidden windows must not keep the process alive with nothing on screen.
-  win.on('closed', () => app.quit());
+  win.on('closed', () => {
+    // Forgotten before quitting: a summon key or a late event arriving in between otherwise sends
+    // to a window that is gone ("Object has been destroyed").
+    win = null;
+    globalShortcut.unregisterAll();
+    app.quit();
+  });
 
   /**
    * Choose a core and join it (ADR 0002 § 3, and the owner's request: the configured one if it
