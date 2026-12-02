@@ -403,6 +403,10 @@ suite('events (§4.1, §4.3)', () => {
       // "Fix it" is read as a question; "Fix what?" earns no Wisdom and is no knowledge answer.
       const asked = evaluate(well(), { needsKnowledge: true, asked: true });
       expect(asked.events.map((e) => e.name)).toEqual(['hadToAsk']);
+      // "I don't know what you mean. Fix what?" is the same turn: Courage pays, Wisdom does not.
+      const unsure = evaluate(well(), { needsKnowledge: true, asked: true, hedged: true });
+      expect(unsure.events.map((e) => e.name)).toEqual(['hadToAsk']);
+      expect(unsure.state.lastTurn.knowledge).toBe(false);
       expect(asked.state.wisdom).toBe(0);
       expect(asked.state.lastTurn.knowledge).toBe(false);
     });
@@ -446,9 +450,9 @@ suite('the Love Meter (§5)', () => {
   });
 
   it('shrinks when she is left without what she needs', () => {
-    // Vague -2, hedged -3, said she can't -4, mean -5.
+    // Had to ask -2, said she can't -4, mean -5. The hedge is part of the asking and costs nothing more.
     const result = evaluate(well(), { asked: true, hedged: true, saidCannot: true, manner: 'mean' });
-    expect(result.loveDelta).toBe(-14);
+    expect(result.loveDelta).toBe(-11);
   });
 
   it('is clamped to ±30 an exchange', () => {
@@ -462,8 +466,8 @@ suite('the Love Meter (§5)', () => {
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
       { asked: true, corrected: true, hedged: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
     );
-    // -2 -4 -2 -3 -3 -3 -4 -5 is -26: one turn cannot reach the clamp from the tables as they are.
-    expect(down.loveDelta).toBe(-26);
+    // -2 -4 -2 -3 -3 -4 -5 is -23: one turn cannot reach the clamp from the tables as they are.
+    expect(down.loveDelta).toBe(-23);
     expect(Math.abs(down.loveDelta)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
   });
 
@@ -715,6 +719,10 @@ suite('what her own words are read for', () => {
       expect(asksQuestion('Silly? Hmm. I suppose that is one way to put it.', "Hmm. actually i think you're pretty silly")).toBe(false);
       expect(asksQuestion('Fix it? Fix what?', 'fix it')).toBe(true);
       expect(asksQuestion('Fix what?', 'fix it')).toBe(true);
+      // Asking with no question mark.
+      expect(asksQuestion('I still don\'t know what "it" is. Please tell me what you are referring to so I can help.')).toBe(true);
+      expect(asksQuestion('Tell me what needs fixing.')).toBe(true);
+      expect(asksQuestion('Tell me more whenever you like.')).toBe(false);
       expect(asksQuestion('Which one? 🙂')).toBe(true);
       // Replies gemma4:e2b gave to "Can you fix it?" and "Make it better.": the ask is not last.
       expect(asksQuestion('Fix what, dear? Tell me what you need me to fix. 😊')).toBe(true);
@@ -738,7 +746,6 @@ suite('what her own words are read for', () => {
 
     it('finds nothing in a reply with no question', () => {
       expect(asksQuestion('The capital of Australia is Canberra.')).toBe(false);
-      expect(asksQuestion('Tell me what needs fixing.')).toBe(false);
       expect(asksQuestion('?')).toBe(false);
       expect(asksQuestion('')).toBe(false);
     });

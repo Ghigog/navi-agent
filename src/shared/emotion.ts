@@ -389,6 +389,9 @@ export function containsCorrection(text: string): boolean {
  */
 const STOCK_QUESTION: readonly string[] = ['can i help', 'may i help', 'anything else', 'something else', 'what can i do for you', 'how are you'];
 
+/** A request for the missing piece, phrased as an instruction rather than a question. */
+const TELL_ME = /\b(tell me|let me know)\b[^.!?\n]*\b(what|which|who|where|when)\b/;
+
 /** How a yes/no offer to do a named thing begins. She understood; she is proposing, not asking. */
 const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i|should i|can i|may i)\b/;
 
@@ -402,6 +405,7 @@ const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i
  *   A yes/no offer to do a named thing does not count ("Would you like me to write a draft?",
  *   "Shall I save that?"). "What would you like me to fix?" is not an offer and does count.
  *
+ *   "Tell me what…" and "Let me know which…" count without a question mark.
  *   An echo does not count: a sentence made only of words the user just said ("Silly?" back at
  *   "I think you're pretty silly") repeats them, it does not ask for anything.
  *
@@ -409,6 +413,8 @@ const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i
  * may be the answer.
  */
 export function asksQuestion(text: string, said = ''): boolean {
+  // Asking without a question mark: "Please tell me what you are referring to."
+  if (TELL_ME.test(plain(text))) return true;
   const theirs = new Set(plain(said).match(/[a-z0-9']+/g) ?? []);
   for (const match of plain(text).matchAll(/([^.!?\n]*)\?/g)) {
     const sentence = (match[1] ?? '').replace(/^[^a-z0-9]+/, '').trim();
@@ -552,8 +558,10 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.approved === false) names.push('notLiked');
   if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
 
-  // Wisdom. Her own hedging only counts where knowledge was, or may have been, wanted.
-  const hedged = outcome.hedged === true && outcome.needsKnowledge !== false;
+  // Wisdom. Her own hedging only counts where knowledge was, or may have been, wanted. On a turn
+  // where she had to ask, "I don't know what you mean" is doubt about the request, which Courage
+  // has already paid for.
+  const hedged = outcome.hedged === true && outcome.needsKnowledge !== false && outcome.asked !== true;
   if (found) names.push('found');
   if (outcome.savedToMemory === true) names.push('saved');
   // A question she answered with a question of her own is not a plain answer.
@@ -612,7 +620,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
         // A question, a lookup, or a hedge that counted: whatever the read called the message.
         knowledge: (outcome.needsKnowledge === true && outcome.asked !== true)
           || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
-          || (outcome.hedged === true && outcome.needsKnowledge !== false),
+          || (outcome.hedged === true && outcome.needsKnowledge !== false && outcome.asked !== true),
       };
 
   const state: EmotionState = {

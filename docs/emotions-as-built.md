@@ -95,7 +95,7 @@ yes/no offer to do a named thing ("Would you like me to write a draft?", "Shall 
 rule found 41 of 42 replies to vague requests and 1 of 78 others, which was her asking to confirm
 an email before sending it.
 
-A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
+"Tell me what…" and "Let me know which…" count without a question mark. A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
 silly") is an echo and does not count either.
 
 Chat is not judged for Courage at all: replying to a greeting, a compliment or an insult earns
@@ -111,7 +111,7 @@ outcome and drives nothing.
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something |
 | She saved what she was told | +2 | `save_memory` or `save_note` worked |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
-| She hedged | −3 | a phrase list on her reply; not counted when the read's type was chat or a request |
+| She hedged | −3 | a phrase list on her reply; not counted when the read's type was chat or a request, or on a turn where she had to ask |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
 | She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up, hedged, nor had to ask |
 
