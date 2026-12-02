@@ -78,7 +78,8 @@ export function createQueries({ memory, sessions, notes, emotion, diagnostics, m
         if (typeof args === 'string' && args !== '') forgetAny(args);
         return view();
       case 'memory:remember':
-        if (typeof args === 'string' && args.trim() !== '') memory.save(remember(memory.load(), args));
+        // Typed into Settings by hand: core at once, not something to fade (memory.md).
+        if (typeof args === 'string' && args.trim() !== '') memory.save(remember(memory.load(), args, Date.now(), { core: true }));
         return view();
       case 'memory:reset':
         sessions?.reset();

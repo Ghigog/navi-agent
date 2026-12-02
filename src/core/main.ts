@@ -15,9 +15,10 @@ import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
-import { applyWrite, prefer, recall, recordEpisode } from '../shared/memory.js';
-import { snapshotBody } from '../prompt/memory.js';
-import { lookUp } from '../shared/lookup.js';
+import { addCues, applyWrite, findEntry, prefer, recall, recordEpisode, useEntries, type Entry } from '../shared/memory.js';
+import { knownBody, snapshotBody } from '../prompt/memory.js';
+import { FOUND_MAX_CHARS } from '../prompt/behaviour.js';
+import { search } from '../shared/lookup.js';
 import { resolvePort } from './bind.js';
 import { BUILD_STAMP } from './build-stamp.js';
 import { dataDir } from './paths.js';
@@ -168,6 +169,9 @@ async function main(): Promise<void> {
     model: judgementProvider,
   });
 
+  /** The facts and preferences the last search put in front of her, until that turn is scored. */
+  let handed: Entry[] = [];
+
   runtime = createRuntime({
     presence,
     log,
@@ -187,16 +191,35 @@ async function main(): Promise<void> {
       abilities: abilityState,
       goals,
     }),
-    // What she has on a message, searched for her when Wisdom is Low (emotions.md §7).
-    lookUp: (message) => lookUp({ memory: memoryStore.load(), sessions: sessionStore.list(), notes: notesStore.load() }, message),
+    // What she has on a question, searched for her before she replies (emotions.md §7, memory.md).
+    lookUp: (message) => {
+      const found = search({ memory: memoryStore.load(), sessions: sessionStore.list(), notes: notesStore.load() }, message);
+      // Only what fits on the line she is shown was handed to her. The first always is, cut or not.
+      let length = 0;
+      handed = found.entries.filter((entry, i): entry is Entry => {
+        length += found.lines[i]!.length + (i > 0 ? 1 : 0);
+        return entry !== null && (i === 0 || length <= FOUND_MAX_CHARS);
+      });
+      return found.lines;
+    },
     memory: {
       snapshot: () => snapshotBody(memoryStore.load()),
+      known: () => knownBody(memoryStore.load()),
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },
-      prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked)); },
+      // Their own press of liked or not liked is core at once: it is not something to fade.
+      prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked, Date.now(), { core: true })); },
       session: (lines) => { sessionStore.add(lines); },
       write: (w) => {
         const result = applyWrite(memoryStore.load(), w);
         if (result.ok) memoryStore.save(result.memory);
+      },
+      again: (id, said) => {
+        const entry = findEntry(memoryStore.load(), id);
+        if (!('error' in entry)) memoryStore.save(addCues(useEntries(memoryStore.load(), [entry]), entry, said));
+      },
+      used: () => {
+        if (handed.length > 0) memoryStore.save(useEntries(memoryStore.load(), handed));
+        handed = [];
       },
     },
   });

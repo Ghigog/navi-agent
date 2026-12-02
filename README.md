@@ -133,6 +133,7 @@ register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
 - [`mission_statement.md`](mission_statement.md) — who she is, and the bound on her moods.
 - [`deploy/nuc-setup.md`](deploy/nuc-setup.md) — preparing the always-on home Linux box that will
   run navi-core.
+- [`memory.md`](memory.md) — how what she is told fades, strengthens with use and becomes core.
 - [`emotions.md`](emotions.md) — the Triforce emotion system: the three dimensions, the composite
   emotions, the Love Meter, and how each reaches the prompt.
 - [`docs/adr/0001-platform-electron.md`](docs/adr/0001-platform-electron.md) — why Electron, with
@@ -192,7 +193,7 @@ harness runs that beat the current ones.
 **The prompt prefix is byte-identical every turn.** `assembleStatic` has no mood, time, memory
 that changes mid-session, or cursor note; those ride on the newest user message in a short block
 that stays in history unchanged. Putting anything that changes into the prefix turns a half-second
-read into a ten-second one. Memory is a snapshot taken when a conversation opens.
+read into a ten-second one. Memory is a snapshot of her core memories taken when a conversation opens.
 
 **Every word is hers.** Nothing is ever said for her: no error text reaches a bubble. When she
 cannot think she is asleep on every surface, and Settings › Diagnostics explains why. What she
@@ -333,6 +334,14 @@ point.
 fills, so remembering everything would make her worse the longer you used her. `shared/memory.ts`
 keeps three stores with three lifecycles and holds a fixed injected size however much has piled
 up behind it; a thousand episodes cost the prompt what none do.
+
+**What she is told fades unless she uses it** ([memory.md](memory.md)). A saved fact or preference
+starts weak and is forgotten in about a day. Each time she needs it and finds it, or is told it
+again, it gets stronger and fades more slowly, and uses spread over days count for more than uses
+in a row. Used often enough it is core: it stops fading and is the only kind of memory in her
+prompt. Everything else reaches her by being found, which is the same event that raises Wisdom.
+The arithmetic is `shared/retention.ts`, pure like the emotion engine; the store forgets by the
+clock on every read, so time passes while she is closed.
 
 **Notes are not memory, and the two files are separate for that reason.** Memory is inferred and
 is consolidated and decayed. Notes are the user's own words, saved because they asked, and

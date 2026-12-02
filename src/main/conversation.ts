@@ -27,7 +27,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
-import { behaviourLine, needsLookup } from '../prompt/behaviour.js';
+import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
 import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
@@ -154,6 +154,18 @@ export interface MemoryStore {
   session?(lines: readonly string[]): void;
   /** Applies what the end-of-session nudge chose to keep, through the same path as her tool. */
   write?(write: MemoryWrite): void;
+  /**
+   * Everything she holds of them, ids in front, core or not (memory.md). The saves read this, not
+   * the snapshot, to tell something new from something told again. Absent, the snapshot is read.
+   */
+  known?(): string;
+  /** They told her again something she holds, by its id, in these words: a use of that memory. */
+  again?(id: string, said: string): void;
+  /**
+   * What the last `lookUp` found was handed to her on a turn that has now been scored: a use of
+   * each memory in it. A turn that never reached the model, or was cancelled, never calls this.
+   */
+  used?(): void;
 }
 
 /**
@@ -204,8 +216,8 @@ export interface ConversationDeps {
   /** Goals (NAV-166). Absent, she keeps none. */
   goals?: GoalHooks;
   /**
-   * Searches her memory and notes for a message (emotions.md §7), best first, empty when nothing
-   * matches. Called before the reply only when Wisdom is Low and the message is a question.
+   * Searches her memory and notes for a message (emotions.md §7, memory.md), best first, empty
+   * when nothing matches. Called before the reply when the message is a question.
    * Absent, no search is made and she is told nothing about what she knows.
    */
   lookUp?(message: string): readonly string[];
@@ -282,23 +294,43 @@ export function createConversation(deps: ConversationDeps): Conversation {
     if (!deps.memory || !write) return;
     const controller = new AbortController();
     keeping = controller;
-    void nudgeTurn({ provider, model, said, memory: deps.memory.snapshot(), signal: controller.signal })
+    void nudgeTurn({ provider, model, said, memory: knownNow(), signal: controller.signal })
       .then((writes) => {
         if (controller.signal.aborted || writes.length === 0) return;
-        // The model repeats a fact she has in other words ("User is Dylan", "Dylan's name is
-        // Dylan"). One whose every telling word is already on a single line of her memory is not new.
-        const known = (deps.memory?.snapshot() ?? '').toLowerCase().split('\n');
-        const telling = (text: string): string[] =>
-          (text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((word) => !['user', 'users', 'the', 'they', 'their'].includes(word));
-        for (const w of writes) {
-          const words = telling(w.text);
-          if (w.replaces === undefined && known.some((line) => words.every((word) => line.includes(word)))) continue;
-          write(w);
-          known.push(w.text.toLowerCase());
+        const message = said.toLowerCase();
+        for (const { write: w, held } of sift(writes)) {
+          // Kept with the words they used, which is what a later question is likelier to share.
+          if (held === undefined) write({ ...w, cues: said });
+          // Told again (memory.md): a use of the memory she has, but only when the words are in
+          // what they just said. The model also repeats her memory back unprompted, and that is not.
+          else if (held !== '' && telling(w.text).some((word) => message.includes(word))) deps.memory?.again?.(held, said);
         }
       })
       .catch(() => undefined)
       .finally(() => { if (keeping === controller) keeping = null; });
+  };
+
+  /** Everything she holds, for the saves: the whole store where there is one, else the snapshot. */
+  const knownNow = (): string => deps.memory?.known?.() ?? deps.memory?.snapshot() ?? '';
+  const telling = (text: string): string[] =>
+    (text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((word) => !['user', 'users', 'the', 'they', 'their'].includes(word));
+
+  /**
+   * Sorts what a save came back with into new and already held. The model repeats a fact she has
+   * in other words ("User is Dylan", "Dylan's name is Dylan"): one whose every telling word is on
+   * a single line of her memory is not new, and `held` is that line's id ('' when it has none).
+   */
+  const sift = (writes: readonly MemoryWrite[]): { write: MemoryWrite; held?: string }[] => {
+    const known = knownNow().toLowerCase().split('\n');
+    return writes.map((w) => {
+      const words = telling(w.text);
+      const line = w.replaces === undefined ? known.find((l) => words.every((word) => l.includes(word))) : undefined;
+      if (line === undefined) {
+        known.push(w.text.toLowerCase());
+        return { write: w };
+      }
+      return { write: w, held: /^([fp][0-9a-z]{3}): /.exec(line)?.[1] ?? '' };
+    });
   };
 
   /** Earlier pictures become the text `[image]`, so a small local model's context is not refilled with them. */
@@ -385,7 +417,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // She remembers by default (NAV-171): one more question nobody is waiting for.
         const write = deps.memory.write;
         if (write) {
-          for (const w of await nudgeSession({ provider, model, messages, memory: deps.memory.snapshot() })) write(w);
+          // What she already holds is skipped, not strengthened: nothing was told again by this.
+          for (const { write: w, held } of sift(await nudgeSession({ provider, model, messages, memory: knownNow() }))) {
+            if (held === undefined) write(w);
+          }
         }
       } finally {
         frozen = undefined;
@@ -492,11 +527,14 @@ export function createConversation(deps: ConversationDeps): Conversation {
         const manner = mannerNow(deps.emotion.manner?.() ?? '', tone);
 
         // Her mood against what this message is: at most one line for the block (emotions.md §7).
+        // A question is searched for at any Wisdom: only her core memories are in her prompt, so
+        // the rest reaches her by being found (memory.md).
         const stance = { levels: feeling.levels, type: appraisal.type };
+        const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
         const behaviour = behaviourLine({
           ...stance,
           ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
-          ...(deps.lookUp && needsLookup(stance) ? { found: deps.lookUp(asked) } : {}),
+          ...(found ? { found } : {}),
         });
 
         deps.goals?.turnStarted();
@@ -549,8 +587,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
           words: wordsIn(result.text),
         };
 
+        // What the search handed her counts as needed and found (emotions.md §4.3), and is a use
+        // of each memory in it.
+        const handed = found !== undefined && found.length > 0;
+        if (handed) deps.memory?.used?.();
         const post = deps.emotion.record({
           ...result.outcome,
+          ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
           // A blocked step is a failed action; a goal finished done a success (NAV-166).
           ...(deps.goals?.turnOutcome() ?? {}),
           // The read: manner (the Love Meter and nothing else), what the turn needed, and whether

@@ -56,7 +56,7 @@ describe('emotion and memory stores', () => {
     write('memory.json', memory);
 
     expect(createEmotionStore(dir, () => T0).load()).toEqual(emotion);
-    expect(createMemoryStore(dir).load()).toEqual(coerceMemory(memory));
+    expect(createMemoryStore(dir, () => 1000).load()).toEqual(coerceMemory(memory));
   });
 
   it('load an emotion file from the old shape without crashing', () => {
@@ -87,7 +87,7 @@ describe('emotion and memory stores', () => {
     const emotion = createEmotionStore(dir, () => T0);
     const { state } = emotion.record({ asked: false, manner: 'kind' });
     const memory = createMemoryStore(dir);
-    const saved = memory.save(remember(EMPTY, 'likes tea', 1000));
+    const saved = memory.save(remember(EMPTY, 'likes tea', 1000, { core: true }));
 
     // The remembered manner is saved beside the state, in the same file (emotions.md §6).
     expect(read('emotion.json')).toEqual({ ...state, manner: 'k' });

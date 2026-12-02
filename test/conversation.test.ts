@@ -659,7 +659,7 @@ describe('memory (NAV-93, NAV-171)', () => {
 
     await conversation.send('My sister is called Hannah.');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(memory.writes).toEqual([{ kind: 'fact', text: 'Their sister is Hannah.' }]);
+    expect(memory.writes).toEqual([{ kind: 'fact', text: 'Their sister is Hannah.', cues: 'My sister is called Hannah.' }]);
     expect(emotion.scored).toHaveLength(1);
     expect(emotion.current().wisdom).toBe(0);
 
@@ -883,17 +883,24 @@ describe('the behaviour line (emotions.md §7)', () => {
     expect(blockOf(lastMessage(bodies))).toContain("You don't know this. Say so. :RIGHT_NOW)");
   });
 
-  it('does not search, and adds nothing, when Wisdom is High or the message is not a question', async () => {
-    for (const opts of [
-      { type: 'question' as const, state: makeState() },
-      { type: 'request' as const },
-      { type: 'chat' as const },
-    ]) {
-      const { conversation, bodies, searched } = withLookUp({ ...opts, found: ['They live in Leeds.'] });
+  it('does not search, and adds nothing, when the message is not a question', async () => {
+    for (const type of ['request', 'chat'] as const) {
+      const { conversation, bodies, searched } = withLookUp({ type, found: ['They live in Leeds.'] });
       await conversation.send('anything');
       expect(searched).toEqual([]);
       expect(blockOf(lastMessage(bodies))).not.toMatch(/You remember|You don't know/);
     }
+  });
+
+  it('searches on a question when Wisdom is High too, and is not told she does not know (memory.md)', async () => {
+    const hit = withLookUp({ type: 'question', state: makeState(), found: ['They live in Leeds.'] });
+    await hit.conversation.send('Where do I live?');
+    expect(hit.searched).toEqual(['Where do I live?']);
+    expect(blockOf(lastMessage(hit.bodies))).toContain('You remember: They live in Leeds.');
+
+    const miss = withLookUp({ type: 'question', state: makeState(), found: [] });
+    await miss.conversation.send('Where do I live?');
+    expect(blockOf(lastMessage(miss.bodies))).not.toMatch(/You remember|You don't know/);
   });
 
   it('says nothing about what she knows when there is nothing to search with', async () => {

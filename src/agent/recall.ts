@@ -21,7 +21,9 @@ import {
   fullness,
   markUsed,
   MAX_ENTRY_CHARS,
+  searchKnown,
   searchPast,
+  useEntries,
   type EntryKind,
   type Memory,
   type MemoryWrite,
@@ -45,6 +47,9 @@ export interface MemoryAccess {
 
 /** A fact longer than this is a paragraph, and the fact sheet is a budget (NAV-93). */
 export const MAX_FACT_CHARS = MAX_ENTRY_CHARS;
+
+/** The most facts and preferences one `recall` hands back, beside what it finds in the past. */
+export const MAX_KNOWN = 3;
 
 /** Fence around what `recall` found, so it reads as her own memory and not as instruction. */
 export const RECALL_OPEN = '<your_memory>';
@@ -182,14 +187,19 @@ export function createMemoryTools(access: MemoryAccess): Tool[] {
       if (query === '') return failed('the "query" field is empty');
       const memory = access.load();
       const at = now();
+      // What she was told first (most of it is not in her snapshot: memory.md), then the past.
+      const known = searchKnown(memory, query, at).slice(0, MAX_KNOWN);
       const found = searchPast(memory.episodes, access.past?.list() ?? [], query, at);
-      if (found.lines.length === 0) return { content: RECALL_EMPTY };
-      // Marked as retrieved, which is what decay and promotion read.
-      if (found.episodes.length > 0) access.save(markUsed(memory, found.episodes, at));
+      if (known.length === 0 && found.lines.length === 0) return { content: RECALL_EMPTY };
+      // Found because she needed it: each is stronger for it, which is what fading reads.
+      const used = markUsed(useEntries(memory, known, at), found.episodes, at);
+      if (used !== memory) access.save(used);
       if (found.sessions.length > 0) access.past?.used(found.sessions);
       const safe = (line: string): string => line.split(RECALL_OPEN).join('').split(RECALL_CLOSE).join('');
+      const said = { fact: '', like: 'They like: ', dislike: 'They dislike: ' } as const;
+      const lines = [...known.map((e) => `- ${e.id}: ${said[e.kind]}${e.text}`), ...found.lines];
       return {
-        content: ['From your memory, best match first:', RECALL_OPEN, ...found.lines.map(safe), RECALL_CLOSE].join('\n'),
+        content: ['From your memory, best match first:', RECALL_OPEN, ...lines.map(safe), RECALL_CLOSE].join('\n'),
       };
     },
   };

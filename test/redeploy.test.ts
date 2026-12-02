@@ -34,7 +34,7 @@ const newNavi = (): unknown => createEmotionStore(fresh, clock).load();
 /** A data directory she has lived in: a mood, memories, a kept session, and things that are not hers. */
 function livedIn(): Record<string, string> {
   write('emotion.json', { ...(newNavi() as object), courage: 12, wisdom: -5, power: 30, loveScore: 42 });
-  write('memory.json', remember(EMPTY, 'likes tea', 1000));
+  write('memory.json', remember(EMPTY, 'likes tea', 1000, { core: true }));
   createSessionStore(dir).add(['user: hello', 'navi: hi']);
   write('settings.json', { provider: 'openai', model: 'some-model', apiKey: 'k' });
   write('mcp.json', [{ name: 'files', command: 'node', args: ['server.js'] }]);

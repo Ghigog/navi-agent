@@ -10,7 +10,7 @@
  * that were not there, and this text goes on to become something Navi believes about the user.
  */
 
-import { snapshotEntries, type Entry, type Memory } from '../shared/memory.js';
+import { entries as allEntries, snapshotEntries, type Entry, type Memory } from '../shared/memory.js';
 
 export const SUMMARY_SYSTEM = `You are summarising a conversation so it can be remembered later.
 
@@ -33,16 +33,26 @@ export function summaryUser(transcript: readonly string[]): string {
 /** The sentinel the prompt asks for when there was nothing worth keeping. */
 export const NOTHING = 'NOTHING';
 
+const entryLine = (e: Entry): string =>
+  `${e.id}: ${e.kind === 'fact' ? e.text : `They ${e.kind === 'like' ? 'like' : 'dislike'}: ${e.text}`}`;
+
 /**
- * Her snapshot (NAV-171): what she knows of them, one line per entry with its id in front, for
- * the static prefix. Rendered once when a session opens and not again until the next, so the
- * prefix stays byte-identical and the model's cache holds. Empty when she knows nothing.
+ * Her snapshot (NAV-171): her core memories of them (memory.md), one line per entry with its id
+ * in front, for the static prefix. Rendered once when a session opens and not again until the
+ * next, so the prefix stays byte-identical and the model's cache holds. Empty when nothing is core.
  */
 export function snapshotBody(memory: Memory): string {
   const { name, entries } = snapshotEntries(memory);
-  const line = (e: Entry): string =>
-    `${e.id}: ${e.kind === 'fact' ? e.text : `They ${e.kind === 'like' ? 'like' : 'dislike'}: ${e.text}`}`;
-  return [...(name ? [`They go by ${name}.`] : []), ...entries.map(line)].join('\n');
+  return [...(name ? [`They go by ${name}.`] : []), ...entries.map(entryLine)].join('\n');
+}
+
+/**
+ * Everything she holds of them, core or not, in the snapshot's shape. Not for her prompt: for the
+ * side-calls that save, which have to see what is already kept to tell new from told again.
+ */
+export function knownBody(memory: Memory): string {
+  const name = memory.relationship.name?.trim();
+  return [...(name ? [`They go by ${name}.`] : []), ...allEntries(memory).map(entryLine)].join('\n');
 }
 
 /**

@@ -16,6 +16,7 @@ import { parseNudge } from '../src/agent/summary.js';
 import { ToolRegistry } from '../src/agent/tools.js';
 import { warmPrefix } from '../src/agent/warm.js';
 import { createQueries } from '../src/core/queries.js';
+import { lookUp } from '../src/shared/lookup.js';
 import { createEmotionStore, createMemoryStore, createNotesStore, createSessionStore } from '../src/core/stores/index.js';
 import { createConversation } from '../src/main/conversation.js';
 import { snapshotBody } from '../src/prompt/memory.js';
@@ -50,7 +51,7 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 /** Core's composition of memory: the stores, the tools under the merged names, the registry. */
 function core(now = () => NOW) {
-  const memory = createMemoryStore(dir);
+  const memory = createMemoryStore(dir, now);
   const sessions = createSessionStore(dir, now);
   const registry = new ToolRegistry();
   for (const t of mergeTools(createMemoryTools({ load: memory.load, save: (m) => { memory.save(m); }, past: sessions, now }))) registry.register(t);
@@ -69,9 +70,10 @@ function core(now = () => NOW) {
 }
 
 const seeded = (): Memory => {
-  let m = remember(structuredClone(EMPTY), 'They live in Leeds.', NOW - 2 * DAY);
-  m = remember(m, 'Their sister is Maya.', NOW - DAY);
-  return prefer(m, 'short answers', true);
+  // Core, as what she has known for days is: these are the ones in her snapshot (memory.md).
+  let m = remember(structuredClone(EMPTY), 'They live in Leeds.', NOW - 2 * DAY, { core: true });
+  m = remember(m, 'Their sister is Maya.', NOW - DAY, { core: true });
+  return prefer(m, 'short answers', true, NOW, { core: true });
 };
 
 describe('the static prefix is byte-identical all session, a write included, and differs in the next', () => {
@@ -111,8 +113,9 @@ describe('the static prefix is byte-identical all session, a write included, and
 
     await conversation.endSession();
     await conversation.send('hello again');
-    expect(streams.at(-1)!.system).not.toBe(prompts[0]);
-    expect(streams.at(-1)!.system).toContain(`${entryId('fact', 'They are vegetarian.')}: They are vegetarian.`);
+    // Saved once, it is short-term: held and findable, not yet in front of her (memory.md).
+    expect(streams.at(-1)!.system).toBe(prompts[0]);
+    expect(lookUp({ memory: c.memory.load() }, 'Am I vegetarian?', NOW)).toEqual(['They are vegetarian.']);
   });
 });
 
@@ -181,7 +184,7 @@ describe('each memory result states how full the store is', () => {
   it('says what the fact budget pushed out', async () => {
     const c = core();
     let m = structuredClone(EMPTY) as Memory;
-    for (let i = 0; factTokens(m.facts) < FACT_BUDGET - 20; i++) m = remember(m, `Fact number ${i} is about something they said once.`, NOW - (1000 - i) * DAY / 100);
+    for (let i = 0; factTokens(m.facts) < FACT_BUDGET - 20; i++) m = remember(m, `Fact number ${i} is about something they said once.`, NOW - (1000 - i) * 1000);
     c.memory.save(m);
     const result = await c.registry.run('save_memory', { text: 'They are training for a marathon in the spring next year.' });
     expect(result.content).toMatch(/To make room, forgot: "Fact number 0 is about/);

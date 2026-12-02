@@ -7,10 +7,11 @@
  * best lines. It reads the stores as they are now, so something saved earlier in this session is
  * found although the snapshot does not have it yet.
  *
- * Pure, and it changes nothing: a hit here is not marked as used, which is `recall`'s to do.
+ * Pure, and it changes nothing. `search` also says which facts and preferences it found, so the
+ * caller can mark them used once the turn they were handed to her on is scored (memory.md).
  */
 
-import { entries, searchPast, type Memory, type SessionLog } from './memory.js';
+import { searchKnown, searchPast, type Entry, type Memory, type SessionLog } from './memory.js';
 import { searchNotes, type Notes } from './notes.js';
 import { keywords } from './text.js';
 
@@ -24,31 +25,34 @@ export interface LookupSources {
   notes?: Notes;
 }
 
+export interface Found {
+  /** What she has on the message, best first. */
+  lines: string[];
+  /** The fact or preference behind each line, in step with `lines`; null for a note or the past. */
+  entries: (Entry | null)[];
+}
+
 /**
  * What she has on the message, best first: facts and preferences, then notes, then the past.
  * Empty when nothing shares a keyword with it.
  */
-export function lookUp(sources: LookupSources, asked: string, now = Date.now()): string[] {
+export function search(sources: LookupSources, asked: string, now = Date.now()): Found {
   // "What's my sister's name?" has to find "sister": the possessive comes off before matching.
   const message = asked.replace(/[‘’]/g, "'").replace(/'s\b/gi, '');
-  const terms = keywords(message);
-  if (terms.size === 0) return [];
+  if (keywords(message).size === 0) return { lines: [], entries: [] };
 
-  const hits = (text: string): number => {
-    let n = 0;
-    for (const word of keywords(text)) if (terms.has(word)) n++;
-    return n;
-  };
   const said = { fact: '', like: 'They like: ', dislike: 'They dislike: ' } as const;
-  const known = entries(sources.memory)
-    .map((e) => ({ text: `${said[e.kind]}${e.text}`, hits: hits(e.text) }))
-    .filter((e) => e.hits > 0)
-    .sort((a, b) => b.hits - a.hits)
-    .map((e) => e.text);
+  const known = searchKnown(sources.memory, message, now).map((entry) => ({ line: `${said[entry.kind]}${entry.text}`, entry }));
 
   const notes = sources.notes ? searchNotes(sources.notes, message, MAX_FOUND).map((n) => `Note: ${n.text}`) : [];
   const past = searchPast(sources.memory.episodes, sources.sessions ?? [], message, now).lines
     .map((line) => line.replace(/^- /, ''));
 
-  return [...known, ...notes, ...past].slice(0, MAX_FOUND);
+  const all = [...known, ...[...notes, ...past].map((line) => ({ line, entry: null }))].slice(0, MAX_FOUND);
+  return { lines: all.map((f) => f.line), entries: all.map((f) => f.entry) };
+}
+
+/** The lines of `search` alone. */
+export function lookUp(sources: LookupSources, asked: string, now = Date.now()): string[] {
+  return search(sources, asked, now).lines;
 }

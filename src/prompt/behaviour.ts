@@ -15,9 +15,11 @@
  *                              without, and on 5 clear skill requests she called the skill 12 of
  *                              15 times with it against 14 of 15, and claimed an action she had
  *                              not taken twice against once.
- *   Wisdom Low, a question     the app searches her memory and notes first (`needsLookup`). What it
- *                              finds is handed to her; only if it finds nothing is she told
- *                              `DONT_KNOW_LINE`. Told that without a search, she denied a fact that
+ *   A question                 the app searches her memory and notes first (`wantsSearch`), at any
+ *                              Wisdom, because only her core memories are in her prompt
+ *                              (memory.md). What it finds is handed to her.
+ *   Wisdom Low, a question     and only if it finds nothing is she told `DONT_KNOW_LINE`
+ *                              (`needsLookup`). Told that without a search, she denied a fact that
  *                              was in her memory (§11).
  *   Power Low, not chat        `missingLine`: what she cannot do right now and what would change
  *                              it, from the same list as the static prompt. The static section
@@ -76,7 +78,12 @@ export interface BehaviourInput {
   lacksSkill?: boolean;
 }
 
-/** Whether this turn wants her memory and notes searched before she replies: Wisdom Low, a question. */
+/** Whether her memory and notes are searched before she replies: any question (memory.md). */
+export function wantsSearch(input: Pick<BehaviourInput, 'type'>): boolean {
+  return input.type === 'question';
+}
+
+/** Whether a search that found nothing is said to her as `DONT_KNOW_LINE`: Wisdom Low, a question. */
 export function needsLookup(input: Pick<BehaviourInput, 'levels' | 'type'>): boolean {
   return input.levels.wisdom === 'low' && input.type === 'question';
 }
@@ -95,7 +102,7 @@ export function behaviourLine(input: BehaviourInput): string {
 
   // Wisdom: what the search found is handed to her.
   const lookedUp = needsLookup(input) && input.found !== undefined;
-  const found = lookedUp ? foundLine(input.found ?? []) : '';
+  const found = wantsSearch(input) ? foundLine(input.found ?? []) : '';
   if (found !== '') return found;
 
   // Power. What she is missing comes before "you don't know this": asked "how do I give you

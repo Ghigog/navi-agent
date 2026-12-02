@@ -152,7 +152,8 @@ Any turn can move it, chat included, except where the table says otherwise.
 | You told her something and it was saved | 0 |
 
 **Being told is not Wisdom.** What you tell her is saved, and scores nothing. It pays off one step
-later: the next time she needs it and finds it, that is the +3. So the way to heal low Wisdom is to
+later: the next time she needs it and finds it, that is the +3, whether she looked it up herself or
+the app's search handed it to her. The same event strengthens the memory (`memory.md`). So the way to heal low Wisdom is to
 give her what she was missing and then let her use it.
 
 **Her own "I don't know".** It counts as her admission, the way "I can't" counts for Power. It is
@@ -277,8 +278,9 @@ rule, because her model follows one short instruction far better than a conditio
 |---|---|---|
 | Courage Low | any | Nothing is added. Left alone she already asks when a request is unclear, and her tone shows the doubt. |
 | Courage High | a request | Nothing is added. "Go with your best reading. Don't ask." was tested and left out (section 11). |
-| Wisdom Low | a question | The app searches memory and notes first and hands her what it finds. Only if nothing is found is she told: "You don't know this. Say so." |
-| Wisdom High | a question | She answers from what she knows. |
+| Any Wisdom | a question | The app searches memory and notes first and hands her what it finds (`memory.md`: only her core memories are in her prompt, so the rest reaches her this way). |
+| Wisdom Low | a question | If that search found nothing she is told: "You don't know this. Say so." |
+| Wisdom High | a question | If it found nothing, nothing is added. She answers from what she knows. |
 | Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
 
 The last row applies at every Power level because of the hard line in section 1. Without it she
@@ -397,7 +399,7 @@ reopening an installed app keeps everything. `npm run core` and `npm run dev` ne
 | Wiped | Kept |
 |---|---|
 | Emotions and the Love Meter | Settings and model choice |
-| Memory (facts, episodes, preferences) | Connectors and skills |
+| Memory (facts, episodes, preferences, and how well each is held) | Connectors and skills |
 | Kept session transcripts | Notes, reminders and goals |
 
 ---

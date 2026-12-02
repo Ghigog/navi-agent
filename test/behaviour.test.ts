@@ -7,6 +7,7 @@ import {
   FOUND_MAX_CHARS,
   foundLine,
   needsLookup,
+  wantsSearch,
   type BehaviourInput,
 } from '../src/prompt/behaviour.js';
 import { turnContext } from '../src/prompt/builder.js';
@@ -44,13 +45,15 @@ describe('the behaviour line (emotions.md §7)', () => {
     expect(behaviourLine({ levels: levels({ wisdom: 'low' }), type: 'question' })).toBe('');
   });
 
-  it('searches only when Wisdom is Low and the message is a question', () => {
+  it('searches on any question, and says she does not know only when Wisdom is Low', () => {
     for (const wisdom of EITHER) {
       for (const type of TYPES) {
-        const wanted = wisdom === 'low' && type === 'question';
-        expect(needsLookup({ levels: levels({ wisdom }), type })).toBe(wanted);
-        // Something found on a turn that did not want a search is not handed over.
-        if (!wanted) expect(behaviourLine({ levels: levels({ wisdom }), type, found: ['x'] })).toBe('');
+        expect(wantsSearch({ type })).toBe(type === 'question');
+        expect(needsLookup({ levels: levels({ wisdom }), type })).toBe(wisdom === 'low' && type === 'question');
+        // What was found is handed over on a question at any Wisdom (memory.md), and never otherwise.
+        expect(behaviourLine({ levels: levels({ wisdom }), type, found: ['x'] })).toBe(type === 'question' ? `${FOUND_LEAD} x` : '');
+        // Nothing found is only said when Wisdom is Low.
+        expect(behaviourLine({ levels: levels({ wisdom }), type, found: [] })).toBe(wisdom === 'low' && type === 'question' ? DONT_KNOW_LINE : '');
       }
     }
   });

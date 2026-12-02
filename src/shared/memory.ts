@@ -13,9 +13,12 @@
  * Three stores, three lifecycles, kept apart because conflating them is what makes memory blow
  * up:
  *
- *   Relationship  tiny, always injected, structured. What she has learned you like.
- *   Facts         small, always injected, consolidated when full. Durable things about you.
+ *   Relationship  tiny, structured. What she has learned you like.
+ *   Facts         small. Things about you.
  *   Episodes      many, retrieved, decayed. What happened, with a date on it.
+ *
+ * Facts and preferences fade unless she uses them (memory.md, `retention.ts`): only the core ones
+ * are injected, and the rest are found by search.
  *
  * NAV-171 freezes the first two into her prompt once a session, gives each entry a short id she
  * can replace or forget it by, and keeps each session's transcript beside the episodes, searched
@@ -25,6 +28,7 @@
  * is what lets a thousand episodes and a retrieval budget be tested in a millisecond.
  */
 
+import { coerceTrace, coreTrace, forgotten, newTrace, strengthAt, use, type Trace } from './retention.js';
 import { estimateTokens, keywords } from './text.js';
 
 /**
@@ -72,7 +76,22 @@ export interface Memory {
   relationship: Relationship;
   facts: Fact[];
   episodes: Episode[];
+  /**
+   * How well each fact and preference is held (memory.md), by `traceKey`. An entry with no trace
+   * is core: a file from before memories faded held everything for good, and still does.
+   */
+  traces?: Record<string, HeldTrace>;
 }
+
+/**
+ * A trace as the store keeps it: with the words of the message that told her. The model writes
+ * "Dylan is the user." for "My name is Dylan.", and "What's my name?" shares no word with that;
+ * it does with what they said. Search matches on these beside the entry's own words.
+ */
+export type HeldTrace = Trace & { cues?: string[] };
+
+/** The most cue words kept for one memory. */
+export const MAX_CUES = 12;
 
 export const EMPTY: Memory = { relationship: { likes: [], dislikes: [] }, facts: [], episodes: [] };
 
@@ -122,24 +141,103 @@ export function newId(at = Date.now()): string {
 
 const normalise = (text: string): string => text.trim().replace(/\s+/g, ' ');
 
+// ---------------------------------------------------------------------------
+// Fading (memory.md). The arithmetic is `retention.ts`; this is which entry it belongs to.
+// ---------------------------------------------------------------------------
+
+type Held = Pick<Entry, 'kind' | 'text'>;
+
+/** Where an entry's trace is kept. By its text, like its id, so it needs no id of its own. */
+export const traceKey = (kind: EntryKind, text: string): string => `${kind}:${normalise(text).toLowerCase()}`;
+
+/** How well an entry is held; undefined for one from before memories faded, which is core. */
+export function traceOf(memory: Memory, entry: Held): HeldTrace | undefined {
+  return memory.traces?.[traceKey(entry.kind, entry.text)];
+}
+
+/** Core entries never fade and are the ones in her snapshot. */
+export function isCore(memory: Memory, entry: Held): boolean {
+  return traceOf(memory, entry)?.core ?? true;
+}
+
+/** Its strength now, 0 to 1. */
+export function strengthOf(memory: Memory, entry: Held, now: number): number {
+  const trace = traceOf(memory, entry);
+  return trace === undefined ? 1 : strengthAt(trace, now);
+}
+
+function setTrace(memory: Memory, entry: Held, trace: HeldTrace | undefined): Memory {
+  const traces = { ...memory.traces };
+  if (trace === undefined) delete traces[traceKey(entry.kind, entry.text)];
+  else traces[traceKey(entry.kind, entry.text)] = trace;
+  return { ...memory, traces };
+}
+
+/**
+ * These were used: she needed them and found them, or was told them again. Each is back at full
+ * strength, fades more slowly, and is core once used often enough.
+ */
+export function useEntries(memory: Memory, used: readonly Held[], now = Date.now()): Memory {
+  let next = memory;
+  for (const entry of used) {
+    const trace = traceOf(next, entry);
+    if (trace !== undefined) next = setTrace(next, entry, { ...trace, ...use(trace, now) });
+  }
+  return next;
+}
+
+/** Adds the words of a message that told her this to what it can be found by. */
+export function addCues(memory: Memory, entry: Held, said: string): Memory {
+  const trace = traceOf(memory, entry);
+  if (trace === undefined) return memory;
+  const own = keywords(entry.text);
+  const cues = [...new Set([...(trace.cues ?? []), ...[...keywords(said)].filter((word) => !own.has(word))])].slice(0, MAX_CUES);
+  return cues.length === 0 ? memory : setTrace(memory, entry, { ...trace, cues });
+}
+
+/**
+ * Forgets what has faded to nothing: the entry is removed, not hidden, so nothing can find it or
+ * show it again. Traces whose entry is gone go too. The same object comes back when nothing did.
+ */
+export function fadeMemory(memory: Memory, now = Date.now()): { memory: Memory; forgotten: Entry[] } {
+  const all = entries(memory);
+  const gone = all.filter((e) => {
+    const trace = traceOf(memory, e);
+    return trace !== undefined && forgotten(trace, now);
+  });
+  const live = new Set(all.filter((e) => !gone.includes(e)).map((e) => traceKey(e.kind, e.text)));
+  const orphans = Object.keys(memory.traces ?? {}).filter((key) => !live.has(key));
+  if (gone.length === 0 && orphans.length === 0) return { memory, forgotten: [] };
+
+  let next = memory;
+  for (const entry of gone) next = removeEntry(next, entry);
+  const traces = Object.fromEntries(Object.entries(next.traces ?? {}).filter(([key]) => live.has(key)));
+  return { memory: { ...next, traces }, forgotten: gone };
+}
+
 /**
  * Adds a fact, or reinforces one already known.
  *
  * Reinforcing rather than duplicating matters more than it looks: a user who mentions their job
- * three times should not spend three times the budget on it, and the repeat is evidence the
- * fact is a live one rather than a reason to store it again.
+ * three times should not spend three times the budget on it, and the repeat is a use of the
+ * memory (memory.md): it is stronger for it.
+ *
+ * A new fact is short-term. `core` is for one the user put there by hand.
  */
-export function remember(memory: Memory, text: string, at = Date.now()): Memory {
+export function remember(memory: Memory, text: string, at = Date.now(), opts: { core?: boolean } = {}): Memory {
   const clean = normalise(text);
   if (clean === '') return memory;
 
   const existing = memory.facts.find((f) => f.text.toLowerCase() === clean.toLowerCase());
   if (existing) {
-    return { ...memory, facts: memory.facts.map((f) => (f.id === existing.id ? { ...f, at } : f)) };
+    const next = { ...memory, facts: memory.facts.map((f) => (f.id === existing.id ? { ...f, at } : f)) };
+    const held: Held = { kind: 'fact', text: existing.text };
+    return opts.core === true ? setTrace(next, held, coreTrace(at)) : useEntries(next, [held], at);
   }
 
   const facts = [...memory.facts, { id: newId(at), text: clean, at }];
-  return consolidateFacts({ ...memory, facts });
+  const trace = opts.core === true ? coreTrace(at) : newTrace(at);
+  return consolidateFacts(setTrace({ ...memory, facts }, { kind: 'fact', text: clean }, trace));
 }
 
 export function forget(memory: Memory, id: string): Memory {
@@ -167,20 +265,39 @@ export function recordEpisode(memory: Memory, text: string, at = Date.now()): Me
  * itself: a user who liked something and now does not has changed their mind, not acquired two
  * opinions.
  */
-export function prefer(memory: Memory, text: string, liked: boolean): Memory {
+export function prefer(memory: Memory, text: string, liked: boolean, at = Date.now(), opts: { core?: boolean } = {}): Memory {
   const clean = normalise(text);
   if (clean === '') return memory;
 
-  const drop = (list: string[]): string[] => list.filter((v) => v.toLowerCase() !== clean.toLowerCase());
-  const likes = drop(memory.relationship.likes);
-  const dislikes = drop(memory.relationship.dislikes);
+  const same = (v: string): boolean => v.toLowerCase() === clean.toLowerCase();
+  const kind: EntryKind = liked ? 'like' : 'dislike';
+  const other: EntryKind = liked ? 'dislike' : 'like';
+  // Said before, on either side: the same memory, used again. Otherwise a new, short-term one.
+  const before = memory.relationship.likes.some(same)
+    ? traceOf(memory, { kind: 'like', text: clean })
+    : memory.relationship.dislikes.some(same) ? traceOf(memory, { kind: 'dislike', text: clean }) : null;
+  const trace = opts.core === true ? coreTrace(at) : before === null ? newTrace(at) : before === undefined ? undefined : { ...before, ...use(before, at) };
 
-  const target = liked ? likes : dislikes;
-  target.unshift(clean);
+  const likes = memory.relationship.likes.filter((v) => !same(v));
+  const dislikes = memory.relationship.dislikes.filter((v) => !same(v));
+  (liked ? likes : dislikes).unshift(clean);
 
+  const moved = setTrace(setTrace(memory, { kind: other, text: clean }, undefined), { kind, text: clean }, trace);
+  // Over the cap, the oldest that is not core goes first.
+  const capped = (list: string[], of: EntryKind): string[] => {
+    const kept = [...list];
+    while (kept.length > MAX_PREFERENCES) {
+      let drop = kept.length - 1;
+      for (let i = kept.length - 1; i > 0; i--) {
+        if (!isCore(moved, { kind: of, text: kept[i]! })) { drop = i; break; }
+      }
+      kept.splice(drop, 1);
+    }
+    return kept;
+  };
   return {
-    ...memory,
-    relationship: { ...memory.relationship, likes: likes.slice(0, MAX_PREFERENCES), dislikes: dislikes.slice(0, MAX_PREFERENCES) },
+    ...moved,
+    relationship: { ...memory.relationship, likes: capped(likes, 'like'), dislikes: capped(dislikes, 'dislike') },
   };
 }
 
@@ -195,27 +312,29 @@ export function factTokens(facts: readonly Fact[]): number {
 }
 
 /**
- * Brings the fact sheet back inside its budget by dropping the oldest facts.
+ * Keeps the facts she holds but is not shown inside a budget of their own, by dropping the oldest.
  *
- * The ticket asks for consolidation rather than truncation, and this is the honest version of
- * that on a local stack: merging two facts into one needs a model call, which would put a
- * network round trip inside a write. What happens instead is that the *oldest* facts go — a
- * fact reinforced by being mentioned again has its timestamp refreshed and survives — and the
- * episodes they came from remain, so a dropped fact can be recalled rather than being gone.
+ * Core facts are the fact sheet in her prompt, and `snapshotEntries` holds that to `FACT_BUDGET`.
+ * The rest are only ever searched, and fading is what really bounds them (memory.md); this is the
+ * stop behind it, the same size again, so a day of chatter cannot grow the store or the save
+ * side-calls that read all of it. A core fact is never dropped to make room.
  *
  * It is never silent. The caller is told what was dropped so the user can be.
  */
 export function consolidateFacts(memory: Memory): Memory {
-  if (factTokens(memory.facts) <= FACT_BUDGET) return memory;
+  const core = (f: Fact): boolean => isCore(memory, { kind: 'fact', text: f.text });
+  const held = memory.facts.filter((f) => !core(f));
+  if (factTokens(held) <= FACT_BUDGET) return memory;
 
   // Newest first, keeping as many as fit.
-  const ordered = [...memory.facts].sort((a, b) => b.at - a.at);
-  const kept: Fact[] = [];
-  for (const fact of ordered) {
-    if (factTokens([...kept, fact]) > FACT_BUDGET) break;
-    kept.push(fact);
+  const kept = new Set<string>();
+  const fits: Fact[] = [];
+  for (const fact of [...held].sort((a, b) => b.at - a.at)) {
+    if (factTokens([...fits, fact]) > FACT_BUDGET) break;
+    fits.push(fact);
+    kept.add(fact.id);
   }
-  return { ...memory, facts: kept.sort((a, b) => a.at - b.at) };
+  return { ...memory, facts: memory.facts.filter((f) => core(f) || kept.has(f.id)) };
 }
 
 /**
@@ -232,7 +351,8 @@ export function consolidate(memory: Memory, now = Date.now()): { memory: Memory;
 
   for (const episode of memory.episodes) {
     if (episode.uses < PROMOTE_AFTER) continue;
-    next = remember(next, episode.text, episode.at);
+    // Retrieved that often, it is core from the start (memory.md).
+    next = remember(next, episode.text, episode.at, { core: true });
     promoted++;
   }
 
@@ -413,6 +533,8 @@ export interface MemoryWrite {
   text: string;
   /** The id of the entry this one takes the place of. */
   replaces?: string;
+  /** The message that told her this, when there was one: its words are what it can be found by. */
+  cues?: string;
 }
 
 export type WriteOutcome =
@@ -440,7 +562,12 @@ export function applyWrite(memory: Memory, write: MemoryWrite, at = Date.now()):
     base = removeEntry(memory, found);
   }
 
-  const next = write.kind === 'fact' ? remember(base, text, at) : prefer(base, text, write.kind === 'like');
+  let next = write.kind === 'fact' ? remember(base, text, at) : prefer(base, text, write.kind === 'like', at);
+  // A correction is the same memory with better words: it keeps how well the old one was held.
+  if (replaced && replaced.text.toLowerCase() !== text.toLowerCase()) {
+    next = setTrace(setTrace(next, replaced, undefined), { kind: write.kind, text }, traceOf(memory, replaced) ?? coreTrace(at));
+  }
+  if (write.cues !== undefined) next = addCues(next, { kind: write.kind, text }, write.cues);
   const kept = new Set(entries(next).map((e) => `${e.kind}:${e.text.toLowerCase()}`));
   // Only what the budgets pushed out: a preference that changed sides was moved, not lost.
   const dropped = entries(base)
@@ -460,19 +587,41 @@ export function forgetEntry(memory: Memory, id: string): { ok: true; memory: Mem
 
 /** How full the store an entry of this kind lives in is, as a whole percentage. */
 export function fullness(memory: Memory, kind: EntryKind): number {
+  // Facts are two sheets of the same size, the core ones and the rest: the fuller is what matters.
+  const core = memory.facts.filter((f) => isCore(memory, { kind: 'fact', text: f.text }));
   const used = kind === 'fact'
-    ? factTokens(memory.facts) / FACT_BUDGET
+    ? Math.max(factTokens(core), factTokens(memory.facts.filter((f) => !core.includes(f)))) / FACT_BUDGET
     : memory.relationship[kind === 'like' ? 'likes' : 'dislikes'].length / MAX_PREFERENCES;
   return Math.min(100, Math.round(used * 100));
 }
 
 /**
- * The facts and preferences that go into her snapshot, inside their budgets: the relationship
- * within `RELATIONSHIP_BUDGET`, the facts within `FACT_BUDGET`, the newest kept when either is
- * over (a file from an older build can be).
+ * The best of her facts and preferences for a query: most keywords shared first, then the
+ * strongest. Changes nothing; the caller marks what it hands her as used (`useEntries`).
+ */
+export function searchKnown(memory: Memory, query: string, now = Date.now()): Entry[] {
+  const terms = keywords(query);
+  if (terms.size === 0) return [];
+  const hits = (text: string, cues: readonly string[] = []): number => {
+    let n = 0;
+    for (const word of new Set([...keywords(text), ...cues])) if (terms.has(word)) n++;
+    return n;
+  };
+  return entries(memory)
+    .map((entry) => ({ entry, trace: traceOf(memory, entry), strength: strengthOf(memory, entry, now) }))
+    .map((e) => ({ ...e, hits: hits(e.entry.text, e.trace?.cues) }))
+    .filter((e) => e.hits > 0 && !(e.trace !== undefined && forgotten(e.trace, now)))
+    .sort((a, b) => b.hits - a.hits || b.strength - a.strength)
+    .map((e) => e.entry);
+}
+
+/**
+ * The facts and preferences that go into her snapshot: the core ones (memory.md), inside their
+ * budgets, the relationship within `RELATIONSHIP_BUDGET` and the facts within `FACT_BUDGET`, the
+ * newest kept when either is over. Everything else she has to find.
  */
 export function snapshotEntries(memory: Memory): { name?: string; entries: Entry[] } {
-  const all = entries(memory);
+  const all = entries(memory).filter((e) => isCore(memory, e));
   const prefs: Entry[] = [];
   let spent = 0;
   for (const e of all.filter((x) => x.kind !== 'fact')) {
@@ -481,7 +630,7 @@ export function snapshotEntries(memory: Memory): { name?: string; entries: Entry
     prefs.push(e);
     spent += cost;
   }
-  const newest = [...memory.facts].sort((a, b) => b.at - a.at);
+  const newest = memory.facts.filter((f) => isCore(memory, { kind: 'fact', text: f.text })).sort((a, b) => b.at - a.at);
   const facts: Fact[] = [];
   for (const f of newest) {
     if (factTokens([...facts, f]) > FACT_BUDGET) break;
@@ -626,7 +775,19 @@ export function coerceMemory(stored: unknown): Memory {
   const rel = (raw.relationship ?? {}) as Partial<Relationship>;
   const name = typeof rel.name === 'string' ? rel.name : undefined;
 
+  // An entry with no readable trace is core, which is what every entry was before they faded.
+  const traces: Record<string, HeldTrace> = {};
+  if (raw.traces !== null && typeof raw.traces === 'object') {
+    for (const [key, value] of Object.entries(raw.traces)) {
+      const trace = coerceTrace(value);
+      if (trace === null) continue;
+      const cues = list((value as { cues?: unknown }).cues).map(str).filter((s) => s !== '').slice(0, MAX_CUES);
+      traces[key] = cues.length > 0 ? { ...trace, cues } : trace;
+    }
+  }
+
   return {
+    ...(Object.keys(traces).length > 0 ? { traces } : {}),
     relationship: {
       likes: list(rel.likes).map(str).filter((s) => s !== '').slice(0, MAX_PREFERENCES),
       dislikes: list(rel.dislikes).map(str).filter((s) => s !== '').slice(0, MAX_PREFERENCES),

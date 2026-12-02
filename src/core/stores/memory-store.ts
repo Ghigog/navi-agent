@@ -1,11 +1,14 @@
 /**
  * Memory persistence rooted at a data directory. Mirrors src/main/memory-store.ts: same file
  * name, same JSON, same shared coerce/consolidate.
+ *
+ * Every read forgets what has faded to nothing by the clock (memory.md), so time that passed
+ * while the app was closed counts, and nothing that has faded can be found or shown.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { coerceMemory, consolidate, EMPTY, needsConsolidation, type Memory } from '../../shared/memory.js';
+import { coerceMemory, consolidate, EMPTY, fadeMemory, needsConsolidation, type Memory } from '../../shared/memory.js';
 
 export interface MemoryStore {
   load(): Memory;
@@ -13,11 +16,11 @@ export interface MemoryStore {
   reset(): Memory;
 }
 
-export function createMemoryStore(dir: string): MemoryStore {
+export function createMemoryStore(dir: string, now: () => number = Date.now): MemoryStore {
   const file = join(dir, 'memory.json');
   let cached: Memory | null = null;
 
-  function load(): Memory {
+  function read(): Memory {
     if (cached) return cached;
     try {
       cached = coerceMemory(JSON.parse(readFileSync(file, 'utf8')));
@@ -27,6 +30,13 @@ export function createMemoryStore(dir: string): MemoryStore {
     }
     console.log(`memory loaded: ${cached.facts.length} facts, ${cached.episodes.length} episodes`);
     return cached;
+  }
+
+  function load(): Memory {
+    const faded = fadeMemory(read(), now());
+    if (faded.memory === cached) return faded.memory;
+    if (faded.forgotten.length > 0) console.log(`memory faded: forgot ${faded.forgotten.map((e) => `"${e.text}"`).join(', ')}`);
+    return save(faded.memory);
   }
 
   function save(next: Memory): Memory {

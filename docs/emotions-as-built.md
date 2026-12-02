@@ -15,8 +15,8 @@ listed under "Not built yet" below.
 | The engine: state, event table, hold band, drift, emotion map, intensity, tint | `src/shared/emotion.ts` (pure, no I/O, no clock) |
 | The read before each reply | `src/agent/sentiment.ts` (`appraise`, `parseAppraisal`), prompt in `src/prompt/sentiment.ts` |
 | What a turn feeds the engine | `src/agent/session.ts` (the `outcome` object), plus what the read adds (`readOutcome` in `src/agent/sentiment.ts`) |
-| The behaviour line | `src/prompt/behaviour.ts` (`behaviourLine`, `needsLookup`), chosen in `src/main/conversation.ts` |
-| The search made for her when Wisdom is Low | `src/shared/lookup.ts` (`lookUp`), wired in `src/core/main.ts` |
+| The behaviour line | `src/prompt/behaviour.ts` (`behaviourLine`, `wantsSearch`, `needsLookup`), chosen in `src/main/conversation.ts` |
+| The search made for her on a question | `src/shared/lookup.ts` (`lookUp`), wired in `src/core/main.ts` |
 | When the engine is called | `src/main/conversation.ts` (after the reply, and on liked / not liked) |
 | Saving the state, and the clock | `src/core/stores/emotion-store.ts` → `emotion.json` in the data directory |
 | How mood reaches the model | `src/prompt/builder.ts` (`emotionNow`, `feelingGuide`, `emotionBody`) |
@@ -108,7 +108,7 @@ outcome and drives nothing.
 
 | Event | Change | How it is detected |
 |---|---|---|
-| She looked something up and found it | +3 | `recall` or `find_notes` returned something |
+| She looked something up and found it | +3 | `recall` or `find_notes` returned something, or the app's search on a question found something and it was put on her line (`memory.md`) |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
 | She said she doesn't know | −2 | `saysDontKnow` on her reply, only when the read called the message a question and no lookup ran that turn |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
@@ -124,7 +124,8 @@ tries, so in practice this is the save.
 Power Low, on a question or request, adds a line to her block (`missingLine` in
 `src/prompt/behaviour.ts`): the first two of `abilityLines`, what she cannot do right now and what
 would change it. Order: something she found, then this, then `DONT_KNOW_LINE`. The save after the
-reply skips a fact whose telling words are all on one line of her memory already.
+reply does not save a fact whose telling words are all on one line of her memory already: when
+those words are in what was just said it counts as told again, a use of that memory (`memory.md`).
 
 **Power**
 
@@ -247,19 +248,22 @@ short line to the end of the per-turn block. Courage is considered first, then W
 |---|---|---|
 | Courage Low | any | nothing |
 | Courage High | a request | nothing: "Go with your best reading. Don't ask." was measured and left out (below) |
-| Wisdom Low | a question | the app searches her memory and notes for the message. If it finds something: "You remember: {what was found}". If it finds nothing: "You don't know this. Say so." |
-| Wisdom High | a question | nothing |
+| any Wisdom | a question | the app searches her memory and notes for the message. If it finds something: "You remember: {what was found}" |
+| Wisdom Low | a question | if that search finds nothing: "You don't know this. Say so." |
+| Wisdom High | a question | if it finds nothing, nothing |
 | any Power | a request for a skill she lacks | "You can't do this yet. Say what would let you.", behind `lacksSkill` in `src/prompt/behaviour.ts`, which nothing sets |
 
-**The search.** Her facts and preferences reach the model as a snapshot in the system prompt,
-frozen when the session opened (NAV-171); notes and the past reach it only when she calls
-`find_notes` or `recall`. `lookUp` reads the stores as they are at that moment and matches the
+**The search.** Only her core memories reach the model as a snapshot in the system prompt, frozen
+when the session opened (NAV-171, `memory.md`); the rest of her facts and preferences, her notes
+and the past reach it when she calls `find_notes` or `recall`, or by this search. `lookUp` reads the stores as they are at that moment and matches the
 message's keywords (possessives removed, so "sister's" finds "sister") against her facts and
 preferences, her notes (`searchNotes`), and session summaries and kept transcripts (`searchPast`).
-It returns up to three lines, facts first, then notes, then the past. It writes nothing and marks
-nothing as used. What it found is put on one line and cut to 120 characters (about 30 tokens).
-The search runs only on a Wisdom Low question, so every other turn pays nothing for it. It does
-not score a Wisdom event by itself; her reply is scored as on any other turn.
+It returns up to three lines, facts first, then notes, then the past, and matches a fact on the
+words of the message that told it as well as its own. What it found is put on one line and cut to
+120 characters (about 30 tokens). The search runs on every question, so chat and requests pay
+nothing for it. Once the turn is scored, finding something counts as a lookup that found (+3), and
+each fact or preference that fitted on the line is marked used, which is what keeps it from fading
+(`memory.md`). A turn that is cancelled or never reaches the model marks and scores nothing.
 
 The block stays one line. With either fixed line it stays within 60 tokens in every mood; a found
 line is a bounded extra on the turns that carry it, like the ledger line.
