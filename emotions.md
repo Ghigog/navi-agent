@@ -156,8 +156,8 @@ kept). So after each reply in which she saved nothing, the app asks the model on
 the message they just sent: does it state a lasting fact about them, or a like or dislike? What
 comes back is written to memory, and only a save that changed her memory counts as the event. It
 runs while nobody is waiting and stops when the next message arrives; whatever it missed is still
-caught when the session ends. Measured on 18 messages: 17 right (all six facts kept; of twelve
-greetings, questions, compliments and requests, one kept wrongly).
+caught when the session ends. Measured on 26 messages: 25 right (all eight facts kept; of eighteen
+greetings, questions, compliments, passing moods and requests, one kept wrongly).
 
 How her reply sounded is not evidence. "I don't know" used to cost Wisdom, and a plain answer used
 to earn it, but a low mood makes her say "I don't know" to anything: scoring that wording drove

@@ -65,7 +65,7 @@ lines. If nothing is worth keeping, reply with exactly: NOTHING`;
 /**
  * The same question about one message, asked right after her reply. Worded for a single message
  * because the session wording, shown one, kept "Dylan asked for the capital of France". Measured
- * on gemma4:e2b: 17 of 18 (six facts kept, eleven of twelve non-facts left alone).
+ * on gemma4:e2b: 25 of 26 (eight facts kept, seventeen of eighteen non-facts left alone).
  */
 export const TURN_NUDGE_SYSTEM = `You keep a short memory of a user: lasting facts about them, and what they like and dislike.
 
@@ -75,7 +75,7 @@ LIKE: <a few words>
 DISLIKE: <a few words>
 If it corrects something in the memory, put its id first, e.g. "f1a2 FACT: <the corrected sentence>".
 
-Most messages state nothing to keep. A greeting, a question, a request, a compliment, an insult, or a remark about you or about the world is not a fact about the user: reply with exactly NOTHING.
+Most messages state nothing to keep. A greeting, a question, a request, an offer, a compliment, an insult, or a remark about you or about the world is not a fact about the user. Neither is how they feel today or what they think of this conversation: it will not be true next week. For all of these reply with exactly NOTHING.
 Use only what the message says. Nothing already in the memory. At most three lines.`;
 
 export function nudgeUser(memory: string, transcript: readonly string[]): string {
