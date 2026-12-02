@@ -12,7 +12,7 @@ describe('the triforce on the pill', () => {
   });
 
   it('never lets a low feeling go fully dark', () => {
-    expect(pieceLight(0).opacity).toBeGreaterThan(0.2);
+    expect(pieceLight(0).opacity).toBeGreaterThan(0.5);
     expect(pieceLight(1)).toEqual({ opacity: 1, saturation: 1 });
   });
 

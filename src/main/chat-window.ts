@@ -24,7 +24,7 @@ const here = __dirname;
  * tall enough for a bubble, a card and the pill. It is transparent and click-through everywhere
  * except over the glass, so its size costs nothing outside what is drawn.
  */
-export const CHAT_SIZE: Size = { width: 400, height: 380 };
+export const CHAT_SIZE: Size = { width: 448, height: 440 };
 
 export interface ChatWindowOptions {
   /**

@@ -21,6 +21,16 @@ export const PIECE_PAGE: Record<Piece, 'navi' | 'interact' | 'actions'> = {
   power: 'actions',
 };
 
+/** Each piece's colour: the triangle's own, and the tint of the panel it opens. */
+export const PIECE_COLOR: Record<Piece, string> = {
+  power: '#f0574c',
+  wisdom: '#4b8ff5',
+  courage: '#36c46b',
+};
+
+/** Which piece a page belongs to. */
+export const PAGE_PIECE: Record<string, Piece> = { navi: 'courage', interact: 'wisdom', actions: 'power' };
+
 /** The three feelings and her love, each 0..1, as the emotion event carries them to the chat. */
 export interface TriforceLevels {
   courage: number;
@@ -41,10 +51,10 @@ export function triforceLevels(state: Pick<EmotionState, 'courage' | 'wisdom' | 
   };
 }
 
-/** How a piece is lit: never fully dark, so a low feeling still reads as a piece. */
+/** How a piece is lit: never dull, so a low feeling still reads as a jewel, only a dimmer one. */
 export function pieceLight(level: number): { opacity: number; saturation: number } {
   const t = Math.min(1, Math.max(0, level));
-  return { opacity: Math.round((0.28 + 0.72 * t) * 100) / 100, saturation: Math.round((0.2 + 0.8 * t) * 100) / 100 };
+  return { opacity: Math.round((0.55 + 0.45 * t) * 100) / 100, saturation: Math.round((0.45 + 0.55 * t) * 100) / 100 };
 }
 
 /** The pill's glass for her love: its grey from black to white, and ink that reads on it. */

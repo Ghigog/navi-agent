@@ -15,6 +15,7 @@
  * a save from here cannot erase one it could not see.
  */
 
+import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
@@ -67,6 +68,7 @@ declare global {
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
       panelSize?(height: number): void;
+      onPanelMotion?(fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void): void;
     };
   }
 }
@@ -85,9 +87,28 @@ if (inPanel) {
   const report = new ResizeObserver(() => {
     const page = sheet.querySelector<HTMLElement>(':scope > .page:not([hidden])');
     const pad = parseFloat(getComputedStyle(sheet).paddingTop) + parseFloat(getComputedStyle(sheet).paddingBottom);
-    if (page) window.naviSettings?.panelSize?.(Math.ceil(page.getBoundingClientRect().height + pad) + 2);
+    // Layout height, not the box on screen: while it grows or folds the box is scaled.
+    if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
   });
   for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
+
+  // It grows out of the piece that was pressed, with a little spring, and folds back into it.
+  window.naviSettings?.onPanelMotion?.((kind, from) => {
+    const r = sheet.getBoundingClientRect();
+    sheet.style.transformOrigin = from ? `${from.x - r.left}px ${from.y - r.top}px` : '50% 100%';
+    const folded = { transform: 'scale(0.05)', opacity: 0, filter: 'blur(6px)' };
+    const open = { transform: 'scale(1)', opacity: 1, filter: 'blur(0px)' };
+    sheet.getAnimations().forEach((a) => a.cancel());
+    if (kind === 'emerge') {
+      sheet.animate([folded, { transform: 'scale(1.015)', opacity: 1, filter: 'blur(0px)', offset: 0.75 }, open], {
+        duration: 340,
+        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+        fill: 'both',
+      });
+    } else {
+      sheet.animate([open, folded], { duration: 180, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)', fill: 'both' });
+    }
+  });
 }
 
 const saved = $('saved');
@@ -125,6 +146,9 @@ const pages = [...document.querySelectorAll<HTMLElement>('[data-page]')];
 const navButtons = [...document.querySelectorAll<HTMLButtonElement>('nav [data-go]')];
 
 function showPage(name: PageName): void {
+  // A panel wears its piece's colour: green for Navi, blue for Interact, red for Actions.
+  const piece = PAGE_PIECE[name];
+  if (piece) document.body.style.setProperty('--piece', PIECE_COLOR[piece]);
   for (const page of pages) page.hidden = page.dataset['page'] !== name;
   for (const button of navButtons) button.setAttribute('aria-selected', String(button.dataset['go'] === name));
   document.querySelector('main')?.scrollTo({ top: 0 });

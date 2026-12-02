@@ -742,14 +742,15 @@ app.whenReady().then(() => {
   // A triforce piece: its page beside the pill. The pill's box arrives in the chat window's own
   // coordinates and is placed on screen here.
   ipcMain.on('panel:open', (_e, msg: unknown) => {
-    const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown };
+    const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown; from?: { x?: unknown; y?: unknown } };
     const pages = ['navi', 'interact', 'actions'];
     const at = chat?.bounds();
     const p = m?.pill;
     if (!at || typeof m?.page !== 'string' || !pages.includes(m.page) || !p) return;
     const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
     const pill = { x: Math.round(at.x + n(p.x)), y: Math.round(at.y + n(p.y)), width: Math.round(n(p.width)), height: Math.round(n(p.height)) };
-    panel?.toggle(m.page, pill, m.side === 'above' ? 'above' : 'below');
+    const from = { x: Math.round(at.x + n(m.from?.x)), y: Math.round(at.y + n(m.from?.y)) };
+    panel?.toggle(m.page, pill, m.side === 'above' ? 'above' : 'below', from);
   });
   ipcMain.on('panel:size', (e, height: unknown) => {
     if (panel?.owns(e.sender) && typeof height === 'number') panel.fit(height);

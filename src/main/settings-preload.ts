@@ -67,6 +67,11 @@ contextBridge.exposeInMainWorld('naviSettings', {
   close: () => ipcRenderer.send('settings:close'),
   /** In a triforce panel: the page's height, so the panel fits it. */
   panelSize: (height: number) => ipcRenderer.send('panel:size', height),
+  /** The panel grows out of (and folds back into) the triforce piece at this point. */
+  onPanelMotion: (fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void) => {
+    ipcRenderer.on('panel:emerge', (_e, from: { x: number; y: number } | null) => fn('emerge', from));
+    ipcRenderer.on('panel:recede', (_e, from: { x: number; y: number } | null) => fn('recede', from));
+  },
   /** Asks macOS for the microphone or screen recording, as voice or "See the screen" turns on. */
   request: (kind: 'screen' | 'microphone') => ipcRenderer.invoke('settings:request', kind),
   /** Her mind on this computer: what is missing, and fetching it on the person's yes. */

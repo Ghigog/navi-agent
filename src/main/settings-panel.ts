@@ -20,7 +20,7 @@ const TOGGLE_MS = 350;
 
 export interface SettingsPanel {
   /** Opens `page` against the pill (screen coordinates). Pressing the open page's piece closes it. */
-  toggle(page: string, pill: Rectangle, side: 'above' | 'below'): void;
+  toggle(page: string, pill: Rectangle, side: 'above' | 'below', from: { x: number; y: number }): void;
   close(): void;
   /** The page shown, or null when closed. */
   page(): string | null;
@@ -38,7 +38,8 @@ export interface SettingsPanelOptions {
 export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
   let win: BrowserWindow | null = null;
   let shown: string | null = null;
-  let anchor: { pill: Rectangle; side: 'above' | 'below' } | null = null;
+  let anchor: { pill: Rectangle; side: 'above' | 'below'; from: { x: number; y: number } } | null = null;
+  let hiding: ReturnType<typeof setTimeout> | null = null;
   let closed: { page: string; at: number } | null = null;
   let height = 320;
 
@@ -74,26 +75,45 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     const { pill, side } = anchor;
     const area = screen.getDisplayMatching(pill).workArea;
     const width = Math.max(WIDTH, pill.width);
-    const h = Math.min(height, area.height - 2 * GAP);
+    // Her far side if the page fits there, else the near side, else whichever has more room
+    // (the page scrolls inside). Never over the pill.
+    const above = pill.y - area.y - 2 * GAP;
+    const below = area.y + area.height - (pill.y + pill.height) - 2 * GAP;
+    const far = side === 'above' ? above : below;
+    const near = side === 'above' ? below : above;
+    const goAbove = height <= far ? side === 'above' : height <= near ? side !== 'above' : above > below;
+    const h = Math.max(120, Math.min(height, goAbove ? above : below));
+    const y = goAbove ? pill.y - GAP - h : pill.y + pill.height + GAP;
     let x = Math.round(pill.x + (pill.width - width) / 2);
-    let y = side === 'above' ? pill.y - GAP - h : pill.y + pill.height + GAP;
-    // No room on her far side: the near side, then whatever fits.
-    if (y < area.y) y = pill.y + pill.height + GAP;
-    if (y + h > area.y + area.height) y = Math.max(area.y, pill.y - GAP - h);
     x = Math.min(Math.max(x, area.x + GAP), area.x + area.width - width - GAP);
     win.setBounds({ x, y: Math.round(y), width, height: h });
+  };
+
+  /** The piece it grows out of, in the panel's own coordinates (usually just outside it). */
+  const origin = (): { x: number; y: number } | null => {
+    if (!win || win.isDestroyed() || !anchor) return null;
+    const b = win.getBounds();
+    return { x: anchor.from.x - b.x, y: anchor.from.y - b.y };
   };
 
   function close(): void {
     if (shown === null) return;
     closed = { page: shown, at: Date.now() };
     shown = null;
-    if (win && !win.isDestroyed()) win.hide();
     opts.onChange(null);
+    // It folds back into the piece before the window goes.
+    if (win && !win.isDestroyed()) {
+      const w = win;
+      w.webContents.send('panel:recede', origin());
+      hiding = setTimeout(() => {
+        hiding = null;
+        if (!w.isDestroyed() && shown === null) w.hide();
+      }, 190);
+    }
   }
 
   return {
-    toggle(page, pill, side) {
+    toggle(page, pill, side, from) {
       const recent = closed !== null && closed.page === page && Date.now() - closed.at < TOGGLE_MS;
       if (shown === page || recent) {
         close();
@@ -102,11 +122,17 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
       const fresh = win === null || win.isDestroyed();
       if (fresh) win = build();
       const w = win!;
-      anchor = { pill, side };
+      if (hiding) clearTimeout(hiding);
+      hiding = null;
+      anchor = { pill, side, from };
       shown = page;
-      if (fresh || w.webContents.isLoading()) w.webContents.once('did-finish-load', () => w.webContents.send('settings:page', page));
-      else w.webContents.send('settings:page', page);
       place();
+      const open = (): void => {
+        w.webContents.send('settings:page', page);
+        w.webContents.send('panel:emerge', origin());
+      };
+      if (fresh || w.webContents.isLoading()) w.webContents.once('did-finish-load', open);
+      else open();
       w.show();
       app.focus({ steal: true });
       w.focus();

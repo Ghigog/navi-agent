@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('naviChat', {
   hide: () => ipcRenderer.send('chat:hide'),
   openSettings: () => ipcRenderer.send('settings:open'),
   /** A triforce piece: that page's settings, in a panel beside the pill (toggles). */
-  openPanel: (page: string, pill: unknown, side: unknown) => ipcRenderer.send('panel:open', { page, pill, side }),
+  openPanel: (page: string, pill: unknown, side: unknown, from: unknown) => ipcRenderer.send('panel:open', { page, pill, side, from }),
   /** Which triforce pieces' pages need something. */
   onNeeds: (fn: (needs: unknown) => void) => ipcRenderer.on('chat:needs', (_e, needs: unknown) => fn(needs)),
   /** The panel open beside the pill, or null when it closes. */

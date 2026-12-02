@@ -135,14 +135,21 @@
     box-sizing: border-box;
     padding: 14px 16px 6px;
     border-radius: 26px;
-    background: var(--glass-fill);
-    border: 0.5px solid var(--glass-edge);
-    box-shadow: var(--glass-shine);
+    /* Its piece's colour, as glass: the same green (or blue, or red), light enough to read on. */
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--piece, #36c46b) 34%, rgba(255, 255, 255, 0.82)),
+      color-mix(in srgb, var(--piece, #36c46b) 22%, rgba(255, 255, 255, 0.78))
+    );
+    border: 0.5px solid color-mix(in srgb, var(--piece, #36c46b) 55%, rgba(255, 255, 255, 0.6));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.7),
+      0 0 0 0.5px color-mix(in srgb, var(--piece, #36c46b) 30%, transparent);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
   }
   body.panel .group.glass {
-    background: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.42);
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -154,6 +161,21 @@
   }
   body.panel .group {
     margin-bottom: 10px;
+  }
+  body.panel .group-title {
+    color: color-mix(in srgb, var(--piece, #36c46b) 70%, #000);
+  }
+  @media (prefers-color-scheme: dark) {
+    body.panel main {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--piece, #36c46b) 34%, rgba(28, 28, 30, 0.82)),
+        color-mix(in srgb, var(--piece, #36c46b) 22%, rgba(28, 28, 30, 0.78))
+      );
+    }
+    body.panel .group-title {
+      color: color-mix(in srgb, var(--piece, #36c46b) 60%, #fff);
+    }
   }
   body.panel #toast {
     display: none;

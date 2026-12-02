@@ -16,7 +16,7 @@
  * `setSolid` tells main whenever the pointer crosses into or out of an element marked `.hit`.
  */
 
-import { PIECE_PAGE, pieceLight, pillShade, type Needs, type Piece, type TriforceLevels } from '../shared/triforce.js';
+import { PIECE_PAGE, pieceLight, type Needs, type Piece, type TriforceLevels } from '../shared/triforce.js';
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
@@ -59,7 +59,7 @@ declare global {
       /** Her bubble's box and opacity, or null once it has gone, for that glass to follow. */
       speechGlass?(glass: { x: number; y: number; width: number; height: number; opacity: number } | null): void;
       /** A triforce piece was pressed: its settings open beside the pill, or close if already open. */
-      openPanel?(page: string, pill: { x: number; y: number; width: number; height: number }, side: 'above' | 'below'): void;
+      openPanel?(page: string, pill: { x: number; y: number; width: number; height: number }, side: 'above' | 'below', from: { x: number; y: number }): void;
       /** Which pieces' pages need something, and which panel is open. */
       onNeeds?(fn: (needs: Needs) => void): void;
       onPanel?(fn: (page: string | null) => void): void;
@@ -79,7 +79,7 @@ const mood = $<HTMLSpanElement>('mood');
 const provider = $<HTMLSpanElement>('provider');
 const dot = document.getElementById('dot') as unknown as SVGSVGElement;
 /** The triforce's pieces (see the end of this file). */
-const pieces = [...dot.querySelectorAll<SVGPolygonElement>('.piece')];
+const pieces = [...dot.querySelectorAll<SVGGElement>('.piece')];
 const pieceOf = (el: Element): Piece => (el as SVGElement).dataset['piece'] as Piece;
 /** A panel is open beside the pill, so its focus leaving here does not put the pill away. */
 let panelOpen: string | null = null;
@@ -913,19 +913,21 @@ function showTriforce(levels: TriforceLevels): void {
     el.style.setProperty('--lit', String(light.opacity));
     el.style.setProperty('--sat', String(light.saturation));
   }
-  const shade = pillShade(levels.love);
-  ask.style.setProperty('--pill-glass', shade.glass);
-  ask.style.setProperty('--pill-halo', shade.halo);
-  ask.style.setProperty('--pill-ink', shade.ink);
-  ask.style.setProperty('--pill-faint', shade.faint);
 }
 
-function pressPiece(el: SVGPolygonElement): void {
+function pressPiece(el: SVGGElement): void {
   const r = ask.getBoundingClientRect();
+  const at = el.getBoundingClientRect();
   const page = PIECE_PAGE[pieceOf(el)];
   // Set before the panel takes focus, so the blur that follows does not put the pill away.
   panelOpen = page;
-  window.naviChat?.openPanel?.(page, { x: r.left, y: r.top, width: r.width, height: r.height }, document.body.classList.contains('above') ? 'above' : 'below');
+  // The panel grows out of the piece pressed, so it says where that is.
+  window.naviChat?.openPanel?.(
+    page,
+    { x: r.left, y: r.top, width: r.width, height: r.height },
+    document.body.classList.contains('above') ? 'above' : 'below',
+    { x: at.left + at.width / 2, y: at.top + at.height / 2 },
+  );
 }
 
 for (const el of pieces) {
