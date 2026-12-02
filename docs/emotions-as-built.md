@@ -98,6 +98,12 @@ an email before sending it.
 "Tell me what…" and "Let me know which…" count without a question mark. A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
 silly") is an echo and does not count either.
 
+A message the read calls a question is treated as chat when it is about her or the two of them:
+it speaks to "you" and names nothing of the user's own ("my", "mine", "our"). This is `aboutHer`
+in `src/agent/sentiment.ts`, a rule in code because the model calls anything ending in "?" a
+question; two rewordings of the read were measured on 30 messages and got 8 and 9 of 14 such
+messages right against 6, while losing requests.
+
 Chat is not judged for Courage at all: replying to a greeting, a compliment or an insult earns
 nothing, and a question back at it costs nothing and leaves nothing for the next message to
 answer. 👍, 👎 and a correction still count on any turn. When the read failed, Courage is not
@@ -111,7 +117,7 @@ outcome and drives nothing.
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something |
 | She saved what she was told | +2 | `save_memory` or `save_note` worked |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
-| She hedged | −3 | a phrase list on her reply; not counted when the read's type was chat or a request, or on a turn where she had to ask |
+| She hedged | −3 | a phrase list on her reply, counted only when the read's type was question and she did not have to ask; "I don't know what you mean" is not a hedge |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
 | She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up, hedged, nor had to ask |
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { estimateTokens } from '../src/shared/text.js';
 import type { CompleteRequest, Provider } from '../src/agent/client.js';
-import {
+import { aboutHer,
   appraise,
   classifySentiment,
   NO_READING,
@@ -240,6 +240,15 @@ describe('what the read adds to the outcome (emotions.md §4.2, §4.3)', () => {
     expect(readOutcome(NO_READING, { ...QUIET, skillsWorked: 1 })).toMatchObject({ needsSkill: true });
     // Memory and notes are Wisdom's, not a skill in this sense.
     expect(readOutcome(read('chat'), { ...QUIET, lookupsFound: 1, savedToMemory: true })).toMatchObject({ needsSkill: false });
+  });
+
+  it('knows a question put to her about herself from one about their world', () => {
+    for (const m of ["What's up navi, how are you?", "You're not feeling too good?", 'Are you sure? You seem kind of quiet', 'Are you cute then?', "Then you're silly?", 'do you like me?']) {
+      expect(aboutHer(m)).toBe(true);
+    }
+    for (const m of ["What's my sister's name?", 'do you know my address?', "What's the capital of Australia?", 'where do I live?', 'who wrote Dune?']) {
+      expect(aboutHer(m)).toBe(false);
+    }
   });
 
   it('passes the tone word on as manner, and keeps clarity', () => {

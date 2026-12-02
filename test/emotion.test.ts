@@ -290,7 +290,9 @@ suite('events (§4.1, §4.3)', () => {
       ['she looked something up and found it', { lookupsFound: 1 }, 3],
       ['she saved what she was told', { savedToMemory: true }, 2],
       ['she looked and found nothing', { lookupsEmpty: 1 }, -2],
-      ['she hedged', { hedged: true }, -3],
+      ['she hedged on a question', { hedged: true, needsKnowledge: true }, -3],
+      ['she hedged when no knowledge was asked for', { hedged: true }, 0],
+      ['she hedged in chat', { hedged: true, needsKnowledge: false }, 0],
     ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
       const after = evaluate(well(), outcome).state;
       expect(after.wisdom).toBe(delta);
@@ -742,6 +744,13 @@ suite('what her own words are read for', () => {
       expect(asksQuestion("I can't send emails. Would you like me to write a draft?")).toBe(false);
       expect(asksQuestion('Shall I save that as a note?')).toBe(false);
       expect(asksQuestion('Do you want me to set a reminder for it?')).toBe(false);
+    });
+
+    it('does not take doubt about what was meant as a hedge', () => {
+      expect(containsHedging("I don't know your sister's name.")).toBe(true);
+      expect(containsHedging('I am not sure what you mean by that.')).toBe(false);
+      expect(containsHedging("I don't know what you are referring to.")).toBe(false);
+      expect(containsHedging("I don't know what you mean. I'm not sure of the date either.")).toBe(true);
     });
 
     it('finds nothing in a reply with no question', () => {

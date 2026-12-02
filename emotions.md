@@ -138,7 +138,11 @@ Whether she understood is taken from what she did, not from the read. She reliab
 request is vague, and the read does not reliably spot one. Repeating your own words back with a
 question mark ("Silly?") is not asking.
 
-**Wisdom** is judged only on a turn that needed knowledge or used memory or notes.
+**Wisdom** is judged only on a turn that needed knowledge or used memory or notes. A question
+about her or the two of you ("how are you?", "do you like me?") is chat. Her own "I don't know"
+counts only on a real question: a low mood makes her say it to anything, and her wording must
+never lower her mood further. "I don't know what you mean" is doubt about the request, not a
+lack of knowledge.
 
 | Event | Change |
 |---|---|
@@ -365,7 +369,8 @@ memories. Drift carries on by the clock while she is closed.
 
 **A redeploy resets her.** Every `npm run build` carries a fresh build stamp, and the data
 directory records the stamp that last ran. When they differ, or no stamp is recorded, she starts
-new. Runs from source (`npm start`, `npm run core`, `npm run dev`) never reset her.
+new. `npm start` builds first, so while she is being tested it resets her every time; closing and
+reopening an installed app keeps everything. `npm run core` and `npm run dev` never reset her.
 
 | Wiped | Kept |
 |---|---|

@@ -45,7 +45,8 @@ A redeploy resets her; closing and reopening the same build keeps everything
 time it runs, and that is the build the .dmg and the NUC update ship. When core starts on a stamp
 other than the one in `build-stamp.json` in its data directory (or finds no such file), it resets
 her emotions to a new Navi and empties `memory.json` and `sessions/`, then records the stamp.
-Settings, `mcp.json`, notes, reminders and goals are kept. `npm start`, `npm run core` and
+Settings, `mcp.json`, notes, reminders and goals are kept. `npm start` runs `npm run build`
+first, so while she is being tested every `npm start` is a new Navi. `npm run core` and
 `npm run dev` build with the stamp `dev`, which never resets her and never touches the file
 (`src/core/redeploy.ts`).
 

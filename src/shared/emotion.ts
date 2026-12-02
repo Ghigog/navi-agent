@@ -371,8 +371,12 @@ const CORRECTION: readonly string[] = [
   'you got it wrong',
 ];
 
+/** "I don't know what you mean" doubts the request, not her knowledge. That is Courage's, not Wisdom's. */
+const DOUBTS_MEANING = /\b(what|who|which)\b[^.!?\n]*\b(you mean|you are referring|you're referring|you are talking|you're talking|you are asking|you're asking)\b/;
+
 export function containsHedging(text: string): boolean {
-  return has(text, HEDGING);
+  const sentences = plain(text).split(/[.!?\n]+/).filter((s) => !DOUBTS_MEANING.test(s));
+  return sentences.some((s) => HEDGING.some((phrase) => s.includes(phrase)));
 }
 
 export function saysCannot(text: string): boolean {
@@ -558,10 +562,11 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.approved === false) names.push('notLiked');
   if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
 
-  // Wisdom. Her own hedging only counts where knowledge was, or may have been, wanted. On a turn
+  // Wisdom. Her own hedging only counts where the read said knowledge was wanted: a low mood
+  // makes her say "I don't know" to anything, and that must not lower the mood further. On a turn
   // where she had to ask, "I don't know what you mean" is doubt about the request, which Courage
   // has already paid for.
-  const hedged = outcome.hedged === true && outcome.needsKnowledge !== false && outcome.asked !== true;
+  const hedged = outcome.hedged === true && outcome.needsKnowledge === true && outcome.asked !== true;
   if (found) names.push('found');
   if (outcome.savedToMemory === true) names.push('saved');
   // A question she answered with a question of her own is not a plain answer.
@@ -620,7 +625,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
         // A question, a lookup, or a hedge that counted: whatever the read called the message.
         knowledge: (outcome.needsKnowledge === true && outcome.asked !== true)
           || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
-          || (outcome.hedged === true && outcome.needsKnowledge !== false && outcome.asked !== true),
+          || (outcome.hedged === true && outcome.needsKnowledge === true && outcome.asked !== true),
       };
 
   const state: EmotionState = {
