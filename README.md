@@ -40,6 +40,15 @@ npm run build
 npm start         # needs a display; macOS for the overlay behaviour
 ```
 
+A redeploy resets her; closing and reopening the same build keeps everything
+([emotions.md](emotions.md) § 10). `npm run build` writes a new build stamp into the bundle each
+time it runs, and that is the build the .dmg and the NUC update ship. When core starts on a stamp
+other than the one in `build-stamp.json` in its data directory (or finds no such file), it resets
+her emotions to a new Navi and empties `memory.json` and `sessions/`, then records the stamp.
+Settings, `mcp.json`, notes, reminders and goals are kept. `npm start`, `npm run core` and
+`npm run dev` build with the stamp `dev`, which never resets her and never touches the file
+(`src/core/redeploy.ts`).
+
 `npm start` runs her from source. She is an Electron + TypeScript app
 ([ADR 0001](docs/adr/0001-platform-electron.md)); the Godot 4 original was deleted by NAV-105
 once the port reached parity, and lives on only in git history.
