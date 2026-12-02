@@ -466,22 +466,6 @@
       filter: blur(6px);
     }
   }
-  .envelope.nudge-l {
-    animation: nudge-l 520ms var(--ease);
-  }
-  .envelope.nudge-r {
-    animation: nudge-r 520ms var(--ease);
-  }
-  @keyframes nudge-l {
-    30% {
-      transform: translateX(-3px) rotate(-1.4deg);
-    }
-  }
-  @keyframes nudge-r {
-    30% {
-      transform: translateX(3px) rotate(1.4deg);
-    }
-  }
   /* Falling away, all but the letter, which is on its way somewhere else. */
   .envelope > * {
     transition:
@@ -521,7 +505,7 @@
     box-shadow: var(--env-rim);
     -webkit-backdrop-filter: blur(7px) saturate(180%);
     backdrop-filter: blur(7px) saturate(180%);
-    clip-path: polygon(0 18%, 50% 62%, 100% 18%, 100% 100%, 0 100%);
+    clip-path: polygon(0 0, 50% 63%, 100% 0, 100% 100%, 0 100%);
   }
   .env-front .label {
     position: absolute;
@@ -718,11 +702,6 @@
     margin: 20px 0 0;
     font-style: italic;
   }
-  .note-body .ps {
-    margin: 18px 0 0;
-    font-style: italic;
-    color: var(--aqua);
-  }
   /* The creases stay, faintly: it was folded once. */
   .crease {
     position: absolute;
@@ -803,9 +782,10 @@
   <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the envelope">
     <div class="env-back"></div>
     <div class="folded" id="folded">For you</div>
-    <div class="inside-her" id="light"><canvas id="light-her"></canvas></div>
+    <div class="inside"><div class="inside-her" id="light"><canvas id="light-her"></canvas></div></div>
     <div class="env-front"><span class="label">HANDLE WITH CARE</span></div>
     <div class="env-flap"></div>
+    <div class="press" id="press"></div>
     <div class="seal" aria-hidden="true">✦</div>
   </div>
   <p class="hint" id="hint">Open it</p>

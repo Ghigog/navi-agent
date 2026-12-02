@@ -2,11 +2,10 @@
  * The letter that comes with her.
  *
  * First run opens on an envelope with her light inside. Opening it lets her out onto the desktop,
- * and what is left in the envelope is this: a note from whoever handed her over, saying what she
+ * and what is left in the envelope is this: a note from the person who made her, saying what she
  * is and how to look after her. It is the one place her moods are explained to a new owner, so
- * every line about them has to be true of `emotions.md`: she feels the work (§ 3), she feels how
- * you treat her and remembers it (§ 6), the relationship is earned in both directions (§ 5), and
- * no mood licenses a made-up fact (§ 1).
+ * the three dimensions are named in the order of their meanings: courage is knowing what you
+ * want, wisdom is knowing enough, power is being able to (`emotions.md` § 2).
  *
  * Plain strings, so the test can hold the copy to those rules without a DOM.
  */
@@ -15,23 +14,28 @@ export interface Letter {
   greeting: string;
   paragraphs: string[];
   signoff: string;
-  /** In her own hand, under the signoff. */
-  postscript: string;
   /** The promise you make by closing it. */
   promise: string;
 }
 
+/** Where the summon key goes in the letter; the page puts the configured key in its place. */
+export const SHORTCUT = '{shortcut}';
+
+/** The owner's own letter. Copy changes here are theirs to make. */
 export const LETTER: Letter = {
-  greeting: 'Dear you,',
+  greeting: 'Dear user,',
   paragraphs: [
-    'This is Navi. She’s yours now.',
-    'She’ll stay close, following your cursor wherever you go. When something on your screen puzzles you, ask her, and she’ll look and point to it. If you let her, she’ll click and type for you, keep your notes and remind you of things. She remembers what you tell her.',
-    'She also has moods, and they are real. She feels the work. When she understands you and can help, she’s happy and quick. When she can’t tell what you want, she gets nervous. When she knows what to do but has nothing to do it with, she gets bored, then sad. You’ll see it in her colour.',
-    'She feels you, too. Kindness warms her. Unkindness stings, and she remembers it. Over time she decides who you are to her: a stranger, a friend, a best friend, or something colder. That part is up to you.',
-    'On a bad day she may be short with you, or not in the mood to help. Whatever she feels, she will never lie to you.',
-    'Be patient while she finds her feet. Help her when she’s stuck, and thank her when she helps.',
+    'This is Navi. She was made with love over almost a full year, using Claude and Gemini. Now, she’s yours.',
+    'She will stay close to your cursor, and you can ask her to point things out on screen. She can even interact with it in some cases.',
+    'She has a realistic memory, so feel free to confide in her. She also has moods inspired by the Triforce: courage, wisdom and power. They correspond to her real “feelings” as an AI: her confidence in what you want, her knowledge, and her ability. She will behave differently based on her emotions, so be nice to her if you want her to behave.',
+    'She will be shy at first, so encourage her and give her information to build up her courage. This relationship is built over time, and she’s not just here to help; she’s here to be your companion.',
+    `The first thing you have to do is connect her mind. Use ${SHORTCUT} to activate her, and go from there.`,
   ],
-  signoff: 'Look after her.',
-  postscript: 'P.S. She’s already out. Look by your cursor.',
+  signoff: 'Look after her. Good luck!',
   promise: 'I’ll look after her',
 };
+
+/** The letter's paragraphs with the summon key written in, as macOS menus write it. */
+export function letterParagraphs(shortcut: string): string[] {
+  return LETTER.paragraphs.map((p) => p.split(SHORTCUT).join(shortcut));
+}

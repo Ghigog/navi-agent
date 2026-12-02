@@ -74,7 +74,8 @@ On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md),
 
 First launch opens on an envelope with her light inside. Opening it lets her out onto the desktop,
 where she starts following you, and leaves behind a letter about what she is and how her moods
-work (`src/shared/letter.ts`). Promising to look after her starts the guided setup. It asks one question, "Where does Navi's brain live?": on this
+work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the sounds are made
+live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Promising to look after her starts the guided setup. It asks one question, "Where does Navi's brain live?": on this
 computer, or somewhere else (an address and a token). Then it picks her model, Ollama locally
 or an online provider, and works through the macOS permissions, which are shown live with links
 to the right System Settings panes. Reopen it any time from Settings; that skips the envelope.

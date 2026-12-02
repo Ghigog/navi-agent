@@ -48,6 +48,8 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false,
+        // The envelope rustles before anyone has clicked anything.
+        autoplayPolicy: 'no-user-gesture-required',
       },
     });
 

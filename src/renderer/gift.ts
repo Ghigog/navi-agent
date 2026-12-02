@@ -13,8 +13,9 @@
  * `release`, which the page calls with the point she left from.
  */
 
-import { LETTER } from '../shared/letter.js';
+import { LETTER, letterParagraphs } from '../shared/letter.js';
 import { mountHer } from './her.js';
+import { createRustle, type Rustle } from './rustle.js';
 
 export interface GiftOptions {
   /** She has left the envelope at this point in the page. */
@@ -22,6 +23,8 @@ export interface GiftOptions {
   /** Your promise, as the button you pressed: it goes up as smoke like any answer. */
   promised(from: HTMLElement): void;
   reduceMotion: boolean;
+  /** The summon key, as the letter should write it. */
+  shortcut: string;
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -40,7 +43,7 @@ export function openGift(opts: GiftOptions): Promise<void> {
   const body = $('note-body');
   const promise = $<HTMLButtonElement>('promise');
 
-  writeLetter(body);
+  writeLetter(body, opts.shortcut);
   promise.textContent = LETTER.promise;
   document.body.classList.add('gifting');
   gift.hidden = false;
@@ -48,7 +51,8 @@ export function openGift(opts: GiftOptions): Promise<void> {
   const her = mountHer($<HTMLCanvasElement>('light-her'), 120);
   // Your pointer near the envelope wakes her the way a hover does on the desktop.
   envelope.addEventListener('pointerenter', () => her.fairy.stir());
-  const stopFlutter = flutter(envelope, light, opts.reduceMotion);
+  const sound = createRustle();
+  const stopFlutter = flutter(envelope, light, opts.reduceMotion, sound);
   const hintTimer = setTimeout(() => hint.classList.add('on'), opts.reduceMotion ? 0 : 3200);
 
   return new Promise((done) => {
@@ -72,11 +76,13 @@ export function openGift(opts: GiftOptions): Promise<void> {
 
       // The seal lifts, the flap swings back.
       envelope.classList.add('open');
+      sound.flap();
       setTimeout(() => envelope.classList.add('flap-behind'), 380);
       await wait(420);
 
       // She rises out of the pocket, clears it, and looks around once.
       her.fairy.react('kind');
+      setTimeout(() => sound.shimmer(), 380);
       await escape(envelope, light, from);
       const r = light.getBoundingClientRect();
       opts.release({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -85,9 +91,10 @@ export function openGift(opts: GiftOptions): Promise<void> {
       await wait(500);
 
       // What she left behind comes out after her, and the envelope falls away.
+      sound.slide();
       await rise(folded);
       envelope.classList.add('away');
-      await unfold(paper, note, body, folded);
+      await unfold(paper, note, body, folded, sound);
       await wait(1400);
       promise.classList.add('on');
       promise.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
@@ -112,7 +119,7 @@ export function openGift(opts: GiftOptions): Promise<void> {
   });
 }
 
-function writeLetter(into: HTMLElement): void {
+function writeLetter(into: HTMLElement, shortcut: string): void {
   const p = (text: string, cls?: string): HTMLParagraphElement => {
     const el = document.createElement('p');
     if (cls) el.className = cls;
@@ -121,9 +128,8 @@ function writeLetter(into: HTMLElement): void {
   };
   into.replaceChildren(
     p(LETTER.greeting, 'greet'),
-    ...LETTER.paragraphs.map((t) => p(t)),
+    ...letterParagraphs(shortcut).map((t) => p(t)),
     p(LETTER.signoff, 'sign'),
-    p(LETTER.postscript, 'ps'),
   );
 }
 
@@ -132,37 +138,76 @@ function writeLetter(into: HTMLElement): void {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Her, in the envelope: wandering, with a quick flutter on top, bumping a side now and then
- * (the envelope gives a little), and drifting to whichever side your pointer is. Returns a stop
- * that leaves her where she is and reports where that is, in envelope coordinates.
+ * Her, in the envelope: wandering, with a quick flutter on top, and every so often darting for a
+ * side. She cannot get through it. She hits it, bounces back, and the envelope answers: it rocks
+ * away from the blow, the glass gives where she struck, and the paper inside rustles. Your
+ * pointer draws her to it, and she presses against the glass on that side. Returns a stop that
+ * leaves her where she is and reports where that is, in envelope coordinates.
  */
-function flutter(envelope: HTMLElement, light: HTMLElement, still: boolean): () => { x: number; y: number } {
+function flutter(envelope: HTMLElement, light: HTMLElement, still: boolean, sound: Rustle): () => { x: number; y: number } {
   const w = envelope.offsetWidth;
   const h = envelope.offsetHeight;
-  // Inside the pocket, below the flap's point, clear of the edges.
-  const box = { left: 58, right: w - 58, top: h * 0.64, bottom: h - 46 };
-  const pos = { x: w / 2, y: h * 0.7 };
+  const press = envelope.querySelector<HTMLElement>('#press');
+  // The walls, as far as her centre can go: her wings are about this far out from it.
+  const wall = { left: 44, right: w - 44, top: h * 0.42, bottom: h - 38 };
+  const pos = { x: w / 2, y: h * 0.66 };
   const vel = { x: 0, y: 0 };
   let goal = { ...pos };
   let pointer: { x: number; y: number } | null = null;
   let near = false;
   let nextGoal = 0;
+  let lastHit = 0;
   let running = true;
   let frame = 0;
   let then = performance.now();
+  let rock: Animation | null = null;
 
   const place = (x: number, y: number, t: number): void => {
     const flick = still ? 0 : 1;
-    const fx = Math.sin(t / 97) * 1.6 * flick + Math.sin(t / 41) * 0.8 * flick;
-    const fy = Math.cos(t / 83) * 2.2 * flick + Math.sin(t / 37) * 0.9 * flick;
-    const pulse = 1 + (near ? 0.08 : 0) + Math.sin(t / 420) * 0.03 * flick;
+    const fx = (Math.sin(t / 97) * 1.6 + Math.sin(t / 41) * 0.8) * flick;
+    const fy = (Math.cos(t / 83) * 2.2 + Math.sin(t / 37) * 0.9) * flick;
+    const pulse = 1 + (near ? 0.06 : 0);
     light.style.transform = `translate(${x + fx}px, ${y + fy}px) scale(${pulse})`;
+  };
+
+  /** The envelope taking a blow from inside at (x, y), moving at `speed`. */
+  const hit = (x: number, y: number, side: -1 | 1, speed: number, t: number): void => {
+    if (t - lastHit < 220) return;
+    lastHit = t;
+    const force = Math.min(1, speed / 260);
+    sound.bump(force);
+    rock?.cancel();
+    const tilt = side * (0.6 + 1.6 * force);
+    const push = side * (1 + 3 * force);
+    rock = envelope.animate(
+      [
+        { transform: 'none' },
+        { transform: `translateX(${push}px) rotate(${tilt}deg) scaleX(${1 + 0.012 * force})`, offset: 0.18 },
+        { transform: `translateX(${-push * 0.35}px) rotate(${-tilt * 0.35}deg)`, offset: 0.5 },
+        { transform: `translateX(${push * 0.1}px) rotate(${tilt * 0.1}deg)`, offset: 0.78 },
+        { transform: 'none' },
+      ],
+      { duration: 640, easing: 'ease-out' },
+    );
+    if (press) {
+      press.style.left = `${x}px`;
+      press.style.top = `${y}px`;
+      press.animate(
+        [
+          { opacity: 0, transform: 'scale(0.6)' },
+          { opacity: 0.5 + 0.5 * force, transform: 'scale(1)', offset: 0.15 },
+          { opacity: 0, transform: 'scale(1.15)' },
+        ],
+        { duration: 700, easing: 'ease-out' },
+      );
+    }
   };
 
   const onMove = (e: PointerEvent): void => {
     const r = envelope.getBoundingClientRect();
     pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
     near = e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30;
+    if (!near) pointer = null;
   };
   const onLeave = (): void => {
     pointer = null;
@@ -178,37 +223,48 @@ function flutter(envelope: HTMLElement, light: HTMLElement, still: boolean): () 
     then = t;
 
     if (t > nextGoal) {
-      // Every so often she darts for a side and bumps it; otherwise she wanders.
-      const bump = Math.random() < 0.28 && pointer === null;
-      if (bump) {
+      // Now and then she darts at a side, aiming past it; otherwise she wanders.
+      const dart = Math.random() < 0.3 && pointer === null;
+      if (dart) {
         const left = Math.random() < 0.5;
-        goal = { x: left ? box.left - 8 : box.right + 8, y: box.top + Math.random() * (box.bottom - box.top) };
-        setTimeout(() => {
-          if (!running) return;
-          envelope.classList.remove('nudge-l', 'nudge-r');
-          void envelope.offsetWidth;
-          envelope.classList.add(left ? 'nudge-l' : 'nudge-r');
-        }, 380);
-        nextGoal = t + 700;
+        goal = { x: left ? wall.left - 60 : wall.right + 60, y: wall.top + Math.random() * (wall.bottom - wall.top) };
+        nextGoal = t + 900;
       } else {
-        goal = {
-          x: box.left + Math.random() * (box.right - box.left),
-          y: box.top + Math.random() * (box.bottom - box.top),
-        };
+        goal = { x: wall.left + Math.random() * (wall.right - wall.left), y: wall.top + Math.random() * (wall.bottom - wall.top) };
         nextGoal = t + 1400 + Math.random() * 1600;
       }
     }
-    // Your pointer wins over wandering: she presses towards it.
-    const target = pointer
-      ? { x: clamp(pointer.x, box.left, box.right), y: clamp(pointer.y, box.top, box.bottom) }
-      : { x: clamp(goal.x, box.left - 8, box.right + 8), y: goal.y };
-    const pull = pointer ? 7 : 3.2;
+    // Your pointer wins over wandering: she goes to the glass nearest it.
+    const target = pointer ? { x: clamp(pointer.x, wall.left - 30, wall.right + 30), y: clamp(pointer.y, wall.top, wall.bottom) } : goal;
+    const pull = pointer ? 7 : 3.4;
     vel.x += (target.x - pos.x) * pull * dt;
     vel.y += (target.y - pos.y) * pull * dt;
-    vel.x *= Math.pow(0.04, dt);
-    vel.y *= Math.pow(0.04, dt);
+    const drag = Math.pow(0.05, dt);
+    vel.x *= drag;
+    vel.y *= drag;
     pos.x += vel.x * dt * 4;
     pos.y += vel.y * dt * 4;
+
+    // The walls. She stops at them and bounces back; a hard enough blow moves the envelope.
+    const sx = Math.abs(vel.x) * 4;
+    if (pos.x < wall.left) {
+      pos.x = wall.left;
+      if (sx > 40) hit(pos.x - 30, pos.y, -1, sx, t);
+      vel.x = Math.abs(vel.x) * 0.45;
+      if (!pointer) goal = { x: w / 2, y: pos.y };
+    } else if (pos.x > wall.right) {
+      pos.x = wall.right;
+      if (sx > 40) hit(pos.x + 30, pos.y, 1, sx, t);
+      vel.x = -Math.abs(vel.x) * 0.45;
+      if (!pointer) goal = { x: w / 2, y: pos.y };
+    }
+    if (pos.y < wall.top) {
+      pos.y = wall.top;
+      vel.y = Math.abs(vel.y) * 0.4;
+    } else if (pos.y > wall.bottom) {
+      pos.y = wall.bottom;
+      vel.y = -Math.abs(vel.y) * 0.4;
+    }
     place(pos.x, pos.y, t);
     frame = requestAnimationFrame(tick);
   };
@@ -220,7 +276,7 @@ function flutter(envelope: HTMLElement, light: HTMLElement, still: boolean): () 
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerleave', onLeave);
-    envelope.classList.remove('nudge-l', 'nudge-r');
+    rock?.cancel();
     return { ...pos };
   };
 }
@@ -239,6 +295,8 @@ async function escape(envelope: HTMLElement, light: HTMLElement, from: { x: numb
     fill: 'forwards',
   }).finished;
   light.classList.add('out');
+  // Out of the inside and in front of the glass.
+  if (light.parentElement) light.parentElement.style.zIndex = '6';
   const r = 16;
   const loop: Keyframe[] = [{ transform: at(mid.x, mid.y, 1.05), offset: 0 }];
   loop.push({ transform: at(w / 2, top, 1.2), offset: 0.45 });
@@ -269,7 +327,7 @@ async function rise(folded: HTMLElement): Promise<void> {
  * third comes down. Each flap carries the real text of its third on its face, so when it lands
  * the page under it takes over without a seam.
  */
-async function unfold(paper: HTMLElement, note: HTMLElement, body: HTMLElement, folded: HTMLElement): Promise<void> {
+async function unfold(paper: HTMLElement, note: HTMLElement, body: HTMLElement, folded: HTMLElement, sound: Rustle): Promise<void> {
   const third = Math.ceil(note.offsetHeight / 3);
   note.style.minHeight = `${third * 3}px`;
 
@@ -331,6 +389,7 @@ async function unfold(paper: HTMLElement, note: HTMLElement, body: HTMLElement, 
   await wait(260);
 
   const open = async (f: { el: HTMLElement; shade: HTMLElement }, start: string): Promise<void> => {
+    sound.unfold();
     f.shade.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 900, easing: ease, fill: 'forwards' });
     await f.el.animate([{ transform: start }, { transform: 'rotateX(0deg)' }], {
       duration: 900,

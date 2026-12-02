@@ -562,6 +562,7 @@ void (async () => {
         glow();
       },
       reduceMotion,
+      shortcut: keyLabel((await window.naviOnboarding?.status().catch(() => null))?.hotkey ?? 'Shift+Command+N'),
     });
   }
   void show('brain');

@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { LETTER } from '../src/shared/letter.js';
+import { LETTER, letterParagraphs, SHORTCUT } from '../src/shared/letter.js';
 
-const all = [LETTER.greeting, ...LETTER.paragraphs, LETTER.signoff, LETTER.postscript, LETTER.promise];
+const all = [LETTER.greeting, ...LETTER.paragraphs, LETTER.signoff, LETTER.promise];
 
 describe('the letter that comes with her', () => {
   it('never names a machine', () => {
-    for (const text of all) expect(text).not.toMatch(/NUC|Mac|server/i);
+    for (const text of all) expect(text).not.toMatch(/NUC|Mac\b|server/i);
   });
 
-  it('does not promise she forgets: she has memory', () => {
-    for (const text of all) expect(text).not.toMatch(/chat log|forget|drifts away/i);
-    expect(all.join(' ')).toMatch(/remembers what you tell her/);
+  it('names each dimension in the order of its meaning (emotions.md § 2)', () => {
+    const moods = all.join(' ');
+    expect(moods).toMatch(/courage, wisdom and power/);
+    expect(moods).toMatch(/confidence in what you want, her knowledge, and her ability/);
   });
 
-  it('keeps the one hard line: no mood makes her lie', () => {
-    expect(all.join(' ')).toMatch(/never lie to you/);
+  it('writes the summon key in, once', () => {
+    const out = letterParagraphs('⇧⌘N').join(' ');
+    expect(out).toContain('Use ⇧⌘N to activate her');
+    expect(out).not.toContain(SHORTCUT);
   });
 
-  it('is written in her house style: no em dashes', () => {
+  it('has no em dashes', () => {
     for (const text of all) expect(text).not.toContain('—');
   });
 });
