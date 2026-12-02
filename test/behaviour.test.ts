@@ -63,9 +63,10 @@ describe('the behaviour line (emotions.md §7)', () => {
     }
   });
 
-  it('puts Wisdom before Power, and never adds two lines', () => {
+  it('puts what she found first, then Power, then "you don\'t know", and never adds two lines', () => {
     const both: BehaviourInput = { levels: levels({ wisdom: 'low', power: 'low' }), type: 'question', lacksSkill: true };
-    expect(behaviourLine({ ...both, found: [] })).toBe(DONT_KNOW_LINE);
+    // Nothing found: what she cannot do is the more useful thing to tell her.
+    expect(behaviourLine({ ...both, found: [] })).toBe(CANT_LINE);
     expect(behaviourLine({ ...both, found: ['They live in Leeds.'] })).toBe(`${FOUND_LEAD} They live in Leeds.`);
     // With no search made, Wisdom has nothing to say and Power's line stands.
     expect(behaviourLine(both)).toBe(CANT_LINE);
@@ -144,13 +145,24 @@ describe('Power Low: what she is missing', () => {
   const missing = ['seeing the screen: needs Screen Recording access', 'email, calendar: not set up yet, in Settings', 'routines: not built yet'];
 
   it('tells her the first two things she lacks and what would change them', () => {
-    expect(behaviourLine({ levels: low, type: 'chat', missing })).toBe(
+    expect(behaviourLine({ levels: low, type: 'question', missing })).toBe(
       'You are missing: seeing the screen: needs Screen Recording access; email, calendar: not set up yet, in Settings. If they ask how to help, tell them this.',
     );
   });
 
   it('adds nothing when Power is High, or when she lacks nothing', () => {
-    expect(behaviourLine({ levels: { ...low, power: 'high' }, type: 'chat', missing })).toBe('');
-    expect(behaviourLine({ levels: low, type: 'chat', missing: [] })).toBe('');
+    expect(behaviourLine({ levels: { ...low, power: 'high' }, type: 'request', missing })).toBe('');
+    expect(behaviourLine({ levels: low, type: 'request', missing: [] })).toBe('');
+  });
+
+  it('stays out of chat', () => {
+    expect(behaviourLine({ levels: low, type: 'chat', missing })).toBe('');
+  });
+
+  it('comes before "you don\'t know this" when Wisdom is Low too, and after something she found', () => {
+    const pain = { courage: 'high', wisdom: 'low', power: 'low' } as const;
+    expect(behaviourLine({ levels: pain, type: 'question', found: [], missing })).toMatch(/^You are missing:/);
+    expect(behaviourLine({ levels: pain, type: 'question', found: ['Their sister is Hannah.'], missing })).toMatch(/^You remember:/);
+    expect(behaviourLine({ levels: pain, type: 'question', found: [], missing: [] })).toBe("You don't know this. Say so.");
   });
 });

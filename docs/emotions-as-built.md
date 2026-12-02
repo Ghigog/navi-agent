@@ -121,8 +121,10 @@ event.
 It is stopped when the next message arrives. `gemma4:e2b` called `save_memory` itself in 0 of 8
 tries, so in practice this is the save.
 
-Power Low adds a line to her block (`missingLine` in `src/prompt/behaviour.ts`): the first two of
-`abilityLines`, what she cannot do right now and what would change it.
+Power Low, on a question or request, adds a line to her block (`missingLine` in
+`src/prompt/behaviour.ts`): the first two of `abilityLines`, what she cannot do right now and what
+would change it. Order: something she found, then this, then `DONT_KNOW_LINE`. The save after the
+reply skips a fact whose telling words are all on one line of her memory already.
 
 **Power**
 

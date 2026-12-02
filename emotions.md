@@ -289,12 +289,14 @@ At most one such line is added per turn. Courage comes first, then Wisdom, then 
 know what is wanted before anything else matters. On every other turn her tone alone carries her
 state.
 
-**Power Low: what she is missing.** While Power is Low, and no other line has the turn, her block
+**Power Low: what she is missing.** While Power is Low, on a question or a request (never on chat,
+where she worked the list into unrelated replies), her block
 carries the first two lines of what she cannot do right now and what would change it, from the same
 list as her static prompt: "You are missing: email, calendar, voice: not set up yet, in Settings;
 … If they ask how to help, tell them this." The static list alone did not reach her: asked "how do
 we give you that power?" she said she was just there to chat. With the line she answered "those
-things aren't set up yet. You would need to go into Settings".
+things aren't set up yet. You would need to go into Settings". When Wisdom is Low too, something she found still comes first, but this line comes
+before "You don't know this": told that instead, she answered "how do I give you access?" wrongly.
 
 **Open:** the read says a message is a request, but not which skill it needs. The code cannot yet
 tell before she replies that she lacks the skill, so the last row has no trigger.

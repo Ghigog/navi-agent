@@ -19,7 +19,7 @@
  *                              finds is handed to her; only if it finds nothing is she told
  *                              `DONT_KNOW_LINE`. Told that without a search, she denied a fact that
  *                              was in her memory (§11).
- *   Power Low                  `missingLine`: what she cannot do right now and what would change
+ *   Power Low, not chat        `missingLine`: what she cannot do right now and what would change
  *                              it, from the same list as the static prompt. The static section
  *                              alone did not reach her: asked "how do we give you that power?"
  *                              she said she was just there to chat.
@@ -93,12 +93,22 @@ export function foundLine(found: readonly string[]): string {
 export function behaviourLine(input: BehaviourInput): string {
   // Courage. Low adds nothing, and High on a request adds nothing either: see the top of the file.
 
-  // Wisdom.
-  if (needsLookup(input) && input.found !== undefined) return foundLine(input.found) || DONT_KNOW_LINE;
+  // Wisdom: what the search found is handed to her.
+  const lookedUp = needsLookup(input) && input.found !== undefined;
+  const found = lookedUp ? foundLine(input.found ?? []) : '';
+  if (found !== '') return found;
 
-  // Power.
+  // Power. What she is missing comes before "you don't know this": asked "how do I give you
+  // access?" while both were Low, she was told she did not know and answered wrongly. Never on
+  // chat, where she worked the list into replies it had nothing to do with.
   if (input.lacksSkill === true) return CANT_LINE;
-  if (input.levels.power === 'low' && input.missing !== undefined) return missingLine(input.missing);
+  if (input.levels.power === 'low' && input.type !== 'chat' && input.missing !== undefined) {
+    const missing = missingLine(input.missing);
+    if (missing !== '') return missing;
+  }
+
+  // Wisdom again: she looked and there was nothing.
+  if (lookedUp) return DONT_KNOW_LINE;
 
   return '';
 }

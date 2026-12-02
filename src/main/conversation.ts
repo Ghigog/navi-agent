@@ -285,7 +285,17 @@ export function createConversation(deps: ConversationDeps): Conversation {
     void nudgeTurn({ provider, model, said, memory: deps.memory.snapshot(), signal: controller.signal })
       .then((writes) => {
         if (controller.signal.aborted || writes.length === 0) return;
-        for (const w of writes) write(w);
+        // The model repeats a fact she has in other words ("User is Dylan", "Dylan's name is
+        // Dylan"). One whose every telling word is already on a single line of her memory is not new.
+        const known = (deps.memory?.snapshot() ?? '').toLowerCase().split('\n');
+        const telling = (text: string): string[] =>
+          (text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((word) => !['user', 'users', 'the', 'they', 'their'].includes(word));
+        for (const w of writes) {
+          const words = telling(w.text);
+          if (w.replaces === undefined && known.some((line) => words.every((word) => line.includes(word)))) continue;
+          write(w);
+          known.push(w.text.toLowerCase());
+        }
       })
       .catch(() => undefined)
       .finally(() => { if (keeping === controller) keeping = null; });
