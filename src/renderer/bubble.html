@@ -62,6 +62,48 @@
   #marker {
     display: none;
   }
+
+  /* The same air as the whisper surface (chat.html): borderless haze feathering into the screen. */
+  :root {
+    --air: rgba(248, 248, 250, 0.8);
+    --air-halo: rgba(248, 248, 250, 0.5);
+    --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.28);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --air: rgba(30, 30, 32, 0.72);
+      --air-halo: rgba(30, 30, 32, 0.42);
+      --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.6);
+    }
+  }
+  #card.glass {
+    margin: 16px 18px 12px;
+    height: calc(100% - 28px);
+    border: 0;
+    border-radius: 20px;
+    background: var(--air);
+    box-shadow: 0 0 22px 10px var(--air-halo), var(--air-lift);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  #text {
+    font-size: 16px;
+    font-weight: 450;
+    letter-spacing: -0.015em;
+  }
+  #buttons .btn {
+    min-height: 0;
+    padding: 2px 0;
+    margin-right: 10px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink-2);
+  }
+  #buttons .btn.primary {
+    color: var(--aqua);
+    font-weight: 600;
+  }
 </style>
 
 <div id="card" class="glass">
