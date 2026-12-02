@@ -87,4 +87,29 @@ describe('resolveCore', () => {
     ).rejects.toThrow(/did not answer/);
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
   });
+
+  it('waits out a port still held by the core before it, and starts again', async () => {
+    const children = [fakeChild(), fakeChild()];
+    let spawned = 0;
+    let up = false;
+    const spawn: SpawnCore = () => {
+      const c = children[spawned++]!;
+      if (spawned === 1) queueMicrotask(() => { c.err('Error: listen EADDRINUSE: address already in use 127.0.0.1:4555'); c.exit(1); });
+      else up = true;
+      return c.child;
+    };
+    const probe = async (a: { url: string }) => a.url !== configured.url && up;
+    const core = await resolveCore({ ...base, configured, probe, spawn, portRetryMs: 1 });
+    expect(core.mode).toBe('local');
+    expect(spawned).toBe(2);
+  });
+
+  it('does not retry a core that died for any other reason', async () => {
+    const c = fakeChild();
+    const spawn: SpawnCore = () => {
+      queueMicrotask(() => { c.err('SyntaxError: nope'); c.exit(1); });
+      return c.child;
+    };
+    await expect(resolveCore({ ...base, configured, probe: async () => false, spawn, portRetryMs: 1 })).rejects.toThrow(/local core exited/);
+  });
 });

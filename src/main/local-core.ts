@@ -46,6 +46,9 @@ export interface ResolveCoreOptions {
   /** How long to wait for the local core to answer. */
   startupTimeoutMs?: number;
   pollMs?: number;
+  /** How long to keep retrying while the port is still held by a core that is shutting down. */
+  portWaitMs?: number;
+  portRetryMs?: number;
   /** Added to the spawned env, under the NAVI_CORE_* settings. */
   env?: NodeJS.ProcessEnv;
 }
@@ -70,40 +73,53 @@ export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCor
   };
   if (opts.dataDir) env.NAVI_DATA_DIR = opts.dataDir;
 
-  const child = spawn(opts.execPath ?? process.execPath, [entry], { env, stdio: ['ignore', 'ignore', 'pipe'] });
-
-  let stderr = '';
-  child.stderr?.on('data', (chunk) => {
-    stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL);
-  });
-  let exited = false;
-  let exitText = '';
-  const exit = new Promise<void>((resolve) => {
-    child.on('exit', (code, signal) => {
-      exited = true;
-      exitText = signal ? `signal ${signal}` : `code ${code}`;
-      resolve();
-    });
-  });
-  const stop = async () => {
-    if (exited) return;
-    child.kill('SIGTERM');
-    await exit;
-  };
-
-  const deadline = Date.now() + (opts.startupTimeoutMs ?? 10_000);
+  // A core from the run before can still hold the port: stopped with Ctrl-C, it spends up to ten
+  // seconds saving the session before it lets go. Started straight after, the new one cannot
+  // bind, exits, and she sat "asleep" with nothing wrong. So that one failure is waited out.
+  const portFreeBy = Date.now() + (opts.portWaitMs ?? 15_000);
   const pollMs = opts.pollMs ?? 100;
   const address = { url, token };
+
   while (true) {
-    if (exited) {
-      throw new Error(`local core exited (${exitText}): ${describeStderr(stderr, token)}`);
+    const child = spawn(opts.execPath ?? process.execPath, [entry], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => {
+      stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL);
+    });
+    let exited = false;
+    let exitText = '';
+    const exit = new Promise<void>((resolve) => {
+      child.on('exit', (code, signal) => {
+        exited = true;
+        exitText = signal ? `signal ${signal}` : `code ${code}`;
+        resolve();
+      });
+    });
+    const stop = async () => {
+      if (exited) return;
+      child.kill('SIGTERM');
+      await exit;
+    };
+
+    const deadline = Date.now() + (opts.startupTimeoutMs ?? 10_000);
+    let portTaken = false;
+    while (!portTaken) {
+      if (exited) {
+        if (/EADDRINUSE/.test(stderr) && Date.now() < portFreeBy) {
+          portTaken = true;
+          break;
+        }
+        throw new Error(`local core exited (${exitText}): ${describeStderr(stderr, token)}`);
+      }
+      if (await probe(address)) return { mode: 'local', ...address, stop };
+      if (Date.now() >= deadline) {
+        await stop();
+        throw new Error(`local core did not answer on ${url}: ${describeStderr(stderr, token)}`);
+      }
+      await sleep(pollMs);
     }
-    if (await probe(address)) return { mode: 'local', ...address, stop };
-    if (Date.now() >= deadline) {
-      await stop();
-      throw new Error(`local core did not answer on ${url}: ${describeStderr(stderr, token)}`);
-    }
-    await sleep(pollMs);
+    await sleep(opts.portRetryMs ?? 500);
   }
 }
 
