@@ -112,7 +112,7 @@ export function openGift(opts: GiftOptions): Promise<void> {
       gift.classList.add('leaving');
       await wait(opts.reduceMotion ? 0 : 700);
       gift.hidden = true;
-      document.body.classList.remove('gifting');
+      // The page under it stays hidden: the window closes now, and is a guide only if reopened.
       done();
     });
     envelope.focus({ preventScroll: true, focusVisible: false } as FocusOptions);

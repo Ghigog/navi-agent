@@ -26,7 +26,7 @@ import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
-import { type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
+import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
@@ -36,6 +36,9 @@ import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from
 import { resolveCore, type ResolvedCore } from './local-core.js';
 import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
+import { createPermissionTool } from '../agent/permission.js';
+import { createMindSetup } from './mind-setup.js';
+import { setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
 import { createCalendarConnection } from './calendar-connection.js';
@@ -359,6 +362,52 @@ app.whenReady().then(() => {
   });
 
   /**
+   * Whether her mind is connected (`shared/onboarding.ts`'s `mindReady`). Until it is, summoning
+   * her opens Settings at her brain: the letter's "connect her mind", and a chat she could not
+   * answer in would be the worst first conversation. Once true it stays true until a setting
+   * changes, so a summons never waits on Ollama.
+   */
+  let mindKnown = false;
+  const mindConnected = async (): Promise<boolean> => {
+    if (mindKnown) return true;
+    const s = load();
+    const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
+    mindKnown = mindReady({
+      home: brainHome(s.coreUrl),
+      provider: { provider: s.provider, hasKey: hasApiKey(s, s.provider), ollamaReachable: reachable },
+      ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],
+      ollamaModel: String(s.ollamaModel),
+    });
+    return mindKnown;
+  };
+  const openMind = (): void => settings?.show('brain');
+
+  /** Ollama and her model, fetched on the person's yes in Settings (`main/mind-setup.ts`). */
+  const mindSetup = createMindSetup({
+    baseUrl: () => load().ollamaBaseUrl,
+    model: () => String(load().ollamaModel),
+    progress: (p) => {
+      if (p.step === 'done') mindKnown = true;
+      settings?.send('mind:progress', p);
+    },
+  });
+  ipcMain.handle('mind:status', async () => {
+    const s = load();
+    const facts = await mindSetup.facts();
+    const plan = setupPlan(facts);
+    const model = String(s.ollamaModel);
+    return {
+      here: brainHome(s.coreUrl) === 'here' && s.provider === 'ollama',
+      plan,
+      offer: setupOffer(plan, model, facts.platform),
+      action: setupAction(plan, facts.platform),
+      running: mindSetup.running(),
+      hotkey: s.hotkey,
+    };
+  });
+  ipcMain.handle('mind:setup', () => mindSetup.run());
+
+  /**
    * Shift+Cmd+N by default. The Swift daemon's old default, Shift+Ctrl+Alt+Space, collides
    * with macOS input-source switching and does not reliably register (ADR 0001).
    *
@@ -371,8 +420,11 @@ app.whenReady().then(() => {
     // `unregisterAll` is simpler than tracking which accelerator was registered last.
     globalShortcut.unregisterAll();
     const ok = globalShortcut.register(accelerator, () => {
-      win?.webContents.send('summoned');
-      if (win) chat?.summon(win);
+      void (async () => {
+        if (!(await mindConnected())) return openMind();
+        win?.webContents.send('summoned');
+        if (win) chat?.summon(win);
+      })();
     });
     if (!ok) console.warn(`could not register hotkey ${accelerator} — another app owns it`);
     return ok;
@@ -528,7 +580,10 @@ app.whenReady().then(() => {
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
   ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
   ipcMain.on('chat:open', () => {
-    if (win) chat?.show(win);
+    void (async () => {
+      if (!(await mindConnected())) return openMind();
+      if (win) chat?.show(win);
+    })();
   });
 
   /**
@@ -620,6 +675,12 @@ app.whenReady().then(() => {
     if (win) chat?.show(win);
   });
   ipcMain.on('onboarding:open', () => onboarding?.show());
+  // The letter's promise. No chat opens: the letter tells them to summon her, and until her mind
+  // is connected that key opens Settings at her brain.
+  ipcMain.on('onboarding:gifted', () => {
+    save({ onboarded: true });
+    onboarding?.hide();
+  });
 
   ipcMain.on('settings:open', () => settings?.show());
   ipcMain.on('settings:close', () => settings?.hide());
@@ -653,6 +714,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('settings:get', () => view(load()));
   ipcMain.handle('settings:save', (_e, patch: unknown) => {
+    mindKnown = false;
     const next = save(patch);
     // Everything that reads a setting once rather than per turn has to be told it changed.
     const hotkeyRegistered = registerHotkey(next.hotkey);
@@ -878,13 +940,23 @@ app.whenReady().then(() => {
    * The tool host (ADR 0002 § 5): what core may route to this machine. Every `act_on_ui` call still
    * goes through `gate.attempt`, so the NAV-91 check, confirm and halt apply to routed writes too.
    */
+  // She asks for what she lacks in conversation (first run has no checklist). Accessibility covers
+  // both Navi's own trust and the helper's, since she cannot act in apps without either.
+  const permissionTool = createPermissionTool({
+    request: async (permission) => {
+      const state = await request(permission, helper?.requestTrust);
+      if (permission === 'accessibility') await request('helperAccessibility', helper?.requestTrust);
+      return state;
+    },
+  });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
       { capability: 'pointing', tool: guideTool },
       ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
+      { capability: 'setup', tool: permissionTool },
     ],
-    enabled: () => ['screen', 'pointing', 'ui'],
+    enabled: () => ['screen', 'pointing', 'ui', 'setup'],
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),

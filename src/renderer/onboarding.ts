@@ -50,6 +50,7 @@ declare global {
       open(url: string): Promise<void>;
       finish(): void;
       release(at: { x: number; y: number }): void;
+      gifted(): void;
       onboarded(): Promise<boolean>;
       brainCheck(): Promise<BrainCheckResult>;
       brainFacts(): Promise<BrainFacts>;
@@ -105,7 +106,7 @@ function macLine(): string {
 }
 
 const LINES: Record<Beat, () => string> = {
-  brain: () => (opened ? 'Thanks for letting me out. Now, where should I think?' : 'Where should I think?'),
+  brain: () => 'Where should I think?',
   mac: macLine,
   cloud: () => 'Which one? I’ll need a key. It stays on this computer, but what you ask me goes to them.',
   else: () => 'Tell me where. My model is chosen there, so there’s nothing else to pick.',
@@ -215,8 +216,6 @@ const beats = new Map<Beat, HTMLElement>(
 );
 const trail: Beat[] = [];
 let current: Beat = 'brain';
-/** Whether she came out of the envelope this time, rather than the guide being reopened. */
-let opened = false;
 let showing = 0;
 
 async function show(beat: Beat, remember = true): Promise<void> {
@@ -548,22 +547,28 @@ void refresh();
 setInterval(() => void refresh(), POLL_MS);
 void renderBrain();
 /**
- * A new owner gets the gift first: the envelope, her release, the letter. Reopened from
- * Settings, the guide goes straight to the setup.
+ * A new owner gets the gift and nothing else: the envelope, her release, the letter. The letter
+ * says what comes next (connect her mind with the summon key), so the window closes on the
+ * promise and Settings does the rest. Reopened from Settings, this is the setup guide.
  */
 void (async () => {
   const done = await window.naviOnboarding?.onboarded().catch(() => false);
-  if (!done) {
-    opened = true;
-    await openGift({
-      release: (at) => window.naviOnboarding?.release(at),
-      promised: (from) => {
-        puff(from);
-        glow();
-      },
-      reduceMotion,
-      shortcut: keyLabel((await window.naviOnboarding?.status().catch(() => null))?.hotkey ?? 'Shift+Command+N'),
-    });
-  }
-  void show('brain');
+  if (done) return void show('brain');
+  await openGift({
+    release: (at) => window.naviOnboarding?.release(at),
+    promised: (from) => {
+      puff(from);
+      glow();
+    },
+    reduceMotion,
+    shortcut: keyLabel((await window.naviOnboarding?.status().catch(() => null))?.hotkey ?? 'Shift+Command+N'),
+  });
+  window.naviOnboarding?.gifted();
+  // The window is kept, so the next time it opens (from Settings) it is the setup guide.
+  const reopen = (): void => {
+    document.body.classList.remove('gifting');
+    if (![...beats.values()].some((el) => !el.hidden)) void show('brain');
+  };
+  window.addEventListener('focus', reopen);
+  document.addEventListener('visibilitychange', () => !document.hidden && reopen());
 })();

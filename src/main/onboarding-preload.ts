@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('naviOnboarding', {
   release: (at: { x: number; y: number }) => ipcRenderer.send('onboarding:release', at),
   /** Whether first run is done, so the guide reopened from Settings skips the envelope. */
   onboarded: () => ipcRenderer.invoke('onboarding:onboarded'),
+  /** The promise is made: first run is done, the window closes, and she is on her own. */
+  gifted: () => ipcRenderer.send('onboarding:gifted'),
   /** Marks first run done and closes the window. */
   finish: () => ipcRenderer.send('onboarding:finish'),
 });

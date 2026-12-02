@@ -63,4 +63,16 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
   openOnboarding: () => ipcRenderer.send('onboarding:open'),
   close: () => ipcRenderer.send('settings:close'),
+  /** Her mind on this computer: what is missing, and fetching it on the person's yes. */
+  mindStatus: () => ipcRenderer.invoke('mind:status'),
+  mindSetup: () => ipcRenderer.invoke('mind:setup'),
+  onMindProgress: (cb: (p: unknown) => void) => {
+    ipcRenderer.on('mind:progress', (_e, p: unknown) => cb(p));
+  },
+  /** The main process opening a particular page: the summon key before her mind is connected. */
+  onPage: (cb: (page: string) => void) => {
+    ipcRenderer.on('settings:page', (_e, page: unknown) => {
+      if (typeof page === 'string') cb(page);
+    });
+  },
 });

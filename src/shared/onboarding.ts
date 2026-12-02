@@ -281,3 +281,33 @@ export function keyLabel(accelerator: string): string {
     .join('')
     .replace(/(.)Space$/, '$1 Space');
 }
+
+/**
+ * Whether a model of this name is among those Ollama has. `gemma4:e2b` and `gemma4:e2b` match, and
+ * so do `llama3` and `llama3:latest`, which is how Ollama lists an untagged pull.
+ */
+export function hasOllamaModel(models: readonly string[], want: string): boolean {
+  const norm = (m: string): string => m.trim().toLowerCase().replace(/:latest$/, '');
+  const w = norm(want);
+  return w !== '' && models.some((m) => norm(m) === w);
+}
+
+export interface MindFacts {
+  /** Where her brain lives: somewhere else is connected the moment it answers, and is not ours to judge. */
+  home: 'here' | 'elsewhere';
+  provider: ProviderReadiness;
+  ollamaModels: readonly string[];
+  /** The model she is set to think with locally. */
+  ollamaModel: string;
+}
+
+/**
+ * Whether her mind is connected: she can answer if spoken to. Until it is, the summon key opens
+ * Settings at her brain instead of a chat she could not reply in (the letter's "connect her mind").
+ */
+export function mindReady(f: MindFacts): boolean {
+  if (f.home === 'elsewhere') return true;
+  const entry = providerById(f.provider.provider);
+  if (entry?.kind === 'cloud') return f.provider.hasKey;
+  return f.provider.ollamaReachable && hasOllamaModel(f.ollamaModels, f.ollamaModel);
+}

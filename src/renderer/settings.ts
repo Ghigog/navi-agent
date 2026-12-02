@@ -15,6 +15,8 @@
  * a save from here cannot erase one it could not see.
  */
 
+import type { SetupProgress, SetupStep } from '../shared/mind-setup.js';
+import { keyLabel } from '../shared/onboarding.js';
 import {
   BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainStatement, describeBrainCheck, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY,
   seenValue, unseenLeaves, type BrainCheckResult, type BrainFacts,
@@ -79,6 +81,10 @@ declare global {
       abilities(): Promise<Ability[]>;
       abilities(): Promise<Ability[]>;
       openOnboarding(): void;
+      onPage?(cb: (page: string) => void): void;
+      mindStatus?(): Promise<MindStatus>;
+      mindSetup?(): Promise<boolean>;
+      onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
     };
   }
@@ -134,6 +140,9 @@ function showPage(name: PageName): void {
   if (name === 'diagnostics') void loadDiagnostics();
 }
 for (const button of navButtons) button.addEventListener('click', () => showPage(button.dataset['go'] as PageName));
+window.naviSettings?.onPage?.((name) => {
+  if (pages.some((p) => p.dataset['page'] === name)) showPage(name as PageName);
+});
 
 function flashSaved(): void {
   saved.classList.add('on');
@@ -198,6 +207,7 @@ function render(view: SettingsView): void {
   quietEnd.value = minutesToClock(s.quietHoursEnd);
   void renderBrain(view);
   void renderAbilities();
+  void renderMind();
 }
 
 function cloudKeySetting(): string {
@@ -1177,3 +1187,72 @@ function fixTarget(a: Ability): { label: string; run(): void } | null {
     ? { label: 'Go to Skills', run: () => showPage('skills') }
     : { label: 'Go to Keys & voice', run: () => showPage('voice') };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Her mind on this computer: offered when something is missing, fetched only on the person's yes
+// ---------------------------------------------------------------------------------------------
+
+interface MindStatus {
+  here: boolean;
+  plan: SetupStep[];
+  offer: string;
+  action: string;
+  running: boolean;
+  hotkey: string;
+}
+
+const mindSection = $('mind-section');
+const mindOffer = $('mind-offer');
+const mindBar = $('mind-bar');
+const mindFill = $('mind-fill');
+const mindNote = $('mind-note');
+const mindGo = $<HTMLButtonElement>('mind-go');
+let mindBusy = false;
+let mindHotkey = 'Shift+Command+N';
+
+async function renderMind(): Promise<void> {
+  const status = await window.naviSettings?.mindStatus?.().catch(() => null);
+  if (!status || mindBusy) return;
+  mindHotkey = status.hotkey;
+  const missing = status.here && status.plan.length > 0;
+  // A mind that just arrived keeps its line until Settings is reopened.
+  if (!missing && mindSection.dataset['done'] === 'true') return;
+  mindSection.hidden = !missing;
+  if (!missing) return;
+  mindOffer.textContent = status.offer;
+  mindGo.textContent = status.action;
+  mindGo.hidden = false;
+  mindGo.disabled = status.running;
+  mindBar.hidden = !status.running;
+}
+
+mindGo.addEventListener('click', () => {
+  mindBusy = true;
+  mindGo.disabled = true;
+  mindBar.hidden = false;
+  mindNote.textContent = '';
+  void window.naviSettings?.mindSetup?.().finally(() => {
+    mindBusy = false;
+    mindGo.disabled = false;
+  });
+});
+
+window.naviSettings?.onMindProgress?.((p) => {
+  mindBar.hidden = p.step === 'failed' || p.step === 'done';
+  mindBar.classList.toggle('unknown', p.fraction === null);
+  mindFill.style.width = p.fraction === null ? '' : `${Math.round(p.fraction * 100)}%`;
+  if (p.step === 'done') {
+    mindSection.dataset['done'] = 'true';
+    mindOffer.textContent = `Her mind is connected. Press ${keyLabel(mindHotkey)} to talk to her.`;
+    mindNote.textContent = '';
+    mindGo.hidden = true;
+    return;
+  }
+  mindNote.textContent = p.message;
+  if (p.step === 'failed') mindGo.textContent = 'Try again';
+});
+
+void renderMind();
+setInterval(() => {
+  if (!document.hidden) void renderMind();
+}, 3000);

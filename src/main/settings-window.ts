@@ -22,7 +22,8 @@ export const SETTINGS_SIZE = { width: 640, height: 720 };
 export const SETTINGS_MIN = { width: 520, height: 420 };
 
 export interface SettingsWindow {
-  show(): void;
+  /** Opens it, on `page` when one is named (the sidebar's names: 'brain', 'her', …). */
+  show(page?: string): void;
   hide(): void;
   isOpen(): boolean;
   send(channel: string, payload?: unknown): void;
@@ -70,11 +71,17 @@ export function createSettingsWindow(): SettingsWindow {
   return {
     isOpen: () => win !== null && !win.isDestroyed() && win.isVisible(),
 
-    show() {
-      if (win === null || win.isDestroyed()) win = build();
-      win.show();
+    show(page) {
+      const fresh = win === null || win.isDestroyed();
+      if (fresh) win = build();
+      const w = win!;
+      if (page !== undefined) {
+        if (fresh || w.webContents.isLoading()) w.webContents.once('did-finish-load', () => w.webContents.send('settings:page', page));
+        else w.webContents.send('settings:page', page);
+      }
+      w.show();
       app.focus({ steal: true });
-      win.focus();
+      w.focus();
     },
 
     hide() {

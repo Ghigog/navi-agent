@@ -463,6 +463,31 @@
   #warning {
     color: var(--amber);
   }
+  /* Her mind arriving: one bar, filling. */
+  .mind-bar {
+    height: 6px;
+    margin: 10px 0 4px;
+    border-radius: 3px;
+    background: var(--track);
+    overflow: hidden;
+  }
+  .mind-bar span {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 3px;
+    background: var(--gel-aqua);
+    transition: width 300ms var(--ease);
+  }
+  .mind-bar.unknown span {
+    width: 30%;
+    animation: mind-wait 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes mind-wait {
+    to {
+      transform: translateX(233%);
+    }
+  }
 </style>
 
 <nav aria-label="Settings">
@@ -552,6 +577,18 @@
           <p class="note" id="brain-check-note"></p>
         </div>
         <p class="note" id="brain-moving" style="padding: 0 0 12px"></p>
+      </div>
+    </section>
+
+    <section id="mind-section" hidden>
+      <div class="group-title">Her mind</div>
+      <div class="group glass">
+        <div class="field">
+          <p class="note" id="mind-offer" style="margin: 0"></p>
+          <div class="mind-bar" id="mind-bar" hidden><span id="mind-fill"></span></div>
+          <p class="note" id="mind-note"></p>
+          <div><button class="btn small primary" id="mind-go" type="button"></button></div>
+        </div>
       </div>
     </section>
 
