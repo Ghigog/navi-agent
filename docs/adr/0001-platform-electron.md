@@ -46,7 +46,7 @@ A throwaway spike (`spike/`) split the risk in two and ran both halves before an
 ### Risk B — rendering cost: PASS
 
 A canvas reimplementation of `FairyVisuals.gd`, measured headless on CPU raster with no GPU;
-200x200 at dpr 2, 48 particles plus wings, aura, core and a pulsing status light.
+200x200 at dpr 2, 48 particles plus wings (since removed), aura, core and a pulsing status light.
 
 ```
 mean frame        0.208 ms

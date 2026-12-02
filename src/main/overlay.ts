@@ -16,7 +16,7 @@ import { FOLLOW_OFFSET } from '../shared/motion.js';
 declare const __dirname: string;
 const here = __dirname;
 
-export const SIZE = 200;
+export const SIZE = 100;
 
 /**
  * She launches where she will be standing a moment later: at the follow offset from the

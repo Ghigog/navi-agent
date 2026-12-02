@@ -14,11 +14,11 @@ import type { Point, Size } from './geometry.js';
 /**
  * Where she sits relative to the cursor: down-right of it, as in the Godot build.
  *
- * This is the window's top-left, not her body. Her body is the middle of a 200px window, so at
+ * This is the window's top-left, not her body. Her body is the middle of a 100px window, so at
  * this offset she floats clear of the cursor rather than under it, which is what keeps her out
  * of the way of the thing you are pointing at.
  */
-export const FOLLOW_OFFSET: Point = { x: 20, y: 20 };
+export const FOLLOW_OFFSET: Point = { x: 70, y: 70 };
 
 /** Godot's `lerp_speed`. Higher is snappier; 6 is the value the app has always had. */
 export const LERP_SPEED = 6;

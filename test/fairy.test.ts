@@ -23,12 +23,12 @@ function stubCanvas() {
 describe('canvas sizing', () => {
   it('scales the backing store with dpr but lays the element out at the window size', () => {
     const { canvas, raw, scaled } = stubCanvas();
-    createFairy(canvas, { size: 200, dpr: 2 });
+    createFairy(canvas, { size: 100, dpr: 2 });
 
     // Device pixels, so she is drawn at full Retina resolution.
-    expect([raw.width, raw.height]).toEqual([400, 400]);
-    // CSS pixels, so she fits the 200px window. This is the pair that has to differ.
-    expect([raw.style['width'], raw.style['height']]).toEqual(['200px', '200px']);
+    expect([raw.width, raw.height]).toEqual([200, 200]);
+    // CSS pixels, so she fits the 100px window. This is the pair that has to differ.
+    expect([raw.style['width'], raw.style['height']]).toEqual(['100px', '100px']);
     expect(scaled).toEqual([[2, 2]]);
   });
 
@@ -39,10 +39,10 @@ describe('canvas sizing', () => {
     // bug is invisible — so it survived to the first launch on a real display.
     for (const dpr of [1, 2, 3]) {
       const { canvas, raw } = stubCanvas();
-      createFairy(canvas, { size: 200, dpr });
+      createFairy(canvas, { size: 100, dpr });
 
-      expect(raw.style['width']).toBe('200px');
-      expect(raw.width).toBe(200 * dpr);
+      expect(raw.style['width']).toBe('100px');
+      expect(raw.width).toBe(100 * dpr);
     }
   });
 
@@ -90,7 +90,7 @@ describe('the glow and dim when she is spoken to (emotions.md §9.1)', () => {
     const { canvas, ctx } = recordingCanvas();
     let first: string | null = null;
     ctx['createRadialGradient'] = () => ({ addColorStop: (_at: number, colour: string) => { first ??= colour; } });
-    const fairy = createFairy(canvas, { size: 200, dpr: 1, tint: { r: 120, g: 160, b: 200 } });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1, tint: { r: 120, g: 160, b: 200 } });
     if (reaction) fairy.react(reaction);
     fairy.draw(1000, 16);
     first = null;
@@ -114,14 +114,14 @@ describe('the pointing arrow (NAV-103)', () => {
 
   it('draws nothing when she is not pointing', () => {
     const { canvas, calls } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
     fairy.draw(0, 16);
     expect(arrowFrames(calls)).toHaveLength(0);
   });
 
   it('aims along the direction it is given', () => {
     const { canvas, calls } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
 
     fairy.setPointer({ x: 0, y: 300 });
     fairy.draw(0, 16);
@@ -135,7 +135,7 @@ describe('the pointing arrow (NAV-103)', () => {
 
   it('stops drawing once she has arrived, so it never points at itself', () => {
     const { canvas, calls } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
 
     fairy.setPointer({ x: 1, y: 1 });
     fairy.draw(0, 16);
@@ -144,7 +144,7 @@ describe('the pointing arrow (NAV-103)', () => {
 
   it('clears when the flight ends', () => {
     const { canvas, calls } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
 
     fairy.setPointer({ x: 0, y: 300 });
     fairy.draw(0, 16);
@@ -164,7 +164,7 @@ describe('settling', () => {
 
   it('dims once nothing has needed her for a while, and wakes when stirred', () => {
     const { canvas, ctx } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
 
     run(fairy, 0, 1000);
     expect(ctx['globalAlpha']).toBeCloseTo(1, 2);
@@ -180,7 +180,7 @@ describe('settling', () => {
   it('never settles while she is working', () => {
     // NAV-91: the amber light must be plain whenever a write is in flight.
     const { canvas, ctx } = recordingCanvas();
-    const fairy = createFairy(canvas, { size: 200, dpr: 1 });
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
     fairy.setStatusLight({ r: 255, g: 191, b: 0, pulsing: true });
 
     run(fairy, 0, DOZE_AFTER_MS + 20_000);

@@ -5,8 +5,8 @@
  * 0.208 ms, p99 0.6 ms, ~28x headroom against a 60fps budget on CPU raster with no GPU.
  * Rendering was never a reason to stay in Godot.
  *
- * The look is the redesign's: a pearl of light with four hairline wings, a small soft halo and a
- * few sparks drifting up. Mood is carried by the light rather than a wash of colour over the
+ * The look is the redesign's: a pearl of light with four hairline wings, a small soft halo.
+ * Mood is carried by the light rather than a wash of colour over the
  * screen, and she settles (dims, slows) when nothing has needed her for a while.
  */
 
@@ -16,10 +16,8 @@ import { IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } 
 import type { WireEvent } from '../shared/protocol.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS, glowAt, GLOW_TOTAL_MS, type Reaction } from '../shared/emoji.js';
 
-export const PARTICLE_COUNT = 14;
-
 /** How far out from her centre the pointing arrow sits — just past the halo, still in-window. */
-export const POINTER_TIP = 58;
+export const POINTER_TIP = 29;
 
 /**
  * She settles after this long with nothing happening: dimmer, slower wings, slower breath.
@@ -32,10 +30,10 @@ export const DOZING_OPACITY = 0.6;
 
 /**
  * Design units to CSS pixels. The geometry below is the redesign's (a 100-unit box centred on
- * her core, see the Navi redesign canvas) drawn at 1.6x, so her halo ends just inside the
+ * her core, see the Navi redesign canvas) drawn at 0.8x, so her halo ends just inside the
  * pointing arrow's tip.
  */
-const K = 1.6;
+const K = 0.8;
 
 // The tint is computed in shared/emotion.ts so the main process can derive it too, without
 // pulling the canvas renderer into its bundle. Re-exported here because this is where callers
@@ -74,18 +72,6 @@ export interface Fairy {
   setLook(relative: { x: number; y: number } | null): void;
   /** Her body state on the last frame drawn. */
   body(): BodyState;
-  readonly particleCount: number;
-}
-
-interface Spark {
-  /** Where it is born, in design units from her core. */
-  x: number;
-  y: number;
-  /** Sideways drift over its life, design units. */
-  dx: number;
-  size: number;
-  /** 0..1 through its life. */
-  life: number;
 }
 
 /**
@@ -137,8 +123,6 @@ export interface FairyOptions {
   dpr?: number;
   size?: number;
   tint?: Rgb;
-  /** Injectable for deterministic tests. */
-  random?: () => number;
   /** Read each frame. Defaults to the system's prefers-reduced-motion. */
   reducedMotion?: () => boolean;
 }
@@ -148,8 +132,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   if (!ctx) throw new Error('2d canvas context unavailable');
 
   const dpr = opts.dpr ?? globalThis.devicePixelRatio ?? 1;
-  const size = opts.size ?? 200;
-  const rand = opts.random ?? Math.random;
+  const size = opts.size ?? 100;
 
   // Two sizes, and they are not the same number. The backing store is in device pixels, so it
   // scales with dpr; the element must still lay out at `size` CSS pixels.
@@ -166,14 +149,6 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
 
   const cx = size / 2;
   const cy = size / 2;
-
-  const sparks: Spark[] = Array.from({ length: PARTICLE_COUNT }, () => ({
-    x: (rand() - 0.5) * 10,
-    y: (rand() - 0.5) * 9,
-    dx: (rand() - 0.5) * 16,
-    size: 0.5 + rand() * 0.6,
-    life: rand(),
-  }));
 
   let tint: Rgb = opts.tint ?? { r: 168, g: 204, b: 255 };
   let statusLight: StatusLight | null = null;
@@ -244,8 +219,8 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // She hovers rather than hangs: a slow drift, and a small lift on each downstroke.
     const hover = 0.4 + 0.6 * awake;
     const shake = state === 'dazed' && body.dazedAt !== null ? wobble(t - body.dazedAt) : { dx: 0, tilt: 0 };
-    const bx = cx + Math.sin(t * 0.0013) * 1.4 * hover + (params.lookX * LOOK_LEAN + shake.dx) * K;
-    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * hover + params.lookY * LOOK_LEAN * K;
+    const bx = cx + Math.sin(t * 0.0013) * 1.4 * K / 1.6 * hover + (params.lookX * LOOK_LEAN + shake.dx) * K;
+    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * (K / 1.6) * hover + params.lookY * LOOK_LEAN * K;
 
     const lit = lightFor(tint);
     // Her colour drains towards a cool grey as she dims, and her glow weakens with it.
@@ -372,32 +347,6 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     c.arc(bx - 2.3 * K, by - 2.6 * K, 1.4 * K, 0, Math.PI * 2);
     c.fill();
 
-    // Sparks drift up and fade. In flight they stream out behind her instead, like a wake.
-    const life = 5500 + 4500 * (1 - awake);
-    // How much of a flight is under way, 0..1, and which way the wake streams.
-    let flight = 0;
-    let wakeX = 0;
-    let wakeY = 0;
-    if (pointer) {
-      const d = Math.hypot(pointer.x, pointer.y);
-      flight = Math.min(1, d / 120);
-      if (d > 0) {
-        wakeX = (-pointer.x / d) * 22 * flight;
-        wakeY = (-pointer.y / d) * 22 * flight;
-      }
-    }
-    for (const s of sparks) {
-      s.life += dt / life;
-      if (s.life > 1) s.life -= 1;
-      const e = 1 - (1 - s.life) * (1 - s.life);
-      const px = bx + (s.x + (s.dx * (1 - flight) + wakeX) * e) * K;
-      const py = by + (s.y + (wakeY - 30 * (1 - flight)) * e) * K;
-      const a = s.life < 0.18 ? (s.life / 0.18) * 0.9 : 0.9 * (1 - (s.life - 0.18) / 0.82);
-      c.fillStyle = rgba(hue, a * glow);
-      c.beginPath();
-      c.arc(px, py, s.size * K, 0, Math.PI * 2);
-      c.fill();
-    }
     c.restore();
 
     // The pointing arrow (NAV-103): a slim dart just past the halo, aimed the way she is
@@ -414,9 +363,9 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
         c.fillStyle = rgba(hue, 0.9);
         c.beginPath();
         c.moveTo(POINTER_TIP, 0);
-        c.lineTo(POINTER_TIP - 14, -6);
-        c.lineTo(POINTER_TIP - 9.5, 0);
-        c.lineTo(POINTER_TIP - 14, 6);
+        c.lineTo(POINTER_TIP - 7, -3);
+        c.lineTo(POINTER_TIP - 4.75, 0);
+        c.lineTo(POINTER_TIP - 7, 3);
         c.closePath();
         c.fill();
         c.restore();
@@ -446,7 +395,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
         c.globalAlpha = Math.max(0, Math.min(1, scale));
         c.translate(cx, cy - rise);
         c.scale(Math.max(0, scale), Math.max(0, scale));
-        c.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        c.font = '16px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.fillText(emoji.char, 0, 0);
@@ -492,8 +441,5 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       look = relative;
     },
     body: () => bodyState(body, lastT),
-    get particleCount() {
-      return sparks.length;
-    },
   };
 }

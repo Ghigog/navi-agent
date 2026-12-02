@@ -16,11 +16,11 @@ export interface Bounds {
 }
 
 /**
- * The fairy's visible body is a small core in the middle of a 200px window that is otherwise
- * transparent aura. Treating the whole window as interactive would drag a 200px dead zone
+ * The fairy's visible body is a small core in the middle of a 100px window that is otherwise
+ * transparent aura. Treating the whole window as interactive would drag a 100px dead zone
  * around the desktop behind the cursor.
  */
-export const INTERACTIVE_RADIUS = 46;
+export const INTERACTIVE_RADIUS = 23;
 
 export function isOverFairy(cursor: Point, bounds: Bounds, radius = INTERACTIVE_RADIUS): boolean {
   const cx = bounds.x + bounds.width / 2;
@@ -39,8 +39,8 @@ export interface Size {
 /**
  * Where the chat panel goes for a given fairy position.
  *
- * Anchored to the fairy's *body* rather than her window: the window is 200px of mostly
- * transparent aura, so measuring from its edge would leave the panel floating ~75px off her
+ * Anchored to the fairy's *body* rather than her window: the window is 100px of mostly
+ * transparent aura, so measuring from its edge would leave the panel floating ~40px off her
  * with nothing in between.
  *
  * Below her by preference, above her when there is no room below, and always inside the work

@@ -34,7 +34,7 @@ declare global {
 }
 
 const canvas = document.getElementById('fairy') as HTMLCanvasElement;
-const fairy = createFairy(canvas, { size: 200 });
+const fairy = createFairy(canvas, { size: 100 });
 
 // Neutral until the main process sends her real state, which it does as soon as this window
 // finishes loading. Drawing nothing until then would show an empty screen on every launch.

@@ -38,7 +38,7 @@ function fakeCursor(start: Point = { x: 0, y: 0 }) {
 }
 
 function fakeWindow(at: Point = { x: 0, y: 0 }) {
-  let bounds = { ...at, width: 200, height: 200 };
+  let bounds = { ...at, width: 100, height: 100 };
   let moves = 0;
   return {
     win: {
@@ -118,7 +118,7 @@ describe('createFollow', () => {
 
     follow.setPaused('chat', false);
     cursor.tick(200);
-    expect(w.at()).toEqual({ x: 920, y: 720 });
+    expect(w.at()).toEqual({ x: 900 + FOLLOW_OFFSET.x, y: 700 + FOLLOW_OFFSET.y });
   });
 
   it('flies her body onto the point, holds, then follows again', async () => {
@@ -147,7 +147,7 @@ describe('createFollow', () => {
 
     cursor.moveTo({ x: 100, y: 100 });
     cursor.tick(200);
-    expect(w.at()).toEqual({ x: 120, y: 120 });
+    expect(w.at()).toEqual({ x: 100 + FOLLOW_OFFSET.x, y: 100 + FOLLOW_OFFSET.y });
   });
 
   it('flies even while the chat window is open', async () => {
@@ -196,7 +196,7 @@ describe('createFollow', () => {
 
     expect(follow.isFollowing()).toBe(true);
     cursor.tick(300);
-    expect(w.at()).toEqual({ x: 120, y: 120 });
+    expect(w.at()).toEqual({ x: 100 + FOLLOW_OFFSET.x, y: 100 + FOLLOW_OFFSET.y });
   });
 
   it('eases from where she actually is when something else moves the window', () => {

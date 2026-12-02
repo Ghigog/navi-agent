@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { chatBounds, CHAT_GAP, INTERACTIVE_RADIUS } from '../src/shared/geometry.js';
 
-// A 200px fairy window at (500, 300), so her body is centred on (600, 400).
-const FAIRY = { x: 500, y: 300, width: 200, height: 200 };
+// A 100px fairy window at (550, 350), so her body is centred on (600, 400).
+const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
 const SIZE = { width: 380, height: 440 };
 const SCREEN = { x: 0, y: 0, width: 1440, height: 900 };
 
@@ -19,7 +19,7 @@ describe('chatBounds', () => {
   });
 
   it('goes above her when there is no room below', () => {
-    const low = { ...FAIRY, y: 700 };
+    const low = { ...FAIRY, y: 750 };
     const bounds = chatBounds(low, SIZE, SCREEN);
     expect(bounds.y).toBe(800 - INTERACTIVE_RADIUS - CHAT_GAP - SIZE.height);
   });

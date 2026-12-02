@@ -180,7 +180,7 @@ export function createFollow(opts: FollowOptions): Follow {
     }
 
     if (flight !== null) {
-      // Her body, not her window's corner: the window is 200px of mostly transparent aura, and
+      // Her body, not her window's corner: the window is 100px of mostly transparent aura, and
       // an arrow drawn from its corner points from nowhere the user can see.
       opts.onFlight?.({
         x: flight.destination.x - (pos.x + bounds.width / 2),

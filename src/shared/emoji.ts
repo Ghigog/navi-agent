@@ -43,7 +43,7 @@ export const EMOJI_SHRINK_MS = 320;
 export const EMOJI_TOTAL_MS = EMOJI_GROW_MS + EMOJI_HOLD_MS + EMOJI_SHRINK_MS;
 
 /** How far above her body it floats, in CSS pixels. */
-export const EMOJI_RISE = 40;
+export const EMOJI_RISE = 24;
 
 /**
  * The emoji to show for a transition, or null when there is nothing to show.

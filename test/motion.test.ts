@@ -10,16 +10,16 @@ import {
 
 describe('followTarget', () => {
   it('places her down-right of the cursor, as the Godot build did', () => {
-    expect(followTarget({ x: 400, y: 300 })).toEqual({ x: 420, y: 320 });
-    expect(FOLLOW_OFFSET).toEqual({ x: 20, y: 20 });
+    expect(followTarget({ x: 400, y: 300 })).toEqual({ x: 470, y: 370 });
+    expect(FOLLOW_OFFSET).toEqual({ x: 70, y: 70 });
   });
 });
 
 describe('centreOn', () => {
   it('puts her body on the point, not her window corner', () => {
-    // The window is 200px of mostly transparent aura. Flying its top-left to the target would
+    // The window is 100px of mostly transparent aura. Flying its top-left to the target would
     // leave her body 100px down and right of the thing she is pointing at.
-    expect(centreOn({ x: 600, y: 400 }, { width: 200, height: 200 })).toEqual({ x: 500, y: 300 });
+    expect(centreOn({ x: 600, y: 400 }, { width: 100, height: 100 })).toEqual({ x: 550, y: 350 });
   });
 });
 
