@@ -101,6 +101,8 @@ export interface ScreenReader {
   focusedWindow(): Promise<UiNode>;
   /** The applications with a window on screen, front first. Absent or failing: the line is left out. */
   openApps?(): Promise<AppInfo[]>;
+  /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
+  dockItems?(): Promise<Array<{ title: string; frame: Rect }>>;
 }
 
 export interface ScreenToolsDeps {
@@ -355,6 +357,9 @@ const errorCode = (err: unknown): string | undefined =>
 const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
+/** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
+export const DOCK_MAX = 24;
+
 /** Her own windows, which are not something the user has "open". Electron is what she is in a dev run. */
 const OWN_APPS: readonly string[] = ['com.navi.desktop', 'com.github.electron'];
 /** At most this many names: a line, not an inventory. */
@@ -525,7 +530,15 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const frame = region ? toScreen(region, display, pixels) : display;
     const ocr = image ? await readText(image, frame) : { lines: [], withheld: false };
 
-    const items = arrange(tree ?? [], ocr.lines, title ? [title] : [], at);
+    // The Dock has no window and its icons no text, so neither the tree nor the OCR has them:
+    // asked to point at an app's icon she had nothing to point at. Whole-screen looks only.
+    const dock: Candidate[] = area === 'screen' && reader?.dockItems
+      ? (await reader.dockItems().catch(() => []))
+        .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
+        .slice(0, DOCK_MAX)
+        .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
+      : [];
+    const items = [...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length), ...dock];
     const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     // Which apps are open is not on the screen to be read: "what have I got open?" had no answer.
     const apps = reader?.openApps ? openAppsLine(await reader.openApps().catch(() => [])) : '';

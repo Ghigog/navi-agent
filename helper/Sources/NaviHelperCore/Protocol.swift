@@ -138,6 +138,13 @@ public struct WindowInfo: Codable, Equatable {
   public var focused: Bool
 }
 
+/// One icon in the Dock: what macOS calls it and where it is, in global screen points.
+public struct DockItem: Codable, Equatable {
+  public var title: String
+  public var frame: Frame
+  public init(title: String, frame: Frame) { self.title = title; self.frame = frame }
+}
+
 public struct UiNode: Codable, Equatable {
   /// Opaque, and only stable for the lifetime of the `dump_tree` response it came from — see
   /// `AXTree.handleTable`. A caller that holds one across a target app quitting gets

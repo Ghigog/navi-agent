@@ -46,6 +46,7 @@ interface FakeHelper {
   app?: AppInfo | null;
   tree?: UiNode | Error;
   open?: AppInfo[] | Error;
+  dock?: Array<{ title: string; frame: Rect }> | Error;
 }
 
 function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
@@ -73,6 +74,11 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
     },
     async frontmostApp() {
       return helper.app ?? null;
+    },
+    async dockItems() {
+      const r = helper.dock ?? [];
+      if (r instanceof Error) throw r;
+      return r;
     },
     async openApps() {
       const r = helper.open ?? [];
@@ -459,5 +465,24 @@ describe('which apps are open', () => {
     const content = (await s.look('screen')).content;
     expect(content).not.toContain('Apps open');
     expect(content).toContain(FENCE_OPEN);
+  });
+});
+
+describe('the Dock', () => {
+  const ocr: OcrLines = { lines: [{ text: 'Hello', frame: box(100, 100), confidence: 1 }], withheld: 0 };
+  const dock = [{ title: 'Finder', frame: box(50, 815) }, { title: 'WhatsApp', frame: box(400, 815) }];
+
+  it('is in a screen look as items she can point at', async () => {
+    const s = stand({ ocr, dock });
+    const lines = fenced((await s.look('screen')).content);
+    const whatsapp = lines.find((l) => l.includes('dock icon "WhatsApp"'))!;
+    expect(whatsapp).toBeDefined();
+    await s.registry.run('point_to', { id: whatsapp.split(' ')[0]! });
+    expect(s.outlined.at(-1)).toEqual(box(400, 815));
+  });
+
+  it('is not in a window or cursor look, and a look works without it', async () => {
+    expect((await stand({ ocr, dock }).look('window')).content).not.toContain('dock icon');
+    expect((await stand({ ocr, dock: fail('unknown_op') }).look('screen')).content).toContain(FENCE_OPEN);
   });
 });

@@ -33,6 +33,9 @@ public final class Dispatcher {
     case "list_windows":
       return .success(request.id, .object(["windows": toJSONValue(windows.listWindows())]))
 
+    case "dock_items":
+      return .success(request.id, .object(["items": toJSONValue(windows.dockItems())]))
+
     case "focused_window":
       return .success(request.id, .object(["window": toJSONValue(try windows.focusedWindow())]))
 

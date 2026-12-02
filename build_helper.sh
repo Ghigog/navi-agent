@@ -20,6 +20,8 @@ cd "$HELPER_DIR"
 swift build -c release
 
 mkdir -p "$BIN_DIR"
+# Removed first: macOS kills a signed binary that was overwritten in place.
+rm -f "$BIN_DIR/navi-helper"
 cp ".build/release/navi-helper" "$BIN_DIR/navi-helper"
 chmod +x "$BIN_DIR/navi-helper"
 

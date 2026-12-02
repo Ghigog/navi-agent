@@ -66,6 +66,26 @@ public final class WindowList {
     return out
   }
 
+  /// The Dock's icons, left to right (or top to bottom). The Dock has no window, so nothing that
+  /// reads "the focused window" or lists windows ever sees it: asked to point at an app's icon she
+  /// had nothing to point at. Titles are the Dock's own (the app or folder name), never page text.
+  public func dockItems() -> [DockItem] {
+    guard
+      let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+    else { return [] }
+    let app = AXUIElementCreateApplication(dock.processIdentifier)
+    var out: [DockItem] = []
+    for list in axElements(app, kAXChildrenAttribute) ?? [] {
+      for item in axElements(list, kAXChildrenAttribute) ?? [] {
+        guard let title = axString(item, kAXTitleAttribute), !title.isEmpty else { continue }
+        let frame = axFrame(item)
+        guard frame.width > 0, frame.height > 0 else { continue }
+        out.append(DockItem(title: title, frame: frame))
+      }
+    }
+    return out
+  }
+
   /// The frontmost app's focused window — what `observe_ui` asks for when it wants "the window
   /// the user is looking at" without the model having to enumerate and choose one.
   public func focusedWindow() throws -> WindowInfo {

@@ -134,6 +134,12 @@ export function parseOpenApps(result: unknown): AppInfo[] {
   return apps;
 }
 
+const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema })) });
+export type DockItem = z.infer<typeof dockSchema>['items'][number];
+
+/** The Dock's icons, in order: what macOS calls each and where it is. */
+export const parseDockItems = (result: unknown): DockItem[] => parseResult('dock_items', dockSchema, result).items;
+
 export const parseOcrResult = (result: unknown): OcrResult => parseResult('ocr', ocrSchema, result);
 
 export interface HelperHandle {
@@ -142,6 +148,8 @@ export interface HelperHandle {
   status(): Promise<{ trusted: boolean }>;
   /** The applications with a window on screen, front first (`list_windows`). */
   openApps(): Promise<AppInfo[]>;
+  /** The Dock's icons (`dock_items`). A helper built before this op rejects with `unknown_op`. */
+  dockItems(): Promise<DockItem[]>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
   requestTrust(): Promise<{ trusted: boolean }>;
   /** The element under a point and its labelled neighbours. Rejects `app_denied` over a denied app. */
@@ -285,6 +293,9 @@ export function startHelper(): HelperHandle {
     },
     async requestTrust() {
       return (await call('request_trust')) as { trusted: boolean };
+    },
+    async dockItems() {
+      return parseDockItems(await call('dock_items'));
     },
     async openApps() {
       return parseOpenApps(await call('list_windows'));
