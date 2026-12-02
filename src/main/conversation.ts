@@ -20,6 +20,7 @@
  */
 
 import type { Ability } from '../shared/abilities.js';
+import { abilityLines } from '../prompt/abilities.js';
 import type { Checklist } from '../shared/goals.js';
 import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
@@ -273,8 +274,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
   };
 
   /**
-   * Keeps what they just told her, while nobody is waiting. A save is something that happened, so
-   * it is what moves Wisdom (emotions.md §4.3); her saying "I will remember" is not.
+   * Keeps what they just told her, while nobody is waiting, so "I will remember that" is true.
+   * It scores nothing (emotions.md §4.3): Wisdom rises when she later needs it and finds it.
    */
   const keep = (said: string, provider: Provider, model: string): void => {
     const write = deps.memory?.write;
@@ -284,11 +285,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
     void nudgeTurn({ provider, model, said, memory: deps.memory.snapshot(), signal: controller.signal })
       .then((writes) => {
         if (controller.signal.aborted || writes.length === 0) return;
-        const before = deps.memory?.snapshot();
         for (const w of writes) write(w);
-        // Only a save that changed what she knows counts: one she already had is not news.
-        if (deps.memory?.snapshot() === before) return;
-        emitEmotion(deps.emotion.record({ savedToMemory: true, afterTurn: true }).state);
       })
       .catch(() => undefined)
       .finally(() => { if (keeping === controller) keeping = null; });
@@ -488,6 +485,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         const stance = { levels: feeling.levels, type: appraisal.type };
         const behaviour = behaviourLine({
           ...stance,
+          ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
           ...(deps.lookUp && needsLookup(stance) ? { found: deps.lookUp(asked) } : {}),
         });
 

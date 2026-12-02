@@ -31,6 +31,7 @@ import {
   newNavi,
   RESTING_POINT,
   saysCannot,
+  saysDontKnow,
   settle,
   type Emotion,
   type EmotionState,
@@ -287,7 +288,11 @@ suite('events (§4.1, §4.3)', () => {
   suite('Wisdom', () => {
     it.each([
       ['she looked something up and found it', { lookupsFound: 1 }, 3],
-      ['she saved what she was told', { savedToMemory: true }, 2],
+      // Being told is not Wisdom; finding it later is.
+      ['she saved what she was told', { savedToMemory: true }, 0],
+      ['she said she did not know the answer to a question', { needsKnowledge: true, saidUnknown: true }, -2],
+      ['she said "I don\'t know" in chat', { saidUnknown: true }, 0],
+      ['she looked, found nothing and said so: counted once', { needsKnowledge: true, lookupsEmpty: 1, saidUnknown: true }, -2],
       ['she looked and found nothing', { lookupsEmpty: 1 }, -2],
       // Answering a question, however it was worded, is not an event: nothing was observed.
       ['she answered a question without looking anything up', { needsKnowledge: true }, 0],
@@ -456,7 +461,7 @@ suite('the Love Meter (§5)', () => {
     // Stacked far past what one turn could really hold, to reach the clamp at all.
     const start = makeState({ loveScore: 100 });
     const up = evaluate(start, { skillAdded: true, goalFinished: true, skillsWorked: 1, lookupsFound: 1, savedToMemory: true, asked: false, manner: 'kind' });
-    expect(up.loveDelta).toBe(18);
+    expect(up.loveDelta).toBe(16);
 
     const down = evaluate(
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
@@ -700,6 +705,16 @@ suite('what her own words are read for', () => {
     expect(containsHedging("Honestly, I'm not sure about that.")).toBe(true);
     expect(containsHedging('I don’t know.')).toBe(true);
     expect(containsHedging('It is Tuesday.')).toBe(false);
+  });
+
+  it('hears "I don\'t know" about a thing, not about the message', () => {
+    expect(saysDontKnow("I don't know that.")).toBe(true);
+    expect(saysDontKnow('I do not know your sister’s name.')).toBe(true);
+    expect(saysDontKnow("I don't have that information.")).toBe(true);
+    expect(saysDontKnow("I don't know what you mean by that.")).toBe(false);
+    expect(saysDontKnow("Oh. I... I don't know what to say to that.")).toBe(false);
+    expect(saysDontKnow("I don't know how to do that.")).toBe(false);
+    expect(saysDontKnow('The capital of France is Paris.')).toBe(false);
   });
 
   it('finds her saying she can\'t', () => {

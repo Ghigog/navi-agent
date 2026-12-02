@@ -109,17 +109,20 @@ outcome and drives nothing.
 | Event | Change | How it is detected |
 |---|---|---|
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something |
-| She saved what she was told | +2 | `save_memory` or `save_note` worked, or the app's save after the reply changed her memory |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
+| She said she doesn't know | −2 | `saysDontKnow` on her reply, only when the read called the message a question and no lookup ran that turn |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
 
 The save after the reply (`keep` in `src/main/conversation.ts`, `nudgeTurn` in
 `src/agent/summary.ts`, wording `TURN_NUDGE_SYSTEM`): on a turn where she saved nothing herself,
 one side-call asks whether the user's message states a lasting fact, like or dislike. Its lines
-are written through the same path as `save_memory`; if her memory changed, the store records
-`{ savedToMemory, afterTurn }`, which scores the save and leaves the remembered last turn alone.
+are written through the same path as `save_memory` and score nothing: a save is not a Wisdom
+event.
 It is stopped when the next message arrives. `gemma4:e2b` called `save_memory` itself in 0 of 8
 tries, so in practice this is the save.
+
+Power Low adds a line to her block (`missingLine` in `src/prompt/behaviour.ts`): the first two of
+`abilityLines`, what she cannot do right now and what would change it.
 
 **Power**
 

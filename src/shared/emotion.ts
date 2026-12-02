@@ -128,7 +128,7 @@ export const EVENTS = {
   misunderstood: { dimension: 'courage', delta: -4 },
 
   found: { dimension: 'wisdom', delta: 3 },
-  saved: { dimension: 'wisdom', delta: 2 },
+  unknown: { dimension: 'wisdom', delta: -2 },
   foundNothing: { dimension: 'wisdom', delta: -2 },
   /** A correction of a turn that was a knowledge answer. */
   factCorrected: { dimension: 'wisdom', delta: -4 },
@@ -378,6 +378,16 @@ export function containsHedging(text: string): boolean {
   return has(text, HEDGING);
 }
 
+/**
+ * "I don't know" about a thing: "I don't know that.", "I don't have that information." Not "I
+ * don't know what you mean" or "what to say", which are about the message, not about a fact.
+ */
+const DONT_KNOW = /\bi (?:don't|do not) (?:know\b(?! (?:what|how|if|whether) (?:you|to|that)\b)|have that information\b)/;
+
+export function saysDontKnow(text: string): boolean {
+  return DONT_KNOW.test(plain(text));
+}
+
 export function saysCannot(text: string): boolean {
   return has(text, CANNOT);
 }
@@ -504,8 +514,6 @@ export interface TurnOutcome {
   lookupsEmpty?: number;
   /** She saved something the user told her to memory or notes. */
   savedToMemory?: boolean;
-  /** Something the app noticed after her reply (a save it made). Not a turn: what is remembered of the last one stands. */
-  afterTurn?: boolean;
 
   /** Skills other than memory and notes that ran and worked. */
   skillsWorked?: number;
@@ -515,6 +523,8 @@ export interface TurnOutcome {
   goalBlocked?: boolean;
   /** The turn hit the round-trip ceiling. */
   hitCeiling?: boolean;
+  /** Her reply said she did not know it (`saysDontKnow`). */
+  saidUnknown?: boolean;
   /** Her reply said she could not do it (`saysCannot`). */
   saidCannot?: boolean;
   /** The user added a skill or connector. */
@@ -561,12 +571,15 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.approved === false) names.push('notLiked');
   if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
 
-  // Wisdom moves only on things that happened: a lookup and what it returned, a save, a
-  // correction. What her reply sounded like is not evidence. A low mood makes her say "I don't
-  // know" to anything, and scoring that wording once drove her to oblivion over "how are you?".
+  // Wisdom is her access to information and her use of it, not a count of what she has been
+  // told: a save scores nothing, and pays off when she later needs it and finds it. A lookup and
+  // what it returned, a correction, and her own "I don't know" to a question move it. That last is
+  // her admission, like "I can't" for Power. It is counted on questions only, and not on top of a
+  // lookup that already said the same thing: scored on any reply, "I don't know what you mean"
+  // once drove her to oblivion over "how are you?".
   if (found) names.push('found');
-  if (outcome.savedToMemory === true) names.push('saved');
   if (lookedInVain) names.push('foundNothing');
+  if (outcome.saidUnknown === true && outcome.needsKnowledge === true && !found && !lookedInVain) names.push('unknown');
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
 
   // Power.
@@ -610,7 +623,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const loveScore = clamp(base.loveScore + loveDelta, LOVE_MIN, LOVE_MAX);
 
   // Pressing liked or not liked is not a turn, so what is remembered of the last one stands.
-  const lastTurn = outcome.approved !== undefined || outcome.afterTurn === true
+  const lastTurn = outcome.approved !== undefined
     ? base.lastTurn
     : {
         // Only a turn where she had to ask leaves a question for the next message to answer. One

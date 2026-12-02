@@ -19,6 +19,10 @@
  *                              finds is handed to her; only if it finds nothing is she told
  *                              `DONT_KNOW_LINE`. Told that without a search, she denied a fact that
  *                              was in her memory (§11).
+ *   Power Low                  `missingLine`: what she cannot do right now and what would change
+ *                              it, from the same list as the static prompt. The static section
+ *                              alone did not reach her: asked "how do we give you that power?"
+ *                              she said she was just there to chat.
  *   Any Power, a skill lacked  `CANT_LINE`. Nothing sets `lacksSkill` yet: the read says a message
  *                              is a request, not which skill it needs (§7, Open).
  */
@@ -40,6 +44,18 @@ export const FOUND_LEAD = 'You remember:';
  */
 export const FOUND_MAX_CHARS = 120;
 
+/** What introduces the things she is missing when Power is Low. */
+export const MISSING_LEAD = 'You are missing:';
+export const MISSING_TAIL = 'If they ask how to help, tell them this.';
+/** At most this many of the list's lines ride on the message. */
+export const MISSING_MAX = 2;
+
+/** Power Low: what she lacks and what would change it. Empty when she lacks nothing. */
+export function missingLine(missing: readonly string[]): string {
+  const some = missing.slice(0, MISSING_MAX);
+  return some.length === 0 ? '' : `${MISSING_LEAD} ${some.join('; ')}. ${MISSING_TAIL}`;
+}
+
 export interface BehaviourInput {
   levels: Record<Dimension, Level>;
   /** The read's type word (emotions.md §4.2). A failed read is `chat`, which adds nothing. */
@@ -49,6 +65,8 @@ export interface BehaviourInput {
    * nothing. Absent when no search was made, and then nothing is said about what she knows.
    */
   found?: readonly string[];
+  /** What she cannot do right now and why, as the static prompt lists it (`abilityLines`). */
+  missing?: readonly string[];
   /**
    * The hook for `CANT_LINE`: true when this request needs a skill she does not have.
    *
@@ -80,6 +98,7 @@ export function behaviourLine(input: BehaviourInput): string {
 
   // Power.
   if (input.lacksSkill === true) return CANT_LINE;
+  if (input.levels.power === 'low' && input.missing !== undefined) return missingLine(input.missing);
 
   return '';
 }

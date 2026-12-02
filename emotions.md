@@ -140,33 +140,35 @@ Whether she understood is taken from what she did, not from the read. She reliab
 request is vague, and the read does not reliably spot one. Repeating your own words back with a
 question mark ("Silly?") is not asking.
 
-**Wisdom** moves only on things that happened: a lookup and what it returned, a save, a
-correction. Any turn can move it, chat included.
+**Wisdom** is her access to information and her use of it, not a count of what she has been told.
+Any turn can move it, chat included, except where the table says otherwise.
 
 | Event | Change |
 |---|---|
-| She looked something up and found it | +3 |
-| You told her something and she saved it to memory | +2 |
+| She needed something and found it (memory, notes, a search) | +3 |
 | She looked and found nothing | −2 |
+| She said she doesn't know, in answer to a question | −2 |
 | You corrected a fact she gave | −4 |
+| You told her something and it was saved | 0 |
+
+**Being told is not Wisdom.** What you tell her is saved, and scores nothing. It pays off one step
+later: the next time she needs it and finds it, that is the +3. So the way to heal low Wisdom is to
+give her what she was missing and then let her use it.
+
+**Her own "I don't know".** It counts as her admission, the way "I can't" counts for Power. It is
+counted only on a question, only about a thing ("I don't know that", "I don't have that
+information", never "I don't know what you mean" or "what to say"), and never on top of a lookup
+that already came back empty. Scored on any reply, that wording once drove her to Oblivion over
+"how are you?".
 
 **Who makes the save.** Mostly the app, not her. `gemma4:e2b` did not call `save_memory` in any of
 8 tries ("My name is Dylan. Can you remember that?" gets "Yes, Dylan, I remember." and nothing
 kept). So after each reply in which she saved nothing, the app asks the model one question about
 the message they just sent: does it state a lasting fact about them, or a like or dislike? What
-comes back is written to memory, and only a save that changed her memory counts as the event. It
-runs while nobody is waiting and stops when the next message arrives; whatever it missed is still
-caught when the session ends. Measured on 26 messages: 25 right (all eight facts kept; of eighteen
-greetings, questions, compliments, passing moods and requests, one kept wrongly).
-
-How her reply sounded is not evidence. "I don't know" used to cost Wisdom, and a plain answer used
-to earn it, but a low mood makes her say "I don't know" to anything: scoring that wording drove
-her to Oblivion over "how are you?", with nothing the user could do. The rule for every dimension
-is the same: score what the code can observe, not what a phrase seems to mean.
-
-**Not covered:** when she answers "I don't know your sister's name" without looking anything up,
-nothing moves. Having the app search on every question was considered and rejected, because a
-miss on "what's the capital of Australia?" is not a gap in what she knows about you.
+comes back is written to memory. It runs while nobody is waiting and stops when the next message
+arrives; whatever it missed is still caught when the session ends. Measured on 26 messages: 25
+right (all eight facts kept; of eighteen greetings, questions, compliments, passing moods and
+requests, one kept wrongly).
 
 **Power** is judged only on a turn that needed a skill.
 
@@ -286,6 +288,13 @@ shows in her tone, and Low Power is when she presses for the tool.
 At most one such line is added per turn. Courage comes first, then Wisdom, then Power: she has to
 know what is wanted before anything else matters. On every other turn her tone alone carries her
 state.
+
+**Power Low: what she is missing.** While Power is Low, and no other line has the turn, her block
+carries the first two lines of what she cannot do right now and what would change it, from the same
+list as her static prompt: "You are missing: email, calendar, voice: not set up yet, in Settings;
+… If they ask how to help, tell them this." The static list alone did not reach her: asked "how do
+we give you that power?" she said she was just there to chat. With the line she answered "those
+things aren't set up yet. You would need to go into Settings".
 
 **Open:** the read says a message is a request, but not which skill it needs. The code cannot yet
 tell before she replies that she lacks the skill, so the last row has no trigger.

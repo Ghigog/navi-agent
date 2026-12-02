@@ -16,7 +16,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
 import { Layer, type EmotionSnapshot, type SkillUse } from '../prompt/types.js';
-import { asksQuestion, containsCorrection, containsHedging, saysCannot, type TurnOutcome } from '../shared/emotion.js';
+import { asksQuestion, containsCorrection, containsHedging, saysCannot, saysDontKnow, type TurnOutcome } from '../shared/emotion.js';
 import { NOTES_EMPTY } from './notes.js';
 import { RECALL_EMPTY } from './recall.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
@@ -220,6 +220,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     // Hitting the iteration ceiling is a turn that did not finish, not a turn that went well.
     hitCeiling: result.exhausted,
     saidCannot: saysCannot(result.text),
+    saidUnknown: saysDontKnow(result.text),
     askedQuestion: asksQuestion(result.text, prompt),
   };
 

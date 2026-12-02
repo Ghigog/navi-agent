@@ -640,7 +640,7 @@ describe('memory (NAV-93, NAV-171)', () => {
     expect(memory.sessions).toEqual([]);
   });
 
-  it('keeps what they told her right after the reply, and that save is what raises Wisdom', async () => {
+  it('keeps what they told her right after the reply, and scores nothing for it', async () => {
     const memory = fakeMemory([]);
     const { provider } = makeProvider({
       turns: [[textEvent('I will remember that.')], [textEvent('Hello!')]],
@@ -660,7 +660,8 @@ describe('memory (NAV-93, NAV-171)', () => {
     await conversation.send('My sister is called Hannah.');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(memory.writes).toEqual([{ kind: 'fact', text: 'Their sister is Hannah.' }]);
-    expect(emotion.scored.at(-1)).toEqual({ savedToMemory: true, afterTurn: true });
+    expect(emotion.scored).toHaveLength(1);
+    expect(emotion.current().wisdom).toBe(0);
 
     await conversation.send('Hi.');
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -138,3 +138,19 @@ describe('the behaviour line in the per-turn block', () => {
     expect(block.match(/\(RIGHT_NOW:/g)).toHaveLength(1);
   });
 });
+
+describe('Power Low: what she is missing', () => {
+  const low = { courage: 'high', wisdom: 'high', power: 'low' } as const;
+  const missing = ['seeing the screen: needs Screen Recording access', 'email, calendar: not set up yet, in Settings', 'routines: not built yet'];
+
+  it('tells her the first two things she lacks and what would change them', () => {
+    expect(behaviourLine({ levels: low, type: 'chat', missing })).toBe(
+      'You are missing: seeing the screen: needs Screen Recording access; email, calendar: not set up yet, in Settings. If they ask how to help, tell them this.',
+    );
+  });
+
+  it('adds nothing when Power is High, or when she lacks nothing', () => {
+    expect(behaviourLine({ levels: { ...low, power: 'high' }, type: 'chat', missing })).toBe('');
+    expect(behaviourLine({ levels: low, type: 'chat', missing: [] })).toBe('');
+  });
+});
