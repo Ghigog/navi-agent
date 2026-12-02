@@ -313,7 +313,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
 
     // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
-    expect(blockOf(asked)).toContain('You are feeling a little afraid.');
+    expect(blockOf(asked)).toContain('You are feeling: a little afraid.');
     // Being mean did not make her more afraid, and chat does not move Courage either way.
     expect(emotion.current().courage).toBe(-4);
     expect(emotion.current().emotion).toBe('fear');

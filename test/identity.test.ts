@@ -27,7 +27,6 @@ import {
   deriveRelationship,
   evaluate,
   LOVE_MIN,
-  EMOTION_TONE,
   feelingWords,
   makeState,
   NEW_NAVI,
@@ -64,7 +63,7 @@ describe('a strongly negative state', () => {
     // The intended half of the decision. If this ever stops being true, the emotion engine has
     // been disconnected from the prompt and the product has quietly become a chat box.
     expect(assemble(ctx(WORST))).not.toBe(assemble(ctx(BEST)));
-    expect(assemble(ctx(WORST))).toContain(`You are feeling ${feelingWords(WORST)}. ${EMOTION_TONE[WORST.emotion]}`);
+    expect(assemble(ctx(WORST))).toContain(`You are feeling: ${feelingWords(WORST)}.`);
     expect(assemble(ctx(WORST))).toContain(WORST.relationshipLevel.replace('_', ' '));
   });
 

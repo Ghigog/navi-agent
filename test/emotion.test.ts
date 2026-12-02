@@ -20,7 +20,6 @@ import {
   emotionColor,
   emotionFor,
   emotionPatterns,
-  EMOTION_TONE,
   evaluate,
   EVENTS,
   feelingWords,
@@ -72,7 +71,6 @@ suite('the emotion map (§3)', () => {
     const emotions = emotionPatterns().map((p) => p.emotion);
     expect(emotions).toHaveLength(8);
     expect(emotions).not.toContain('serenity');
-    expect(Object.keys(EMOTION_TONE).sort()).toEqual([...emotions].sort());
   });
 
   it('reports which dimensions are Low in each emotion, from the map itself', () => {

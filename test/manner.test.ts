@@ -138,7 +138,7 @@ describe('what she is told', () => {
         worst = Math.max(worst, estimateTokens(block));
       }
     }
-    expect(worst).toBeGreaterThan(47);
+    expect(worst).toBeGreaterThan(40);
     expect(worst).toBeLessThanOrEqual(60);
   });
 

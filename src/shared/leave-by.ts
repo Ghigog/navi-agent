@@ -23,7 +23,7 @@ function leaveByNoteId(eventId: string): string {
 }
 
 /**
- * One line per emotion (`EMOTION_TONE`'s shape, not `EMOJI_POOLS`'s pool) — a leave-by moment is
+ * One line per emotion (a record keyed by emotion, not `EMOJI_POOLS`'s pool) — a leave-by moment is
  * rare enough per commitment that variety does not matter, and a single line keeps this
  * deterministic and easy to pin in a test.
  *

@@ -221,8 +221,8 @@ nothing unless a skill ran, and there is no Courage event. The same call adds th
 
 ## What the model is told
 
-- Every turn, in the per-turn block on the newest message: "You are feeling {a little afraid}.
-  {tone line} Relationship: {level}." The tone lines are the eight in §8. The block is still the
+- Every turn, in the per-turn block on the newest message: "You are feeling: {a little afraid}.
+  Relationship: {level}." Nothing says how to sound (§8). The block is still the
   one-line `(RIGHT_NOW: … :RIGHT_NOW)` form from NAV-173, not the multi-line layout drawn in §8.
 - After that, in the same block, at most one short manner line (§6), 52 characters at most. The
   whole block stays one line and within 60 tokens in every mood.

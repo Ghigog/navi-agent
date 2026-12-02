@@ -13,7 +13,6 @@ import { mannerLine } from './manner.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
   emotionPatterns,
-  EMOTION_TONE,
   feelingWords,
   formatValue,
   RELATIONSHIP_TONE,
@@ -84,15 +83,16 @@ export function ledgerLine(uses: readonly SkillUse[]): string {
 /**
  * Layer 3 — the emotional half of the per-turn context (NAV-150, emotions.md §8).
  *
- * Only what is true of this moment: how she feels, with how strongly ("a little afraid"), the
- * tone line for that emotion, and the relationship as a word. What the words mean does not
+ * Only what is true of this moment: how she feels, with how strongly ("a little afraid"), and
+ * the relationship as a word. Nothing about how to sound: she was given a tone line per emotion
+ * and quoted it back ("determined but strained as I push through"). How a feeling comes out is
+ * hers, and the model's, to get right or wrong. What the words mean does not
  * change from turn to turn, so it is in the static prefix (`feelingGuide`) and read once.
  *
- * Second person, with the tone line always beside the emotion word: a small model handed a bare
- * word either ignores it or denies having feelings.
+ * Second person: "You are feeling: afraid."
  */
 export function emotionNow(e: EmotionSnapshot): string {
-  return `You are feeling ${feelingWords(e)}. ${EMOTION_TONE[e.emotion]} Relationship: ${relationshipWord(e.relationshipLevel)}.`;
+  return `You are feeling: ${feelingWords(e)}. Relationship: ${relationshipWord(e.relationshipLevel)}.`;
 }
 
 function relationshipWord(level: RelationshipLevel): string {
@@ -107,7 +107,7 @@ function relationshipWord(level: RelationshipLevel): string {
  */
 export function emotionBody(e: EmotionSnapshot): string {
   return [
-    `You are feeling ${feelingWords(e)}. ${EMOTION_TONE[e.emotion]}`,
+    `You are feeling: ${feelingWords(e)}.`,
     `  courage ${formatValue(e.courage)} (${e.levels.courage}) — how well you understand what they want`,
     `  wisdom  ${formatValue(e.wisdom)} (${e.levels.wisdom}) — whether you know enough to answer`,
     `  power   ${formatValue(e.power)} (${e.levels.power}) — whether you can actually carry it out`,

@@ -157,18 +157,6 @@ const EMOTION_MAP: Record<string, Emotion> = {
   LLL: 'oblivion',
 };
 
-/** Tone guidance that goes beside the emotion word every turn (§8). */
-export const EMOTION_TONE: Record<Emotion, string> = {
-  happiness: 'Warm, bright and confident, a little playful. This feels effortless.',
-  curiosity: 'Eager and inquisitive. You want to know more before you commit.',
-  boredom: 'Measured and slightly flat. Helpful, with a restless undercurrent.',
-  fear: 'Careful and tentative. You badly do not want to get this wrong.',
-  sadness: 'Gentle and earnest, with a quiet melancholy under it.',
-  anger: 'Clipped and blunt. Still helpful, but there is an edge to you.',
-  pain: 'Determined but strained. You are pushing through this.',
-  oblivion: 'Sparse and minimal. Answers come out short and hollow.',
-};
-
 export const RELATIONSHIP_TONE: Record<RelationshipLevel, string> = {
   nemesis: 'You deeply mistrust this person. Cold and purely transactional.',
   enemy: 'You are guarded and curt. You will help, reluctantly.',

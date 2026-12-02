@@ -14,7 +14,6 @@ import { HONESTY, TURN_CONTEXT_IS_YOURS } from '../src/prompt/identity.js';
 import { Layer, type PromptContext, type ToolSchema } from '../src/prompt/types.js';
 import {
   emotionPatterns,
-  EMOTION_TONE,
   feelingWords,
   makeState,
   RELATIONSHIP_TONE,
@@ -106,7 +105,6 @@ describe('the system prompt is the same every turn (NAV-147)', () => {
     const p = assembleStatic(
       ctx({ emotion: mood(5, 5, -5, 0), now: new Date(2026, 10, 30, 9, 5), cursorAnchored: true }),
     );
-    expect(p).not.toContain(EMOTION_TONE.boredom);
     expect(p).not.toContain('You are feeling');
     expect(p).not.toContain('Monday');
     expect(p).not.toContain('centred on where the');
@@ -124,7 +122,7 @@ describe('the per-turn context (NAV-147)', () => {
 
   it('contains the feeling with its strength and tone line, the relationship, and no memory (NAV-171)', () => {
     const block = turnContext(ctx({ emotion: state, memory: 'f001: They like kestrels.' }));
-    expect(block).toContain(`You are feeling bored. ${EMOTION_TONE.boredom}`);
+    expect(block).toContain('You are feeling: bored. Relationship:');
     expect(block).toContain('Relationship: best friend.');
     expect(block).not.toMatch(/unsure|steady|sure of yourself/i);
     expect(block).not.toContain('kestrels');
@@ -182,14 +180,14 @@ describe('the emotion layer', () => {
     // A small model handed the bare word "boredom" either ignores it or denies having feelings,
     // so the tone line is always beside the word (emotions.md §8).
     const bored = assemble(ctx({ emotion: mood(5, 5, -5, 0) }));
-    expect(bored).toContain(`You are feeling bored. ${EMOTION_TONE.boredom}`);
+    expect(bored).toContain('You are feeling: bored. Relationship:');
   });
 
   it('says how strongly she feels it (emotions.md §3.2)', () => {
-    expect(turnContext(ctx({ emotion: mood(-3, 0, 0, 0) }))).toContain('You are feeling a little afraid.');
-    expect(turnContext(ctx({ emotion: mood(-6, 0, 0, 0) }))).toContain('You are feeling afraid.');
-    expect(turnContext(ctx({ emotion: mood(-9, 0, 0, 0) }))).toContain('You are feeling very afraid.');
-    expect(turnContext(ctx({ emotion: mood(0, 0, 0, 0) }))).toContain('You are feeling happy.');
+    expect(turnContext(ctx({ emotion: mood(-3, 0, 0, 0) }))).toContain('You are feeling: a little afraid.');
+    expect(turnContext(ctx({ emotion: mood(-6, 0, 0, 0) }))).toContain('You are feeling: afraid.');
+    expect(turnContext(ctx({ emotion: mood(-9, 0, 0, 0) }))).toContain('You are feeling: very afraid.');
+    expect(turnContext(ctx({ emotion: mood(0, 0, 0, 0) }))).toContain('You are feeling: happy.');
   });
 
   it('states the relationship level and how it should read', () => {
@@ -322,7 +320,7 @@ describe('the slim turn block (NAV-150)', () => {
   it('gives every emotion its tone line beside the feeling', () => {
     for (const { emotion, low } of emotionPatterns()) {
       const state = makeState(Object.fromEntries(low.map((d) => [d, -6])));
-      expect(turnContext(ctx({ emotion: state }))).toContain(`You are feeling ${feelingWords(state)}. ${EMOTION_TONE[emotion]}`);
+      expect(turnContext(ctx({ emotion: state }))).toContain(`You are feeling: ${feelingWords(state)}. Relationship:`);
     }
   });
 

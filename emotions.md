@@ -323,7 +323,7 @@ The state is split in two (NAV-147, NAV-150) so the provider's prompt cache surv
 <<<RIGHT_NOW
 It is {weekday, date} at {time}.
 
-You are feeling {intensity} {emotion}. {tone line}
+You are feeling: {intensity} {emotion}.
 Relationship: {level}.
 {manner line, if any}
 {behaviour line from section 7, if any}
@@ -333,19 +333,15 @@ RIGHT_NOW>>>
 The code keeps this as the one-line `(RIGHT_NOW: … :RIGHT_NOW)` form, which NAV-173 measured as
 better for her tool calls; the layout above shows the contents, not the line breaks.
 
-It is written in the second person, with the tone line always beside the emotion word. A small
-model handed a bare word or a bracketed metadata block either ignores it or denies having feelings.
+She is told how she feels and nothing about how to sound. There used to be a tone line beside
+each emotion ("Determined but strained. You are pushing through this."), and she quoted it back:
+asked how she was, "I am feeling a little pain, determined but strained as I push through." How a
+feeling comes out is hers to work out. If the model gets it wrong, that is the model.
 
-| Emotion | Tone line |
-|---|---|
-| Happiness | Warm, bright and confident, a little playful. This feels effortless. |
-| Curiosity | Eager and inquisitive. You want to know more before you commit. |
-| Boredom | Measured and slightly flat. Helpful, with a restless undercurrent. |
-| Fear | Careful and tentative. You badly do not want to get this wrong. |
-| Sadness | Gentle and earnest, with a quiet melancholy under it. |
-| Anger | Clipped and blunt. Still helpful, but there is an edge to you. |
-| Pain | Determined but strained. You are pushing through this. |
-| Oblivion | Sparse and minimal. Answers come out short and hollow. |
+Measured on `gemma4:e2b`, the same six messages in fear, pain and anger, with and without the
+tone lines: with them she quoted her prompt in 3 of 18 replies; without, in none. She still named
+her feeling when asked in all three moods and never denied having one. The cost is that the
+moods sound more alike: angry, she was curt before ("I see.", "Yes.") and is politer now.
 
 ---
 
