@@ -38,6 +38,7 @@ const RECEIPT_WORDS: Record<string, string> = {
   remember: 'remembered',
   note_preference: 'preference noted',
   act_on_ui: 'did that on screen',
+  ask_permission: 'asked macOS',
 };
 export const RECEIPT_FALLBACK = 'action done';
 
