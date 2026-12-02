@@ -475,7 +475,7 @@ export interface TurnOutcome {
    * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
    * what the turn visibly did. Given, they gate the judging as the design says: `false` stops her
    * own wording ("I don't know", "I can't") counting on a turn that needed neither, and `true`
-   * lets a plain knowledge answer earn Wisdom and an unattempted skill request cost Power.
+   * lets a plain knowledge answer earn Wisdom.
    */
   needsKnowledge?: boolean;
   needsSkill?: boolean;
@@ -556,15 +556,15 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
 
   // Power.
-  const attempted = worked || failed || outcome.goalFinished === true || outcome.hitCeiling === true;
   const saidCannot = outcome.saidCannot === true && outcome.needsSkill !== false;
   if (outcome.skillAdded === true) names.push('skillAdded');
   if (outcome.goalFinished === true) names.push('goalFinished');
   if (worked) names.push('skillWorked');
   if (failed) names.push('skillFailed');
   if (outcome.hitCeiling === true) names.push('ceiling');
-  // A request she had to ask about has not shown that she lacks the skill for it.
-  if (saidCannot || (outcome.needsSkill === true && !attempted && outcome.asked !== true)) names.push('cannot');
+  // Only her own "I can't" counts. A request answered in words alone ("write me a haiku") needed
+  // no skill, and the read cannot tell those from requests that did.
+  if (saidCannot) names.push('cannot');
 
   return names;
 }

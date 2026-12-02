@@ -2,13 +2,13 @@
  * The fairy inside the Android overlay's transparent WebView (EPIC-9). The same `createFairy` and
  * `createLoop` as the desktop; this file is only the bridge the Kotlin side calls through
  * `window.naviAndroid`. It applies each event the way `main/surface-events.ts` does: the tint
- * passes straight through, and an emoji floats only when her emotion changes.
+ * passes straight through, an emoji floats when her emotion changes or she is spoken to kindly
+ * or meanly, and that last also glows or dims her briefly (emotions.md §6).
  */
 
 import { createFairy, emotionColor, type Fairy } from './fairy.js';
 import { createLoop, type Loop } from './loop.js';
-import { emojiFor } from '../shared/emoji.js';
-import type { Emotion } from '../shared/emotion.js';
+import { EMOJI_TRACK_START, trackEmoji } from '../shared/emoji.js';
 import { DEFAULTS } from '../shared/settings.js';
 import type { WireEvent } from '../shared/protocol.js';
 import { isBodyEvent } from '../shared/body.js';
@@ -25,7 +25,7 @@ export interface NaviAndroid {
 }
 
 export interface BridgeDeps {
-  fairy: Pick<Fairy, 'setTint' | 'setStatusLight' | 'setPointer' | 'showEmoji'> & Partial<Pick<Fairy, 'bodyEvent'>>;
+  fairy: Pick<Fairy, 'setTint' | 'setStatusLight' | 'setPointer' | 'showEmoji'> & Partial<Pick<Fairy, 'bodyEvent' | 'react'>>;
   loop: Pick<Loop, 'start' | 'stop' | 'markActive' | 'setRates'>;
   /** The element that dims; its CSS carries the 0.8s opacity transition. */
   canvas: { style: { opacity: string } };
@@ -39,7 +39,7 @@ export const DIMMED_OPACITY = '0.45';
 
 export function createBridge(deps: BridgeDeps): NaviAndroid {
   const { fairy, loop, canvas } = deps;
-  let lastEmotion: Emotion | null = null;
+  let emoji = EMOJI_TRACK_START;
   let live = false;
   let busy = false;
   let skills: SkillLightModel = INITIAL_SKILL_LIGHT;
@@ -95,14 +95,14 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
         applyLight();
         wake();
       }
+      // One emoji a turn at most; `trackEmoji` decides which (emotions.md §9.2).
+      const tracked = trackEmoji(emoji, event);
+      emoji = tracked.track;
       switch (event.type) {
         case 'emotion': {
           fairy.setTint(event.tint);
-          const next = event.emotion as Emotion;
-          // The first reading is where she already is, not a reaction.
-          const char = lastEmotion === null ? null : emojiFor(lastEmotion, next);
-          lastEmotion = next;
-          if (char !== null) fairy.showEmoji(char);
+          if (event.reaction) fairy.react?.(event.reaction);
+          if (tracked.char !== null) fairy.showEmoji(tracked.char);
           wake();
           break;
         }

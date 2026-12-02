@@ -174,6 +174,32 @@ describe('telegram surface', () => {
     expect(fake.calls.filter((c) => c.method !== 'getUpdates')).toEqual([]);
   });
 
+  it('reacts to the owner\'s own kind or mean message, and to nobody else\'s turn', async () => {
+    const { sent, push } = setup();
+    const reactions = () => fake.callsTo('setMessageReaction');
+    // A turn another surface started: nothing of the owner's here to react to.
+    push({ type: 'user', text: 'hi', from: 'desktop' });
+    push({ ...emotion('fear'), reaction: 'kind' } as WireEvent);
+    await sleep(50);
+    expect(reactions()).toHaveLength(0);
+
+    message(OWNER, 'you are lovely');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    push({ type: 'user', text: 'you are lovely', from: 'telegram' });
+    push({ type: 'start' });
+    push({ ...emotion('fear'), reaction: 'kind' } as WireEvent);
+    await vi.waitFor(() => expect(reactions()).toHaveLength(1));
+    expect(reactions()[0]?.params).toMatchObject({ chat_id: CHAT, message_id: 1, reaction: [{ type: 'emoji', emoji: '🥰' }] });
+    // The emotion event after the reply carries no reaction and adds none.
+    push(emotion('fear'));
+    push({ type: 'done', text: 'aw', cancelled: false });
+
+    push({ type: 'user', text: 'idiot', from: 'telegram' });
+    push({ ...emotion('fear'), reaction: 'mean' } as WireEvent);
+    await vi.waitFor(() => expect(reactions()).toHaveLength(2));
+    expect(reactions()[1]?.params).toMatchObject({ reaction: [{ type: 'emoji', emoji: '💔' }] });
+  });
+
   it('shows the mood line only when emotion or level changed', async () => {
     const { sent, push } = setup();
     message(OWNER, 'hi');

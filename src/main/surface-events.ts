@@ -1,7 +1,7 @@
 /**
  * What the desktop does with each event core streams (ADR 0002 § 8): the chat window gets the
- * event, the voice reads it, the fairy takes the tint and the busy state, and an emoji shows only
- * when she changes mood. core-link's `onEvent` feeds this; nothing here knows about Electron —
+ * event, the voice reads it, the fairy takes the tint and the busy state, and an emoji shows when
+ * she changes mood or is spoken to kindly or meanly (with a brief glow or dim; emotions.md §6). core-link's `onEvent` feeds this; nothing here knows about Electron —
  * the windows arrive as senders, so the fan-out runs under test with spies.
  *
  * Nothing here focuses, shows or raises a window. A reminder goes to the inactive bubble
@@ -9,8 +9,7 @@
  */
 
 import type { EventFrame, WireEvent } from '../shared/protocol.js';
-import { emojiFor } from '../shared/emoji.js';
-import type { Emotion } from '../shared/emotion.js';
+import { EMOJI_TRACK_START, trackEmoji } from '../shared/emoji.js';
 import { bodyState, INITIAL_BODY, isBodyEvent, reduceBody, type BodyModel } from '../shared/body.js';
 
 /** The slice of a window this module may use: send a message to its renderer. */
@@ -55,7 +54,7 @@ export interface SurfaceEvents {
 
 export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
   /** What she was feeling last, so a change can be spotted (emotions.md §9.2). */
-  let lastEmotion: Emotion | null = null;
+  let emoji = EMOJI_TRACK_START;
   let lastProvider: WireEvent | null = null;
   let lastEmotionEvent: WireEvent | null = null;
   /** The goal checklist as core last sent it (NAV-166), for a chat window that opens later. */
@@ -101,14 +100,15 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
   };
 
   const apply = (event: WireEvent): void => {
+    // One emoji a turn at most; `trackEmoji` decides which (emotions.md §9.2).
+    const tracked = trackEmoji(emoji, event);
+    emoji = tracked.track;
     switch (event.type) {
       case 'emotion': {
         deps.fairy.send('tint', event.tint);
-        const next = event.emotion as Emotion;
-        // The first reading is where she already is, not a reaction. After that, only a change.
-        const char = lastEmotion === null ? null : emojiFor(lastEmotion, next);
-        lastEmotion = next;
-        if (char !== null) deps.fairy.send('emoji', char);
+        // A kind message brightens her briefly and a mean one dims her (§9.1).
+        if (event.reaction) deps.fairy.send('glow', event.reaction);
+        if (tracked.char !== null) deps.fairy.send('emoji', tracked.char);
         break;
       }
       case 'start':

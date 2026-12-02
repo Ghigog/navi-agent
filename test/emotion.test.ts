@@ -262,9 +262,11 @@ suite('events (§4.1, §4.3)', () => {
       expect(evaluate(well(), { asked: true, clarity: 'clear' }).state.courage).toBe(-2);
     });
 
-    it('does not take a request she had to ask about as a skill she lacks', () => {
+    it('does not take a request with no skill call as a skill she lacks', () => {
       expect(evaluate(well(), { asked: true, needsSkill: true }).events.map((e) => e.name)).toEqual(['hadToAsk']);
-      expect(evaluate(well(), { asked: false, needsSkill: true }).events.map((e) => e.name)).toEqual(['wentAhead', 'cannot']);
+      // "Write me a haiku" is a request she answers in words. Only her own "I can't" costs Power.
+      expect(evaluate(well(), { asked: false, needsSkill: true }).events.map((e) => e.name)).toEqual(['wentAhead']);
+      expect(evaluate(well(), { asked: false, needsSkill: true, saidCannot: true }).events.map((e) => e.name)).toEqual(['wentAhead', 'cannot']);
     });
 
     it('remembers a turn as a knowledge answer when she looked something up, whatever the read called it', () => {
@@ -383,8 +385,9 @@ suite('events (§4.1, §4.3)', () => {
       expect(result.events).toEqual([]);
     });
 
-    it('costs Power when a skill was needed and nothing was attempted', () => {
-      expect(evaluate(well(), { needsSkill: true }).state.power).toBe(-4);
+    it('leaves Power alone on a request answered in words, and costs it when she says she cannot', () => {
+      expect(evaluate(well(), { needsSkill: true }).state.power).toBe(0);
+      expect(evaluate(well(), { needsSkill: true, saidCannot: true }).state.power).toBe(-4);
       expect(evaluate(well(), { needsSkill: true, skillsWorked: 1 }).state.power).toBe(2);
     });
 

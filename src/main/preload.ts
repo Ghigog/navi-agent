@@ -23,8 +23,10 @@ contextBridge.exposeInMainWorld('navi', {
    */
   onPoint: (fn: (relative: { x: number; y: number } | null) => void) =>
     ipcRenderer.on('point', (_e, relative) => fn(relative)),
-  /** A floating emoji, when her emotion changed (emotions.md §9.2). */
+  /** A floating emoji: her emotion changed or stepped up, or a message was kind or mean (emotions.md §9.2). */
   onEmoji: (fn: (char: string) => void) => ipcRenderer.on('emoji', (_e, char: string) => fn(char)),
+  /** A brief glow (kind) or dim (mean) when she is spoken to that way (emotions.md §9.1). */
+  onGlow: (fn: (reaction: 'kind' | 'mean') => void) => ipcRenderer.on('glow', (_e, reaction: 'kind' | 'mean') => fn(reaction)),
   /** True while she is reaching outside her own window (NAV-91). The user must always know. */
   onActing: (fn: (acting: boolean) => void) => ipcRenderer.on('acting', (_e, acting: boolean) => fn(acting)),
   /** Core's events that change her body: asleep, waking, thinking, looking, dazed (NAV-158). */

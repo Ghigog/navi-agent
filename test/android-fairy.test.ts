@@ -5,6 +5,7 @@ function setup() {
   const calls: string[] = [];
   const tints: unknown[] = [];
   const emojis: string[] = [];
+  const glows: string[] = [];
   const lights: unknown[] = [];
   const rates: number[][] = [];
   const canvas = { style: { opacity: '' } };
@@ -14,6 +15,7 @@ function setup() {
       setStatusLight: (l) => lights.push(l),
       setPointer: () => {},
       showEmoji: (c) => emojis.push(c),
+      react: (r) => glows.push(r),
     },
     loop: {
       start: () => calls.push('start'),
@@ -25,7 +27,7 @@ function setup() {
   });
   const emotion = (emotion: string, tint = { r: 1, g: 2, b: 3 }) =>
     bridge.event(JSON.stringify({ type: 'emotion', emotion, tint }));
-  return { bridge, calls, tints, emojis, lights, rates, canvas, emotion };
+  return { bridge, calls, tints, emojis, glows, lights, rates, canvas, emotion };
 }
 
 describe('android fairy bridge', () => {
@@ -33,6 +35,28 @@ describe('android fairy bridge', () => {
     const t = setup();
     t.emotion('happiness', { r: 10, g: 20, b: 30 });
     expect(t.tints).toEqual([{ r: 10, g: 20, b: 30 }]);
+  });
+
+  it('answers a kind or mean message with its emoji and a glow or dim', () => {
+    const t = setup();
+    t.emotion('fear');
+    t.bridge.event(JSON.stringify({ type: 'start' }));
+    t.bridge.event(JSON.stringify({ type: 'emotion', emotion: 'fear', tint: { r: 1, g: 2, b: 3 }, reaction: 'kind' }));
+    // A change later in the same turn adds no second emoji.
+    t.emotion('happiness');
+    expect(t.glows).toEqual(['kind']);
+    expect(t.emojis).toHaveLength(1);
+    expect(['💖', '🥰', '✨']).toContain(t.emojis[0]);
+    // Her tint is what core sent throughout: the glow is the fairy's, and passes.
+    expect(t.tints).toEqual([{ r: 1, g: 2, b: 3 }, { r: 1, g: 2, b: 3 }, { r: 1, g: 2, b: 3 }]);
+  });
+
+  it('floats an emoji when the intensity steps up', () => {
+    const t = setup();
+    for (const intensity of [1, 2]) {
+      t.bridge.event(JSON.stringify({ type: 'emotion', emotion: 'fear', tint: { r: 1, g: 2, b: 3 }, intensity }));
+    }
+    expect(t.emojis).toHaveLength(1);
   });
 
   it('floats an emoji only when the emotion changes, not for the first reading', () => {

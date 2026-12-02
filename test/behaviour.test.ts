@@ -105,6 +105,16 @@ describe('the behaviour line in the per-turn block', () => {
     expect(block).not.toContain('\n');
   });
 
+  it('takes the turn from the manner line, so the block keeps to its budget', () => {
+    const manner = { tone: 'mean', like: 'warm', mood: 'short' } as const;
+    const emotion = makeState({ wisdom: -3 });
+    expect(turnContext({ ...base, emotion, now, manner })).toContain('That stung.');
+    const both = turnContext({ ...base, emotion, now, manner, behaviour: DONT_KNOW_LINE });
+    expect(both).not.toContain('That stung.');
+    expect(both).toContain(DONT_KNOW_LINE);
+    expect(estimateTokens(both)).toBeLessThanOrEqual(60);
+  });
+
   it('is absent when there is none', () => {
     const block = turnContext({ ...base, emotion: makeState(), now });
     expect(block).not.toContain(DONT_KNOW_LINE);

@@ -84,6 +84,29 @@ function recordingCanvas() {
   return { canvas: canvas as unknown as HTMLCanvasElement, calls, ctx };
 }
 
+describe('the glow and dim when she is spoken to (emotions.md §9.1)', () => {
+  /** The alpha of the halo's centre on one frame: the first colour stop of the frame's first gradient. */
+  function haloAt(reaction: 'kind' | 'mean' | null, age: number): number {
+    const { canvas, ctx } = recordingCanvas();
+    let first: string | null = null;
+    ctx['createRadialGradient'] = () => ({ addColorStop: (_at: number, colour: string) => { first ??= colour; } });
+    const fairy = createFairy(canvas, { size: 200, dpr: 1, tint: { r: 120, g: 160, b: 200 } });
+    if (reaction) fairy.react(reaction);
+    fairy.draw(1000, 16);
+    first = null;
+    fairy.draw(1000 + age, 16);
+    return Number(/,([\d.]+)\)$/.exec(first ?? '')?.[1]);
+  }
+
+  it('brightens for kind, dims for mean, and returns to the brightness her tint gives', () => {
+    const rest = haloAt(null, 400);
+    expect(haloAt('kind', 400)).toBeGreaterThan(rest);
+    expect(haloAt('mean', 400)).toBeLessThan(rest);
+    expect(haloAt('kind', 5000)).toBe(rest);
+    expect(haloAt('mean', 5000)).toBe(rest);
+  });
+});
+
 describe('the pointing arrow (NAV-103)', () => {
   /** The arrow is the only path in a frame that starts at its tip; the wings start at her core. */
   const arrowFrames = (calls: Array<{ op: string; args: unknown[] }>) =>

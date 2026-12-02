@@ -1,11 +1,9 @@
 # Navi Emotion System
 
-**Status (1 December 2026):** this is the settled design. The deterministic part, the three-word
-read (section 4.2), Courage judged from what she did (section 4.3) and the behaviour lines
-(section 7) are built. The go-ahead line for High Courage was measured and left out (section 11),
-and the can't-do line has no trigger yet. The manner reaction and record (section 6) are not
-built. What runs today is described in `docs/emotions-as-built.md`. Every number here is a
-starting value to tune.
+**Status (2 December 2026):** this is the settled design, and it is built except for two lines
+in section 7: the go-ahead line for High Courage was measured and left out (section 11), and the
+can't-do line has no trigger yet. What runs today is described in `docs/emotions-as-built.md`.
+Every number here is a starting value to tune.
 
 ---
 
@@ -412,8 +410,6 @@ after a search finds nothing.
 2. Every event size, the drift rate and the resting points, which are first guesses.
 3. The search made when Wisdom is Low (section 7) on her real model: whether she uses what it
    hands her, and how often a keyword match hands her something beside the point.
-4. Whether a request she answers in words alone ("write me a haiku") should cost Power: the read
-   calls it a request, so it counts as needing a skill that was never attempted.
 
 ---
 

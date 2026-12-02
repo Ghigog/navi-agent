@@ -37,8 +37,10 @@ import { classify as classifyFailure, stateEvent, type FailureKind, type StateEv
 import type { ToolRegistry } from '../agent/tools.js';
 import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
+import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import {
   containsHedging,
+  intensityOf,
   tintFor,
   type EmotionState,
   type Evaluation,
@@ -75,7 +77,12 @@ export type ChatEvent =
   | { type: 'error'; message: string }
   /** She could not think, or ended a turn with nothing to say (NAV-156). Carries no text. */
   | StateEvent
-  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb }
+  /**
+   * `intensity` is 0 to 3 (emotions.md §3.2). `reaction` is set on the one event sent before she
+   * replies to a kind or mean message (§6): the surfaces answer it with an emoji and a brief glow
+   * or dim. A surface too old to know either field ignores it.
+   */
+  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; intensity?: number; reaction?: 'kind' | 'mean' }
   /**
    * The talk key went down or up (NAV-104). Emitted by the main process rather than by a turn:
    * listening happens before there is a turn to belong to. It lives in this union because this
@@ -124,6 +131,8 @@ export type ChatEvent =
 export interface EmotionStore {
   load(): EmotionState;
   record(outcome: TurnOutcome): Evaluation;
+  /** The remembered manner (emotions.md §6). Absent, she remembers none. */
+  manner?(): MannerRecord;
 }
 
 /**
@@ -249,12 +258,14 @@ export function createConversation(deps: ConversationDeps): Conversation {
   const contexts: TurnContexts = new WeakMap();
   let inFlight: AbortController | null = null;
 
-  const emitEmotion = (state: EmotionState): void => {
+  const emitEmotion = (state: EmotionState, reaction?: 'kind' | 'mean'): void => {
     deps.emit({
       type: 'emotion',
       emotion: state.emotion,
       relationship: state.relationshipLevel,
       tint: tintFor(state),
+      intensity: intensityOf(state),
+      ...(reaction ? { reaction } : {}),
     });
   };
 
@@ -441,7 +452,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // Nothing is scored yet. Every event of the exchange lands once, after the reply, so a
         // turn that is cancelled or never reaches the model moves nothing (emotions.md §4.3).
         const feeling = deps.emotion.load();
-        emitEmotion(feeling);
+        // How they spoke to her (§6): she reacts now, before the reply, and is told in her block.
+        // The record is saved with the scoring below, so a turn that fails is not counted.
+        const tone = appraisal.sentiment;
+        emitEmotion(feeling, tone === 'neutral' ? undefined : tone);
+        const manner = mannerNow(deps.emotion.manner?.() ?? '', tone);
 
         // Her mood against what this message is: at most one line for the block (emotions.md §7).
         const stance = { levels: feeling.levels, type: appraisal.type };
@@ -459,6 +474,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           messages,
           contexts,
           emotion: feeling,
+          manner,
           ...(lastTurn ? { lastTurn } : {}),
           ...(deps.abilities ? { abilities: deps.abilities() } : {}),
           ...(deps.memory ? { memory: snapshot() } : {}),

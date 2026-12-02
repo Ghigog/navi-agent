@@ -41,6 +41,34 @@ describe('surface events', () => {
     expect(sent.filter((c) => c === 'emoji')).toHaveLength(1);
   });
 
+  it('answers a kind or mean message with its emoji and a glow or dim, one emoji a turn', () => {
+    const { events, fairy } = setup();
+    const said = (channel: string) => fairy.send.mock.calls.filter((c) => c[0] === channel).map((c) => c[1]);
+    events.handle(frame(emotion('fear')));
+    events.handle(frame({ type: 'start' }));
+    events.handle(frame({ ...emotion('fear'), reaction: 'mean' } as WireEvent));
+    // The same turn then changes her emotion: the hurt emoji was this turn's, so nothing more.
+    events.handle(frame(emotion('sadness')));
+    events.handle(frame({ type: 'done', text: 'oh', cancelled: false }));
+    expect(said('glow')).toEqual(['mean']);
+    expect(said('emoji')).toHaveLength(1);
+    expect(['🥺', '😞']).toContain(said('emoji')[0]);
+
+    events.handle(frame({ type: 'start' }));
+    events.handle(frame({ ...emotion('sadness'), reaction: 'kind' } as WireEvent));
+    expect(said('glow')).toEqual(['mean', 'kind']);
+    expect(['💖', '🥰', '✨']).toContain(said('emoji')[1]);
+  });
+
+  it('shows an emoji when the intensity of her emotion steps up', () => {
+    const { events, fairy } = setup();
+    events.handle(frame({ ...emotion('fear'), intensity: 1 } as WireEvent));
+    events.handle(frame({ ...emotion('fear'), intensity: 2 } as WireEvent));
+    events.handle(frame({ ...emotion('fear'), intensity: 1 } as WireEvent));
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'emoji')).toHaveLength(1);
+    expect(fairy.send.mock.calls.filter((c) => c[0] === 'glow')).toHaveLength(0);
+  });
+
   it('sends a reminder to the bubble and never shows or focuses a window', () => {
     const { events, chat, fairy, bubble } = setup(true);
     events.handle(frame({ type: 'reminder', text: 'stand up' }));
