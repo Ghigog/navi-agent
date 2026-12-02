@@ -123,7 +123,8 @@ abilities list, phrase lists, and the liked / not liked control on a reply.
 
 ### 4.3 Events
 
-**Courage**
+**Courage** is judged only on a question or a request. Chat gives her nothing to understand, so a
+greeting, a compliment or an insult leaves it alone.
 
 | Event | Change |
 |---|---|
@@ -134,7 +135,8 @@ abilities list, phrase lists, and the liked / not liked control on a reply.
 | You corrected her on what you meant, or marked a reply not liked | −4 |
 
 Whether she understood is taken from what she did, not from the read. She reliably asks when a
-request is vague, and the read does not reliably spot one.
+request is vague, and the read does not reliably spot one. Repeating your own words back with a
+question mark ("Silly?") is not asking.
 
 **Wisdom** is judged only on a turn that needed knowledge or used memory or notes.
 
@@ -430,8 +432,10 @@ after a search finds nothing.
 
 Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is Fear.
 
-- **"You're pretty cute."** Read: clear, needs nothing, kind. Courage −2 + 1 = −1, still Low.
-  Wisdom and Power are not judged. She stays in Fear, shows 💖, glows, and replies warmly. Love +3.
-- **"Hmm. actually I think you're pretty silly."** Read: needs nothing, mean, and clear or vague.
-  Courage moves by +1 or −2. Wisdom and Power are not judged. She stays in Fear, shows 🥺, dims,
-  and replies a little hurt. Love −4 or −7.
+- **"You're pretty cute."** Read: kind chat. No dimension is judged. She stays in Fear, shows 💖,
+  glows, and replies warmly. Love +2.
+- **"Hmm. actually I think you're pretty silly."** Read: mean chat. No dimension is judged. She
+  stays in Fear, shows 🥺, dims, and replies a little hurt. Love −5.
+
+Run live on `gemma4:e2b` on 2 December 2026 from a new Navi (Courage −4): she stayed "a little
+afraid" through both, with Courage, Wisdom and Power unchanged and Love going 0, +2, −3.

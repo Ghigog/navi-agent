@@ -402,14 +402,20 @@ const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i
  *   A yes/no offer to do a named thing does not count ("Would you like me to write a draft?",
  *   "Shall I save that?"). "What would you like me to fix?" is not an offer and does count.
  *
+ *   An echo does not count: a sentence made only of words the user just said ("Silly?" back at
+ *   "I think you're pretty silly") repeats them, it does not ask for anything.
+ *
  * A turn where this is true and no skill ran is one where she had to ask; the message after it
  * may be the answer.
  */
-export function asksQuestion(text: string): boolean {
+export function asksQuestion(text: string, said = ''): boolean {
+  const theirs = new Set(plain(said).match(/[a-z0-9']+/g) ?? []);
   for (const match of plain(text).matchAll(/([^.!?\n]*)\?/g)) {
     const sentence = (match[1] ?? '').replace(/^[^a-z0-9]+/, '').trim();
     // A bare "?" or "??" asks nothing.
     if (sentence === '') continue;
+    const words = sentence.match(/[a-z0-9']+/g) ?? [];
+    if (words.length > 0 && words.every((word) => theirs.has(word))) continue;
     if (STOCK_QUESTION.some((phrase) => sentence.includes(phrase))) continue;
     if (OFFER_START.test(sentence)) continue;
     return true;
@@ -505,7 +511,7 @@ export interface TurnOutcome {
   /** The user added a skill or connector. */
   skillAdded?: boolean;
 
-  /** Her reply asked something (`asksQuestion`). Remembered for the next turn. */
+  /** Her reply asked something (`asksQuestion`). `readOutcome` turns this into `asked`. */
   askedQuestion?: boolean;
 
   /**
@@ -550,7 +556,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   const hedged = outcome.hedged === true && outcome.needsKnowledge !== false;
   if (found) names.push('found');
   if (outcome.savedToMemory === true) names.push('saved');
-  if (outcome.needsKnowledge === true && !found && !lookedInVain && !hedged) names.push('plainAnswer');
+  // A question she answered with a question of her own is not a plain answer.
+  if (outcome.needsKnowledge === true && outcome.asked !== true && !found && !lookedInVain && !hedged) names.push('plainAnswer');
   if (lookedInVain) names.push('foundNothing');
   if (hedged) names.push('hedged');
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
@@ -599,9 +606,11 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const lastTurn = outcome.approved !== undefined
     ? base.lastTurn
     : {
-        askedQuestion: outcome.askedQuestion === true,
+        // Only a turn where she had to ask leaves a question for the next message to answer. One
+        // put back at small talk does not.
+        askedQuestion: outcome.asked === true,
         // A question, a lookup, or a hedge that counted: whatever the read called the message.
-        knowledge: outcome.needsKnowledge === true
+        knowledge: (outcome.needsKnowledge === true && outcome.asked !== true)
           || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
           || (outcome.hedged === true && outcome.needsKnowledge !== false),
       };

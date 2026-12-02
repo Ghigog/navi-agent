@@ -79,9 +79,9 @@ event holds. Values are clamped to −10..+10. How the user speaks never moves a
 
 | Event | Change | How it is detected |
 |---|---|---|
-| She went ahead without having to ask | +1 | the read succeeded and she did not have to ask (below) |
+| She went ahead without having to ask | +1 | the read's type was question or request, and she did not have to ask (below) |
 | She went ahead, and her last reply asked something | +3, replacing the +1 | the same, and her last reply asked a question |
-| She had to ask what was meant | −2 | her reply asked a question, no skill of any kind ran, and the read's type was not chat |
+| She had to ask what was meant | −2 | the read's type was question or request, her reply asked a question, and no skill of any kind ran |
 | Liked | +3 | the 👍 control |
 | Not liked | −4 | the 👎 control |
 | Corrected, and the last turn was not a knowledge answer | −4 | a phrase list on the user's message |
@@ -95,8 +95,13 @@ yes/no offer to do a named thing ("Would you like me to write a draft?", "Shall 
 rule found 41 of 42 replies to vague requests and 1 of 78 others, which was her asking to confirm
 an email before sending it.
 
-A question back at a greeting or a compliment (type chat) is conversation and costs nothing. When
-the read failed, Courage is not judged on the turn at all. The read's clarity word is kept in the
+A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
+silly") is an echo and does not count either.
+
+Chat is not judged for Courage at all: replying to a greeting, a compliment or an insult earns
+nothing, and a question back at it costs nothing and leaves nothing for the next message to
+answer. 👍, 👎 and a correction still count on any turn. When the read failed, Courage is not
+judged on the turn either. The read's clarity word is kept in the
 outcome and drives nothing.
 
 **Wisdom**
@@ -108,7 +113,7 @@ outcome and drives nothing.
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
 | She hedged | −3 | a phrase list on her reply; not counted when the read's type was chat or a request |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
-| She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up nor hedged |
+| She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up, hedged, nor had to ask |
 
 **Power**
 
@@ -306,13 +311,10 @@ record.
 Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is fear. This is a test in
 `test/emotion.test.ts`.
 
-"You're pretty cute" — read as kind chat; she did not have to ask.
-- Courage −2 + 1 = −1, still Low. Wisdom and Power have no event.
-- Fear holds. Love +3. She shows 💖, 🥰 or ✨, glows, and is told "They were just kind to you."
+"You're pretty cute" — read as kind chat.
+- No dimension has an event. Fear holds. Love +2.
+- She shows 💖, 🥰 or ✨, glows, and is told "They were just kind to you."
 
 "Hmm. actually i think you're pretty silly" — read as mean chat.
-- Chat cannot count as having to ask, so Courage −1 + 1 = 0, still Low. Wisdom and Power have no
-  event. Fear holds. Love −4.
-- The test also covers the turn scored as one where she had to ask (a message read as a question
-  or request): Courage −1 − 2 = −3, still Low, Love −7.
+- No dimension has an event. Fear holds. Love −5.
 - She shows 🥺 or 😞, dims, and is told "That stung."

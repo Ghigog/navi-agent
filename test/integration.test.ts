@@ -121,8 +121,8 @@ describe('one exchange over HTTP and the core socket', () => {
       expect(events.at(-1)).toEqual({ type: 'done', text: 'She is outside.', cancelled: false });
       expect(resume.lastSeq).toBeGreaterThan(0);
 
-      // And being thanked landed, once, in core's own store: clear +1 and kind +2.
-      expect(emotion.load().loveScore).toBe(3);
+      // And being thanked landed, once, in core's own store: kind +2.
+      expect(emotion.load().loveScore).toBe(2);
     } finally {
       link.close();
       await core.close();

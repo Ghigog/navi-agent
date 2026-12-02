@@ -246,12 +246,13 @@ describe('what the read adds to the outcome (emotions.md §4.2, §4.3)', () => {
     expect(readOutcome(read('chat'), QUIET)).toMatchObject({ manner: 'kind', clarity: 'vague' });
   });
 
-  it('says she had to ask when her reply asked, no skill ran, and it was not chat', () => {
+  it('says she had to ask when her reply asked and no skill ran, and does not judge chat', () => {
     const asking = { ...QUIET, askedQuestion: true };
     expect(readOutcome(read('request'), asking).asked).toBe(true);
     expect(readOutcome(read('question'), asking).asked).toBe(true);
-    // A question back at a greeting or a compliment is conversation.
-    expect(readOutcome(read('chat'), asking).asked).toBe(false);
+    // Chat gives her nothing to understand: Courage is not judged, whether she asked back or not.
+    expect(readOutcome(read('chat'), asking).asked).toBeUndefined();
+    expect(readOutcome(read('chat'), QUIET).asked).toBeUndefined();
     // A skill of any kind ran, so she went ahead, whatever she asked afterwards.
     expect(readOutcome(read('request'), { ...asking, skillsWorked: 1 }).asked).toBe(false);
     expect(readOutcome(read('request'), { ...asking, skillsFailed: 1 }).asked).toBe(false);

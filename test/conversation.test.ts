@@ -298,7 +298,9 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     await conversation.send('you are wonderful');
 
     expect(emotion.scored).toHaveLength(1);
-    expect(emotion.scored[0]).toMatchObject({ asked: false, needsKnowledge: false, needsSkill: false, manner: 'kind' });
+    expect(emotion.scored[0]).toMatchObject({ needsKnowledge: false, needsSkill: false, manner: 'kind' });
+    // Chat gives her nothing to understand, so Courage is not judged on it.
+    expect(emotion.scored[0]?.asked).toBeUndefined();
     // The tint reaches the UI before the reply as well as after it.
     const order = kinds(events);
     expect(order.indexOf('emotion')).toBeLessThan(order.indexOf('done'));
@@ -312,8 +314,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
     expect(blockOf(asked)).toContain('You are feeling a little afraid.');
-    // Being mean did not make her more afraid: she did not have to ask, so Courage rose by one.
-    expect(emotion.current().courage).toBe(-3);
+    // Being mean did not make her more afraid, and chat does not move Courage either way.
+    expect(emotion.current().courage).toBe(-4);
     expect(emotion.current().emotion).toBe('fear');
   });
 
@@ -373,8 +375,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // Six kind against one mean is still a lead of five.
     expect(block(7)).toContain('That stung. They are usually warm.');
     expect(emotion.manner()).toBe('kkkkkknm');
-    // Eight messages of praise and abuse, and the only dimension event was clarity.
-    expect(emotion.current()).toMatchObject({ courage: 8, wisdom: 0, power: 0 });
+    // Eight messages of praise and abuse moved no dimension at all.
+    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0 });
   });
 
   it('does not remember the manner of a turn that never reached the model', async () => {
@@ -389,21 +391,21 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     const { conversation, emotion } = setup({ sentiment: 'kind' });
     await conversation.send('thank you');
 
-    // She went ahead: Courage +1. Kind is Love +2 and nothing else.
-    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: 3 });
+    // Kind is Love +2 and nothing else.
+    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: 2 });
   });
 
   it('lets a mean message move the Love Meter and no dimension', async () => {
     const { conversation, emotion } = setup({ sentiment: 'mean', clarity: 'vague' });
     await conversation.send('you are useless');
 
-    // She went ahead: Courage +1, whatever the read's clarity. Mean is Love -5 and nothing else.
-    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: -4 });
+    // Mean is Love -5 and nothing else, whatever the read's clarity.
+    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: -5 });
   });
 
-  it('moves only Courage on an ordinary clear message', async () => {
-    const { conversation, emotion } = setup({ sentiment: 'neutral' });
-    await conversation.send('what time is it');
+  it('moves only Courage on an ordinary request she goes ahead with', async () => {
+    const { conversation, emotion } = setup({ sentiment: 'neutral', type: 'request' });
+    await conversation.send('write me a haiku');
 
     // No skill ran and nothing was looked up, so Wisdom and Power are not judged at all.
     expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: 1 });
@@ -414,19 +416,21 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     for (let i = 0; i < 12; i++) await conversation.send(`just chatting ${i}`);
 
     expect(emotion.current().emotion).toBe('happiness');
-    expect(emotion.current()).toMatchObject({ courage: 10, wisdom: 0, power: 0, loveScore: 12 });
+    // Small talk neither wears her down nor builds her up.
+    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: 0 });
   });
 
   it('earns more Courage for a clear answer to a question she asked', async () => {
-    const { conversation, emotion } = setup({ replies: ['Which file did you mean?', 'Got it.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Which file did you mean?', 'Got it.'] });
     await conversation.send('open the file');
-    expect(emotion.current().courage).toBe(1);
+    // She had to ask: -2. Then she went ahead on the answer: +3.
+    expect(emotion.current().courage).toBe(-2);
     await conversation.send('the budget one');
-    expect(emotion.current().courage).toBe(4);
+    expect(emotion.current().courage).toBe(1);
   });
 
   it('costs Courage when the next message corrects her', async () => {
-    const { conversation, emotion } = setup({ replies: ['Opening it.', 'Sorry.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Opening it.', 'Sorry.'] });
     await conversation.send('open the file');
     await conversation.send('no, I meant the other one');
     // +1 for the first, then +1 clear and -4 for the correction.
@@ -759,7 +763,8 @@ describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
   it('does not count a question back at a greeting, or a closing offer, as having to ask', async () => {
     const chat = setup({ type: 'chat', replies: ['Hello! What is your name?'] });
     await chat.conversation.send('hi');
-    expect(chat.emotion.scored.at(-1)?.asked).toBe(false);
+    expect(chat.emotion.scored.at(-1)?.asked).toBeUndefined();
+    expect(chat.emotion.current().courage).toBe(0);
 
     const offer = setup({ type: 'question', replies: ['Canberra. Is there anything else I can help you with?'] });
     await offer.conversation.send('what is the capital of Australia?');
@@ -768,8 +773,8 @@ describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
   });
 
   it('keeps the clarity word and takes nothing from it', async () => {
-    const { conversation, emotion } = setup({ clarity: 'vague' });
-    await conversation.send('hmm');
+    const { conversation, emotion } = setup({ clarity: 'vague', type: 'request' });
+    await conversation.send('sort it out');
 
     expect(emotion.scored.at(-1)?.clarity).toBe('vague');
     expect(emotion.current().courage).toBe(1);

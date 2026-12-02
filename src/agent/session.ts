@@ -221,7 +221,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     // Hitting the iteration ceiling is a turn that did not finish, not a turn that went well.
     hitCeiling: result.exhausted,
     saidCannot: saysCannot(result.text),
-    askedQuestion: asksQuestion(result.text),
+    askedQuestion: asksQuestion(result.text, prompt),
   };
 
   return { ...result, outcome };

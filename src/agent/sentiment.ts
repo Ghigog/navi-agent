@@ -173,9 +173,9 @@ export type SeenTurn = Pick<
  *   other than memory and notes ran, whatever the read said: one word cannot say "both", and
  *   "What's on my calendar tomorrow?" comes back as a question.
  *   Courage is judged from what she did. She had to ask when her reply asked something
- *   (`asksQuestion`), no skill of any kind ran, and the message was not chat: a question back at
- *   a greeting or a compliment is conversation, not doubt about what was wanted. Otherwise she
- *   went ahead.
+ *   (`asksQuestion`) and no skill of any kind ran. Otherwise she went ahead.
+ *   Chat is not judged at all: a greeting, a compliment or an insult gave her nothing to
+ *   understand, so replying to it earns no Courage, and a question back at it is conversation.
  *
  * With no reading the turn is neutral chat: it needed nothing, and Courage is not judged.
  */
@@ -191,7 +191,7 @@ export function readOutcome(
     manner: appraisal.sentiment,
     clarity: appraisal.clarity,
     ...needs,
-    asked: seen.askedQuestion === true && !anyRan && appraisal.type !== 'chat',
+    ...(appraisal.type === 'chat' ? {} : { asked: seen.askedQuestion === true && !anyRan }),
   };
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { describe as suite, expect, it } from 'vitest';
+import { readOutcome } from '../src/agent/sentiment.js';
 import {
   asksQuestion,
   coerceState,
@@ -99,16 +100,20 @@ suite('High and Low (§3.1)', () => {
   });
 
   it('does not flip her emotion on wobbles around zero', () => {
-    // Went ahead, asked, went ahead, asked: Courage goes 0, 1, -1, 0, -2 and only the last is a flip.
+    // Went ahead, asked, went ahead on the answer: Courage goes 0, 1, -1, 2 and never flips.
     let state = well();
     const seen: Emotion[] = [];
     for (const asked of [false, true, false]) {
       state = evaluate(state, { asked }).state;
       seen.push(state.emotion);
     }
-    expect(state.courage).toBe(0);
+    expect(state.courage).toBe(2);
     expect(seen).toEqual(['happiness', 'happiness', 'happiness']);
 
+    // Asking twice more takes her to 0, which holds, and then to -2, which is the flip.
+    state = evaluate(state, { asked: true }).state;
+    expect(state.courage).toBe(0);
+    expect(state.emotion).toBe('happiness');
     state = evaluate(state, { asked: true }).state;
     expect(state.courage).toBe(-2);
     expect(state.emotion).toBe('fear');
@@ -236,12 +241,15 @@ suite('events (§4.1, §4.3)', () => {
     });
 
     it('earns +3, not +1, for going ahead on the answer to a question she asked last turn', () => {
-      const asked = evaluate(well(), { askedQuestion: true }).state;
+      const asked = evaluate(well(), { asked: true }).state;
       const result = evaluate(asked, { asked: false });
       expect(result.events.map((e) => e.name)).toEqual(['answered']);
-      expect(result.state.courage).toBe(3);
+      expect(result.state.courage).toBe(1);
+      // A question she put back at small talk leaves nothing to answer.
+      const chatted = evaluate(well(), { askedQuestion: true }).state;
+      expect(evaluate(chatted, { asked: false }).events.map((e) => e.name)).toEqual(['wentAhead']);
       // The question is used up: the turn after is an ordinary one.
-      expect(evaluate(result.state, { asked: false }).state.courage).toBe(4);
+      expect(evaluate(result.state, { asked: false }).state.courage).toBe(2);
     });
 
     it('gives no bonus when she has to ask again', () => {
@@ -389,6 +397,14 @@ suite('events (§4.1, §4.3)', () => {
       expect(evaluate(well(), { needsSkill: true }).state.power).toBe(0);
       expect(evaluate(well(), { needsSkill: true, saidCannot: true }).state.power).toBe(-4);
       expect(evaluate(well(), { needsSkill: true, skillsWorked: 1 }).state.power).toBe(2);
+    });
+
+    it('does not count asking back as a plain answer', () => {
+      // "Fix it" is read as a question; "Fix what?" earns no Wisdom and is no knowledge answer.
+      const asked = evaluate(well(), { needsKnowledge: true, asked: true });
+      expect(asked.events.map((e) => e.name)).toEqual(['hadToAsk']);
+      expect(asked.state.wisdom).toBe(0);
+      expect(asked.state.lastTurn.knowledge).toBe(false);
     });
 
     it('marks the turn a knowledge answer for a later correction', () => {
@@ -586,29 +602,31 @@ suite('the trace that started the audit, replayed (§12)', () => {
     expect(start.emotion).toBe('fear');
   });
 
-  it('"You\'re pretty cute": Courage -1, still Fear, Love +3', () => {
-    const cute = evaluate(start, { asked: false, manner: 'kind' });
-    expect(cute.state.courage).toBe(-1);
-    expect(cute.state.levels.courage).toBe('low');
+  // Both messages are chat, so the read leaves `asked` out and no dimension is judged.
+  it('"You\'re pretty cute": nothing moves but Love, +2, and Fear holds', () => {
+    const cute = evaluate(start, readOutcome({ sentiment: 'kind', clarity: 'clear', type: 'chat' }, {}));
+    expect(cute.events).toEqual([]);
+    expect(cute.state.courage).toBe(-2);
     expect(cute.state.wisdom).toBe(1);
     expect(cute.state.power).toBe(-1);
     expect(cute.state.emotion).toBe('fear');
     expect(cute.emotionChanged).toBe(false);
-    expect(cute.loveDelta).toBe(3);
+    expect(cute.loveDelta).toBe(2);
   });
 
-  it.each([
-    ['she went ahead', false, 0, -4],
-    ['she had to ask', true, -3, -7],
-  ] as const)('"actually I think you\'re pretty silly", and %s: Fear holds, Wisdom and Power untouched', (_, asked, courage, love) => {
-    const cute = evaluate(start, { asked: false, manner: 'kind' }).state;
-    const silly = evaluate(cute, { asked, manner: 'mean' });
-    expect(silly.state.courage).toBe(courage);
+  it('"actually I think you\'re pretty silly": nothing moves but Love, -5, and Fear holds', () => {
+    const cute = evaluate(start, readOutcome({ sentiment: 'kind', clarity: 'clear', type: 'chat' }, {})).state;
+    // She echoed "Silly?" back, which is not asking, and chat would not be judged if she had asked.
+    const seen = { askedQuestion: asksQuestion('Silly? Hmm. I suppose so.', "Hmm. actually i think you're pretty silly") };
+    const silly = evaluate(cute, readOutcome({ sentiment: 'mean', clarity: 'vague', type: 'chat' }, seen));
+    expect(silly.events).toEqual([]);
+    expect(silly.state.courage).toBe(-2);
     expect(silly.state.wisdom).toBe(1);
     expect(silly.state.power).toBe(-1);
     expect(silly.state.emotion).toBe('fear');
     expect(silly.emotionChanged).toBe(false);
-    expect(silly.loveDelta).toBe(love);
+    expect(silly.loveDelta).toBe(-5);
+    expect(silly.state.lastTurn.askedQuestion).toBe(false);
   });
 });
 
@@ -693,6 +711,10 @@ suite('what her own words are read for', () => {
   suite('asksQuestion: whether her reply asked something (§4.3)', () => {
     it('finds a question wherever it is in the reply', () => {
       expect(asksQuestion('Which file did you mean?')).toBe(true);
+      // An echo of their own words asks for nothing; a real question beside it still counts.
+      expect(asksQuestion('Silly? Hmm. I suppose that is one way to put it.', "Hmm. actually i think you're pretty silly")).toBe(false);
+      expect(asksQuestion('Fix it? Fix what?', 'fix it')).toBe(true);
+      expect(asksQuestion('Fix what?', 'fix it')).toBe(true);
       expect(asksQuestion('Which one? 🙂')).toBe(true);
       // Replies gemma4:e2b gave to "Can you fix it?" and "Make it better.": the ask is not last.
       expect(asksQuestion('Fix what, dear? Tell me what you need me to fix. 😊')).toBe(true);
