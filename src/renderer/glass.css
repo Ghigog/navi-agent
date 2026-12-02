@@ -29,7 +29,7 @@
   /* Ink */
   --ink: #1d1d1f;
   --ink-2: rgba(29, 29, 31, 0.64);
-  --ink-3: rgba(29, 29, 31, 0.5);
+  --ink-3: rgba(29, 29, 31, 0.62);
   --hairline: rgba(0, 0, 0, 0.08);
 
   /* Accent and meaning */
@@ -37,8 +37,8 @@
   --aqua-deep: #0066cc;
   --aqua-soft: rgba(0, 113, 227, 0.1);
   --leaf: #28a745;
-  --amber: #e08600;
-  --coral: #e0362c;
+  --amber: #b35c00;
+  --coral: #d70015;
   --orchid: #a855f7; /* a skill in use (shared/skill-light.ts) */
 
   /* Glass: neutral, frosted, with a thin bright rim */
@@ -54,7 +54,7 @@
 
   /* Controls: flat. The names are kept so every surface follows. */
   --gloss: none;
-  --gel-aqua: linear-gradient(180deg, #1a7ff0 0%, #0071e3 100%);
+  --gel-aqua: #0071e3;
   --gel-glass: rgba(255, 255, 255, 0.72);
 
   /* Shape */
@@ -102,7 +102,7 @@
     --ink-3: rgba(245, 245, 247, 0.52);
     --hairline: rgba(255, 255, 255, 0.1);
     --aqua: #2997ff;
-    --aqua-deep: #4aa8ff;
+    --aqua-deep: #6cb8ff;
     --aqua-soft: rgba(41, 151, 255, 0.16);
     --leaf: #30d158;
     --amber: #ffb340;
@@ -194,7 +194,7 @@
 .btn.danger[data-armed='true'] {
   color: #fff;
   border-color: transparent;
-  background: var(--coral);
+  background: #d70015; /* white on it reads in both themes; --coral is lighter in dark */
 }
 .btn.small {
   min-height: 22px;
