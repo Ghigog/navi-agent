@@ -500,6 +500,8 @@ export interface TurnOutcome {
   lookupsEmpty?: number;
   /** She saved something the user told her to memory or notes. */
   savedToMemory?: boolean;
+  /** Something the app noticed after her reply (a save it made). Not a turn: what is remembered of the last one stands. */
+  afterTurn?: boolean;
 
   /** Skills other than memory and notes that ran and worked. */
   skillsWorked?: number;
@@ -604,7 +606,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const loveScore = clamp(base.loveScore + loveDelta, LOVE_MIN, LOVE_MAX);
 
   // Pressing liked or not liked is not a turn, so what is remembered of the last one stands.
-  const lastTurn = outcome.approved !== undefined
+  const lastTurn = outcome.approved !== undefined || outcome.afterTurn === true
     ? base.lastTurn
     : {
         // Only a turn where she had to ask leaves a question for the next message to answer. One

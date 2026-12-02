@@ -5,7 +5,7 @@ import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-p
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
-import { NUDGE_SYSTEM } from '../src/prompt/memory.js';
+import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
@@ -640,14 +640,44 @@ describe('memory (NAV-93, NAV-171)', () => {
     expect(memory.sessions).toEqual([]);
   });
 
+  it('keeps what they told her right after the reply, and that save is what raises Wisdom', async () => {
+    const memory = fakeMemory([]);
+    const { provider } = makeProvider({
+      turns: [[textEvent('I will remember that.')], [textEvent('Hello!')]],
+      complete: async (req) => (req.system === TURN_NUDGE_SYSTEM && req.user.includes('User: My sister') ? 'FACT: Their sister is Hannah.' : 'NOTHING'),
+    });
+    const emotion = fakeStore();
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      memory: memory.store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+    });
+
+    await conversation.send('My sister is called Hannah.');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(memory.writes).toEqual([{ kind: 'fact', text: 'Their sister is Hannah.' }]);
+    expect(emotion.scored.at(-1)).toEqual({ savedToMemory: true, afterTurn: true });
+
+    await conversation.send('Hi.');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(memory.writes).toHaveLength(1);
+  });
+
   it('asks once at the end whether anything is worth keeping, and applies the answer (the nudge)', async () => {
     const memory = fakeMemory(['f001: They live in Leeds.']);
     // Scripted: the summary call and the nudge call are told apart by their instructions.
     const { provider, completes } = makeProvider({
       turns: [[textEvent('Nice!')], [textEvent('Noted.')]],
-      complete: async (req) => (req.system === NUDGE_SYSTEM
-        ? 'f001 FACT: They live in Bristol now.\nLIKE: short answers\nnot a line in the shape asked for'
-        : 'They talked about moving house.'),
+      // The save after each reply asks the same question about one message; here it keeps nothing.
+      complete: async (req) => (req.system !== NUDGE_SYSTEM
+        ? 'They talked about moving house.'
+        : req.system === NUDGE_SYSTEM
+          ? 'f001 FACT: They live in Bristol now.\nLIKE: short answers\nnot a line in the shape asked for'
+          : 'NOTHING'),
     });
     const conversation = createConversation({
       settings: () => ({ ...DEFAULTS }),

@@ -27,7 +27,7 @@ import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
 import { behaviourLine, needsLookup } from '../prompt/behaviour.js';
-import { nudgeSession, summariseSession } from '../agent/summary.js';
+import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
 import { cutPoint, overContext } from '../shared/history.js';
@@ -257,6 +257,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
   const messages: ChatCompletionMessageParam[] = [];
   const contexts: TurnContexts = new WeakMap();
   let inFlight: AbortController | null = null;
+  // The save the app makes after a reply. Stopped when the next message arrives, so it never
+  // competes with a reply; what it missed is caught when the session ends.
+  let keeping: AbortController | null = null;
 
   const emitEmotion = (state: EmotionState, reaction?: 'kind' | 'mean'): void => {
     deps.emit({
@@ -267,6 +270,28 @@ export function createConversation(deps: ConversationDeps): Conversation {
       intensity: intensityOf(state),
       ...(reaction ? { reaction } : {}),
     });
+  };
+
+  /**
+   * Keeps what they just told her, while nobody is waiting. A save is something that happened, so
+   * it is what moves Wisdom (emotions.md §4.3); her saying "I will remember" is not.
+   */
+  const keep = (said: string, provider: Provider, model: string): void => {
+    const write = deps.memory?.write;
+    if (!deps.memory || !write) return;
+    const controller = new AbortController();
+    keeping = controller;
+    void nudgeTurn({ provider, model, said, memory: deps.memory.snapshot(), signal: controller.signal })
+      .then((writes) => {
+        if (controller.signal.aborted || writes.length === 0) return;
+        const before = deps.memory?.snapshot();
+        for (const w of writes) write(w);
+        // Only a save that changed what she knows counts: one she already had is not news.
+        if (deps.memory?.snapshot() === before) return;
+        emitEmotion(deps.emotion.record({ savedToMemory: true, afterTurn: true }).state);
+      })
+      .catch(() => undefined)
+      .finally(() => { if (keeping === controller) keeping = null; });
   };
 
   /** Earlier pictures become the text `[image]`, so a small local model's context is not refilled with them. */
@@ -395,6 +420,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // Before the provider, before the classifier, before anything that can await: the whole
       // point of the sample is that it is of the moment they asked.
       deps.onSend?.();
+      keeping?.abort();
 
       const settings = deps.settings();
 
@@ -524,6 +550,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...readOutcome(appraisal, result.outcome),
         });
         emitEmotion(post.state);
+        if (result.outcome.savedToMemory !== true && asked !== '') {
+          keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
+        }
         if (result.muddled !== undefined) {
           lastShape = null;
           fail('muddled', result.muddled);

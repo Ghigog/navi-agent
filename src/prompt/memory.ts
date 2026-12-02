@@ -62,6 +62,22 @@ If the user corrected something in the memory, put its id first, e.g. "f1a2 FACT
 Use only what the user said. Nothing about the conversation itself, nothing guessed. At most three
 lines. If nothing is worth keeping, reply with exactly: NOTHING`;
 
+/**
+ * The same question about one message, asked right after her reply. Worded for a single message
+ * because the session wording, shown one, kept "Dylan asked for the capital of France". Measured
+ * on gemma4:e2b: 17 of 18 (six facts kept, eleven of twelve non-facts left alone).
+ */
+export const TURN_NUDGE_SYSTEM = `You keep a short memory of a user: lasting facts about them, and what they like and dislike.
+
+You are shown one message the user just sent. If in it the user states a lasting fact about themselves or their life, or something they like or dislike, write one line for each:
+FACT: <one short sentence about them, in the third person>
+LIKE: <a few words>
+DISLIKE: <a few words>
+If it corrects something in the memory, put its id first, e.g. "f1a2 FACT: <the corrected sentence>".
+
+Most messages state nothing to keep. A greeting, a question, a request, a compliment, an insult, or a remark about you or about the world is not a fact about the user: reply with exactly NOTHING.
+Use only what the message says. Nothing already in the memory. At most three lines.`;
+
 export function nudgeUser(memory: string, transcript: readonly string[]): string {
   return `Memory:\n${memory === '' ? '(empty)' : memory}\n\nConversation:\n${transcript.join('\n')}`;
 }

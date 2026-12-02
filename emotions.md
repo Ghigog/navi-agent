@@ -148,6 +148,15 @@ correction. Any turn can move it, chat included.
 | She looked and found nothing | −2 |
 | You corrected a fact she gave | −4 |
 
+**Who makes the save.** Mostly the app, not her. `gemma4:e2b` did not call `save_memory` in any of
+8 tries ("My name is Dylan. Can you remember that?" gets "Yes, Dylan, I remember." and nothing
+kept). So after each reply in which she saved nothing, the app asks the model one question about
+the message they just sent: does it state a lasting fact about them, or a like or dislike? What
+comes back is written to memory, and only a save that changed her memory counts as the event. It
+runs while nobody is waiting and stops when the next message arrives; whatever it missed is still
+caught when the session ends. Measured on 18 messages: 17 right (all six facts kept; of twelve
+greetings, questions, compliments and requests, one kept wrongly).
+
 How her reply sounded is not evidence. "I don't know" used to cost Wisdom, and a plain answer used
 to earn it, but a low mood makes her say "I don't know" to anything: scoring that wording drove
 her to Oblivion over "how are you?", with nothing the user could do. The rule for every dimension

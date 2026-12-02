@@ -12,7 +12,7 @@
  */
 
 import type { ChatCompletionMessageParam, Provider } from './client.js';
-import { NOTHING, NUDGE_SYSTEM, nudgeUser, SUMMARY_SYSTEM, SUMMARY_WINDOW, summaryUser } from '../prompt/memory.js';
+import { NOTHING, NUDGE_SYSTEM, nudgeUser, SUMMARY_SYSTEM, TURN_NUDGE_SYSTEM, SUMMARY_WINDOW, summaryUser } from '../prompt/memory.js';
 import type { MemoryWrite } from '../shared/memory.js';
 
 /** Longer than the sentiment budget: this is prose, and nobody is waiting for it. */
@@ -96,7 +96,8 @@ export function parseNudge(raw: string): MemoryWrite[] {
     const word = m[2]!.toUpperCase();
     const kind = word === 'FACT' ? 'fact' : word === 'LIKE' ? 'like' : 'dislike';
     const text = m[3]!.replace(/^["'`<]|["'`>]$/g, '').trim();
-    if (text === '' || text.toUpperCase() === NOTHING) continue;
+    // A placeholder ("-", "n/a" written as punctuation) is not something to remember.
+    if (text === '' || text.toUpperCase() === NOTHING || !/[a-z]{2}/i.test(text)) continue;
     writes.push({ kind, text, ...(m[1] ? { replaces: m[1].toLowerCase() } : {}) });
     if (writes.length === MAX_NUDGE_WRITES) break;
   }
@@ -119,8 +120,18 @@ export async function nudgeSession(opts: NudgeOptions): Promise<MemoryWrite[]> {
   return reply === null ? [] : parseNudge(reply);
 }
 
+/**
+ * The same question about one message, asked right after her reply (emotions.md §4.3). The model
+ * rarely calls `save_memory` itself, so without this nothing she is told is kept until the app
+ * quits, and "I will remember that" is not true when she says it. Never throws.
+ */
+export async function nudgeTurn(opts: Omit<NudgeOptions, 'messages'> & { said: string }): Promise<MemoryWrite[]> {
+  const reply = await ask(opts, TURN_NUDGE_SYSTEM, nudgeUser(opts.memory, [`User: ${opts.said}`]));
+  return reply === null ? [] : parseNudge(reply);
+}
+
 /** One bounded side-call. Null for anything but a reply: unreachable, timed out, cancelled. */
-async function ask(opts: SummariseOptions, system: string, user: string): Promise<string | null> {
+async function ask(opts: Omit<SummariseOptions, 'messages'>, system: string, user: string): Promise<string | null> {
   const timer = new AbortController();
   const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
   const onOuterAbort = (): void => timer.abort();
