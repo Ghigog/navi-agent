@@ -386,8 +386,8 @@
   }
   /*
    * The triforce: her three settings pages as her three feelings (shared/triforce.ts). Each piece
-   * is a small cut gem, ruby, sapphire and emerald, set flat in the glass: three facets meeting
-   * at its heart, a fine pale rim, and light caught along its upper edges. It is lit as brightly
+   * is a small flat gem, ruby, sapphire and emerald, like a polished chip set in the glass: one
+   * smooth face with a soft sheen, a fine pale rim, and light caught along its upper edges. It is lit as brightly
    * as that feeling is high (--lit, --sat from chat.ts), and when its page needs something a slow
    * glint passes over it. The whole of it pulses while she thinks or listens.
    */
@@ -423,10 +423,7 @@
   .triforce .wisdom { --deep: #0f2c7a; --mid: #2a5fd4; --light: #9cc2ff; --glow: #8ab6ff; }
   .triforce .courage { --deep: #0a5130; --mid: #179457; --light: #8ff0bd; --glow: #7fe8b0; }
   .triforce .edge { fill: var(--deep); stroke: var(--deep); }
-  /* Facets: the one towards the light, the one turned from it, and the floor of the cut. */
-  .triforce .lit { fill: var(--light); }
-  .triforce .turned { fill: var(--mid); }
-  .triforce .floor { fill: color-mix(in srgb, var(--mid) 70%, var(--deep)); }
+  .triforce .face { fill: var(--face); }
   .triforce .heart { fill: url(#gem-heart); pointer-events: none; }
   .triforce .rim {
     fill: none;
@@ -731,42 +728,49 @@
   <form id="ask" class="glass hit" autocomplete="off">
     <svg id="dot" class="triforce" viewBox="-0.5 -0.5 25 23" role="group" aria-label="Her settings">
       <defs>
-        <!-- Light pooled at each gem's heart, and the glint that crosses it. -->
-        <radialGradient id="gem-heart" cx="0.42" cy="0.55" r="0.5">
-          <stop offset="0" stop-color="#fff" stop-opacity="0.45" />
-          <stop offset="1" stop-color="#fff" stop-opacity="0" />
-        </radialGradient>
+        <!-- Each gem is flat, polished, lighter where the light falls on it. -->
+        <linearGradient id="f-power" x1="0.2" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#ff7f89" />
+          <stop offset="1" stop-color="#b81f31" />
+        </linearGradient>
+        <linearGradient id="f-wisdom" x1="0.2" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#7fb0ff" />
+          <stop offset="1" stop-color="#2353c4" />
+        </linearGradient>
+        <linearGradient id="f-courage" x1="0.2" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#6fe3a6" />
+          <stop offset="1" stop-color="#138a50" />
+        </linearGradient>
+        <!-- A soft sheen across its face, and the glint that crosses it. -->
+        <linearGradient id="gem-heart" x1="0" y1="0" x2="0.7" y2="1">
+          <stop offset="0.25" stop-color="#fff" stop-opacity="0.38" />
+          <stop offset="0.55" stop-color="#fff" stop-opacity="0" />
+        </linearGradient>
         <linearGradient id="gem-glint" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0.3" stop-color="#fff" stop-opacity="0" />
           <stop offset="0.48" stop-color="#fff" stop-opacity="0.9" />
           <stop offset="0.62" stop-color="#fff" stop-opacity="0" />
         </linearGradient>
       </defs>
-      <g class="piece power" data-piece="power" role="button" tabindex="0" aria-label="Actions (power)">
+      <g class="piece power" data-piece="power" style="--face: url(#f-power)" role="button" tabindex="0" aria-label="Actions (power)">
         <polygon class="edge" points="12.00,1.69 6.60,11.05 17.40,11.05" />
-        <polygon class="lit" points="12.00,0.69 6.60,10.05 12.00,6.93" />
-        <polygon class="turned" points="12.00,0.69 17.40,10.05 12.00,6.93" />
-        <polygon class="floor" points="6.60,10.05 17.40,10.05 12.00,6.93" />
+        <polygon class="face" points="12.00,0.69 6.60,10.05 17.40,10.05" />
         <polygon class="heart" points="12.00,0.69 6.60,10.05 17.40,10.05" />
         <polygon class="glint" points="12.00,0.69 6.60,10.05 17.40,10.05" />
         <polygon class="rim" points="12.00,0.69 6.60,10.05 17.40,10.05" />
         <polyline class="shine" points="9.10,5.71 12.00,0.69 13.60,3.46" />
       </g>
-      <g class="piece wisdom" data-piece="wisdom" role="button" tabindex="0" aria-label="Interact (wisdom)">
+      <g class="piece wisdom" data-piece="wisdom" style="--face: url(#f-wisdom)" role="button" tabindex="0" aria-label="Interact (wisdom)">
         <polygon class="edge" points="6.00,12.09 0.60,21.45 11.40,21.45" />
-        <polygon class="lit" points="6.00,11.09 0.60,20.45 6.00,17.33" />
-        <polygon class="turned" points="6.00,11.09 11.40,20.45 6.00,17.33" />
-        <polygon class="floor" points="0.60,20.45 11.40,20.45 6.00,17.33" />
+        <polygon class="face" points="6.00,11.09 0.60,20.45 11.40,20.45" />
         <polygon class="heart" points="6.00,11.09 0.60,20.45 11.40,20.45" />
         <polygon class="glint" points="6.00,11.09 0.60,20.45 11.40,20.45" />
         <polygon class="rim" points="6.00,11.09 0.60,20.45 11.40,20.45" />
         <polyline class="shine" points="3.10,16.11 6.00,11.09 7.60,13.86" />
       </g>
-      <g class="piece courage" data-piece="courage" role="button" tabindex="0" aria-label="Navi (courage)">
+      <g class="piece courage" data-piece="courage" style="--face: url(#f-courage)" role="button" tabindex="0" aria-label="Navi (courage)">
         <polygon class="edge" points="18.00,12.09 12.60,21.45 23.40,21.45" />
-        <polygon class="lit" points="18.00,11.09 12.60,20.45 18.00,17.33" />
-        <polygon class="turned" points="18.00,11.09 23.40,20.45 18.00,17.33" />
-        <polygon class="floor" points="12.60,20.45 23.40,20.45 18.00,17.33" />
+        <polygon class="face" points="18.00,11.09 12.60,20.45 23.40,20.45" />
         <polygon class="heart" points="18.00,11.09 12.60,20.45 23.40,20.45" />
         <polygon class="glint" points="18.00,11.09 12.60,20.45 23.40,20.45" />
         <polygon class="rim" points="18.00,11.09 12.60,20.45 23.40,20.45" />
