@@ -29,7 +29,7 @@
   /* Ink */
   --ink: #0f2438;
   --ink-2: rgba(15, 36, 56, 0.66);
-  --ink-3: rgba(15, 36, 56, 0.44);
+  --ink-3: rgba(15, 36, 56, 0.58);
   --hairline: rgba(15, 36, 56, 0.1);
 
   /* Accent and meaning */
@@ -54,7 +54,7 @@
 
   /* The wet highlight: the top half of a gel surface catches the light */
   --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 48%, rgba(255, 255, 255, 0) 52%);
-  --gel-aqua: linear-gradient(180deg, #7ad9ff 0%, #2bb2ef 49%, #0b93dc 51%, #3cc0f5 100%);
+  --gel-aqua: linear-gradient(180deg, #5ec6f5 0%, #0f7cc4 49%, #0a6cb4 51%, #1784cb 100%);
   --gel-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 249, 255, 0.8) 49%, rgba(222, 241, 253, 0.8) 51%, rgba(240, 250, 255, 0.9) 100%);
 
   /* Shape */
@@ -95,7 +95,7 @@
   :root {
     --ink: #eaf6ff;
     --ink-2: rgba(234, 246, 255, 0.7);
-    --ink-3: rgba(234, 246, 255, 0.46);
+    --ink-3: rgba(234, 246, 255, 0.58);
     --hairline: rgba(234, 246, 255, 0.12);
     --aqua: #3bbcff;
     --aqua-deep: #1f9be6;
