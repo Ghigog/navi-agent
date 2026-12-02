@@ -50,6 +50,10 @@ export interface ChatWindow {
   /** Where her bubble is and how visible, so real glass can sit under it (macOS only). */
   setSpeechGlass(glass: SpeechGlass | null): void;
   isOpen(): boolean;
+  /** Where the window is on screen, so a panel can sit beside its pill. */
+  bounds(): Electron.Rectangle | null;
+  /** Gives the keyboard back to the pill, after a panel beside it closes. */
+  refocus(): void;
   /** Sends to the chat renderer, if it is still there. */
   send(channel: string, payload?: unknown): void;
 }
@@ -126,6 +130,10 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
 
   return {
     isOpen,
+    bounds: () => (win.isDestroyed() ? null : win.getBounds()),
+    refocus: () => {
+      if (isOpen()) win.focus();
+    },
     show,
     hide,
     toggle: (anchor) => (isOpen() ? hide() : show(anchor)),

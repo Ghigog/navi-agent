@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
   openOnboarding: () => ipcRenderer.send('onboarding:open'),
   close: () => ipcRenderer.send('settings:close'),
+  /** In a triforce panel: the page's height, so the panel fits it. */
+  panelSize: (height: number) => ipcRenderer.send('panel:size', height),
   /** Asks macOS for the microphone or screen recording, as voice or "See the screen" turns on. */
   request: (kind: 'screen' | 'microphone') => ipcRenderer.invoke('settings:request', kind),
   /** Her mind on this computer: what is missing, and fetching it on the person's yes. */

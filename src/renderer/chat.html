@@ -383,16 +383,74 @@
   #ask.released #input::placeholder {
     color: transparent;
   }
-  /* Her light, in her own colour (pushed from main), pulsing while she thinks or listens. */
-  #dot {
+  /*
+   * The triforce: her three settings pages as her three feelings (shared/triforce.ts). Each piece
+   * is lit as brightly as that feeling is high (--lit, --sat from chat.ts) and glows when its page
+   * needs something. The whole of it pulses while she thinks or listens.
+   */
+  .triforce {
+    position: relative;
+    z-index: 1;
     flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    --tint: #8fd6ff;
-    background: var(--tint);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint) 22%, transparent), 0 0 14px var(--tint);
-    transition: box-shadow var(--slow) var(--ease);
+    width: 25px;
+    height: 22px;
+    overflow: visible;
+  }
+  .triforce .piece {
+    --lit: 0.64;
+    --sat: 0.6;
+    cursor: default;
+    opacity: var(--lit);
+    filter: saturate(var(--sat));
+    stroke: rgba(255, 255, 255, 0.5);
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+    transition:
+      opacity var(--slow) var(--ease),
+      filter var(--slow) var(--ease),
+      transform var(--fast) var(--ease);
+    transform-box: fill-box;
+    transform-origin: center;
+    outline: none;
+  }
+  .triforce .power {
+    fill: #ec4d4d;
+  }
+  .triforce .wisdom {
+    fill: #3d8bff;
+  }
+  .triforce .courage {
+    fill: #2fc46a;
+  }
+  .triforce .piece:hover,
+  .triforce .piece:focus-visible,
+  .triforce .piece.open {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  /* Something on its page wants you: a soft glow, breathing in its own colour. */
+  .triforce .piece.needs {
+    animation: needs 1.6s ease-in-out infinite;
+  }
+  .triforce .power.needs {
+    --glow: #ec4d4d;
+  }
+  .triforce .wisdom.needs {
+    --glow: #3d8bff;
+  }
+  .triforce .courage.needs {
+    --glow: #2fc46a;
+  }
+  @keyframes needs {
+    0%,
+    100% {
+      opacity: 1;
+      filter: saturate(1) drop-shadow(0 0 1px var(--glow));
+    }
+    50% {
+      opacity: 1;
+      filter: saturate(1.2) brightness(1.25) drop-shadow(0 0 5px var(--glow));
+    }
   }
   #dot.busy,
   #dot.reconnecting {
@@ -400,14 +458,26 @@
   }
   #dot.listening {
     animation: pulse 0.6s ease-in-out infinite;
-    box-shadow:
-      0 0 0 4px var(--aqua-soft),
-      0 0 12px var(--tint);
   }
   @keyframes pulse {
     50% {
-      opacity: 0.35;
+      opacity: 0.45;
     }
+  }
+
+  /* The pill is as light as her love: black glass at the bottom of the meter, white at the top. */
+  #stage #ask.glass {
+    background: var(--pill-glass, var(--air));
+    box-shadow:
+      0 0 26px 12px var(--pill-halo, var(--air-halo)),
+      var(--air-lift);
+  }
+  #ask #input {
+    color: var(--pill-ink, var(--ink));
+  }
+  #ask #input::placeholder,
+  #ask #provider {
+    color: var(--pill-faint, var(--ink-3));
   }
 
   #input {
@@ -561,10 +631,6 @@
     color: var(--ink-3);
     font-weight: 400;
   }
-  #dot {
-    width: 8px;
-    height: 8px;
-  }
 
   /* Controls on the haze are words, not buttons. */
   #stage .card .btn,
@@ -646,9 +712,13 @@
   <div id="cards"></div>
   <div id="goal" class="glass hit" hidden></div>
   <form id="ask" class="glass hit" autocomplete="off">
-    <span id="dot" aria-hidden="true"></span>
     <textarea id="input" rows="1" placeholder="Ask Navi" aria-label="Say something to Navi"></textarea>
     <span id="provider" title="">…</span>
+    <svg id="dot" class="triforce" viewBox="0 0 26 23" role="group" aria-label="Her settings">
+      <polygon class="piece power" data-piece="power" points="13,1 19,11 7,11" role="button" tabindex="0" aria-label="Actions (power)" />
+      <polygon class="piece wisdom" data-piece="wisdom" points="6.4,12 12.4,22 0.4,22" role="button" tabindex="0" aria-label="Interact (wisdom)" />
+      <polygon class="piece courage" data-piece="courage" points="19.6,12 25.6,22 13.6,22" role="button" tabindex="0" aria-label="Navi (courage)" />
+    </svg>
   </form>
   <div id="hint"><span id="mood"></span><span id="status"></span></div>
 </div>

@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('naviChat', {
   confirm: (id: number, said: boolean) => ipcRenderer.send('chat:confirm', { id, said }),
   hide: () => ipcRenderer.send('chat:hide'),
   openSettings: () => ipcRenderer.send('settings:open'),
+  /** A triforce piece: that page's settings, in a panel beside the pill (toggles). */
+  openPanel: (page: string, pill: unknown, side: unknown) => ipcRenderer.send('panel:open', { page, pill, side }),
+  /** Which triforce pieces' pages need something. */
+  onNeeds: (fn: (needs: unknown) => void) => ipcRenderer.on('chat:needs', (_e, needs: unknown) => fn(needs)),
+  /** The panel open beside the pill, or null when it closes. */
+  onPanel: (fn: (page: unknown) => void) => ipcRenderer.on('chat:panel', (_e, page: unknown) => fn(page)),
   /** The header's Quit button. She can be relaunched, so there is no confirmation. */
   quit: () => ipcRenderer.send('app:quit'),
   onEvent: (fn: (event: unknown) => void) =>

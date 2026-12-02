@@ -66,11 +66,29 @@ declare global {
       sessions(): Promise<Array<{ id: string; at: number; lines: string[] }>>;
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
+      panelSize?(height: number): void;
     };
   }
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/**
+ * A triforce panel (main/settings-panel.ts): one page, no sidebar, in the pill's glass. The panel
+ * window grows to the page, so the page says how tall it is whenever that changes.
+ */
+const inPanel = new URLSearchParams(location.search).has('panel');
+document.body.classList.toggle('panel', inPanel);
+if (inPanel) {
+  const sheet = document.querySelector('main')!;
+  // Watching the pages, not the sheet: the sheet is capped at the window, and a page is not.
+  const report = new ResizeObserver(() => {
+    const page = sheet.querySelector<HTMLElement>(':scope > .page:not([hidden])');
+    const pad = parseFloat(getComputedStyle(sheet).paddingTop) + parseFloat(getComputedStyle(sheet).paddingBottom);
+    if (page) window.naviSettings?.panelSize?.(Math.ceil(page.getBoundingClientRect().height + pad) + 2);
+  });
+  for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
+}
 
 const saved = $('saved');
 const warning = $('warning');

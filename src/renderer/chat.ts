@@ -16,6 +16,7 @@
  * `setSolid` tells main whenever the pointer crosses into or out of an element marked `.hit`.
  */
 
+import { PIECE_PAGE, pieceLight, pillShade, type Needs, type Piece, type TriforceLevels } from '../shared/triforce.js';
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
@@ -57,6 +58,11 @@ declare global {
       nativeGlass?: boolean;
       /** Her bubble's box and opacity, or null once it has gone, for that glass to follow. */
       speechGlass?(glass: { x: number; y: number; width: number; height: number; opacity: number } | null): void;
+      /** A triforce piece was pressed: its settings open beside the pill, or close if already open. */
+      openPanel?(page: string, pill: { x: number; y: number; width: number; height: number }, side: 'above' | 'below'): void;
+      /** Which pieces' pages need something, and which panel is open. */
+      onNeeds?(fn: (needs: Needs) => void): void;
+      onPanel?(fn: (page: string | null) => void): void;
     };
   }
 }
@@ -71,7 +77,12 @@ const input = $<HTMLTextAreaElement>('input');
 const status = $<HTMLSpanElement>('status');
 const mood = $<HTMLSpanElement>('mood');
 const provider = $<HTMLSpanElement>('provider');
-const dot = $<HTMLSpanElement>('dot');
+const dot = document.getElementById('dot') as unknown as SVGSVGElement;
+/** The triforce's pieces (see the end of this file). */
+const pieces = [...dot.querySelectorAll<SVGPolygonElement>('.piece')];
+const pieceOf = (el: Element): Piece => (el as SVGElement).dataset['piece'] as Piece;
+/** A panel is open beside the pill, so its focus leaving here does not put the pill away. */
+let panelOpen: string | null = null;
 const goalPanel = $<HTMLDivElement>('goal');
 const smoke = $<HTMLDivElement>('smoke');
 
@@ -692,6 +703,8 @@ document.addEventListener('keydown', (e) => {
 
 // Click away from an empty pill and it goes; a draft stays until you come back to it.
 window.addEventListener('blur', () => {
+  // Focus went to one of her panels, opened from the triforce: the pill stays.
+  if (panelOpen !== null) return;
   if (asking && input.value.trim() === '') closeAsk();
 });
 
@@ -797,8 +810,7 @@ window.naviChat?.onEvent((event) => {
     case 'emotion':
       // How she feels and what she calls you (emotions.md §9.3).
       mood.textContent = `${event.emotion} · ${event.relationship.replace('_', ' ')}`;
-      dot.title = mood.textContent;
-      dot.style.setProperty('--tint', `rgb(${event.tint.r}, ${event.tint.g}, ${event.tint.b})`);
+      if (event.triforce) showTriforce(event.triforce);
       break;
 
     case 'start':
@@ -889,3 +901,51 @@ window.naviChat?.onListen((on) => {
 
 ask.hidden = true;
 window.naviChat?.ready();
+
+// ---------------------------------------------------------------------------------------------
+// The triforce: her three settings pages, lit by her three feelings (shared/triforce.ts)
+// ---------------------------------------------------------------------------------------------
+
+
+function showTriforce(levels: TriforceLevels): void {
+  for (const el of pieces) {
+    const light = pieceLight(levels[pieceOf(el)]);
+    el.style.setProperty('--lit', String(light.opacity));
+    el.style.setProperty('--sat', String(light.saturation));
+  }
+  const shade = pillShade(levels.love);
+  ask.style.setProperty('--pill-glass', shade.glass);
+  ask.style.setProperty('--pill-halo', shade.halo);
+  ask.style.setProperty('--pill-ink', shade.ink);
+  ask.style.setProperty('--pill-faint', shade.faint);
+}
+
+function pressPiece(el: SVGPolygonElement): void {
+  const r = ask.getBoundingClientRect();
+  const page = PIECE_PAGE[pieceOf(el)];
+  // Set before the panel takes focus, so the blur that follows does not put the pill away.
+  panelOpen = page;
+  window.naviChat?.openPanel?.(page, { x: r.left, y: r.top, width: r.width, height: r.height }, document.body.classList.contains('above') ? 'above' : 'below');
+}
+
+for (const el of pieces) {
+  // Pressing a piece must not take the caret out of the pill or submit the form.
+  el.addEventListener('mousedown', (e) => e.preventDefault());
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pressPiece(el);
+  });
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    pressPiece(el);
+  });
+}
+
+window.naviChat?.onNeeds?.((needs) => {
+  for (const el of pieces) el.classList.toggle('needs', needs[pieceOf(el)]);
+});
+window.naviChat?.onPanel?.((page) => {
+  panelOpen = page;
+  for (const el of pieces) el.classList.toggle('open', PIECE_PAGE[pieceOf(el)] === page);
+});

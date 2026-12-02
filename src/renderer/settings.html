@@ -114,6 +114,51 @@
     flex: 1;
   }
 
+  /* ---------------------------------------------------------------- a triforce panel */
+
+  /*
+   * One page beside the chat pill, in the pill's own glass (main/settings-panel.ts). No sidebar,
+   * no title: the piece you pressed is the title. The window is transparent air around it.
+   */
+  body.panel {
+    background: transparent;
+  }
+  body.panel nav,
+  body.panel .page > h1 {
+    display: none;
+  }
+  body.panel main {
+    flex: none;
+    width: 100%;
+    height: fit-content;
+    max-height: 100vh;
+    box-sizing: border-box;
+    padding: 14px 16px 6px;
+    border-radius: 26px;
+    background: var(--glass-fill);
+    border: 0.5px solid var(--glass-edge);
+    box-shadow: var(--glass-shine);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  body.panel .group.glass {
+    background: rgba(255, 255, 255, 0.28);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    body.panel .group.glass {
+      background: rgba(255, 255, 255, 0.05);
+    }
+  }
+  body.panel .group {
+    margin-bottom: 10px;
+  }
+  body.panel #toast {
+    display: none;
+  }
+
   /* ---------------------------------------------------------------- pages */
 
   main {

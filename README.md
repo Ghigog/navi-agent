@@ -77,8 +77,14 @@ where she starts following you, and leaves behind a letter about what she is and
 work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the sounds are made
 live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Promising to look after her closes the window.
 
-Until her mind is connected (`mindReady` in `src/shared/onboarding.ts`), the summon key and a
-click on her open Settings at Navi instead of the chat. Choosing to run her on this computer
+The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
+power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each
+as a panel of the pill's own glass beside it (`src/main/settings-panel.ts`, the Settings page
+loaded with `?panel=1`). Each piece is as bright as that feeling is high, the pill is as light
+as her love (black to white), and a piece glows when its page needs something: courage until
+her mind is connected (`mindReady` in `src/shared/onboarding.ts`) or while voice is on without
+her voice, wisdom when voice is on without the microphone or the screen was refused, power when
+she has been stopped or the calendar lost access. Choosing to run her on this computer
 offers to fetch what is missing, Ollama and her model, on one press (`src/main/mind-setup.ts`;
 macOS installs the app into Applications, elsewhere the Ollama site opens). Once connected, the
 key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
@@ -91,8 +97,8 @@ own press into `userData/voice`, and found there before `bin/`. **Interact**: th
 Voice switch (speaking and hearing together; turning it on asks for the microphone) and "See
 the screen" (`seeScreen`; off withholds her screen tools, on asks for Screen Recording).
 **Actions**: her connections in one list, like Claude desktop's, with one "Add a connection"
-menu for the calendar, apps on this computer and custom MCP connectors. **Diagnostics**: what
-went wrong, her memory, the chat log (every kept conversation, whole, from the `sessions:get`
+menu for the calendar, apps on this computer and custom MCP connectors. **Diagnostics** (in the
+Settings window, ⌘, from the chat): what went wrong, her memory, the chat log (every kept conversation, whole, from the `sessions:get`
 query) and the last prompt.
 
 The local default is `gemma4:e2b` (NAV-153), which sees, calls tools and is the fastest model

@@ -24,6 +24,8 @@ import { asSpeechGlass } from '../shared/geometry.js';
 import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
+import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
+import { needsFrom } from '../shared/triforce.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
@@ -93,6 +95,8 @@ let win: BrowserWindow | null = null;
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
+/** One Settings page beside the chat pill, opened from the triforce. */
+let panel: SettingsPanel | null = null;
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let cursor: CursorSource | null = null;
@@ -254,6 +258,18 @@ app.whenReady().then(() => {
     onVisibility: (open) => {
       follow?.setPaused('chat', open);
       if (open) sendWake('chat');
+      // Each time the pill comes up, the pieces whose pages need something glow.
+      if (open) void sendNeeds();
+      else panel?.close();
+    },
+  });
+  panel = createSettingsPanel({
+    onChange: (page) => {
+      chat?.send('chat:panel', page);
+      if (page === null) {
+        chat?.refocus();
+        void sendNeeds();
+      }
     },
   });
   // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
@@ -348,7 +364,12 @@ app.whenReady().then(() => {
   surfaceEvents = createSurfaceEvents({
     chat: { send: (channel, payload) => chat?.send(channel, payload) },
     fairy: { send: (channel, payload) => win?.webContents.send(channel, payload) },
-    settings: { send: (channel, payload) => settings?.send(channel, payload) },
+    settings: {
+      send: (channel, payload) => {
+        settings?.send(channel, payload);
+        panel?.send(channel, payload);
+      },
+    },
     bubble: (text) => {
       // A remark still showing when a reminder pre-empts it never got an answer either.
       activeRemarkId = null;
@@ -380,7 +401,6 @@ app.whenReady().then(() => {
     });
     return mindKnown;
   };
-  const openMind = (): void => settings?.show('navi');
 
   /** Ollama and her model, fetched on the person's yes in Settings (`main/mind-setup.ts`). */
   const mindSetup = createMindSetup({
@@ -391,6 +411,8 @@ app.whenReady().then(() => {
       // Checked afresh next time: a finished download is her voice or her mind, and only one connects her.
       if (p.step === 'done') mindKnown = false;
       settings?.send('mind:progress', p);
+      panel?.send('mind:progress', p);
+      if (p.step === 'done') void sendNeeds();
     },
   });
   ipcMain.handle('mind:status', async () => {
@@ -409,6 +431,30 @@ app.whenReady().then(() => {
       hotkey: s.hotkey,
     };
   });
+  /**
+   * Which triforce pieces glow (shared/triforce.ts): her mind or voice missing, a sense switched
+   * on that macOS has not allowed, or her actions stopped or a connection lost. Hoisted, and
+   * quiet if it runs before everything it reads exists.
+   */
+  async function sendNeeds(): Promise<void> {
+    try {
+      const s = load();
+      const p = permissions();
+      const facts = await mindSetup.facts();
+      chat?.send('chat:needs', needsFrom({
+        mindReady: await mindConnected(),
+        voiceOn: s.voiceOutput || s.voiceInput,
+        voiceMissing: facts.voiceMissing === true,
+        microphone: p.microphone,
+        seeScreen: s.seeScreen,
+        screen: p.screen,
+        halted: gate?.halted() ?? false,
+        calendarLost: calendarConnection.status().state === 'reconnect-required',
+      }));
+    } catch {
+      // Too early in startup: the next time the pill opens asks again.
+    }
+  }
   ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
   /**
@@ -425,7 +471,6 @@ app.whenReady().then(() => {
     globalShortcut.unregisterAll();
     const ok = globalShortcut.register(accelerator, () => {
       void (async () => {
-        if (!(await mindConnected())) return openMind();
         win?.webContents.send('summoned');
         if (win) chat?.summon(win);
       })();
@@ -551,6 +596,7 @@ app.whenReady().then(() => {
   ipcMain.handle('policy:resume', () => {
     gate?.resume();
     save({ halted: false });
+    void sendNeeds();
     win?.webContents.send('acting', false);
     return false;
   });
@@ -585,7 +631,6 @@ app.whenReady().then(() => {
   ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
   ipcMain.on('chat:open', () => {
     void (async () => {
-      if (!(await mindConnected())) return openMind();
       if (win) chat?.show(win);
     })();
   });
@@ -693,7 +738,22 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('settings:open', () => settings?.show());
-  ipcMain.on('settings:close', () => settings?.hide());
+  ipcMain.on('settings:close', (e) => (panel?.owns(e.sender) ? panel.close() : settings?.hide()));
+  // A triforce piece: its page beside the pill. The pill's box arrives in the chat window's own
+  // coordinates and is placed on screen here.
+  ipcMain.on('panel:open', (_e, msg: unknown) => {
+    const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown };
+    const pages = ['navi', 'interact', 'actions'];
+    const at = chat?.bounds();
+    const p = m?.pill;
+    if (!at || typeof m?.page !== 'string' || !pages.includes(m.page) || !p) return;
+    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    const pill = { x: Math.round(at.x + n(p.x)), y: Math.round(at.y + n(p.y)), width: Math.round(n(p.width)), height: Math.round(n(p.height)) };
+    panel?.toggle(m.page, pill, m.side === 'above' ? 'above' : 'below');
+  });
+  ipcMain.on('panel:size', (e, height: unknown) => {
+    if (panel?.owns(e.sender) && typeof height === 'number') panel.fit(height);
+  });
 
   // Where her brain lives (NAV-165): the speed check, and the facts the statement is built from.
   ipcMain.handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
@@ -736,6 +796,7 @@ app.whenReady().then(() => {
     sendPresenceSettings(next);
     sendModelSettings(next);
     void sendAbilityState();
+    void sendNeeds();
     // "See the screen" adds or withholds her screen tools; core is told at once, not next connect.
     link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
