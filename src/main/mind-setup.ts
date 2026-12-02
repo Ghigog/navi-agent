@@ -14,7 +14,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path';
-import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, setupPlan, VOICE_FILES, type SetupFacts, type SetupProgress, type SetupStep } from '../shared/mind-setup.js';
+import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, VOICE_FILES, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { voiceFile, voiceHome } from './exec.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
@@ -26,16 +26,15 @@ export interface MindSetupDeps {
   model(): string;
   /** Her mind runs on this computer, so Ollama and her model are needed here. */
   local(): boolean;
-  /** Voice is on, so her voice and hearing files are needed. */
-  voiceWanted(): boolean;
   progress(p: SetupProgress): void;
 }
 
 export interface MindSetup {
   facts(): Promise<SetupFacts>;
-  /** Does whatever the plan needs. Resolves true when her mind is here. Never rejects. */
-  run(): Promise<boolean>;
-  running(): boolean;
+  /** Does whatever one part of the plan needs. Resolves true when that part is here. Never rejects. */
+  run(scope: SetupScope): Promise<boolean>;
+  /** The part being fetched right now, if any. */
+  running(): SetupScope | null;
 }
 
 const sh = (cmd: string, args: string[]): Promise<void> =>
@@ -44,7 +43,7 @@ const sh = (cmd: string, args: string[]): Promise<void> =>
 const installedApp = (): string | null => APP_DIRS.map((d) => join(d, 'Ollama.app')).find((p) => existsSync(p)) ?? null;
 
 export function createMindSetup(deps: MindSetupDeps): MindSetup {
-  let busy = false;
+  let busy: SetupScope | null = null;
 
   const facts = async (): Promise<SetupFacts> => {
     const local = deps.local();
@@ -55,7 +54,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
       reachable,
       hasModel: reachable && hasOllamaModel(await ollamaModels(deps.baseUrl()), deps.model()),
       local,
-      voiceMissing: deps.voiceWanted() && VOICE_FILES.some((f) => voiceFile(f.file) === null),
+      voiceMissing: VOICE_FILES.some((f) => voiceFile(f.file) === null),
     };
   };
 
@@ -160,12 +159,12 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
   return {
     facts,
     running: () => busy,
-    async run() {
+    async run(scope) {
       if (busy) return false;
-      busy = true;
+      busy = scope;
       try {
         const f = await facts();
-        const plan: SetupStep[] = setupPlan(f);
+        const plan: SetupStep[] = scopePlan(setupPlan(f), scope);
         if (plan.includes('app') && f.platform !== 'darwin') {
           void shell.openExternal(OLLAMA_DOWNLOAD_PAGE);
           say('failed', null, 'The Ollama site is open. Install it, then come back.');
@@ -181,7 +180,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
         say('failed', null, `${err instanceof Error ? err.message : String(err)}.`.replace(/\.\.$/, '.'));
         return false;
       } finally {
-        busy = false;
+        busy = null;
       }
     },
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasOllamaModel, mindReady } from '../src/shared/onboarding.js';
-import { pullProgress, setupAction, setupOffer, setupPlan } from '../src/shared/mind-setup.js';
+import { pullProgress, scopePlan, setupAction, setupOffer, setupPlan } from '../src/shared/mind-setup.js';
 
 const facts = (over: Partial<Parameters<typeof setupPlan>[0]> = {}) => ({
   platform: 'darwin', appInstalled: false, reachable: false, hasModel: false, ...over,
@@ -53,25 +53,25 @@ describe('getting her mind onto this computer', () => {
   });
 });
 
-describe('her voice, fetched with her mind', () => {
+describe('her voice, fetched on its own', () => {
   const ready = { platform: 'darwin', appInstalled: true, reachable: true, hasModel: true };
 
-  it('adds the voice step only when voice is on and its files are missing', () => {
+  it('adds the voice step whenever its files are missing, mind or not', () => {
     expect(setupPlan({ ...ready, voiceMissing: true })).toEqual(['voice']);
     expect(setupPlan({ ...ready, voiceMissing: false })).toEqual([]);
-  });
-
-  it('asks only for her voice when her mind is elsewhere', () => {
     const elsewhere = { platform: 'darwin', appInstalled: false, reachable: false, hasModel: false, local: false };
     expect(setupPlan(elsewhere)).toEqual([]);
     expect(setupPlan({ ...elsewhere, voiceMissing: true })).toEqual(['voice']);
   });
 
-  it('names the voice in the offer and the button', () => {
-    expect(setupOffer(['voice'], 'gemma3:4b', 'darwin')).toMatch(/voice and hearing/);
+  it('splits one plan into her mind and her voice', () => {
+    const plan = setupPlan({ ...ready, hasModel: false, voiceMissing: true });
+    expect(scopePlan(plan, 'mind')).toEqual(['model']);
+    expect(scopePlan(plan, 'voice')).toEqual(['voice']);
+  });
+
+  it('never names the voice in the mind offer', () => {
+    expect(setupOffer(['model'], 'gemma4:e2b', 'darwin')).not.toMatch(/voice/);
     expect(setupAction(['voice'], 'darwin')).toBe('Download her voice');
-    expect(setupOffer(['model', 'voice'], 'gemma3:4b', 'darwin')).toContain('gemma3:4b, and her voice');
-    expect(setupAction(['model', 'voice'], 'darwin')).toBe('Download her model and voice');
-    expect(setupAction(['app', 'start', 'model', 'voice'], 'darwin')).toBe('Download Ollama, her model and voice');
   });
 });

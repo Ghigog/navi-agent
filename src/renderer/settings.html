@@ -435,6 +435,48 @@
     white-space: nowrap;
   }
 
+  /* The chat log: one fold per kept conversation, the whole of it inside. */
+  #chat-log details {
+    padding: 9px 0;
+  }
+  #chat-log details + details {
+    border-top: 1px solid var(--hairline);
+  }
+  #chat-log summary {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    cursor: default;
+    list-style: none;
+  }
+  #chat-log summary .text {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #chat-log summary .when {
+    color: var(--ink-3);
+    font-size: var(--t-xs);
+    white-space: nowrap;
+  }
+  #chat-log .lines {
+    margin: 8px 0 0;
+    max-height: 320px;
+    overflow-y: auto;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  #chat-log .lines p {
+    margin: 0 0 6px;
+    font-size: var(--t-s);
+  }
+  #chat-log .lines b {
+    font-weight: 600;
+  }
+
   /* Saved, and anything a save could not do, in one small glass toast. */
   #toast {
     position: fixed;
@@ -508,7 +550,6 @@
   <button data-go="navi" aria-selected="true"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z"/></svg>Navi</button>
   <button data-go="interact" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg>Interact</button>
   <button data-go="actions" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5v3M10 1.5v3M4 4.5h8v3a4 4 0 0 1-8 0zM8 11.5v3"/></svg>Actions</button>
-  <button data-go="memory" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2h9v12.5L8 11.5l-4.5 3z"/></svg>Memory</button>
   <div class="spacer"></div>
   <button data-go="diagnostics" aria-selected="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.5h3l2-5 3 9 2-4h3"/></svg>Diagnostics<span class="badge" id="diagnostics-badge" hidden></span></button>
 </nav>
@@ -551,6 +592,10 @@
             <label for="ollamaModel">Ollama model</label>
             <input type="text" id="ollamaModel" data-setting="ollamaModel" spellcheck="false" />
             <p class="note" id="ollama-model-suggestion" hidden></p>
+          </div>
+          <div class="field" data-mode-only="local">
+            <label for="ollamaBaseUrl">Ollama server</label>
+            <input type="text" id="ollamaBaseUrl" data-setting="ollamaBaseUrl" spellcheck="false" />
           </div>
           <div class="field" data-mode-only="cloud">
             <label for="apiKey">API key</label>
@@ -602,6 +647,18 @@
           <div class="mind-bar" id="mind-bar" hidden><span id="mind-fill"></span></div>
           <p class="note" id="mind-note"></p>
           <div><button class="btn small primary" id="mind-go" type="button"></button></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="voice-section">
+      <div class="group-title">Her voice</div>
+      <div class="group glass">
+        <div class="field stacked">
+          <p class="note" id="voice-offer" style="margin: 0"></p>
+          <div class="mind-bar" id="voice-bar" hidden><span id="voice-fill"></span></div>
+          <p class="note" id="voice-progress"></p>
+          <div><button class="btn small primary" id="voice-go" type="button">Download her voice</button></div>
         </div>
       </div>
     </section>
@@ -690,9 +747,20 @@
     </div>
   </div>
 
-  <!-- ======================================================================== Memory -->
-  <div class="page" data-page="memory" id="panel-memory" hidden>
-    <h1>Memory</h1>
+  <!-- ======================================================================== Diagnostics -->
+  <div class="page" data-page="diagnostics" id="diagnostics" hidden>
+    <h1>Diagnostics</h1>
+
+    <div class="group glass">
+      <div class="actions">
+        <button class="btn small primary" id="wake-her" type="button">Wake her</button>
+        <button class="btn small" id="copy-diagnostics" type="button">Copy details</button>
+        <button class="btn small" id="refresh-diagnostics" type="button">Refresh</button>
+      </div>
+      <div id="diagnostics-list" style="padding-bottom: 10px"></div>
+    </div>
+
+    <div class="group-title">Memory</div>
     <div class="group glass">
       <div class="field stacked">
         <label for="memory-add">Tell her something</label>
@@ -707,42 +775,12 @@
       </div>
     </div>
     <div id="memory-body"></div>
-  </div>
 
-  <!-- ======================================================================== Diagnostics -->
-  <div class="page" data-page="diagnostics" id="diagnostics" hidden>
-    <h1>Diagnostics</h1>
-    <p class="lede">When she can’t think she just looks asleep. What went wrong, and what to do, is here.</p>
+    <div class="group-title">Chat log</div>
+    <div class="group glass" id="chat-log"></div>
 
     <div class="group glass">
-      <div class="actions">
-        <button class="btn small primary" id="wake-her" type="button">Wake her</button>
-        <button class="btn small" id="copy-diagnostics" type="button">Copy details</button>
-        <button class="btn small" id="refresh-diagnostics" type="button">Refresh</button>
-      </div>
-      <div id="diagnostics-list" style="padding-bottom: 10px"></div>
-    </div>
-
-    <div class="group-title">Under the hood</div>
-    <div class="group glass">
-      <div class="field" data-mode-only="local">
-        <label for="ollamaBaseUrl">Ollama server</label>
-        <input type="text" id="ollamaBaseUrl" data-setting="ollamaBaseUrl" spellcheck="false" />
-      </div>
-      <div class="field">
-        <label for="sentimentModel">Mood-reading model</label>
-        <input type="text" id="sentimentModel" data-setting="sentimentModel" spellcheck="false" placeholder="Same as her model" />
-      </div>
-      <div class="field">
-        <label for="idleFps">Frame rate, idle</label>
-        <div><input type="number" id="idleFps" data-setting="idleFps" min="1" max="120" step="1" /></div>
-        <p class="note">Higher costs battery while nothing is happening.</p>
-      </div>
-      <div class="field">
-        <label for="activeFps">Frame rate, busy</label>
-        <div><input type="number" id="activeFps" data-setting="activeFps" min="1" max="120" step="1" /></div>
-      </div>
-      <details class="more" id="panel-prompt">
+      <details class="more" id="panel-prompt" style="border-top: 0">
         <summary>The exact prompt she was last sent</summary>
         <div id="prompt-meta">
           <span id="prompt-when">No prompt yet.</span>

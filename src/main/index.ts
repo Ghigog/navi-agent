@@ -38,7 +38,7 @@ import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createMindSetup } from './mind-setup.js';
-import { setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
+import { scopePlan, setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
 import { createCalendarConnection } from './calendar-connection.js';
@@ -387,27 +387,29 @@ app.whenReady().then(() => {
     baseUrl: () => load().ollamaBaseUrl,
     model: () => String(load().ollamaModel),
     local: () => brainHome(load().coreUrl) === 'here' && load().provider === 'ollama',
-    voiceWanted: () => load().voiceOutput || load().voiceInput,
     progress: (p) => {
-      if (p.step === 'done') mindKnown = true;
+      // Checked afresh next time: a finished download is her voice or her mind, and only one connects her.
+      if (p.step === 'done') mindKnown = false;
       settings?.send('mind:progress', p);
     },
   });
   ipcMain.handle('mind:status', async () => {
     const s = load();
     const facts = await mindSetup.facts();
-    const plan = setupPlan(facts);
+    const all = setupPlan(facts);
+    const plan = scopePlan(all, 'mind');
     const model = String(s.ollamaModel);
     return {
       here: facts.local === true,
       plan,
       offer: setupOffer(plan, model, facts.platform),
       action: setupAction(plan, facts.platform),
+      voiceMissing: all.includes('voice'),
       running: mindSetup.running(),
       hotkey: s.hotkey,
     };
   });
-  ipcMain.handle('mind:setup', () => mindSetup.run());
+  ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
   /**
    * Shift+Cmd+N by default. The Swift daemon's old default, Shift+Ctrl+Alt+Space, collides
@@ -877,7 +879,7 @@ app.whenReady().then(() => {
    * viewer (NAV-93), notes (NAV-100, no reset — they are the user's own words, removed one at a
    * time), the emotion line and the last prompt (NAV-35). Each handler just forwards to core.
    */
-  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last']) {
+  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last', 'sessions:get']) {
     ipcMain.handle(name, () => askCore(name));
   }
   for (const name of ['memory:forget', 'memory:remember', 'notes:delete']) {

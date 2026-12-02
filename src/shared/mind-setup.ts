@@ -37,7 +37,7 @@ export interface SetupFacts {
   hasModel: boolean;
   /** Whether her mind runs here at all. When it does not, only her voice can be missing. */
   local?: boolean;
-  /** Voice is on and her voice or hearing files are not on this computer yet. */
+  /** Her voice or hearing files are not on this computer yet. */
   voiceMissing?: boolean;
 }
 
@@ -55,40 +55,40 @@ export function setupPlan(f: SetupFacts): SetupStep[] {
   return steps;
 }
 
-/** The offer, in one sentence, naming only what will actually be fetched. */
+/** The offer, in one sentence, naming only what will actually be fetched. Her voice is offered on its own. */
 export function setupOffer(plan: readonly SetupStep[], model: string, platform: string): string {
   if (plan.length === 0) return '';
-  const voice = plan.includes('voice');
-  const brain = plan.filter((step) => step !== 'voice');
-  if (brain.length === 0) return 'She needs her voice and hearing to talk out loud. About 200 MB. Get them now?';
-  const what = voice ? `her model, ${model}, and her voice` : `her model, ${model}`;
-  if (brain.includes('app') && platform !== 'darwin') {
-    return `To think on this computer she needs Ollama and ${what}. Install Ollama from its site, then come back here.`;
+  if (plan.includes('app') && platform !== 'darwin') {
+    return `To think on this computer she needs Ollama and her model, ${model}. Install Ollama from its site, then come back here.`;
   }
-  if (brain.includes('app')) {
-    return `To think on this computer she needs Ollama and ${what}. It’s a large download. Get ${voice ? 'them all' : 'both'} now?`;
+  if (plan.includes('app')) return `To think on this computer she needs Ollama and her model, ${model}. It’s a large download. Get both now?`;
+  if (plan.includes('model')) {
+    return plan.includes('start')
+      ? `Ollama is installed but not running, and she still needs her model, ${model}. Start it and download the model?`
+      : `Ollama is running. She still needs her model, ${model}. It’s a large download. Get it now?`;
   }
-  if (brain.includes('model')) {
-    return brain.includes('start')
-      ? `Ollama is installed but not running, and she still needs ${what}. Start it and download?`
-      : `Ollama is running. She still needs ${what}. It’s a large download. Get ${voice ? 'them' : 'it'} now?`;
-  }
-  return voice ? 'Ollama is installed but not running, and she still needs her voice. Start it and download?' : 'Ollama is installed but not running. Start it?';
+  if (plan.includes('start')) return 'Ollama is installed but not running. Start it?';
+  return VOICE_OFFER;
 }
 
 /** The button for the offer. */
 export function setupAction(plan: readonly SetupStep[], platform: string): string {
-  const voice = plan.includes('voice');
-  if (plan.includes('app')) {
-    if (platform !== 'darwin') return 'Open the Ollama site';
-    return voice ? 'Download Ollama, her model and voice' : 'Download Ollama and her model';
-  }
-  if (plan.includes('model')) {
-    if (plan.includes('start')) return 'Start Ollama and download';
-    return voice ? 'Download her model and voice' : 'Download her model';
-  }
-  if (plan.includes('start')) return voice ? 'Start Ollama and download' : 'Start Ollama';
+  if (plan.includes('app')) return platform === 'darwin' ? 'Download Ollama and her model' : 'Open the Ollama site';
+  if (plan.includes('model')) return plan.includes('start') ? 'Start Ollama and download' : 'Download her model';
+  if (plan.includes('start')) return 'Start Ollama';
   return 'Download her voice';
+}
+
+/** Her voice and hearing, offered in their own section. */
+export const VOICE_OFFER = 'She needs her voice to speak, and her hearing to listen. About 200 MB, kept on this computer.';
+export const VOICE_READY = 'Her voice and hearing are on this computer.';
+
+/** Which part a press fetches: her mind (Ollama and the model) or her voice. */
+export type SetupScope = 'mind' | 'voice';
+
+/** The steps of a plan that belong to one scope. */
+export function scopePlan(plan: readonly SetupStep[], scope: SetupScope): SetupStep[] {
+  return plan.filter((step) => (scope === 'voice') === (step === 'voice'));
 }
 
 export interface SetupProgress {

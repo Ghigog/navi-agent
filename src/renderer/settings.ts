@@ -15,7 +15,7 @@
  * a save from here cannot erase one it could not see.
  */
 
-import type { SetupProgress, SetupStep } from '../shared/mind-setup.js';
+import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { entries, factTokens, FACT_BUDGET, MAX_EPISODES, type MemoryView } from '../shared/memory.js';
@@ -62,7 +62,8 @@ declare global {
       request?(kind: 'screen' | 'microphone'): Promise<string>;
       onPage?(cb: (page: string) => void): void;
       mindStatus?(): Promise<MindStatus>;
-      mindSetup?(): Promise<boolean>;
+      mindSetup?(scope: SetupScope): Promise<boolean>;
+      sessions(): Promise<Array<{ id: string; at: number; lines: string[] }>>;
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
     };
@@ -101,7 +102,7 @@ for (const p of PROVIDERS) {
 }
 
 /** The sidebar's pages. Short ones, so nothing is found by scrolling past six other things. */
-type PageName = 'navi' | 'interact' | 'actions' | 'memory' | 'diagnostics';
+type PageName = 'navi' | 'interact' | 'actions' | 'diagnostics';
 const pages = [...document.querySelectorAll<HTMLElement>('[data-page]')];
 const navButtons = [...document.querySelectorAll<HTMLButtonElement>('nav [data-go]')];
 
@@ -109,8 +110,11 @@ function showPage(name: PageName): void {
   for (const page of pages) page.hidden = page.dataset['page'] !== name;
   for (const button of navButtons) button.setAttribute('aria-selected', String(button.dataset['go'] === name));
   document.querySelector('main')?.scrollTo({ top: 0 });
-  if (name === 'memory') void loadMemory();
-  if (name === 'diagnostics') void loadDiagnostics();
+  if (name === 'diagnostics') {
+    void loadDiagnostics();
+    void loadMemory();
+    void loadChatLog();
+  }
   if (name === 'actions') void loadActions();
 }
 for (const button of navButtons) button.addEventListener('click', () => showPage(button.dataset['go'] as PageName));
@@ -414,7 +418,7 @@ function renderMemory(memory: MemoryView | undefined): boolean {
     .map((e) => ({ id: e.id, text: `${e.kind === 'like' ? 'liked' : 'disliked'}: ${e.text}` }));
   const sessions = memory.sessions ?? [];
 
-  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0 && sessions.length === 0) {
+  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0) {
     memoryBudget.textContent = '';
     // Not the empty state yet: notes are a different store, and having none of one is not
     // having none of the other.
@@ -428,8 +432,6 @@ function renderMemory(memory: MemoryView | undefined): boolean {
     const episodes = [...memory.episodes].sort((a, b) => b.at - a.at);
     memoryBody.append(memoryGroup('Session summaries', episodes));
   }
-  // Whole conversations, which she searches when she recalls something. Newest first.
-  if (sessions.length > 0) memoryBody.append(memoryGroup('Conversations', sessions));
 
   // Stated because the whole store exists to stay small, and a number is the only honest way to
   // say whether it has.
@@ -476,6 +478,64 @@ async function loadMemory(): Promise<void> {
     empty.className = 'empty';
     empty.textContent = 'She does not know anything about you yet. Tell her something, or ask her to remember.';
     memoryBody.append(empty);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The chat log: every kept conversation, whole, one fold each
+// ---------------------------------------------------------------------------
+
+const chatLog = $('chat-log');
+
+/** "User: hi" as a speaker in bold and what they said. */
+function logLine(line: string): HTMLElement {
+  const p = document.createElement('p');
+  const m = /^(User|Navi|Assistant|Tool):\s?(.*)$/.exec(line);
+  if (m) {
+    const who = document.createElement('b');
+    who.textContent = `${m[1] === 'User' ? 'You' : m[1] === 'Assistant' ? 'Navi' : m[1]}: `;
+    p.append(who, m[2] ?? '');
+  } else p.textContent = line;
+  return p;
+}
+
+async function loadChatLog(): Promise<void> {
+  const sessions = (await window.naviSettings?.sessions().catch(() => null)) ?? [];
+  chatLog.replaceChildren();
+  if (sessions.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'note';
+    empty.style.padding = '12px 0';
+    empty.textContent = 'No conversations kept yet. Each one appears here once it ends.';
+    chatLog.append(empty);
+    return;
+  }
+  for (const s of sessions) {
+    const fold = document.createElement('details');
+    const summary = document.createElement('summary');
+    const text = document.createElement('span');
+    text.className = 'text';
+    const first = s.lines.find((l) => l.startsWith('User: ')) ?? s.lines[0] ?? '';
+    text.textContent = first.replace(/^User:\s?/, '');
+    const when = document.createElement('span');
+    when.className = 'when';
+    when.textContent = new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const forget = document.createElement('button');
+    forget.type = 'button';
+    forget.className = 'btn small';
+    forget.textContent = 'Forget';
+    forget.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await window.naviSettings?.memoryForget(s.id);
+      void loadChatLog();
+      flashSaved();
+    });
+    summary.append(text, when, forget);
+    const lines = document.createElement('div');
+    lines.className = 'lines';
+    lines.append(...s.lines.map(logLine));
+    fold.append(summary, lines);
+    chatLog.append(fold);
   }
 }
 
@@ -926,64 +986,81 @@ interface MindStatus {
   plan: SetupStep[];
   offer: string;
   action: string;
-  running: boolean;
+  voiceMissing: boolean;
+  running: SetupScope | null;
   hotkey: string;
 }
 
-const mindSection = $('mind-section');
-const mindOffer = $('mind-offer');
-const mindBar = $('mind-bar');
-const mindFill = $('mind-fill');
-const mindNote = $('mind-note');
-const mindGo = $<HTMLButtonElement>('mind-go');
-let mindBusy = false;
+/** One download section on the Navi page: her mind, or her voice. Each has its own bar and button. */
+function setupPart(scope: SetupScope, prefix: string) {
+  const part = {
+    scope,
+    section: $(`${prefix}-section`),
+    offer: $(`${prefix}-offer`),
+    bar: $(`${prefix}-bar`),
+    fill: $(`${prefix}-fill`),
+    note: $(prefix === 'mind' ? 'mind-note' : 'voice-progress'),
+    go: $<HTMLButtonElement>(`${prefix}-go`),
+  };
+  part.go.addEventListener('click', () => {
+    active = scope;
+    part.go.disabled = true;
+    part.bar.hidden = false;
+    part.note.textContent = '';
+    void window.naviSettings?.mindSetup?.(scope).finally(() => {
+      active = null;
+      part.go.disabled = false;
+      void renderMind();
+    });
+  });
+  return part;
+}
+
+/** The part a press started, so progress lands under the button that was pressed. */
+let active: SetupScope | null = null;
+const mindPart = setupPart('mind', 'mind');
+const voicePart = setupPart('voice', 'voice');
 
 async function renderMind(): Promise<void> {
   const status = await window.naviSettings?.mindStatus?.().catch(() => null);
-  if (!status || mindBusy) return;
+  if (!status || active) return;
   // Voice switched on with her voice not here yet: Interact says where it comes from.
-  const voiceMissing = status.plan.includes('voice');
   voiceNote.replaceChildren();
-  if (voiceMissing && voiceOn.checked) {
+  if (status.voiceMissing && voiceOn.checked) {
     const go = document.createElement('button');
     go.type = 'button';
     go.className = 'btn small';
     go.textContent = 'Get her voice';
     go.addEventListener('click', () => showPage('navi'));
-    voiceNote.append('Her voice downloads with her mind. ', go);
+    voiceNote.append('Her voice isn’t on this computer yet. ', go);
   }
+
   const missing = status.plan.length > 0;
-  mindSection.hidden = !missing;
-  if (!missing) return;
-  mindOffer.textContent = status.offer;
-  mindGo.textContent = status.action;
-  mindGo.hidden = false;
-  mindGo.disabled = status.running;
-  mindBar.hidden = !status.running;
+  mindPart.section.hidden = !missing;
+  if (missing) {
+    mindPart.offer.textContent = status.offer;
+    mindPart.go.textContent = status.action;
+    mindPart.go.disabled = status.running !== null;
+    mindPart.bar.hidden = status.running !== 'mind';
+  }
+
+  voicePart.offer.textContent = status.voiceMissing ? VOICE_OFFER : VOICE_READY;
+  voicePart.go.hidden = !status.voiceMissing;
+  voicePart.go.disabled = status.running !== null;
+  voicePart.bar.hidden = status.running !== 'voice';
 }
 
-mindGo.addEventListener('click', () => {
-  mindBusy = true;
-  mindGo.disabled = true;
-  mindBar.hidden = false;
-  mindNote.textContent = '';
-  void window.naviSettings?.mindSetup?.().finally(() => {
-    mindBusy = false;
-    mindGo.disabled = false;
-  });
-});
-
 window.naviSettings?.onMindProgress?.((p) => {
-  mindBar.hidden = p.step === 'failed' || p.step === 'done';
-  mindBar.classList.toggle('unknown', p.fraction === null);
-  mindFill.style.width = p.fraction === null ? '' : `${Math.round(p.fraction * 100)}%`;
+  const part = (active ?? (p.step === 'voice' ? 'voice' : 'mind')) === 'voice' ? voicePart : mindPart;
+  part.bar.hidden = p.step === 'failed' || p.step === 'done';
+  part.bar.classList.toggle('unknown', p.fraction === null);
+  part.fill.style.width = p.fraction === null ? '' : `${Math.round(p.fraction * 100)}%`;
   if (p.step === 'done') {
-    mindNote.textContent = '';
-    mindSection.hidden = true;
+    part.note.textContent = '';
     return;
   }
-  mindNote.textContent = p.message;
-  if (p.step === 'failed') mindGo.textContent = 'Try again';
+  part.note.textContent = p.message;
+  if (p.step === 'failed') part.go.textContent = 'Try again';
 });
 
 void renderMind();
