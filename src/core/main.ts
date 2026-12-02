@@ -17,6 +17,7 @@ import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
 import { applyWrite, prefer, recall, recordEpisode } from '../shared/memory.js';
 import { snapshotBody } from '../prompt/memory.js';
+import { lookUp } from '../shared/lookup.js';
 import { resolvePort } from './bind.js';
 import { BUILD_STAMP } from './build-stamp.js';
 import { dataDir } from './paths.js';
@@ -186,6 +187,8 @@ async function main(): Promise<void> {
       abilities: abilityState,
       goals,
     }),
+    // What she has on a message, searched for her when Wisdom is Low (emotions.md §7).
+    lookUp: (message) => lookUp({ memory: memoryStore.load(), sessions: sessionStore.list(), notes: notesStore.load() }, message),
     memory: {
       snapshot: () => snapshotBody(memoryStore.load()),
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },

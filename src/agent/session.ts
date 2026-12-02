@@ -67,6 +67,8 @@ export interface TurnOptions {
   lastTurn?: readonly SkillUse[];
   /** The goal in hand as one line (NAV-166), for the per-turn block. */
   goal?: string;
+  /** This turn's behaviour line (emotions.md §7), chosen by the caller, for the per-turn block. */
+  behaviour?: string;
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -142,6 +144,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.settings.systemPrompt ? { userInstructions: opts.settings.systemPrompt } : {}),
     ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
     ...(opts.goal ? { goal: opts.goal } : {}),
+    ...(opts.behaviour ? { behaviour: opts.behaviour } : {}),
     now: opts.now ?? new Date(),
   };
 
@@ -201,8 +204,8 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
 
   const prompt = userText(opts.messages[lastUserIndex(opts.messages)]);
 
-  // Clarity and manner come from the read before the reply, which the caller has and this does
-  // not. `needsKnowledge` and `needsSkill` are left unset until the read can answer them.
+  // Manner, what the turn needed, and whether she had to ask come from the read before the reply,
+  // which the caller has and this does not (`readOutcome` in sentiment.ts).
   const outcome: TurnOutcome = {
     corrected: containsCorrection(prompt),
     lookupsFound,

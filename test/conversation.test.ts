@@ -69,6 +69,7 @@ function setup(
     settings?: Partial<Settings>;
     sentiment?: Sentiment;
     clarity?: 'clear' | 'vague';
+    type?: 'chat' | 'question' | 'request';
     fail?: boolean;
     hang?: boolean;
     state?: EmotionState;
@@ -88,7 +89,7 @@ function setup(
     registry: new ToolRegistry(),
     emotion: emotion.store,
     emit: (e) => events.push(e),
-    classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', clarity: opts.clarity ?? 'clear' }),
+    classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', clarity: opts.clarity ?? 'clear', type: opts.type ?? 'chat' }),
   });
 
   return { conversation, events, bodies, emotion };
@@ -190,7 +191,7 @@ describe('createConversation', () => {
       registry: new ToolRegistry(),
       emotion: fakeStore().store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
     await conversation.send('look', [{ mime: 'image/png', data: 'QUJD' }]);
 
@@ -292,7 +293,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     await conversation.send('you are wonderful');
 
     expect(emotion.scored).toHaveLength(1);
-    expect(emotion.scored[0]).toMatchObject({ clarity: 'clear', manner: 'kind' });
+    expect(emotion.scored[0]).toMatchObject({ asked: false, needsKnowledge: false, needsSkill: false, manner: 'kind' });
     // The tint reaches the UI before the reply as well as after it.
     const order = kinds(events);
     expect(order.indexOf('emotion')).toBeLessThan(order.indexOf('done'));
@@ -306,7 +307,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
     expect(blockOf(asked)).toContain('You are feeling a little afraid.');
-    // Being mean did not make her more afraid: the message was clear, so Courage rose by one.
+    // Being mean did not make her more afraid: she did not have to ask, so Courage rose by one.
     expect(emotion.current().courage).toBe(-3);
     expect(emotion.current().emotion).toBe('fear');
   });
@@ -315,7 +316,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     const { conversation, emotion } = setup({ sentiment: 'kind' });
     await conversation.send('thank you');
 
-    // Clear is Courage +1. Kind is Love +2 and nothing else.
+    // She went ahead: Courage +1. Kind is Love +2 and nothing else.
     expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: 3 });
   });
 
@@ -323,8 +324,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     const { conversation, emotion } = setup({ sentiment: 'mean', clarity: 'vague' });
     await conversation.send('you are useless');
 
-    // Vague is Courage -2. Mean is Love -5 and nothing else.
-    expect(emotion.current()).toMatchObject({ courage: -2, wisdom: 0, power: 0, loveScore: -7 });
+    // She went ahead: Courage +1, whatever the read's clarity. Mean is Love -5 and nothing else.
+    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 0, power: 0, loveScore: -4 });
   });
 
   it('moves only Courage on an ordinary clear message', async () => {
@@ -389,7 +390,7 @@ describe('freezing the turn (NAV-99)', () => {
       onSend: () => order.push('freeze'),
       classify: async () => {
         order.push('classify');
-        return { sentiment: 'neutral', clarity: 'clear' };
+        return { sentiment: 'neutral', clarity: 'clear', type: 'chat' };
       },
     });
 
@@ -408,7 +409,7 @@ describe('freezing the turn (NAV-99)', () => {
       emotion: emotion.store,
       emit: () => {},
       onSend: () => frozen++,
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     await conversation.send('   ');
@@ -467,7 +468,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: emotion.store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
     return { conversation, bodies };
   }
@@ -526,7 +527,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     await conversation.send("what's on my screen?");
@@ -554,7 +555,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     await conversation.send('anything');
@@ -578,7 +579,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     await conversation.send('I moved to Bristol last month.');
@@ -620,7 +621,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     await conversation.send('one');
@@ -663,25 +664,54 @@ describe('memory (NAV-93, NAV-171)', () => {
   });
 });
 
-describe('the appraisal reaches the turn (NAV-95)', () => {
-  it('scores a message she did not understand as one she did not understand', async () => {
-    const { conversation, emotion } = setup({ clarity: 'vague' });
+describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
+  it('costs Courage when she had to ask: a request, her reply a question, no skill run', async () => {
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Fix what, dear? Tell me what needs fixing.'] });
     await conversation.send('fix it');
 
-    expect(emotion.scored.at(-1)?.clarity).toBe('vague');
-    expect(emotion.current().courage).toBe(-2);
+    expect(emotion.scored.at(-1)).toMatchObject({ asked: true, needsSkill: true, needsKnowledge: false });
+    // -2 for asking, and no "can't": a request she asked about has not shown a missing skill.
+    expect(emotion.current()).toMatchObject({ courage: -2, power: 0 });
   });
 
-  it('scores a clear one as clear', async () => {
-    const { conversation, emotion } = setup({ clarity: 'clear' });
-    await conversation.send('what does this error mean?');
+  it('earns the answer bonus when the next message lets her go ahead', async () => {
+    const { conversation, emotion } = setup({ type: 'question', replies: ['Which error do you mean?', 'It means the file is missing.'] });
+    await conversation.send('what does this mean?');
+    await conversation.send('the red one');
 
-    expect(emotion.scored.at(-1)?.clarity).toBe('clear');
+    // -2 for asking, then +3 for going ahead on the answer.
     expect(emotion.current().courage).toBe(1);
   });
 
+  it('does not count a question back at a greeting, or a closing offer, as having to ask', async () => {
+    const chat = setup({ type: 'chat', replies: ['Hello! What is your name?'] });
+    await chat.conversation.send('hi');
+    expect(chat.emotion.scored.at(-1)?.asked).toBe(false);
+
+    const offer = setup({ type: 'question', replies: ['Canberra. Is there anything else I can help you with?'] });
+    await offer.conversation.send('what is the capital of Australia?');
+    expect(offer.emotion.scored.at(-1)?.asked).toBe(false);
+    expect(offer.emotion.current().courage).toBe(1);
+  });
+
+  it('keeps the clarity word and takes nothing from it', async () => {
+    const { conversation, emotion } = setup({ clarity: 'vague' });
+    await conversation.send('hmm');
+
+    expect(emotion.scored.at(-1)?.clarity).toBe('vague');
+    expect(emotion.current().courage).toBe(1);
+  });
+
+  it('judges Wisdom on a question: a plain answer earns it', async () => {
+    const { conversation, emotion } = setup({ type: 'question', replies: ['366.'] });
+    await conversation.send('how many days in a leap year?');
+
+    expect(emotion.scored.at(-1)).toMatchObject({ needsKnowledge: true, needsSkill: false });
+    expect(emotion.current()).toMatchObject({ courage: 1, wisdom: 1, power: 0 });
+  });
+
   it('moves nothing when there was no reading (emotions.md §4.2)', async () => {
-    // A failed read counts as clear and neutral, and earns nothing for it.
+    // A failed read counts as neutral chat, and earns nothing for it.
     const { provider } = fakeProvider(['hello']);
     const emotion = fakeStore();
     const conversation = createConversation({
@@ -695,8 +725,77 @@ describe('the appraisal reaches the turn (NAV-95)', () => {
 
     await conversation.send('anything');
     expect(emotion.scored.at(-1)?.clarity).toBeUndefined();
-    expect(emotion.scored.at(-1)?.manner).toBe('neutral');
+    expect(emotion.scored.at(-1)?.asked).toBeUndefined();
+    expect(emotion.scored.at(-1)).toMatchObject({ manner: 'neutral', needsKnowledge: false, needsSkill: false });
     expect(emotion.current()).toEqual(CALM);
+  });
+});
+
+describe('the behaviour line (emotions.md §7)', () => {
+  const UNSURE = makeState({ wisdom: -4 });
+  const lastMessage = (bodies: Array<Record<string, unknown>>): string =>
+    (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+
+  function withLookUp(opts: { type: 'chat' | 'question' | 'request'; state?: EmotionState; found?: string[] | null }) {
+    const { provider, bodies } = fakeProvider(['ok']);
+    const emotion = fakeStore(opts.state ?? UNSURE);
+    const searched: string[] = [];
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: opts.type }),
+      ...(opts.found === null ? {} : { lookUp: (message: string) => { searched.push(message); return opts.found ?? []; } }),
+    });
+    return { conversation, bodies, searched };
+  }
+
+  it('searches her memory first when Wisdom is Low on a question, and hands her what it finds', async () => {
+    const { conversation, bodies, searched } = withLookUp({ type: 'question', found: ['They have a cat called Biscuit.'] });
+    await conversation.send("What's my cat called?");
+
+    expect(searched).toEqual(["What's my cat called?"]);
+    const block = blockOf(lastMessage(bodies));
+    expect(block).toContain('You remember: They have a cat called Biscuit.');
+    expect(block).not.toContain("You don't know this.");
+    // Still one line, and the transcript is untouched.
+    expect(block.trim()).not.toContain('\n');
+    expect(conversation.history()[0]?.content).toBe("What's my cat called?");
+  });
+
+  it('tells her she does not know only when the search found nothing', async () => {
+    const { conversation, bodies, searched } = withLookUp({ type: 'question', found: [] });
+    await conversation.send("What's my sister's name?");
+
+    expect(searched).toHaveLength(1);
+    expect(blockOf(lastMessage(bodies))).toContain("You don't know this. Say so. :RIGHT_NOW)");
+  });
+
+  it('does not search, and adds nothing, when Wisdom is High or the message is not a question', async () => {
+    for (const opts of [
+      { type: 'question' as const, state: makeState() },
+      { type: 'request' as const },
+      { type: 'chat' as const },
+    ]) {
+      const { conversation, bodies, searched } = withLookUp({ ...opts, found: ['They live in Leeds.'] });
+      await conversation.send('anything');
+      expect(searched).toEqual([]);
+      expect(blockOf(lastMessage(bodies))).not.toMatch(/You remember|You don't know/);
+    }
+  });
+
+  it('says nothing about what she knows when there is nothing to search with', async () => {
+    const { conversation, bodies } = withLookUp({ type: 'question', found: null });
+    await conversation.send("What's my sister's name?");
+    expect(blockOf(lastMessage(bodies))).not.toMatch(/You remember|You don't know/);
+  });
+
+  it('adds no go-ahead line when Courage is High on a request', async () => {
+    const { conversation, bodies } = withLookUp({ type: 'request', state: makeState({ courage: 6 }) });
+    await conversation.send('fix it');
+    expect(blockOf(lastMessage(bodies))).not.toMatch(/Don't ask/);
   });
 });
 
@@ -745,7 +844,7 @@ describe('the approval loop (NAV-101)', () => {
         prefer: (text, liked) => preferences.push([text, liked]),
       },
       emit: (e) => events.push(e),
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     return { conversation, preferences, emotion, events };
@@ -831,7 +930,7 @@ describe('the approval loop (NAV-101)', () => {
         prefer: (text, liked) => preferences.push([text, liked]),
       },
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     });
 
     // A question that does not ask her to look, answered by looking anyway.

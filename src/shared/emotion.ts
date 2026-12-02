@@ -112,10 +112,12 @@ export const RESTING_POINT: Record<RelationshipLevel, number> = {
  * Corrections cost more than successes earn. That is what keeps a confident Navi accurate.
  */
 export const EVENTS = {
-  clear: { dimension: 'courage', delta: 1 },
-  /** Clear, and it answered a question she asked last turn. Replaces `clear`. */
+  /** She went ahead without having to ask. */
+  wentAhead: { dimension: 'courage', delta: 1 },
+  /** She went ahead, and the message answered a question she asked last turn. Replaces `wentAhead`. */
   answered: { dimension: 'courage', delta: 3 },
-  vague: { dimension: 'courage', delta: -2 },
+  /** She had to ask what was meant: her reply was a question and no skill ran. */
+  hadToAsk: { dimension: 'courage', delta: -2 },
   liked: { dimension: 'courage', delta: 3 },
   notLiked: { dimension: 'courage', delta: -4 },
   /** A correction of a turn that was not a knowledge answer. */
@@ -381,9 +383,38 @@ export function containsCorrection(text: string): boolean {
   return has(text, CORRECTION);
 }
 
-/** Whether her reply ended on a question, so the next message may be the answer to it. */
+/**
+ * Questions that are manners, not doubt: the closing offer on a greeting ("How can I help?",
+ * "Anything else?") and asking after the user.
+ */
+const STOCK_QUESTION: readonly string[] = ['can i help', 'may i help', 'anything else', 'something else', 'what can i do for you', 'how are you'];
+
+/** How a yes/no offer to do a named thing begins. She understood; she is proposing, not asking. */
+const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i|should i|can i|may i)\b/;
+
+/**
+ * Whether her reply asked the user something (§4.3). The rule:
+ *
+ *   Any sentence ending in "?" counts, wherever it is in the reply. She often asks and then adds
+ *   a sentence ("Fix what? Tell me what needs fixing. 😊"), so the end of the reply is not enough.
+ *   A stock closing question does not count ("How can I help you today?", "Is there anything
+ *   else?", "How are you?").
+ *   A yes/no offer to do a named thing does not count ("Would you like me to write a draft?",
+ *   "Shall I save that?"). "What would you like me to fix?" is not an offer and does count.
+ *
+ * A turn where this is true and no skill ran is one where she had to ask; the message after it
+ * may be the answer.
+ */
 export function asksQuestion(text: string): boolean {
-  return /\?[^\p{L}\p{N}]*$/u.test(text.trim());
+  for (const match of plain(text).matchAll(/([^.!?\n]*)\?/g)) {
+    const sentence = (match[1] ?? '').replace(/^[^a-z0-9]+/, '').trim();
+    // A bare "?" or "??" asks nothing.
+    if (sentence === '') continue;
+    if (STOCK_QUESTION.some((phrase) => sentence.includes(phrase))) continue;
+    if (OFFER_START.test(sentence)) continue;
+    return true;
+  }
+  return false;
 }
 
 // --- Drift -----------------------------------------------------------------------------------
@@ -427,15 +458,21 @@ export function drift(state: EmotionState, now: number): EmotionState {
  */
 export interface TurnOutcome {
   /**
-   * How clearly the message said what it wanted, from the read before the reply. Absent when the
-   * read failed or timed out, which moves nothing (§4.2).
+   * How clearly the message said what it wanted, from the read before the reply. Kept for the
+   * record and used for nothing: the read does not catch a vague request (§4.2, §11).
    */
   clarity?: 'clear' | 'vague';
+  /**
+   * Whether she had to ask what was meant (§4.3): true when her reply was a question and no skill
+   * ran, false when she went ahead. Absent, Courage is not judged on this, which is what a failed
+   * read and a press of liked / not liked want.
+   */
+  asked?: boolean;
   /** How the user spoke. Moves the Love Meter only. */
   manner?: Sentiment;
 
   /**
-   * The two answers the read does not give yet (§4.2). Absent, Wisdom and Power are judged on
+   * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
    * what the turn visibly did. Given, they gate the judging as the design says: `false` stops her
    * own wording ("I don't know", "I can't") counting on a turn that needed neither, and `true`
    * lets a plain knowledge answer earn Wisdom and an unattempted skill request cost Power.
@@ -468,7 +505,7 @@ export interface TurnOutcome {
   /** The user added a skill or connector. */
   skillAdded?: boolean;
 
-  /** Her reply ended on a question (`asksQuestion`). Remembered for the next turn. */
+  /** Her reply asked something (`asksQuestion`). Remembered for the next turn. */
   askedQuestion?: boolean;
 
   /**
@@ -503,8 +540,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   const failed = (outcome.skillsFailed ?? 0) > 0 || outcome.goalBlocked === true;
 
   // Courage.
-  if (outcome.clarity === 'clear') names.push(last.askedQuestion ? 'answered' : 'clear');
-  if (outcome.clarity === 'vague') names.push('vague');
+  if (outcome.asked === false) names.push(last.askedQuestion ? 'answered' : 'wentAhead');
+  if (outcome.asked === true) names.push('hadToAsk');
   if (outcome.approved === true) names.push('liked');
   if (outcome.approved === false) names.push('notLiked');
   if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
@@ -526,7 +563,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (worked) names.push('skillWorked');
   if (failed) names.push('skillFailed');
   if (outcome.hitCeiling === true) names.push('ceiling');
-  if (saidCannot || (outcome.needsSkill === true && !attempted)) names.push('cannot');
+  // A request she had to ask about has not shown that she lacks the skill for it.
+  if (saidCannot || (outcome.needsSkill === true && !attempted && outcome.asked !== true)) names.push('cannot');
 
   return names;
 }
@@ -562,8 +600,10 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
     ? base.lastTurn
     : {
         askedQuestion: outcome.askedQuestion === true,
-        knowledge: outcome.needsKnowledge
-          ?? ((outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0 || outcome.hedged === true),
+        // A question, a lookup, or a hedge that counted: whatever the read called the message.
+        knowledge: outcome.needsKnowledge === true
+          || (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
+          || (outcome.hedged === true && outcome.needsKnowledge !== false),
       };
 
   const state: EmotionState = {

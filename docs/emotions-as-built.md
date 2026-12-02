@@ -4,23 +4,26 @@ This describes what the code does today. It is a description, not a proposal. Th
 `emotions.md`; where the two differ, this file says what runs. Section references (§) are to
 `emotions.md`.
 
-The deterministic part of the design is built. Three parts are not, and are listed under
-"Not built yet" below.
+The deterministic part of the design, the three-word read (§4.2), Courage judged from what she
+did (§4.3) and the behaviour lines (§7) are built. What is not is listed under "Not built yet"
+below.
 
 ## Where the code is
 
 | What | File |
 |---|---|
 | The engine: state, event table, hold band, drift, emotion map, intensity, tint | `src/shared/emotion.ts` (pure, no I/O, no clock) |
-| The read before each reply | `src/agent/sentiment.ts`, prompt in `src/prompt/sentiment.ts` |
-| What a turn feeds the engine | `src/agent/session.ts` (the `outcome` object) |
+| The read before each reply | `src/agent/sentiment.ts` (`appraise`, `parseAppraisal`), prompt in `src/prompt/sentiment.ts` |
+| What a turn feeds the engine | `src/agent/session.ts` (the `outcome` object), plus what the read adds (`readOutcome` in `src/agent/sentiment.ts`) |
+| The behaviour line | `src/prompt/behaviour.ts` (`behaviourLine`, `needsLookup`), chosen in `src/main/conversation.ts` |
+| The search made for her when Wisdom is Low | `src/shared/lookup.ts` (`lookUp`), wired in `src/core/main.ts` |
 | When the engine is called | `src/main/conversation.ts` (after the reply, and on liked / not liked) |
 | Saving the state, and the clock | `src/core/stores/emotion-store.ts` → `emotion.json` in the data directory |
 | How mood reaches the model | `src/prompt/builder.ts` (`emotionNow`, `feelingGuide`, `emotionBody`) |
 | The floating emoji | `src/shared/emoji.ts` |
 | Goals feeding Power | `src/shared/goals.ts` (`goalOutcome`) |
 | A new connector feeding Power | `src/core/queries.ts` (`mcp:save`) |
-| Tests | `test/emotion.test.ts`, `test/core-stores.test.ts`, `test/conversation.test.ts`, `test/session.test.ts`, `test/approval.test.ts`, `test/prompt.test.ts`, `test/emoji.test.ts` |
+| Tests | `test/emotion.test.ts`, `test/sentiment.test.ts`, `test/behaviour.test.ts`, `test/lookup.test.ts`, `test/core-stores.test.ts`, `test/conversation.test.ts`, `test/session.test.ts`, `test/approval.test.ts`, `test/prompt.test.ts`, `test/emoji.test.ts` |
 
 ## The state
 
@@ -71,12 +74,25 @@ event holds. Values are clamped to −10..+10. How the user speaks never moves a
 
 | Event | Change | How it is detected |
 |---|---|---|
-| The message was clear | +1 | the read |
-| Clear, and her last reply ended on a question | +3, replacing the +1 | the read, and her last reply ending in "?" |
-| The message was vague | −2 | the read |
+| She went ahead without having to ask | +1 | the read succeeded and she did not have to ask (below) |
+| She went ahead, and her last reply asked something | +3, replacing the +1 | the same, and her last reply asked a question |
+| She had to ask what was meant | −2 | her reply asked a question, no skill of any kind ran, and the read's type was not chat |
 | Liked | +3 | the 👍 control |
 | Not liked | −4 | the 👎 control |
 | Corrected, and the last turn was not a knowledge answer | −4 | a phrase list on the user's message |
+
+"Her reply asked a question" is `asksQuestion` in `src/shared/emotion.ts`: any sentence of the
+reply ending in "?" counts, wherever it is, because she usually asks and then adds a sentence
+("Fix what, dear? Tell me what needs fixing. 😊"). Two kinds of question do not count: a stock
+closing one ("How can I help you today?", "Is there anything else?", "How are you?"), and a
+yes/no offer to do a named thing ("Would you like me to write a draft?", "Shall I save that?").
+"What would you like me to fix?" is not an offer and counts. On 120 replies from `gemma4:e2b` the
+rule found 41 of 42 replies to vague requests and 1 of 78 others, which was her asking to confirm
+an email before sending it.
+
+A question back at a greeting or a compliment (type chat) is conversation and costs nothing. When
+the read failed, Courage is not judged on the turn at all. The read's clarity word is kept in the
+outcome and drives nothing.
 
 **Wisdom**
 
@@ -85,9 +101,9 @@ event holds. Values are clamped to −10..+10. How the user speaks never moves a
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something |
 | She saved what she was told | +2 | `save_memory` or `save_note` worked |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
-| She hedged | −3 | a phrase list on her reply |
+| She hedged | −3 | a phrase list on her reply; not counted when the read's type was chat or a request |
 | Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
-| She answered a knowledge question plainly | +1 | only when `needsKnowledge` is true, which nothing sets yet |
+| She answered a knowledge question plainly | +1 | the read's type was question, and she neither looked anything up nor hedged |
 
 **Power**
 
@@ -98,9 +114,14 @@ event holds. Values are clamped to −10..+10. How the user speaks never moves a
 | A skill ran and worked | +2 | any skill other than the memory and notes ones; once a turn however many ran |
 | A skill failed, or a goal step was blocked | −3 | once a turn however many did |
 | The turn hit the round-trip ceiling | −3 | the loop |
-| She said she can't | −4 | a phrase list on her reply |
+| She said she can't | −4 | a phrase list on her reply; not counted when the turn needed no skill |
+| The turn needed a skill and none was attempted | −4, the same event | the read's type was request, no skill ran or failed, no goal moved, and she did not have to ask |
 
-A turn's "last turn was a knowledge answer" is true when that turn looked something up or hedged.
+A turn needed a skill when the read's type was request, or when any skill other than the memory
+and notes ones ran or failed, whatever the read said.
+
+A turn's "last turn was a knowledge answer" is true when the read's type was question, or the turn
+looked something up, or it hedged and the hedge counted.
 
 A turn that was cancelled, or never reached the model, is not scored.
 
@@ -134,14 +155,19 @@ or 👎 is an exchange of its own (+3 or −4).
 
 ## When the engine runs
 
-**Before the reply.** The read classifies the user's message as kind / mean / neutral and
-clear / vague, with a 2.5 s timeout. The state is loaded (which drifts it to now) and sent to the
-surfaces. Nothing is scored. The reply is written with this state.
+**Before the reply.** The read returns three words for the user's message, with the wording in
+§4.2 and a 2.5 s timeout: tone (kind / mean / neutral), clarity (clear / vague) and type
+(chat / question / request). Each word is parsed on its own, so a reply with one or two of them
+keeps those and defaults the rest to neutral, clear and chat. A reply with none of them, a failure
+or a timeout is no reading: neutral chat. The state is loaded (which drifts it to now) and sent to
+the surfaces. Nothing is scored. Then the behaviour line is chosen (below) and the reply is
+written with this state.
 
-**After the reply.** One call scores the whole exchange: the read's clarity and manner, plus what
-`session.ts` saw (lookups, saves, skills, the ceiling, hedging, "can't", a correction, whether her
-reply ended on a question) and what goals changed. When the read failed, timed out, or answered
-with neither word, there is no clarity event and manner is neutral.
+**After the reply.** One call scores the whole exchange: what `session.ts` saw (lookups, saves,
+skills, the ceiling, hedging, "can't", a correction, whether her reply asked a question), what
+goals changed, and what the read adds: manner from the tone word, what the turn needed from the
+type word, and whether she had to ask. With no reading, manner is neutral, the turn needed
+nothing unless a skill ran, and there is no Courage event.
 
 **On 👍 or 👎.** Courage +3 or −4. What is remembered about the last turn is left alone.
 
@@ -156,8 +182,47 @@ with neither word, there is no clarity event and manner is neutral.
   short of (generated from the engine's emotion map), and to let the feeling colour her tone.
 - The presence/judgement call gets the long form, with the numbers and High/Low.
 
-That is the whole of how mood affects her replies: tone guidance in the prompt. Nothing in the
-code withholds a skill or changes behaviour by emotion.
+### The behaviour line (§7)
+
+Before the reply the code compares her High / Low levels with the read's type and adds at most one
+short line to the end of the per-turn block. Courage is considered first, then Wisdom, then Power.
+
+| Her state | This message | What is added |
+|---|---|---|
+| Courage Low | any | nothing |
+| Courage High | a request | nothing: "Go with your best reading. Don't ask." was measured and left out (below) |
+| Wisdom Low | a question | the app searches her memory and notes for the message. If it finds something: "You remember: {what was found}". If it finds nothing: "You don't know this. Say so." |
+| Wisdom High | a question | nothing |
+| any Power | a request for a skill she lacks | "You can't do this yet. Say what would let you.", behind `lacksSkill` in `src/prompt/behaviour.ts`, which nothing sets |
+
+**The search.** Her facts and preferences reach the model as a snapshot in the system prompt,
+frozen when the session opened (NAV-171); notes and the past reach it only when she calls
+`find_notes` or `recall`. `lookUp` reads the stores as they are at that moment and matches the
+message's keywords (possessives removed, so "sister's" finds "sister") against her facts and
+preferences, her notes (`searchNotes`), and session summaries and kept transcripts (`searchPast`).
+It returns up to three lines, facts first, then notes, then the past. It writes nothing and marks
+nothing as used. What it found is put on one line and cut to 120 characters (about 30 tokens).
+The search runs only on a Wisdom Low question, so every other turn pays nothing for it. It does
+not score a Wisdom event by itself; her reply is scored as on any other turn.
+
+The block stays one line. With either fixed line it stays within 60 tokens in every mood; a found
+line is a bounded extra on the turns that carry it, like the ledger line.
+
+**The go-ahead line, measured and not wired.** On `gemma4:e2b` through the real turn path
+(1 December 2026, Courage High, 5 vague requests and 5 clear skill requests, 3 runs each):
+
+| | Without the line | With the line |
+|---|---|---|
+| Vague requests where she asked | 15 of 15 | 15 of 15 |
+| Clear requests where she called the skill | 14 of 15 | 12 of 15 |
+| Claims of an action with no skill call | 1 | 2 |
+| Wrong skill called | 0 | 0 |
+
+It did not make her ask less, and it cost skill calls on "Remember that my sister's name is
+Hannah" (2 of 3 without, 0 of 3 with).
+
+Apart from that line, mood affects her replies through tone guidance only. Nothing in the code
+withholds a skill by emotion.
 
 ## What the user sees
 
@@ -179,15 +244,9 @@ An `emotion.json` without `levels` loads through `coerceState`:
 
 ## Not built yet
 
-1. **The two new read answers (§4.2).** The read returns clarity and manner only. `TurnOutcome`
-   has optional `needsKnowledge` and `needsSkill` fields for them. Until something sets them,
-   Wisdom is judged only on turns where a memory or notes skill ran, she hedged, she saved
-   something, or a fact was corrected; Power only on turns where a skill ran or failed, a goal
-   moved, the ceiling was hit, a connector was added, or she said she can't. When the fields are
-   set: `false` stops her own wording ("I don't know", "I can't") counting on that turn;
-   `needsKnowledge: true` lets a plain answer earn +1; `needsSkill: true` with no skill attempted
-   costs −4.
-2. **The behaviour lines (§7).** No per-turn instruction is added by mood.
+1. **A trigger for the can't-do line (§7, Open).** The line and its hook exist; nothing can tell
+   before she replies which skill a request needs, so nothing sets the hook.
+2. **The go-ahead line for High Courage (§7).** Measured and left out; see above.
 3. **The manner reaction and record (§6).** A kind or mean message moves the Love Meter and
    nothing else: no emoji, glow or dim, no "They were just kind to you." line, and no remembered
    record of manner.
@@ -200,10 +259,12 @@ a redeploy (§10), which is separate work and is stored outside the emotion stat
 Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is fear. This is a test in
 `test/emotion.test.ts`.
 
-"You're pretty cute" — read as kind, clear.
+"You're pretty cute" — read as kind chat; she did not have to ask.
 - Courage −2 + 1 = −1, still Low. Wisdom and Power have no event.
 - Fear holds. Love +3.
 
-"Hmm. actually i think you're pretty silly" — read as mean, and clear or vague.
-- Courage −1 + 1 = 0, or −1 − 2 = −3. Either way still Low. Wisdom and Power have no event.
-- Fear holds. Love −4 or −7.
+"Hmm. actually i think you're pretty silly" — read as mean chat.
+- Chat cannot count as having to ask, so Courage −1 + 1 = 0, still Low. Wisdom and Power have no
+  event. Fear holds. Love −4.
+- The test also covers the turn scored as one where she had to ask (a message read as a question
+  or request): Courage −1 − 2 = −3, still Low, Love −7.

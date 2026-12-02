@@ -215,6 +215,9 @@ export function turnContextBody(ctx: PromptContext): string {
   if (ctx.goal) parts.push(stripTurnFence(ctx.goal));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
   // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
+  // Last, next to their message: the one behaviour line (emotions.md §7). It may carry what a
+  // search of her memory found, which came from what was typed, so the fence markers come out.
+  if (ctx.behaviour) parts.push(stripTurnFence(ctx.behaviour));
   return parts.join(' ');
 }
 

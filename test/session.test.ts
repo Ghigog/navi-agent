@@ -104,7 +104,7 @@ describe('takeTurn', () => {
     });
 
     expect(turn.outcome).toMatchObject({ skillsWorked: 0, skillsFailed: 0, lookupsFound: 0, lookupsEmpty: 0, savedToMemory: false, hitCeiling: false });
-    // The read's answers are the caller's to add, and the two it cannot give yet are left unset.
+    // The read's answers are the caller's to add (`readOutcome`), so they are unset here.
     expect(turn.outcome.clarity).toBeUndefined();
     expect(turn.outcome.needsKnowledge).toBeUndefined();
     expect(turn.outcome.needsSkill).toBeUndefined();

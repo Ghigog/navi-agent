@@ -128,7 +128,7 @@ function talk(turns: StreamEvent[][], opts: { lookFails?: boolean; state?: Emoti
       record: (outcome: TurnOutcome) => { const r = evaluate(state, outcome); state = r.state; return r; },
     },
     emit: (e) => events.push(e),
-    classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+    classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
   });
   /** The newest user message of the request at `i`, which carries that turn's block. */
   const newest = (i: number): string => {

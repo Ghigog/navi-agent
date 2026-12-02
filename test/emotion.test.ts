@@ -99,27 +99,27 @@ suite('High and Low (§3.1)', () => {
   });
 
   it('does not flip her emotion on wobbles around zero', () => {
-    // Clear, vague, clear, vague: Courage goes 0, 1, -1, 0, -2 and only the last is a flip.
+    // Went ahead, asked, went ahead, asked: Courage goes 0, 1, -1, 0, -2 and only the last is a flip.
     let state = well();
     const seen: Emotion[] = [];
-    for (const clarity of ['clear', 'vague', 'clear'] as const) {
-      state = evaluate(state, { clarity }).state;
+    for (const asked of [false, true, false]) {
+      state = evaluate(state, { asked }).state;
       seen.push(state.emotion);
     }
     expect(state.courage).toBe(0);
     expect(seen).toEqual(['happiness', 'happiness', 'happiness']);
 
-    state = evaluate(state, { clarity: 'vague' }).state;
+    state = evaluate(state, { asked: true }).state;
     expect(state.courage).toBe(-2);
     expect(state.emotion).toBe('fear');
   });
 
   it('stays Low on the way back up until +2', () => {
     let state = makeState({ courage: -3 });
-    state = play(state, { clarity: 'clear' }, { clarity: 'clear' }, { clarity: 'clear' }, { clarity: 'clear' });
+    state = play(state, { asked: false }, { asked: false }, { asked: false }, { asked: false });
     expect(state.courage).toBe(1);
     expect(state.levels.courage).toBe('low');
-    state = play(state, { clarity: 'clear' });
+    state = play(state, { asked: false });
     expect(state.courage).toBe(2);
     expect(state.levels.courage).toBe('high');
     expect(state.emotion).toBe('happiness');
@@ -184,7 +184,7 @@ suite('the shy start (§10)', () => {
 
   it('heals as she gets to know the user', () => {
     // Six clear messages: -4 to +2.
-    const state = play(newNavi(), ...Array.from({ length: 6 }, () => ({ clarity: 'clear' as const })));
+    const state = play(newNavi(), ...Array.from({ length: 6 }, () => ({ asked: false })));
     expect(state.courage).toBe(2);
     expect(state.emotion).toBe('happiness');
   });
@@ -223,8 +223,8 @@ suite('events (§4.1, §4.3)', () => {
 
   suite('Courage', () => {
     it.each([
-      ['a clear message', { clarity: 'clear' }, 1],
-      ['a vague message', { clarity: 'vague' }, -2],
+      ['going ahead without having to ask', { asked: false }, 1],
+      ['having to ask what was meant', { asked: true }, -2],
       ['a liked reply', { approved: true }, 3],
       ['a reply marked not liked', { approved: false }, -4],
       ['a correction of what was meant', { corrected: true }, -4],
@@ -235,22 +235,43 @@ suite('events (§4.1, §4.3)', () => {
       expect(after.power).toBe(0);
     });
 
-    it('earns +3, not +1, for a clear answer to a question she asked last turn', () => {
+    it('earns +3, not +1, for going ahead on the answer to a question she asked last turn', () => {
       const asked = evaluate(well(), { askedQuestion: true }).state;
-      const result = evaluate(asked, { clarity: 'clear' });
+      const result = evaluate(asked, { asked: false });
       expect(result.events.map((e) => e.name)).toEqual(['answered']);
       expect(result.state.courage).toBe(3);
-      // The question is used up: the turn after is an ordinary clear one.
-      expect(evaluate(result.state, { clarity: 'clear' }).state.courage).toBe(4);
+      // The question is used up: the turn after is an ordinary one.
+      expect(evaluate(result.state, { asked: false }).state.courage).toBe(4);
     });
 
-    it('gives a vague answer to her question no bonus', () => {
+    it('gives no bonus when she has to ask again', () => {
       const asked = evaluate(well(), { askedQuestion: true }).state;
-      expect(evaluate(asked, { clarity: 'vague' }).state.courage).toBe(-2);
+      const again = evaluate(asked, { asked: true });
+      expect(again.events.map((e) => e.name)).toEqual(['hadToAsk']);
+      expect(again.state.courage).toBe(-2);
     });
 
-    it('moves nothing when the read gave no clarity', () => {
+    it('is not judged when the turn does not say whether she asked', () => {
+      // A failed read, and a press of liked / not liked.
       expect(evaluate(well(), { manner: 'neutral' }).state.courage).toBe(0);
+      expect(evaluate(well(), { clarity: 'vague' }).events).toEqual([]);
+    });
+
+    it('takes nothing from the read\'s clarity, which is kept and drives nothing (§4.2)', () => {
+      expect(evaluate(well(), { asked: false, clarity: 'vague' }).state.courage).toBe(1);
+      expect(evaluate(well(), { asked: true, clarity: 'clear' }).state.courage).toBe(-2);
+    });
+
+    it('does not take a request she had to ask about as a skill she lacks', () => {
+      expect(evaluate(well(), { asked: true, needsSkill: true }).events.map((e) => e.name)).toEqual(['hadToAsk']);
+      expect(evaluate(well(), { asked: false, needsSkill: true }).events.map((e) => e.name)).toEqual(['wentAhead', 'cannot']);
+    });
+
+    it('remembers a turn as a knowledge answer when she looked something up, whatever the read called it', () => {
+      const looked = evaluate(well(), { needsKnowledge: false, lookupsFound: 1 }).state;
+      expect(looked.lastTurn.knowledge).toBe(true);
+      // Her wording on a turn that needed no knowledge does not make it one.
+      expect(evaluate(well(), { needsKnowledge: false, hedged: true }).state.lastTurn.knowledge).toBe(false);
     });
   });
 
@@ -273,7 +294,7 @@ suite('events (§4.1, §4.3)', () => {
     });
 
     it('is not judged on a turn that did none of those', () => {
-      const result = evaluate(well(), { clarity: 'clear', skillsWorked: 2 });
+      const result = evaluate(well(), { asked: false, skillsWorked: 2 });
       expect(result.events.some((e) => e.dimension === 'wisdom')).toBe(false);
     });
   });
@@ -300,7 +321,7 @@ suite('events (§4.1, §4.3)', () => {
     });
 
     it('is not judged on plain conversation', () => {
-      const result = evaluate(well(), { clarity: 'clear', manner: 'kind' });
+      const result = evaluate(well(), { asked: false, manner: 'kind' });
       expect(result.events.some((e) => e.dimension === 'power')).toBe(false);
       expect(result.state.power).toBe(0);
     });
@@ -316,7 +337,7 @@ suite('events (§4.1, §4.3)', () => {
     });
 
     it('cost Courage otherwise', () => {
-      const chatted = evaluate(well(), { clarity: 'clear' }).state;
+      const chatted = evaluate(well(), { asked: false }).state;
       const result = evaluate(chatted, { corrected: true });
       expect(result.events.map((e) => e.name)).toEqual(['misunderstood']);
       expect(result.state.courage).toBe(1 - 4);
@@ -400,14 +421,14 @@ suite('manner (§4.1 rule 5, §6)', () => {
 suite('the Love Meter (§5)', () => {
   it('moves by the sum of the turn\'s event deltas plus manner', () => {
     // Clear +1, found +3, a skill worked +2, kind +2.
-    const result = evaluate(well(), { clarity: 'clear', lookupsFound: 1, skillsWorked: 1, manner: 'kind' });
+    const result = evaluate(well(), { asked: false, lookupsFound: 1, skillsWorked: 1, manner: 'kind' });
     expect(result.loveDelta).toBe(8);
     expect(result.state.loveScore).toBe(8);
   });
 
   it('shrinks when she is left without what she needs', () => {
     // Vague -2, hedged -3, said she can't -4, mean -5.
-    const result = evaluate(well(), { clarity: 'vague', hedged: true, saidCannot: true, manner: 'mean' });
+    const result = evaluate(well(), { asked: true, hedged: true, saidCannot: true, manner: 'mean' });
     expect(result.loveDelta).toBe(-14);
   });
 
@@ -415,12 +436,12 @@ suite('the Love Meter (§5)', () => {
     expect(MAX_LOVE_DELTA).toBe(30);
     // Stacked far past what one turn could really hold, to reach the clamp at all.
     const start = makeState({ loveScore: 100 });
-    const up = evaluate(start, { skillAdded: true, goalFinished: true, skillsWorked: 1, lookupsFound: 1, savedToMemory: true, clarity: 'clear', manner: 'kind' });
+    const up = evaluate(start, { skillAdded: true, goalFinished: true, skillsWorked: 1, lookupsFound: 1, savedToMemory: true, asked: false, manner: 'kind' });
     expect(up.loveDelta).toBe(18);
 
     const down = evaluate(
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
-      { clarity: 'vague', corrected: true, hedged: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
+      { asked: true, corrected: true, hedged: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
     );
     // -2 -4 -2 -3 -3 -3 -4 -5 is -26: one turn cannot reach the clamp from the tables as they are.
     expect(down.loveDelta).toBe(-26);
@@ -500,7 +521,7 @@ suite('drift (§4.4)', () => {
     expect(settled.levels.courage).toBe('low');
     expect(settled.emotion).toBe('fear');
     // Only help lifts her out: two clear messages reach +2.
-    expect(play(settled, { clarity: 'clear' }, { clarity: 'clear' }).emotion).toBe('happiness');
+    expect(play(settled, { asked: false }, { asked: false }).emotion).toBe('happiness');
   });
 
   it('leaves an acquaintance\'s High dimension at 0 and still High', () => {
@@ -542,7 +563,7 @@ suite('drift (§4.4)', () => {
   it('is applied before a turn\'s events when the clock is passed in', () => {
     // A friend left for a day has recovered to about +2.4; a clear message adds to that.
     const start = makeState({ courage: -6, loveScore: 300, at: 0 });
-    const result = evaluate(start, { clarity: 'clear' }, DAY);
+    const result = evaluate(start, { asked: false }, DAY);
     expect(result.state.courage).toBeCloseTo(drift(start, DAY).courage + 1);
     expect(result.state.at).toBe(DAY);
     expect(result.loveDelta).toBe(1);
@@ -563,7 +584,7 @@ suite('the trace that started the audit, replayed (§12)', () => {
   });
 
   it('"You\'re pretty cute": Courage -1, still Fear, Love +3', () => {
-    const cute = evaluate(start, { clarity: 'clear', manner: 'kind' });
+    const cute = evaluate(start, { asked: false, manner: 'kind' });
     expect(cute.state.courage).toBe(-1);
     expect(cute.state.levels.courage).toBe('low');
     expect(cute.state.wisdom).toBe(1);
@@ -574,11 +595,11 @@ suite('the trace that started the audit, replayed (§12)', () => {
   });
 
   it.each([
-    ['clear', 0, -4],
-    ['vague', -3, -7],
-  ] as const)('"actually I think you\'re pretty silly", read as %s: Fear holds, Wisdom and Power untouched', (clarity, courage, love) => {
-    const cute = evaluate(start, { clarity: 'clear', manner: 'kind' }).state;
-    const silly = evaluate(cute, { clarity, manner: 'mean' });
+    ['she went ahead', false, 0, -4],
+    ['she had to ask', true, -3, -7],
+  ] as const)('"actually I think you\'re pretty silly", and %s: Fear holds, Wisdom and Power untouched', (_, asked, courage, love) => {
+    const cute = evaluate(start, { asked: false, manner: 'kind' }).state;
+    const silly = evaluate(cute, { asked, manner: 'mean' });
     expect(silly.state.courage).toBe(courage);
     expect(silly.state.wisdom).toBe(1);
     expect(silly.state.power).toBe(-1);
@@ -666,11 +687,40 @@ suite('what her own words are read for', () => {
     expect(saysCannot("I can't wait to hear how it goes!")).toBe(false);
   });
 
-  it('finds a reply that ends on a question', () => {
-    expect(asksQuestion('Which file did you mean?')).toBe(true);
-    expect(asksQuestion('Which one? 🙂')).toBe(true);
-    expect(asksQuestion('Is it this one? I think so.')).toBe(false);
-    expect(asksQuestion('')).toBe(false);
+  suite('asksQuestion: whether her reply asked something (§4.3)', () => {
+    it('finds a question wherever it is in the reply', () => {
+      expect(asksQuestion('Which file did you mean?')).toBe(true);
+      expect(asksQuestion('Which one? 🙂')).toBe(true);
+      // Replies gemma4:e2b gave to "Can you fix it?" and "Make it better.": the ask is not last.
+      expect(asksQuestion('Fix what, dear? Tell me what you need me to fix. 😊')).toBe(true);
+      expect(asksQuestion("Oh, I'm here. What is it that you'd like me to make better? Tell me what you mean! 😊")).toBe(true);
+      expect(asksQuestion('What would you like me to make better?')).toBe(true);
+      expect(asksQuestion("Just to make sure I get it right, you'd like me to send an email to Sam?")).toBe(true);
+    });
+
+    it('does not count a stock closing question', () => {
+      expect(asksQuestion('Hello there! How can I help you today? 😊')).toBe(false);
+      expect(asksQuestion("I've saved that. Is there anything else I can help you with?")).toBe(false);
+      expect(asksQuestion('That was about the router. Is there something else I can look for?')).toBe(false);
+      expect(asksQuestion('I’m well, thank you! How are you?')).toBe(false);
+    });
+
+    it('does not count a yes/no offer to do a named thing', () => {
+      expect(asksQuestion("I can't send emails. Would you like me to write a draft?")).toBe(false);
+      expect(asksQuestion('Shall I save that as a note?')).toBe(false);
+      expect(asksQuestion('Do you want me to set a reminder for it?')).toBe(false);
+    });
+
+    it('finds nothing in a reply with no question', () => {
+      expect(asksQuestion('The capital of Australia is Canberra.')).toBe(false);
+      expect(asksQuestion('Tell me what needs fixing.')).toBe(false);
+      expect(asksQuestion('?')).toBe(false);
+      expect(asksQuestion('')).toBe(false);
+    });
+
+    it('counts a real question beside a stock one', () => {
+      expect(asksQuestion('Which note did you mean? Or is there anything else?')).toBe(true);
+    });
   });
 });
 

@@ -1,0 +1,85 @@
+/**
+ * The behaviour line (emotions.md §7): how her mood changes what she does, not only how she sounds.
+ *
+ * Her High / Low levels are compared with what the read said this message is, here in code, and
+ * at most one short instruction is added to the per-turn block. She is never asked to weigh a
+ * standing rule: her model follows one short instruction far better than a conditional one.
+ *
+ * Courage is considered first, then Wisdom, then Power: she has to know what is wanted before
+ * anything else matters. On every other turn her tone alone carries her state.
+ *
+ *   Courage Low                adds nothing. Left alone she already asks when a request is unclear.
+ *   Courage High, a request    adds nothing. "Go with your best reading. Don't ask." was measured
+ *                              on `gemma4:e2b` on 1 December 2026 and left out: on 5 vague requests
+ *                              x 3 runs she asked 15 of 15 times with the line and 15 of 15
+ *                              without, and on 5 clear skill requests she called the skill 12 of
+ *                              15 times with it against 14 of 15, and claimed an action she had
+ *                              not taken twice against once.
+ *   Wisdom Low, a question     the app searches her memory and notes first (`needsLookup`). What it
+ *                              finds is handed to her; only if it finds nothing is she told
+ *                              `DONT_KNOW_LINE`. Told that without a search, she denied a fact that
+ *                              was in her memory (§11).
+ *   Any Power, a skill lacked  `CANT_LINE`. Nothing sets `lacksSkill` yet: the read says a message
+ *                              is a request, not which skill it needs (§7, Open).
+ */
+
+import type { Dimension, Level } from '../shared/emotion.js';
+
+/** Wisdom Low, a question, and the search found nothing. */
+export const DONT_KNOW_LINE = "You don't know this. Say so.";
+
+/** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
+export const CANT_LINE = "You can't do this yet. Say what would let you.";
+
+/** What introduces something the search found, so it reads as her own memory. */
+export const FOUND_LEAD = 'You remember:';
+
+/**
+ * The most of what was found that rides on the message, about 30 tokens. Like the ledger line it
+ * is a bounded extra on the turns that carry it, outside the 60 tokens of a typical turn.
+ */
+export const FOUND_MAX_CHARS = 120;
+
+export interface BehaviourInput {
+  levels: Record<Dimension, Level>;
+  /** The read's type word (emotions.md §4.2). A failed read is `chat`, which adds nothing. */
+  type: 'chat' | 'question' | 'request';
+  /**
+   * What a search of her memory and notes for this message found, best first; empty when it found
+   * nothing. Absent when no search was made, and then nothing is said about what she knows.
+   */
+  found?: readonly string[];
+  /**
+   * The hook for `CANT_LINE`: true when this request needs a skill she does not have.
+   *
+   * Nothing sets it. Until something can tell, before she replies, which skill a request needs,
+   * there is no trigger, and one must not be guessed at: a wrong "you can't" stops a skill she has.
+   */
+  lacksSkill?: boolean;
+}
+
+/** Whether this turn wants her memory and notes searched before she replies: Wisdom Low, a question. */
+export function needsLookup(input: Pick<BehaviourInput, 'levels' | 'type'>): boolean {
+  return input.levels.wisdom === 'low' && input.type === 'question';
+}
+
+/** What was found, on one line and within `FOUND_MAX_CHARS`. Empty when nothing was. */
+export function foundLine(found: readonly string[]): string {
+  const text = found.map((f) => f.replace(/\s+/g, ' ').trim()).filter((f) => f !== '').join(' ');
+  if (text === '') return '';
+  const cut = text.length <= FOUND_MAX_CHARS ? text : `${text.slice(0, FOUND_MAX_CHARS - 1).trimEnd()}…`;
+  return `${FOUND_LEAD} ${cut}`;
+}
+
+/** The one line for this turn, or '' for none. Courage, then Wisdom, then Power. */
+export function behaviourLine(input: BehaviourInput): string {
+  // Courage. Low adds nothing, and High on a request adds nothing either: see the top of the file.
+
+  // Wisdom.
+  if (needsLookup(input) && input.found !== undefined) return foundLine(input.found) || DONT_KNOW_LINE;
+
+  // Power.
+  if (input.lacksSkill === true) return CANT_LINE;
+
+  return '';
+}

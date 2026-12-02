@@ -151,7 +151,7 @@ function setup(
       prefer: () => {},
     },
     emit: (e) => events.push(e),
-    classify: async () => ({ sentiment: 'neutral', clarity: 'clear' }),
+    classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
     onTrim: () =>
       trims.push({
         length: conversation.history().length,

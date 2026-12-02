@@ -191,7 +191,7 @@ describe('the way back', () => {
   it('exists: help moves the worst state, and a reset restarts the relationship', () => {
     // A sulking Navi must never be a dead end. `emotion:reset` is the documented path and it
     // returns a new Navi; this pins that the engine also lets her climb out with help.
-    const better = evaluate(WORST, { clarity: 'clear', skillsWorked: 1 });
+    const better = evaluate(WORST, { asked: false, skillsWorked: 1 });
     expect(better.state.courage).toBeGreaterThan(WORST.courage);
     expect(better.state.power).toBeGreaterThan(WORST.power);
     expect(better.state.loveScore).toBeGreaterThan(WORST.loveScore);

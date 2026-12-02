@@ -85,7 +85,7 @@ describe('emotion and memory stores', () => {
 
   it('write back to the same directory and a fresh instance reads it', () => {
     const emotion = createEmotionStore(dir, () => T0);
-    const { state } = emotion.record({ clarity: 'clear', manner: 'kind' });
+    const { state } = emotion.record({ asked: false, manner: 'kind' });
     const memory = createMemoryStore(dir);
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000));
 
@@ -93,7 +93,7 @@ describe('emotion and memory stores', () => {
     expect(read('memory.json')).toEqual(saved);
     expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
-    expect(state).toEqual(evaluate(NEW_NAVI, { clarity: 'clear', manner: 'kind' }, T0).state);
+    expect(state).toEqual(evaluate(NEW_NAVI, { asked: false, manner: 'kind' }, T0).state);
   });
 
   it('drift by the clock while closed, and on every read while open', () => {
@@ -114,7 +114,7 @@ describe('emotion and memory stores', () => {
 
   it('reset to the shy start', () => {
     const emotion = createEmotionStore(dir, () => T0);
-    emotion.record({ skillAdded: true, clarity: 'clear' });
+    emotion.record({ skillAdded: true, asked: false });
     expect(emotion.reset()).toEqual({ ...NEW_NAVI, at: T0 });
     expect(createEmotionStore(dir, () => T0).load()).toEqual({ ...NEW_NAVI, at: T0 });
   });

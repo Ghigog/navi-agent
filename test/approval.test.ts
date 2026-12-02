@@ -32,7 +32,7 @@ describe('liked and not liked', () => {
 
   it('count for more than a clear message, so being told beats her guessing', () => {
     const told = evaluate(makeState(), { approved: true }).state.courage;
-    const guessed = evaluate(makeState(), { clarity: 'clear' }).state.courage;
+    const guessed = evaluate(makeState(), { asked: false }).state.courage;
     expect(told).toBeGreaterThan(guessed);
   });
 

@@ -25,7 +25,8 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { appraise, NO_READING, type Appraisal } from '../agent/sentiment.js';
+import { appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
+import { behaviourLine, needsLookup } from '../prompt/behaviour.js';
 import { nudgeSession, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
@@ -192,6 +193,12 @@ export interface ConversationDeps {
   classify?: typeof appraise;
   /** Goals (NAV-166). Absent, she keeps none. */
   goals?: GoalHooks;
+  /**
+   * Searches her memory and notes for a message (emotions.md §7), best first, empty when nothing
+   * matches. Called before the reply only when Wisdom is Low and the message is a question.
+   * Absent, no search is made and she is told nothing about what she knows.
+   */
+  lookUp?(message: string): readonly string[];
 }
 
 export interface Conversation {
@@ -436,6 +443,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
         const feeling = deps.emotion.load();
         emitEmotion(feeling);
 
+        // Her mood against what this message is: at most one line for the block (emotions.md §7).
+        const stance = { levels: feeling.levels, type: appraisal.type };
+        const behaviour = behaviourLine({
+          ...stance,
+          ...(deps.lookUp && needsLookup(stance) ? { found: deps.lookUp(asked) } : {}),
+        });
+
         deps.goals?.turnStarted();
         const goal = deps.goals?.line() ?? '';
         const result = await takeTurn({
@@ -449,6 +463,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(deps.abilities ? { abilities: deps.abilities() } : {}),
           ...(deps.memory ? { memory: snapshot() } : {}),
           ...(goal !== '' ? { goal } : {}),
+          ...(behaviour !== '' ? { behaviour } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
@@ -488,10 +503,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...result.outcome,
           // A blocked step is a failed action; a goal finished done a success (NAV-166).
           ...(deps.goals?.turnOutcome() ?? {}),
-          // The read's two answers. With no reading there is no clarity event at all.
-          ...(appraisal.unread ? {} : { clarity: appraisal.clarity }),
-          // Manner reaches the Love Meter and nothing else.
-          manner: appraisal.sentiment,
+          // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
+          // she had to ask. With no reading it is neutral chat and Courage is not judged.
+          ...readOutcome(appraisal, result.outcome),
         });
         emitEmotion(post.state);
         if (result.muddled !== undefined) {

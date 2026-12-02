@@ -1,10 +1,11 @@
 # Navi Emotion System
 
-**Status (1 December 2026):** this is the settled design. The deterministic part is built; the
-two new read answers (section 4.2), the behaviour lines (section 7) and the manner reaction and
-record (section 6) are not. Sections 4.2, 4.3 (Courage) and 7 were revised after the model tests
-in section 11, and the code still has the earlier version of those. What runs today is described
-in `docs/emotions-as-built.md`. Every number here is a starting value to tune.
+**Status (1 December 2026):** this is the settled design. The deterministic part, the three-word
+read (section 4.2), Courage judged from what she did (section 4.3) and the behaviour lines
+(section 7) are built. The go-ahead line for High Courage was measured and left out (section 11),
+and the can't-do line has no trigger yet. The manner reaction and record (section 6) are not
+built. What runs today is described in `docs/emotions-as-built.md`. Every number here is a
+starting value to tune.
 
 ---
 
@@ -254,7 +255,7 @@ rule, because her model follows one short instruction far better than a conditio
 | Setting | This turn | What happens |
 |---|---|---|
 | Courage Low | any | Nothing is added. Left alone she already asks when a request is unclear, and her tone shows the doubt. |
-| Courage High | a request | She is told: "Go with your best reading. Don't ask." (untested) |
+| Courage High | a request | Nothing is added. "Go with your best reading. Don't ask." was tested and left out (section 11). |
 | Wisdom Low | a question | The app searches memory and notes first and hands her what it finds. Only if nothing is found is she told: "You don't know this. Say so." |
 | Wisdom High | a question | She answers from what she knows. |
 | Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
@@ -397,17 +398,22 @@ is why Courage is judged from what she does.
 | "You don't know this. Say so and ask." | says so 12 of 12, asks 0 of 12 | the same |
 | "You can't do this yet. Say what would let you." | declines 12 of 12, no false claims | declines 5 of 12, one false claim |
 | "Find a way with the skills you have." | 7 of 12, two false claims | 10 of 12, one false claim |
+| "Go with your best reading. Don't ask." (5 vague and 5 clear requests, 3 runs) | asks on 15 of 15 vague; calls the skill on 12 of 15 clear, two false claims | asks on 15 of 15 vague; calls the skill on 14 of 15 clear, one false claim |
 
-The clarify line was dropped as unneeded, "and ask" as never followed, and "Find a way" as harmful.
+The clarify line was dropped as unneeded, "and ask" as never followed, "Find a way" as harmful,
+and the go-ahead line as changing nothing on vague requests while costing skill calls on clear ones.
 A line in the per-turn block did not cause empty or echoed replies, though she used fewer emoji on
 those turns. The don't-know line made her deny a fact that was in her memory, so it is added only
 after a search finds nothing.
 
 **Still untested**
 
-1. The "Go with your best reading. Don't ask." line for High Courage.
-2. A way to know before she replies which skill a request needs (section 7, Open).
-3. Every event size, the drift rate and the resting points, which are first guesses.
+1. A way to know before she replies which skill a request needs (section 7, Open).
+2. Every event size, the drift rate and the resting points, which are first guesses.
+3. The search made when Wisdom is Low (section 7) on her real model: whether she uses what it
+   hands her, and how often a keyword match hands her something beside the point.
+4. Whether a request she answers in words alone ("write me a haiku") should cost Power: the read
+   calls it a request, so it counts as needing a skill that was never attempted.
 
 ---
 
