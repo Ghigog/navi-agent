@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needsFrom, pieceLight, PIECE_PAGE, pillShade, triforceLevels } from '../src/shared/triforce.js';
+import { needsFrom, NO_NEEDS, pieceLight, PIECE_PAGE, pillShade, triforceLevels } from '../src/shared/triforce.js';
 
 describe('the triforce on the pill', () => {
   it('maps each piece to its page: power actions, wisdom interact, courage navi', () => {
@@ -35,5 +35,15 @@ describe('the triforce on the pill', () => {
     expect(needsFrom({ ...calm, seeScreen: true, screen: 'not-determined' }).wisdom).toBe(false);
     expect(needsFrom({ ...calm, seeScreen: true }).wisdom).toBe(true);
     expect(needsFrom({ ...calm, halted: true }).power).toBe(true);
+  });
+});
+
+describe('pieces she points to', () => {
+  const calm = { mindReady: true, voiceOn: false, voiceMissing: false, microphone: 'granted', seeScreen: false, screen: 'granted', halted: false, calendarLost: false };
+  it('asking them to add a connection lights power, and only power', () => {
+    expect(needsFrom({ ...calm, asked: ['power'] })).toEqual({ power: true, wisdom: false, courage: false });
+  });
+  it('nothing asked, nothing lit', () => {
+    expect(needsFrom(calm)).toEqual(NO_NEEDS);
   });
 });

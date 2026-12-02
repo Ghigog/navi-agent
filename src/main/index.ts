@@ -25,7 +25,7 @@ import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
-import { needsFrom } from '../shared/triforce.js';
+import { needsFrom, PAGE_PIECE, type Piece } from '../shared/triforce.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
@@ -39,6 +39,7 @@ import { resolveCore, type ResolvedCore } from './local-core.js';
 import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
 import { createPermissionTool } from '../agent/permission.js';
+import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createMindSetup } from './mind-setup.js';
 import { scopePlan, setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
@@ -97,6 +98,8 @@ let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
 /** One Settings page beside the chat pill, opened from the triforce. */
 let panel: SettingsPanel | null = null;
+/** Triforce pieces she has pointed the person to (show_settings), until they open that page. */
+const askedPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let cursor: CursorSource | null = null;
@@ -266,6 +269,9 @@ app.whenReady().then(() => {
   panel = createSettingsPanel({
     onChange: (page) => {
       chat?.send('chat:panel', page);
+      // Opening the page she pointed to is what she asked for.
+      const piece = page === null ? undefined : PAGE_PIECE[page];
+      if (piece && askedPieces.delete(piece)) void sendNeeds();
       if (page === null) {
         chat?.refocus();
         void sendNeeds();
@@ -451,6 +457,7 @@ app.whenReady().then(() => {
         screen: p.screen,
         halted: gate?.halted() ?? false,
         calendarLost: calendarConnection.status().state === 'reconnect-required',
+        asked: [...askedPieces],
       }));
     } catch {
       // Too early in startup: the next time the pill opens asks again.
@@ -1026,12 +1033,20 @@ app.whenReady().then(() => {
       return state;
     },
   });
+  // She shows them where to set something up: that page's piece glows until they open it.
+  const settingsHint = createSettingsHintTool({
+    show: (page) => {
+      askedPieces.add(PAGE_PIECE[page]!);
+      void sendNeeds();
+    },
+  });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
       { capability: 'pointing', tool: guideTool },
       ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
       { capability: 'setup', tool: permissionTool },
+      { capability: 'setup', tool: settingsHint },
     ],
     enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup'] : ['pointing', 'ui', 'setup']),
     freeze: (sample) => screenTools.freeze(sample),

@@ -88,19 +88,23 @@ export interface NeedsFacts {
   halted: boolean;
   /** The calendar was connected and has lost access. */
   calendarLost: boolean;
+  /** Pieces she has pointed them to (show_settings), until they open that page. */
+  asked?: readonly Piece[];
 }
 
 /**
  * Courage (Navi) when her mind is not connected, or voice is on without her voice. Wisdom
  * (Interact) when voice is on without the microphone, or the screen is on and macOS refused it. Power (Actions) when she
- * has been stopped, or a connection has lost access.
+ * has been stopped, or a connection has lost access. And any piece she has pointed them to with
+ * show_settings (asking them to add a connection lights power), until they open its page.
  */
 export function needsFrom(f: NeedsFacts): Needs {
   const allowed = (state: string): boolean => state === 'granted';
+  const asked = (piece: Piece): boolean => f.asked?.includes(piece) === true;
   return {
-    courage: !f.mindReady || (f.voiceOn && f.voiceMissing),
-    wisdom: (f.voiceOn && !allowed(f.microphone)) || (f.seeScreen && f.screen === 'denied'),
-    power: f.halted || f.calendarLost,
+    courage: !f.mindReady || (f.voiceOn && f.voiceMissing) || asked('courage'),
+    wisdom: (f.voiceOn && !allowed(f.microphone)) || (f.seeScreen && f.screen === 'denied') || asked('wisdom'),
+    power: f.halted || f.calendarLost || asked('power'),
   };
 }
 

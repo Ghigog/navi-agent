@@ -89,7 +89,9 @@ offers to fetch what is missing, Ollama and her model, on one press (`src/main/m
 macOS installs the app into Applications, elsewhere the Ollama site opens). Once connected, the
 key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
 her abilities section tells her what she lacks, and `ask_permission` (a desktop tool,
-`src/agent/permission.ts`) shows macOS's prompt once you agree.
+`src/agent/permission.ts`) shows macOS's prompt once you agree. When she asks you to set something up
+in Settings, `show_settings` (`src/agent/settings-hint.ts`) lights that page's piece until you open
+it: asking you to add a connection lights power, the red one.
 
 Settings has four pages. **Navi**: the model and the Ollama server, then where her mind lives,
 then her voice. Her voice and hearing models are ours, not a setting: they are pulled on their
