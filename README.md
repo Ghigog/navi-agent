@@ -80,7 +80,7 @@ live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files
 The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
 power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each
 as a panel of the pill's own glass beside it (`src/main/settings-panel.ts`, the Settings page
-loaded with `?panel=1`). Each piece, a small cut-glass prism, is as bright as that feeling is
+loaded with `?panel=1`). Each piece, a flat triangular chip at the left of the pill, is as bright as that feeling is
 high, its panel is tinted in its colour and grows out of it, and a piece glows when its page needs something: courage until
 her mind is connected (`mindReady` in `src/shared/onboarding.ts`) or while voice is on without
 her voice, wisdom when voice is on without the microphone or the screen was refused, power when

@@ -86,7 +86,9 @@ if (inPanel) {
   // Watching the pages, not the sheet: the sheet is capped at the window, and a page is not.
   const report = new ResizeObserver(() => {
     const page = sheet.querySelector<HTMLElement>(':scope > .page:not([hidden])');
-    const pad = parseFloat(getComputedStyle(sheet).paddingTop) + parseFloat(getComputedStyle(sheet).paddingBottom);
+    const sheetPad = parseFloat(getComputedStyle(sheet).paddingTop) + parseFloat(getComputedStyle(sheet).paddingBottom);
+    const bodyPad = parseFloat(getComputedStyle(document.body).paddingTop) + parseFloat(getComputedStyle(document.body).paddingBottom);
+    const pad = sheetPad + bodyPad;
     // Layout height, not the box on screen: while it grows or folds the box is scaled.
     if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
   });

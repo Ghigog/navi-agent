@@ -13,8 +13,10 @@ import { join } from 'node:path';
 declare const __dirname: string;
 const here = __dirname;
 
-const WIDTH = 400;
-const GAP = 8;
+const WIDTH = 420;
+const GAP = 10;
+/** The page pads the glass by this much inside the window, for its haze (settings.html). */
+const HAZE = 14;
 /** A press on the piece that is already open lands just after the blur that closed it. */
 const TOGGLE_MS = 350;
 
@@ -75,18 +77,22 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     const { pill, side } = anchor;
     const area = screen.getDisplayMatching(pill).workArea;
     const width = Math.max(WIDTH, pill.width);
+    // `height` is the whole window's; the glass in it is HAZE smaller on each side.
     // Her far side if the page fits there, else the near side, else whichever has more room
     // (the page scrolls inside). Never over the pill.
     const above = pill.y - area.y - 2 * GAP;
     const below = area.y + area.height - (pill.y + pill.height) - 2 * GAP;
     const far = side === 'above' ? above : below;
     const near = side === 'above' ? below : above;
-    const goAbove = height <= far ? side === 'above' : height <= near ? side !== 'above' : above > below;
-    const h = Math.max(120, Math.min(height, goAbove ? above : below));
-    const y = goAbove ? pill.y - GAP - h : pill.y + pill.height + GAP;
+    const glass = height - 2 * HAZE;
+    const goAbove = glass <= far ? side === 'above' : glass <= near ? side !== 'above' : above > below;
+    const fit = Math.max(120, Math.min(glass, goAbove ? above : below));
+    const y = goAbove ? pill.y - GAP - fit : pill.y + pill.height + GAP;
+    const h = fit + 2 * HAZE;
     let x = Math.round(pill.x + (pill.width - width) / 2);
     x = Math.min(Math.max(x, area.x + GAP), area.x + area.width - width - GAP);
-    win.setBounds({ x, y: Math.round(y), width, height: h });
+    // The window is the glass plus its haze; the glass sits where this worked out.
+    win.setBounds({ x: x - HAZE, y: Math.round(y) - HAZE, width: width + 2 * HAZE, height: h });
   };
 
   /** The piece it grows out of, in the panel's own coordinates (usually just outside it). */

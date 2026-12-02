@@ -122,63 +122,84 @@
    */
   body.panel {
     background: transparent;
+    /* Room for the haze around the glass, inside the transparent window. */
+    padding: 14px;
+    box-sizing: border-box;
+    font-size: 13px;
   }
   body.panel nav,
   body.panel .page > h1 {
     display: none;
   }
+  /* The pill's own material (chat.html, "air"): a pale haze feathering into the screen, no
+     border, tinted with its piece's colour. No scrollbar: it scrolls if it must, silently. */
   body.panel main {
     flex: none;
     width: 100%;
     height: fit-content;
-    max-height: 100vh;
+    max-height: calc(100vh - 28px);
     box-sizing: border-box;
-    padding: 14px 16px 6px;
-    border-radius: 26px;
-    /* Its piece's colour, as glass: the same green (or blue, or red), light enough to read on. */
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--piece, #36c46b) 34%, rgba(255, 255, 255, 0.82)),
-      color-mix(in srgb, var(--piece, #36c46b) 22%, rgba(255, 255, 255, 0.78))
-    );
-    border: 0.5px solid color-mix(in srgb, var(--piece, #36c46b) 55%, rgba(255, 255, 255, 0.6));
+    padding: 10px 12px 2px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--piece, #36c46b) 24%, rgba(248, 248, 250, 0.82));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.7),
-      0 0 0 0.5px color-mix(in srgb, var(--piece, #36c46b) 30%, transparent);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
+      0 0 10px 3px color-mix(in srgb, var(--piece, #36c46b) 14%, rgba(248, 248, 250, 0.5)),
+      0 10px 22px -14px rgba(0, 0, 0, 0.3);
+    scrollbar-width: none;
+  }
+  body.panel main::-webkit-scrollbar {
+    display: none;
   }
   body.panel .group.glass {
-    background: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.5);
+    border: 0;
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  @media (prefers-color-scheme: dark) {
-    body.panel .group.glass {
-      background: rgba(255, 255, 255, 0.05);
-    }
-  }
   body.panel .group {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
+    padding: 0 12px;
+    border-radius: 16px;
   }
   body.panel .group-title {
+    margin: 0 0 4px 4px;
     color: color-mix(in srgb, var(--piece, #36c46b) 70%, #000);
+  }
+  /* Denser than the Settings window, so a whole page fits beside the pill. */
+  body.panel .field {
+    padding: 6px 0;
+    gap: 2px 12px;
+  }
+  body.panel .note {
+    font-size: 11.5px;
+  }
+  body.panel .segmented button {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  body.panel .field input[type='text'],
+  body.panel .field input[type='password'] {
+    max-width: 220px;
+  }
+  body.panel #toast,
+  body.panel #provider-note,
+  body.panel #brain-home-note {
+    display: none;
   }
   @media (prefers-color-scheme: dark) {
     body.panel main {
-      background: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--piece, #36c46b) 34%, rgba(28, 28, 30, 0.82)),
-        color-mix(in srgb, var(--piece, #36c46b) 22%, rgba(28, 28, 30, 0.78))
-      );
+      background: color-mix(in srgb, var(--piece, #36c46b) 22%, rgba(30, 30, 32, 0.72));
+      box-shadow:
+        0 0 10px 3px color-mix(in srgb, var(--piece, #36c46b) 12%, rgba(30, 30, 32, 0.42)),
+        0 10px 22px -14px rgba(0, 0, 0, 0.6);
+    }
+    body.panel .group.glass {
+      background: rgba(255, 255, 255, 0.06);
     }
     body.panel .group-title {
       color: color-mix(in srgb, var(--piece, #36c46b) 60%, #fff);
     }
-  }
-  body.panel #toast {
-    display: none;
   }
 
   /* ---------------------------------------------------------------- pages */

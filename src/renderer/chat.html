@@ -354,7 +354,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 14px 9px 16px;
+    padding: 9px 16px 9px 14px;
     border-radius: var(--r-pill);
     opacity: 0;
     transform: scale(0.97);
@@ -393,10 +393,10 @@
     position: relative;
     z-index: 1;
     flex: none;
-    width: 26px;
-    height: 23px;
+    width: 24px;
+    height: 22px;
     overflow: visible;
-    filter: drop-shadow(0 1px 1.2px rgba(0, 0, 0, 0.22));
+    filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.18));
   }
   .triforce .piece {
     --lit: 0.7;
@@ -412,33 +412,41 @@
     transform-origin: center;
     outline: none;
   }
-  /* Cut glass: three facets meeting at the centre, lit from the upper left, under a bright rim. */
-  .triforce .cut {
-    pointer-events: none;
-    stroke: rgba(255, 255, 255, 0.35);
-    stroke-width: 0.3;
+  /* The chip's thickness: its own colour, deeper, showing only along the lower edges. */
+  .triforce .edge {
+    stroke-linejoin: round;
+    stroke-width: 0.6;
+  }
+  .triforce .power .edge {
+    fill: #9e1f1c;
+    stroke: #9e1f1c;
+  }
+  .triforce .wisdom .edge {
+    fill: #1b4aa6;
+    stroke: #1b4aa6;
+  }
+  .triforce .courage .edge {
+    fill: #11713a;
+    stroke: #11713a;
+  }
+  .triforce .face {
+    stroke: rgba(255, 255, 255, 0.25);
+    stroke-width: 0.4;
     stroke-linejoin: round;
   }
-  .triforce .cut.left {
-    fill: rgba(255, 255, 255, 0.34);
-  }
-  .triforce .cut.right {
-    fill: rgba(0, 0, 0, 0.12);
-  }
-  .triforce .cut.base {
-    fill: rgba(0, 0, 0, 0.2);
-  }
-  .triforce .rim {
+  /* Light catching the two upper edges of each chip. */
+  .triforce .shine {
     pointer-events: none;
     fill: none;
-    stroke: rgba(255, 255, 255, 0.9);
-    stroke-width: 0.55;
+    stroke: rgba(255, 255, 255, 0.8);
+    stroke-width: 0.6;
     stroke-linejoin: round;
+    stroke-linecap: round;
   }
   .triforce .piece:hover,
   .triforce .piece:focus-visible,
   .triforce .piece.open {
-    transform: scale(1.12);
+    transform: translateY(-1px) scale(1.1);
     opacity: 1;
     filter: saturate(1) brightness(1.08);
   }
@@ -719,50 +727,41 @@
   <div id="cards"></div>
   <div id="goal" class="glass hit" hidden></div>
   <form id="ask" class="glass hit" autocomplete="off">
-    <textarea id="input" rows="1" placeholder="" aria-label="Say something to Navi"></textarea>
-    <span id="provider" hidden></span>
-    <svg id="dot" class="triforce" viewBox="0 0 26 23" role="group" aria-label="Her settings">
+    <svg id="dot" class="triforce" viewBox="-0.5 -0.5 25 23" role="group" aria-label="Her settings">
       <defs>
-        <!-- Each piece is a small cut-glass prism: light enters at the top, its colour deepens
-             toward the base, a bright rim catches the edges and a facet shines on the upper face. -->
-        <linearGradient id="g-power" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#ffd2c8" />
-          <stop offset="0.45" stop-color="#f0574c" />
-          <stop offset="1" stop-color="#a9161d" />
+        <!-- Three flat chips, like the real thing: a face lit from above, and a thin edge of
+             thickness under it, so each sits just proud of the glass. -->
+        <linearGradient id="f-power" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0" stop-color="#ff8a7c" />
+          <stop offset="1" stop-color="#dc3b35" />
         </linearGradient>
-        <linearGradient id="g-wisdom" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#d4e6ff" />
-          <stop offset="0.45" stop-color="#4b8ff5" />
-          <stop offset="1" stop-color="#173f9e" />
+        <linearGradient id="f-wisdom" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0" stop-color="#7fb2ff" />
+          <stop offset="1" stop-color="#2f6fe0" />
         </linearGradient>
-        <linearGradient id="g-courage" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#d6ffdf" />
-          <stop offset="0.45" stop-color="#36c46b" />
-          <stop offset="1" stop-color="#0d7a3a" />
+        <linearGradient id="f-courage" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0" stop-color="#6be39a" />
+          <stop offset="1" stop-color="#1fa456" />
         </linearGradient>
       </defs>
       <g class="piece power" data-piece="power" role="button" tabindex="0" aria-label="Actions (power)">
-        <polygon class="body" points="13,1 19,11 7,11" fill="url(#g-power)" />
-        <polygon class="cut left" points="13,1 7,11 13,7.67" />
-        <polygon class="cut right" points="13,1 19,11 13,7.67" />
-        <polygon class="cut base" points="19,11 7,11 13,7.67" />
-        <polygon class="rim" points="13,1 19,11 7,11" />
+        <polygon class="edge" points="12.00,1.99 17.40,11.35 6.60,11.35" />
+        <polygon class="face" points="12.00,0.69 17.40,10.05 6.60,10.05" fill="url(#f-power)" />
+        <polyline class="shine" points="6.60,10.05 12.00,0.69 17.40,10.05" />
       </g>
       <g class="piece wisdom" data-piece="wisdom" role="button" tabindex="0" aria-label="Interact (wisdom)">
-        <polygon class="body" points="6.4,12 12.4,22 0.4,22" fill="url(#g-wisdom)" />
-        <polygon class="cut left" points="6.4,12 0.4,22 6.4,18.67" />
-        <polygon class="cut right" points="6.4,12 12.4,22 6.4,18.67" />
-        <polygon class="cut base" points="12.4,22 0.4,22 6.4,18.67" />
-        <polygon class="rim" points="6.4,12 12.4,22 0.4,22" />
+        <polygon class="edge" points="6.00,12.39 11.40,21.74 0.60,21.74" />
+        <polygon class="face" points="6.00,11.09 11.40,20.44 0.60,20.44" fill="url(#f-wisdom)" />
+        <polyline class="shine" points="0.60,20.44 6.00,11.09 11.40,20.44" />
       </g>
       <g class="piece courage" data-piece="courage" role="button" tabindex="0" aria-label="Navi (courage)">
-        <polygon class="body" points="19.6,12 25.6,22 13.6,22" fill="url(#g-courage)" />
-        <polygon class="cut left" points="19.6,12 13.6,22 19.6,18.67" />
-        <polygon class="cut right" points="19.6,12 25.6,22 19.6,18.67" />
-        <polygon class="cut base" points="25.6,22 13.6,22 19.6,18.67" />
-        <polygon class="rim" points="19.6,12 25.6,22 13.6,22" />
+        <polygon class="edge" points="18.00,12.39 23.40,21.74 12.60,21.74" />
+        <polygon class="face" points="18.00,11.09 23.40,20.44 12.60,20.44" fill="url(#f-courage)" />
+        <polyline class="shine" points="12.60,20.44 18.00,11.09 23.40,20.44" />
       </g>
     </svg>
+    <textarea id="input" rows="1" placeholder="" aria-label="Say something to Navi"></textarea>
+    <span id="provider" hidden></span>
   </form>
   <div id="hint"><span id="mood"></span><span id="status"></span></div>
 </div>
