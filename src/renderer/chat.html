@@ -386,8 +386,10 @@
   }
   /*
    * The triforce: her three settings pages as her three feelings (shared/triforce.ts). Each piece
-   * is lit as brightly as that feeling is high (--lit, --sat from chat.ts) and glows when its page
-   * needs something. The whole of it pulses while she thinks or listens.
+   * is a small cut gem, ruby, sapphire and emerald, set flat in the glass: three facets meeting
+   * at its heart, a fine pale rim, and light caught along its upper edges. It is lit as brightly
+   * as that feeling is high (--lit, --sat from chat.ts), and when its page needs something a slow
+   * glint passes over it. The whole of it pulses while she thinks or listens.
    */
   .triforce {
     position: relative;
@@ -396,7 +398,7 @@
     width: 24px;
     height: 22px;
     overflow: visible;
-    filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.18));
+    filter: drop-shadow(0 0.5px 0.6px rgba(0, 0, 0, 0.14));
   }
   .triforce .piece {
     --lit: 0.7;
@@ -412,66 +414,66 @@
     transform-origin: center;
     outline: none;
   }
-  /* The chip's thickness: its own colour, deeper, showing only along the lower edges. */
+  /* The gem's thickness, just visible under its lower edge. */
   .triforce .edge {
     stroke-linejoin: round;
-    stroke-width: 0.6;
+    stroke-width: 0.5;
   }
-  .triforce .power .edge {
-    fill: #9e1f1c;
-    stroke: #9e1f1c;
-  }
-  .triforce .wisdom .edge {
-    fill: #1b4aa6;
-    stroke: #1b4aa6;
-  }
-  .triforce .courage .edge {
-    fill: #11713a;
-    stroke: #11713a;
-  }
-  .triforce .face {
-    stroke: rgba(255, 255, 255, 0.25);
-    stroke-width: 0.4;
+  .triforce .power { --deep: #6e1016; --mid: #c8283a; --light: #ff8d95; --glow: #ff7a86; }
+  .triforce .wisdom { --deep: #0f2c7a; --mid: #2a5fd4; --light: #9cc2ff; --glow: #8ab6ff; }
+  .triforce .courage { --deep: #0a5130; --mid: #179457; --light: #8ff0bd; --glow: #7fe8b0; }
+  .triforce .edge { fill: var(--deep); stroke: var(--deep); }
+  /* Facets: the one towards the light, the one turned from it, and the floor of the cut. */
+  .triforce .lit { fill: var(--light); }
+  .triforce .turned { fill: var(--mid); }
+  .triforce .floor { fill: color-mix(in srgb, var(--mid) 70%, var(--deep)); }
+  .triforce .heart { fill: url(#gem-heart); pointer-events: none; }
+  .triforce .rim {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.55);
+    stroke-width: 0.35;
     stroke-linejoin: round;
+    pointer-events: none;
   }
-  /* Light catching the two upper edges of each chip. */
   .triforce .shine {
     pointer-events: none;
     fill: none;
-    stroke: rgba(255, 255, 255, 0.8);
-    stroke-width: 0.6;
-    stroke-linejoin: round;
+    stroke: rgba(255, 255, 255, 0.95);
+    stroke-width: 0.45;
     stroke-linecap: round;
+  }
+  /* A glint that crosses the gem: still unless its page needs you, or you point at it. */
+  .triforce .glint {
+    pointer-events: none;
+    fill: url(#gem-glint);
+    opacity: 0;
   }
   .triforce .piece:hover,
   .triforce .piece:focus-visible,
   .triforce .piece.open {
-    transform: translateY(-1px) scale(1.1);
+    transform: translateY(-0.5px) scale(1.08);
     opacity: 1;
-    filter: saturate(1) brightness(1.08);
+    filter: saturate(1) brightness(1.06);
   }
-  .triforce .power {
-    --glow: #ff6a5e;
+  .triforce .piece:hover .glint {
+    opacity: 0.8;
   }
-  .triforce .wisdom {
-    --glow: #5d9dff;
-  }
-  .triforce .courage {
-    --glow: #3fe07e;
-  }
-  /* Something on its page wants you: the piece breathes light in its own colour. */
+  /* Something on its page wants you: light turns slowly in the stone, never a flash. */
   .triforce .piece.needs {
-    animation: needs 1.8s ease-in-out infinite;
+    opacity: 1;
+    filter: saturate(1) drop-shadow(0 0 1.6px var(--glow));
   }
-  @keyframes needs {
+  .triforce .piece.needs .glint {
+    animation: glint 3.2s ease-in-out infinite;
+  }
+  @keyframes glint {
     0%,
+    55%,
     100% {
-      opacity: 1;
-      filter: saturate(1) drop-shadow(0 0 0.5px var(--glow));
+      opacity: 0;
     }
-    50% {
-      opacity: 1;
-      filter: saturate(1.15) brightness(1.2) drop-shadow(0 0 3.5px var(--glow));
+    75% {
+      opacity: 0.85;
     }
   }
   #dot.busy,
@@ -597,21 +599,21 @@
    */
   :root {
     --air: rgba(248, 248, 250, 0.8);
-    --air-halo: rgba(248, 248, 250, 0.5);
-    --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.28);
+    --air-halo: rgba(248, 248, 250, 0.4);
+    --air-lift: 0 8px 18px -12px rgba(0, 0, 0, 0.12);
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --air: rgba(30, 30, 32, 0.72);
-      --air-halo: rgba(30, 30, 32, 0.42);
-      --air-lift: 0 22px 44px -24px rgba(0, 0, 0, 0.6);
+      --air-halo: rgba(30, 30, 32, 0.28);
+      --air-lift: 0 8px 18px -12px rgba(0, 0, 0, 0.3);
     }
   }
   #stage .glass {
     background: var(--air);
     border: 0;
     box-shadow:
-      0 0 26px 12px var(--air-halo),
+      0 0 16px 5px var(--air-halo),
       var(--air-lift);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -669,7 +671,7 @@
   }
   .card.confirm {
     box-shadow:
-      0 0 26px 12px var(--air-halo),
+      0 0 16px 5px var(--air-halo),
       var(--air-lift);
   }
   .card.confirm .what::before {
@@ -729,35 +731,46 @@
   <form id="ask" class="glass hit" autocomplete="off">
     <svg id="dot" class="triforce" viewBox="-0.5 -0.5 25 23" role="group" aria-label="Her settings">
       <defs>
-        <!-- Three flat chips, like the real thing: a face lit from above, and a thin edge of
-             thickness under it, so each sits just proud of the glass. -->
-        <linearGradient id="f-power" x1="0" y1="0" x2="0.3" y2="1">
-          <stop offset="0" stop-color="#ff8a7c" />
-          <stop offset="1" stop-color="#dc3b35" />
-        </linearGradient>
-        <linearGradient id="f-wisdom" x1="0" y1="0" x2="0.3" y2="1">
-          <stop offset="0" stop-color="#7fb2ff" />
-          <stop offset="1" stop-color="#2f6fe0" />
-        </linearGradient>
-        <linearGradient id="f-courage" x1="0" y1="0" x2="0.3" y2="1">
-          <stop offset="0" stop-color="#6be39a" />
-          <stop offset="1" stop-color="#1fa456" />
+        <!-- Light pooled at each gem's heart, and the glint that crosses it. -->
+        <radialGradient id="gem-heart" cx="0.42" cy="0.55" r="0.5">
+          <stop offset="0" stop-color="#fff" stop-opacity="0.45" />
+          <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="gem-glint" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0.3" stop-color="#fff" stop-opacity="0" />
+          <stop offset="0.48" stop-color="#fff" stop-opacity="0.9" />
+          <stop offset="0.62" stop-color="#fff" stop-opacity="0" />
         </linearGradient>
       </defs>
       <g class="piece power" data-piece="power" role="button" tabindex="0" aria-label="Actions (power)">
-        <polygon class="edge" points="12.00,1.99 17.40,11.35 6.60,11.35" />
-        <polygon class="face" points="12.00,0.69 17.40,10.05 6.60,10.05" fill="url(#f-power)" />
-        <polyline class="shine" points="6.60,10.05 12.00,0.69 17.40,10.05" />
+        <polygon class="edge" points="12.00,1.69 6.60,11.05 17.40,11.05" />
+        <polygon class="lit" points="12.00,0.69 6.60,10.05 12.00,6.93" />
+        <polygon class="turned" points="12.00,0.69 17.40,10.05 12.00,6.93" />
+        <polygon class="floor" points="6.60,10.05 17.40,10.05 12.00,6.93" />
+        <polygon class="heart" points="12.00,0.69 6.60,10.05 17.40,10.05" />
+        <polygon class="glint" points="12.00,0.69 6.60,10.05 17.40,10.05" />
+        <polygon class="rim" points="12.00,0.69 6.60,10.05 17.40,10.05" />
+        <polyline class="shine" points="9.10,5.71 12.00,0.69 13.60,3.46" />
       </g>
       <g class="piece wisdom" data-piece="wisdom" role="button" tabindex="0" aria-label="Interact (wisdom)">
-        <polygon class="edge" points="6.00,12.39 11.40,21.74 0.60,21.74" />
-        <polygon class="face" points="6.00,11.09 11.40,20.44 0.60,20.44" fill="url(#f-wisdom)" />
-        <polyline class="shine" points="0.60,20.44 6.00,11.09 11.40,20.44" />
+        <polygon class="edge" points="6.00,12.09 0.60,21.45 11.40,21.45" />
+        <polygon class="lit" points="6.00,11.09 0.60,20.45 6.00,17.33" />
+        <polygon class="turned" points="6.00,11.09 11.40,20.45 6.00,17.33" />
+        <polygon class="floor" points="0.60,20.45 11.40,20.45 6.00,17.33" />
+        <polygon class="heart" points="6.00,11.09 0.60,20.45 11.40,20.45" />
+        <polygon class="glint" points="6.00,11.09 0.60,20.45 11.40,20.45" />
+        <polygon class="rim" points="6.00,11.09 0.60,20.45 11.40,20.45" />
+        <polyline class="shine" points="3.10,16.11 6.00,11.09 7.60,13.86" />
       </g>
       <g class="piece courage" data-piece="courage" role="button" tabindex="0" aria-label="Navi (courage)">
-        <polygon class="edge" points="18.00,12.39 23.40,21.74 12.60,21.74" />
-        <polygon class="face" points="18.00,11.09 23.40,20.44 12.60,20.44" fill="url(#f-courage)" />
-        <polyline class="shine" points="12.60,20.44 18.00,11.09 23.40,20.44" />
+        <polygon class="edge" points="18.00,12.09 12.60,21.45 23.40,21.45" />
+        <polygon class="lit" points="18.00,11.09 12.60,20.45 18.00,17.33" />
+        <polygon class="turned" points="18.00,11.09 23.40,20.45 18.00,17.33" />
+        <polygon class="floor" points="12.60,20.45 23.40,20.45 18.00,17.33" />
+        <polygon class="heart" points="18.00,11.09 12.60,20.45 23.40,20.45" />
+        <polygon class="glint" points="18.00,11.09 12.60,20.45 23.40,20.45" />
+        <polygon class="rim" points="18.00,11.09 12.60,20.45 23.40,20.45" />
+        <polyline class="shine" points="15.10,16.11 18.00,11.09 19.60,13.86" />
       </g>
     </svg>
     <textarea id="input" rows="1" placeholder="" aria-label="Say something to Navi"></textarea>
