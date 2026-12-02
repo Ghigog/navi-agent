@@ -9,6 +9,7 @@
 
 import { ABILITIES_TITLE, abilitiesBody } from './abilities.js';
 import { GOAL_TITLE, goalRuleBody } from './goals.js';
+import { mannerLine } from './manner.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
   emotionPatterns,
@@ -207,6 +208,7 @@ export function turnContextBody(ctx: PromptContext): string {
   const now = [
     ctx.now ? timeBody(ctx.now) : '',
     ctx.emotion ? emotionNow(ctx.emotion) : '',
+    ctx.manner ? mannerLine(ctx.manner) : '',
     ctx.lastTurn ? ledgerLine(ctx.lastTurn) : '',
   ].filter((p) => p !== '').join(' ');
   const parts: string[] = now === '' ? [] : [now];

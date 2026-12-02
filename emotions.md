@@ -1,9 +1,10 @@
 # Navi Emotion System
 
-**Status (1 December 2026):** this is the settled design. The deterministic part is built; the
-two new read answers (section 4.2), the behaviour lines (section 7) and the manner reaction and
-record (section 6) are not. Sections 4.2, 4.3 (Courage) and 7 were revised after the model tests
-in section 11, and the code still has the earlier version of those. What runs today is described
+**Status (1 December 2026):** this is the settled design. The deterministic part is built, and so
+are the manner reaction and record (section 6) and the emoji when intensity steps up (section 9.2).
+The two new read answers (section 4.2) and the behaviour lines (section 7) are not. Sections 4.2,
+4.3 (Courage) and 7 were revised after the model tests in section 11, and the code still has the
+earlier version of those. What runs today is described
 in `docs/emotions-as-built.md`. Every number here is a starting value to tune.
 
 ---

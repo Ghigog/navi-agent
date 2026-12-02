@@ -1,3 +1,4 @@
+import { noteManner } from '../src/shared/manner.js';
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
@@ -47,14 +48,18 @@ const CALM: EmotionState = makeState();
 /** The real engine over an in-memory state. The clock is left out: drift has its own tests. */
 function fakeStore(initial: EmotionState = CALM) {
   let state = initial;
+  let manner = '';
   const scored: TurnOutcome[] = [];
   return {
     scored,
     current: () => state,
+    manner: () => manner,
     store: {
       load: () => state,
+      manner: () => manner,
       record: (outcome: TurnOutcome) => {
         scored.push(outcome);
+        if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
         const result = evaluate(state, outcome);
         state = result.state;
         return result;
@@ -309,6 +314,74 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // Being mean did not make her more afraid: the message was clear, so Courage rose by one.
     expect(emotion.current().courage).toBe(-3);
     expect(emotion.current().emotion).toBe('fear');
+  });
+
+  it('reacts to a kind message before she replies, and tells her so for that turn only (§6)', async () => {
+    const { conversation, bodies, events } = setup({ sentiment: 'kind', replies: ['aw', 'ok'] });
+    await conversation.send('you are wonderful');
+
+    const felt = events.filter((e) => e.type === 'emotion');
+    // The one before the reply carries the reaction; the one after it does not.
+    expect(felt[0]).toMatchObject({ reaction: 'kind', intensity: 0 });
+    expect(felt[1]).not.toHaveProperty('reaction');
+    expect(kinds(events).indexOf('emotion')).toBeLessThan(kinds(events).indexOf('delta'));
+    const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(blockOf(asked)).toContain('They were just kind to you.');
+    expect(blockOf(asked).trim()).not.toContain('\n');
+  });
+
+  it('tells her a mean message stung, and says nothing about a neutral one', async () => {
+    const mean = setup({ sentiment: 'mean' });
+    await mean.conversation.send('you are useless');
+    expect(mean.events.find((e) => e.type === 'emotion')).toMatchObject({ reaction: 'mean' });
+    expect(blockOf((mean.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '')).toContain('That stung.');
+
+    const neutral = setup();
+    await neutral.conversation.send('what time is it');
+    expect(neutral.events.filter((e) => e.type === 'emotion').every((e) => !('reaction' in e))).toBe(true);
+    const block = blockOf((neutral.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
+    expect(block).not.toMatch(/kind to you|stung|They are/);
+  });
+
+  it('remembers their manner across turns and tells her who she is talking to', async () => {
+    const replies = Array.from({ length: 8 }, () => 'ok');
+    let tone: Sentiment = 'kind';
+    const { provider, bodies } = fakeProvider(replies);
+    const emotion = fakeStore();
+    const conversation = createConversation({
+      settings: () => DEFAULTS,
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      emit: () => {},
+      classify: async () => ({ sentiment: tone, clarity: 'clear' }),
+    });
+    const block = (n: number): string => blockOf((bodies[n]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
+
+    for (let i = 0; i < 6; i++) await conversation.send('you are lovely');
+    expect(emotion.manner()).toBe('kkkkkk');
+    // The fifth kind message is the one that makes them warm; the reaction leads.
+    expect(block(4)).toContain('They were just kind to you. They are usually warm.');
+
+    tone = 'neutral';
+    await conversation.send('what time is it');
+    expect(block(6)).toContain('They are usually warm with you, and kind today.');
+
+    tone = 'mean';
+    await conversation.send('useless');
+    // Six kind against one mean is still a lead of five.
+    expect(block(7)).toContain('That stung. They are usually warm.');
+    expect(emotion.manner()).toBe('kkkkkknm');
+    // Eight messages of praise and abuse, and the only dimension event was clarity.
+    expect(emotion.current()).toMatchObject({ courage: 8, wisdom: 0, power: 0 });
+  });
+
+  it('does not remember the manner of a turn that never reached the model', async () => {
+    const { conversation, emotion, events } = setup({ sentiment: 'mean', fail: true });
+    await conversation.send('you are useless');
+    expect(emotion.manner()).toBe('');
+    expect(emotion.scored).toHaveLength(0);
+    expect(events.some((e) => e.type === 'state')).toBe(true);
   });
 
   it('lets a kind message move the Love Meter and no dimension', async () => {

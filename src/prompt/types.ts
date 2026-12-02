@@ -9,6 +9,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import type { EmotionState } from '../shared/emotion.js';
+import type { MannerNow } from '../shared/manner.js';
 
 /**
  * Prompt layers, in render order. The numbers are the order.
@@ -73,6 +74,8 @@ export interface PromptContext {
   personality: string;
   tools: readonly ToolSchema[];
   emotion?: EmotionSnapshot;
+  /** How the user speaks to her: this message's tone and the remembered manner (emotions.md §6). */
+  manner?: MannerNow;
   /** Where the user's cursor was when they invoked Navi, if this turn has a screen capture. */
   cursorAnchored?: boolean;
   /**

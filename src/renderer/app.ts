@@ -23,6 +23,7 @@ declare global {
       onPoint(fn: (relative: { x: number; y: number } | null) => void): void;
       onActing(fn: (acting: boolean) => void): void;
       onEmoji(fn: (char: string) => void): void;
+      onGlow?(fn: (reaction: 'kind' | 'mean') => void): void;
       onBody(fn: (event: WireEvent) => void): void;
       onLook(fn: (relative: { x: number; y: number } | null) => void): void;
       requestWake(): void;
@@ -84,6 +85,11 @@ window.navi?.onPoint((relative) => {
 // idle rate would render it as a slideshow.
 window.navi?.onEmoji((char) => {
   fairy.showEmoji(char);
+  loop.markActive();
+});
+// Spoken to kindly or meanly: a brief glow or dim, then back to where she was (emotions.md §9.1).
+window.navi?.onGlow?.((reaction) => {
+  fairy.react(reaction);
   loop.markActive();
 });
 

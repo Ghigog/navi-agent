@@ -89,6 +89,16 @@ describe('resetOnRedeploy', () => {
     expect(start('build-b').result).toBe('same');
   });
 
+  it('wipes the remembered manner with her emotions, and a restart keeps it (emotions.md §6)', () => {
+    livedIn();
+    write('emotion.json', { ...(newNavi() as object), loveScore: -50, manner: 'mmmmmm' });
+    write(STAMP_FILE, { stamp: 'build-a' });
+
+    expect(start('build-a').emotion.manner()).toBe('mmmmmm');
+    expect(start('build-b').emotion.manner()).toBe('');
+    expect(createEmotionStore(dir, clock).manner()).toBe('');
+  });
+
   it('treats a missing stamp file as a different build', () => {
     livedIn();
     expect(existsSync(join(dir, STAMP_FILE))).toBe(false);

@@ -24,6 +24,7 @@ import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Ability } from '../shared/abilities.js';
 import type { Settings } from '../shared/settings.js';
+import type { MannerNow } from '../shared/manner.js';
 
 /**
  * The per-turn block written for each user message, keyed by the message object itself.
@@ -40,6 +41,8 @@ export interface TurnOptions {
   settings: Settings;
   messages: ChatCompletionMessageParam[];
   emotion?: EmotionSnapshot;
+  /** How the user speaks to her, for the per-turn block (emotions.md §6). */
+  manner?: MannerNow;
   /**
    * Set when this turn is known to carry a cursor-anchored crop before it starts (NAV-99).
    *
@@ -136,6 +139,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     // themselves travel as native schemas.
     tools: await offeredTools(opts.provider, opts.registry.schemas(), opts.signal),
     ...(opts.emotion ? { emotion: opts.emotion } : {}),
+    ...(opts.manner ? { manner: opts.manner } : {}),
     ...(opts.cursorAnchored ? { cursorAnchored: true } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.abilities ? { abilities: opts.abilities } : {}),

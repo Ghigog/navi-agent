@@ -14,7 +14,7 @@ import { type Rgb } from '../shared/emotion.js';
 import { bodyState, INITIAL_BODY, reduceBody, type BodyModel, type BodyState } from '../shared/body.js';
 import { IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
 import type { WireEvent } from '../shared/protocol.js';
-import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS } from '../shared/emoji.js';
+import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS, glowAt, GLOW_TOTAL_MS, type Reaction } from '../shared/emoji.js';
 
 export const PARTICLE_COUNT = 14;
 
@@ -57,10 +57,15 @@ export interface Fairy {
    */
   setPointer(relative: { x: number; y: number } | null): void;
   /**
-   * Pops a floating emoji above her head (emotions.md §9.2). Called when her Tier 2 emotion
-   * changes; the main process decides that, because it is the side that remembers the last one.
+   * Pops a floating emoji above her head (emotions.md §9.2). The caller decides when
+   * (`trackEmoji`), because it is the side that remembers what she felt last.
    */
   showEmoji(char: string): void;
+  /**
+   * A brief glow (kind) or dim (mean) when she is spoken to that way (emotions.md §9.1). Her tint
+   * is not changed: when it has played out she is at the brightness her Love Meter gives.
+   */
+  react(reaction: Reaction): void;
   /** Something wants her attention (a hover, a summons): wake her if she has settled. */
   stir(): void;
   /** An event from core that may change her body: asleep, waking, thinking, looking, dazed (NAV-158). */
@@ -175,6 +180,8 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   let pointer: { x: number; y: number } | null = null;
   /** The emoji currently playing, with the timestamp it started at. */
   let emoji: { char: string; startedAt: number } | null = null;
+  /** The glow or dim currently playing (emotions.md §9.1), started the same way. */
+  let reaction: { kind: Reaction; startedAt: number } | null = null;
 
   /** Set by anything that wakes her; turned into a timestamp on the next frame. */
   let stirred = true;
@@ -197,6 +204,8 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // A newly-requested emoji starts on the first frame that draws it, whatever the loop's clock
     // happens to be at.
     if (emoji !== null && emoji.startedAt === Number.NEGATIVE_INFINITY) emoji.startedAt = t;
+    if (reaction !== null && reaction.startedAt === Number.NEGATIVE_INFINITY) reaction.startedAt = t;
+    if (reaction !== null && t - reaction.startedAt >= GLOW_TOTAL_MS) reaction = null;
     if (stirred) {
       lastStir = t;
       stirred = false;
@@ -213,7 +222,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     }
     params = stepBody(params, targetFor(state, dir, reducedMotion), dt, state);
 
-    const busy = statusLight !== null || pointer !== null || emoji !== null;
+    const busy = statusLight !== null || pointer !== null || emoji !== null || reaction !== null;
     // Asleep she never stirs, whatever else is going on.
     const target = state !== 'asleep' && (busy || t - lastStir < DOZE_AFTER_MS) ? 1 : 0;
     // Waking is quick (a quarter second); settling takes a few seconds so it is never noticed.
@@ -242,8 +251,17 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // Her colour drains towards a cool grey as she dims, and her glow weakens with it.
     const GREY = { r: 150, g: 160, b: 185 };
     const mixC = (a: number, b: number): number => Math.round(a + (b - a) * params.dim);
-    const hue = { r: mixC(lit.hue.r, GREY.r), g: mixC(lit.hue.g, GREY.g), b: mixC(lit.hue.b, GREY.b) };
-    const glow = lit.glow * (1 - 0.4 * params.dim);
+    // Spoken to kindly she brightens towards white for a moment; meanly, she drains towards the
+    // same grey. `flash` is 0 outside that moment, which leaves her exactly as her tint has her.
+    const flash = reaction === null ? 0 : glowAt(reaction.kind, t - reaction.startedAt);
+    const toward = flash > 0 ? 255 : null;
+    const flashC = (v: number, grey: number): number => Math.round(v + ((toward ?? grey) - v) * Math.abs(flash) * (flash > 0 ? 0.45 : 0.6));
+    const hue = {
+      r: flashC(mixC(lit.hue.r, GREY.r), GREY.r),
+      g: flashC(mixC(lit.hue.g, GREY.g), GREY.g),
+      b: flashC(mixC(lit.hue.b, GREY.b), GREY.b),
+    };
+    const glow = lit.glow * (1 - 0.4 * params.dim) * (1 + (flash > 0 ? 0.7 : 0.5) * flash);
 
     c.clearRect(0, 0, size, size);
     c.save();
@@ -455,6 +473,10 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       // Started from the next frame's clock rather than `performance.now()`: the loop's `t` is
       // its own timeline, and mixing the two makes the animation start part-way through.
       emoji = { char, startedAt: Number.NEGATIVE_INFINITY };
+      stirred = true;
+    },
+    react: (kind) => {
+      reaction = { kind, startedAt: Number.NEGATIVE_INFINITY };
       stirred = true;
     },
     stir: () => {

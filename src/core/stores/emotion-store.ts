@@ -2,6 +2,10 @@
  * Emotion persistence rooted at a data directory: `emotion.json`, read through `coerceState`, so
  * a file from an older build loads (see the migration there).
  *
+ * The remembered manner (emotions.md §6, `shared/manner.ts`) is saved in the same file, under
+ * `manner`, so it survives a restart and is wiped by the same `reset()`. A file without it loads
+ * with an empty record.
+ *
  * The clock lives here, not in the engine. Every read brings the state up to now (drift,
  * emotions.md §4.4), so what a caller is handed is how she feels at this moment.
  */
@@ -18,25 +22,32 @@ import {
   type Evaluation,
   type TurnOutcome,
 } from '../../shared/emotion.js';
+import { coerceManner, EMPTY_MANNER, noteManner, type MannerRecord } from '../../shared/manner.js';
 
 export interface EmotionStore {
   load(): EmotionState;
   record(outcome: TurnOutcome): Evaluation;
   reset(): EmotionState;
+  /** How the user has spoken to her lately: one letter per scored message, oldest first. */
+  manner(): MannerRecord;
 }
 
 export function createEmotionStore(dir: string, now: () => number = Date.now): EmotionStore {
   const file = join(dir, 'emotion.json');
   let cached: EmotionState | null = null;
+  let manner: MannerRecord = EMPTY_MANNER;
 
   function load(): EmotionState {
     if (cached === null) {
       try {
-        cached = coerceState(JSON.parse(readFileSync(file, 'utf8')));
+        const stored: unknown = JSON.parse(readFileSync(file, 'utf8'));
+        cached = coerceState(stored);
+        manner = coerceManner((stored as { manner?: unknown } | null)?.manner);
         console.log('emotion restored:', describe(cached));
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
         cached = newNavi();
+        manner = EMPTY_MANNER;
         console.log('emotion starting fresh:', describe(cached));
       }
     }
@@ -49,7 +60,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify(state, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -60,14 +71,21 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
     load,
     record(outcome) {
       const result = evaluate(load(), outcome, now());
+      // Only an exchange that was read: liked / not liked and a new connector carry no manner.
+      if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
       persist(result.state);
       console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
       return result;
     },
     reset() {
       const fresh = drift(newNavi(), now());
+      manner = EMPTY_MANNER;
       persist(fresh);
       return fresh;
+    },
+    manner() {
+      load();
+      return manner;
     },
   };
 }

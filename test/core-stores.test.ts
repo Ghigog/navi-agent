@@ -89,7 +89,8 @@ describe('emotion and memory stores', () => {
     const memory = createMemoryStore(dir);
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000));
 
-    expect(read('emotion.json')).toEqual(state);
+    // The remembered manner is saved beside the state, in the same file (emotions.md §6).
+    expect(read('emotion.json')).toEqual({ ...state, manner: 'k' });
     expect(read('memory.json')).toEqual(saved);
     expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
@@ -110,6 +111,38 @@ describe('emotion and memory stores', () => {
     now += 6 * HOUR;
     expect(reopened.load().courage).toBeCloseTo(3 - 11 / 32);
     expect(reopened.load().loveScore).toBe(300);
+  });
+
+  it('keep the remembered manner across a restart, and count only exchanges that were read', () => {
+    const emotion = createEmotionStore(dir, () => T0);
+    expect(emotion.manner()).toBe('');
+    emotion.record({ manner: 'kind' });
+    emotion.record({ manner: 'neutral' });
+    emotion.record({ manner: 'mean' });
+    // Liked / not liked and a new connector are not messages.
+    emotion.record({ approved: true });
+    emotion.record({ skillAdded: true });
+    expect(emotion.manner()).toBe('knm');
+    expect(createEmotionStore(dir, () => T0).manner()).toBe('knm');
+  });
+
+  it('wipe the remembered manner on reset', () => {
+    const emotion = createEmotionStore(dir, () => T0);
+    emotion.record({ manner: 'mean' });
+    emotion.reset();
+    expect(emotion.manner()).toBe('');
+    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '' });
+    expect(createEmotionStore(dir, () => T0).manner()).toBe('');
+  });
+
+  it('load a state saved before the manner record with an empty one', () => {
+    write('emotion.json', makeState({ courage: 3, loveScore: 42, at: T0 }));
+    const emotion = createEmotionStore(dir, () => T0);
+    expect(emotion.manner()).toBe('');
+    expect(emotion.load().loveScore).toBe(42);
+    // And a damaged record is an empty one, not a crash.
+    write('emotion.json', { ...makeState({ at: T0 }), manner: { kind: 3 } });
+    expect(createEmotionStore(dir, () => T0).manner()).toBe('');
   });
 
   it('reset to the shy start', () => {

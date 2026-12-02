@@ -20,6 +20,12 @@ export const LISTENING_TEXT = "I'm here, and I'm listening.";
 /** The one mark an unanswered message gets while she is asleep, and what to try if Telegram will not take it. */
 export const ASLEEP_REACTION = '💤';
 export const ASLEEP_REACTION_FALLBACK = '😴';
+/**
+ * How a kind or mean message is answered here (emotions.md §6): a reaction on the owner's own
+ * message, before she replies. Telegram has no body to glow or dim, and takes only its own set
+ * of reaction emoji, so these stand in for the §9.2 pools.
+ */
+export const MANNER_REACTION = { kind: '🥰', mean: '💔' } as const;
 export const POLL_SECONDS = 30;
 export const BACKOFF_START_MS = 1000;
 export const BACKOFF_MAX_MS = 30_000;
@@ -91,6 +97,13 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         return;
       case 'emotion':
         latest = { emotion: event.emotion, relationship: event.relationship };
+        if (event.reaction && ownTurn && lastOwnerMessage !== null) {
+          void api.setMessageReaction({
+            chat_id: ownerChat,
+            message_id: lastOwnerMessage,
+            reaction: [{ type: 'emoji', emoji: MANNER_REACTION[event.reaction] }],
+          }).catch((err) => warn('could not react', err));
+        }
         return;
       case 'start': return reply?.start();
       case 'delta':
