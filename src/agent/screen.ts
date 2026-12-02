@@ -538,7 +538,9 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
         .slice(0, DOCK_MAX)
         .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
       : [];
-    const items = [...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length), ...dock];
+    // Dock first: with the icons after forty lines of window text, asked for "the WhatsApp icon"
+    // she pointed at the word "icon" in a chat that happened to be on screen.
+    const items = [...dock, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length)];
     const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     // Which apps are open is not on the screen to be read: "what have I got open?" had no answer.
     const apps = reader?.openApps ? openAppsLine(await reader.openApps().catch(() => [])) : '';
