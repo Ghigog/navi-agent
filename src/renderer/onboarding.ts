@@ -51,6 +51,7 @@ declare global {
       finish(): void;
       release(at: { x: number; y: number }): void;
       gifted(): void;
+      solid(on: boolean): void;
       onboarded(): Promise<boolean>;
       brainCheck(): Promise<BrainCheckResult>;
       brainFacts(): Promise<BrainFacts>;
@@ -548,27 +549,17 @@ setInterval(() => void refresh(), POLL_MS);
 void renderBrain();
 /**
  * A new owner gets the gift and nothing else: the envelope, her release, the letter. The letter
- * says what comes next (connect her mind with the summon key), so the window closes on the
- * promise and Settings does the rest. Reopened from Settings, this is the setup guide.
+ * says what comes next (connect her mind with the summon key), so it is put away with a click
+ * anywhere else, or by that key, and the triforce on her pill does the rest.
  */
 void (async () => {
   const done = await window.naviOnboarding?.onboarded().catch(() => false);
   if (done) return void show('brain');
   await openGift({
     release: (at) => window.naviOnboarding?.release(at),
-    promised: (from) => {
-      puff(from);
-      glow();
-    },
+    solid: (on) => window.naviOnboarding?.solid(on),
     reduceMotion,
     shortcut: keyLabel((await window.naviOnboarding?.status().catch(() => null))?.hotkey ?? 'Shift+Command+N'),
   });
   window.naviOnboarding?.gifted();
-  // The window is kept, so the next time it opens (from Settings) it is the setup guide.
-  const reopen = (): void => {
-    document.body.classList.remove('gifting');
-    if (![...beats.values()].some((el) => !el.hidden)) void show('brain');
-  };
-  window.addEventListener('focus', reopen);
-  document.addEventListener('visibilitychange', () => !document.hidden && reopen());
 })();

@@ -14,8 +14,6 @@ export interface Letter {
   greeting: string;
   paragraphs: string[];
   signoff: string;
-  /** The promise you make by closing it. */
-  promise: string;
 }
 
 /** Where the summon key goes in the letter; the page puts the configured key in its place. */
@@ -32,7 +30,6 @@ export const LETTER: Letter = {
     `The first thing you have to do is connect her mind. Use ${SHORTCUT} to activate her, and go from there.`,
   ],
   signoff: 'Look after her. Good luck!',
-  promise: 'I’ll look after her',
 };
 
 /** The letter's paragraphs with the summon key written in, as macOS menus write it. */

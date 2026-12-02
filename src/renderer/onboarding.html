@@ -391,11 +391,17 @@
 
   /* ============================================================== The gift
    * An envelope of frosted glass with her light inside, then the letter that came with her.
-   * Everything here sits over the conversation and is gone once you promise to look after her.
+   * It lies on the desktop, and is gone once you click away from the letter or summon her.
    */
   body.gifting main,
-  body.gifting footer {
+  body.gifting footer,
+  body.gifting .titlebar {
     visibility: hidden;
+  }
+  /* The gift has no window: the envelope and the letter lie on the desktop itself. */
+  html:has(body.gifting),
+  body.gifting {
+    background: transparent;
   }
   #gift {
     position: fixed;
@@ -506,17 +512,6 @@
     -webkit-backdrop-filter: blur(7px) saturate(180%);
     backdrop-filter: blur(7px) saturate(180%);
     clip-path: polygon(0 0, 50% 63%, 100% 0, 100% 100%, 0 100%);
-  }
-  .env-front .label {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 22px;
-    text-align: center;
-    font: 600 10px / 1 var(--font);
-    letter-spacing: 0.22em;
-    color: var(--ink-3);
-    opacity: 0.75;
   }
   .env-flap {
     z-index: 4;
@@ -662,7 +657,14 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 54px 24px 32px;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 100%;
+    padding: 32px 24px;
+    pointer-events: none;
+  }
+  .letter-wrap .note {
+    pointer-events: auto;
   }
   .paper {
     position: relative;
@@ -746,16 +748,6 @@
     opacity: 0;
     pointer-events: none;
   }
-  #promise {
-    margin-top: 26px;
-    opacity: 0;
-    pointer-events: none;
-  }
-  #promise.on {
-    opacity: 1;
-    pointer-events: auto;
-    animation: arrive 900ms var(--ease) both;
-  }
 
   /* Your answer, going up as smoke where you clicked it. */
   #smoke {
@@ -781,9 +773,9 @@
 <section id="gift" hidden>
   <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the envelope">
     <div class="env-back"></div>
-    <div class="folded" id="folded">For you</div>
+    <div class="folded" id="folded"></div>
     <div class="inside"><div class="inside-her" id="light"><canvas id="light-her"></canvas></div></div>
-    <div class="env-front"><span class="label">HANDLE WITH CARE</span></div>
+    <div class="env-front"></div>
     <div class="env-flap"></div>
     <div class="press" id="press"></div>
     <div class="seal" aria-hidden="true">✦</div>
@@ -794,7 +786,6 @@
     <div class="paper" id="paper">
       <article class="note" id="note"><div class="note-body" id="note-body"></div></article>
     </div>
-    <button class="choice solo go" id="promise" type="button"></button>
   </div>
 </section>
 

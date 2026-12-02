@@ -4,8 +4,12 @@
  * First run opens on an envelope of frosted glass with her light inside, fluttering about and
  * nudging the sides, drawn towards your pointer. Opening it lets her out: she rises from it and
  * the main process puts the real her on the desktop at that spot, from where she finds your
- * cursor on her own. Left in the envelope is a letter, which rises out, unfolds, and asks one
- * thing of you before the setup begins: that you'll look after her.
+ * cursor on her own. Left in the envelope is a letter, which rises out and unfolds. Clicking
+ * anywhere else puts it away, as does summoning her.
+ *
+ * There is no window around any of this: the envelope and the letter lie on the desktop, and
+ * the page tells the main process when the pointer is over one of them (`solid`), so clicks
+ * everywhere else reach whatever is underneath.
  *
  * She is her real self throughout, drawn by `fairy.ts` (via `her.ts`), not a stand-in.
  *
@@ -20,8 +24,8 @@ import { createRustle, type Rustle } from './rustle.js';
 export interface GiftOptions {
   /** She has left the envelope at this point in the page. */
   release(at: { x: number; y: number }): void;
-  /** Your promise, as the button you pressed: it goes up as smoke like any answer. */
-  promised(from: HTMLElement): void;
+  /** The pointer is over the envelope or the letter, so the page wants clicks there. */
+  solid(on: boolean): void;
   reduceMotion: boolean;
   /** The summon key, as the letter should write it. */
   shortcut: string;
@@ -31,7 +35,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-/** Shows the envelope and resolves once the letter is read and the promise made. */
+/** Shows the envelope and resolves once the letter has been put away. */
 export function openGift(opts: GiftOptions): Promise<void> {
   const gift = $('gift');
   const envelope = $('envelope');
@@ -41,10 +45,8 @@ export function openGift(opts: GiftOptions): Promise<void> {
   const paper = $('paper');
   const note = $('note');
   const body = $('note-body');
-  const promise = $<HTMLButtonElement>('promise');
 
   writeLetter(body, opts.shortcut);
-  promise.textContent = LETTER.promise;
   document.body.classList.add('gifting');
   gift.hidden = false;
 
@@ -55,8 +57,37 @@ export function openGift(opts: GiftOptions): Promise<void> {
   const stopFlutter = flutter(envelope, light, opts.reduceMotion, sound);
   const hintTimer = setTimeout(() => hint.classList.add('on'), opts.reduceMotion ? 0 : 3200);
 
+  // Clicks land on the page only over the envelope or the letter.
+  let solid = false;
+  const onPointer = (e: PointerEvent): void => {
+    const over = [envelope, note].some((el) => {
+      if (el.hidden || getComputedStyle(el).visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    if (over !== solid) opts.solid((solid = over));
+  };
+  window.addEventListener('pointermove', onPointer);
+
   return new Promise((done) => {
     let opened = false;
+    let out = false;
+    let leaving = false;
+    /** Put away: a click anywhere off the letter, the window losing focus, or her summon key. */
+    const leave = async (): Promise<void> => {
+      if (!out || leaving) return;
+      leaving = true;
+      window.removeEventListener('pointermove', onPointer);
+      opts.solid(false);
+      gift.classList.add('leaving');
+      await wait(opts.reduceMotion ? 0 : 700);
+      gift.hidden = true;
+      done();
+    };
+    window.addEventListener('blur', () => void leave());
+    document.addEventListener('pointerdown', (e) => {
+      if (!note.contains(e.target as Node)) void leave();
+    });
     const open = async (): Promise<void> => {
       if (opened) return;
       opened = true;
@@ -70,7 +101,7 @@ export function openGift(opts: GiftOptions): Promise<void> {
         her.stop();
         envelope.hidden = true;
         paper.classList.add('shown');
-        promise.classList.add('on');
+        out = true;
         return;
       }
 
@@ -86,6 +117,8 @@ export function openGift(opts: GiftOptions): Promise<void> {
       await escape(envelope, light, from);
       const r = light.getBoundingClientRect();
       opts.release({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      // She is out: from here, clicking away or summoning her puts the letter away.
+      out = true;
       light.classList.add('gone');
       setTimeout(() => her.stop(), 300);
       await wait(500);
@@ -94,10 +127,8 @@ export function openGift(opts: GiftOptions): Promise<void> {
       sound.slide();
       await rise(folded);
       envelope.classList.add('away');
+      if (leaving) return;
       await unfold(paper, note, body, folded, sound);
-      await wait(1400);
-      promise.classList.add('on');
-      promise.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     };
     envelope.addEventListener('click', () => void open());
     envelope.addEventListener('keydown', (e) => {
@@ -105,15 +136,6 @@ export function openGift(opts: GiftOptions): Promise<void> {
         e.preventDefault();
         void open();
       }
-    });
-    promise.addEventListener('click', async () => {
-      opts.promised(promise);
-      promise.classList.remove('on');
-      gift.classList.add('leaving');
-      await wait(opts.reduceMotion ? 0 : 700);
-      gift.hidden = true;
-      // The page under it stays hidden: the window closes now, and is a guide only if reopened.
-      done();
     });
     envelope.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   });

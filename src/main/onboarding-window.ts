@@ -1,27 +1,25 @@
 /**
  * The first-run window (NAV-92).
  *
- * An ordinary window, like Settings and unlike the overlay: it is a thing you read, work
- * through and close. It is also the one window that may open on its own, on first launch,
- * because a new user has no way to know it exists.
- *
- * Built lazily and kept, so returning to it from Settings does not lose where the user was.
+ * No window you can see: a clear pane over the whole desktop, so the envelope and then the letter
+ * lie on the desktop itself. Clicks pass through everywhere except over them (`setSolid`, from
+ * the page). It is the one window that may open on its own, on first launch, because a new user
+ * has no way to know it exists.
  */
 
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { glassWindow } from './glass-window.js';
 
 declare const __dirname: string;
 const here = __dirname;
-
-export const ONBOARDING_SIZE = { width: 640, height: 660 };
 
 export interface OnboardingWindow {
   show(): void;
   hide(): void;
   isOpen(): boolean;
   send(channel: string, payload?: unknown): void;
+  /** Clicks land on the page (over the envelope or letter) or pass through to the desktop. */
+  setSolid(solid: boolean): void;
   /** A point in the page, on the screen. Null while the window is not built. */
   toScreen(point: { x: number; y: number }): { x: number; y: number } | null;
 }
@@ -35,14 +33,20 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
   });
 
   const build = (): BrowserWindow => {
+    // The screen the pointer is on, below the menu bar.
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const next = new BrowserWindow({
-      ...ONBOARDING_SIZE,
+      ...area,
       show: false,
       title: 'Navi',
-      titleBarStyle: 'hiddenInset',
-      // Navi Glass: real frosted glass on macOS, where the page paints a tint over it; elsewhere
-      // the page paints its own sky and this only shows before it loads.
-      ...glassWindow(),
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      fullscreenable: false,
+      backgroundColor: '#00000000',
       webPreferences: {
         preload: join(here, '../preload/onboarding.cjs'),
         contextIsolation: true,
@@ -61,6 +65,8 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
     });
 
     next.on('hide', () => opts.onHide?.());
+    next.setAlwaysOnTop(true, 'floating');
+    next.setIgnoreMouseEvents(true, { forward: true });
 
     next.loadFile(join(here, '../renderer/onboarding.html'));
     return next;
@@ -76,6 +82,9 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
     },
     hide() {
       if (win !== null && !win.isDestroyed()) win.hide();
+    },
+    setSolid(solid) {
+      if (win !== null && !win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
     },
     toScreen(point) {
       if (win === null || win.isDestroyed()) return null;

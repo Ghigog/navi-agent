@@ -75,7 +75,10 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
   const place = (): void => {
     if (!win || win.isDestroyed() || !anchor) return;
     const { pill, side } = anchor;
-    const area = screen.getDisplayMatching(pill).workArea;
+    // Under the menu bar, but down over the Dock: it floats above everything, as a menu does.
+    const display = screen.getDisplayMatching(pill);
+    const top = display.workArea.y;
+    const area = { x: display.bounds.x, y: top, width: display.bounds.width, height: display.bounds.y + display.bounds.height - top };
     const width = Math.max(WIDTH, pill.width);
     // `height` is the whole window's; the glass in it is HAZE smaller on each side.
     // Her far side if the page fits there, else the near side, else whichever has more room

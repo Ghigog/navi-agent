@@ -302,6 +302,7 @@ app.whenReady().then(() => {
     release(ok ? onboarding?.toScreen({ x: Number(p.x), y: Number(p.y) }) : null);
   });
   ipcMain.handle('onboarding:onboarded', () => load().onboarded);
+  ipcMain.on('onboarding:solid', (_e, on: unknown) => onboarding?.setSolid(on === true));
 
   // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
   // handed to the tool host below, which runs them when core routes a call to this surface.
@@ -471,6 +472,9 @@ app.whenReady().then(() => {
     globalShortcut.unregisterAll();
     const ok = globalShortcut.register(accelerator, () => {
       void (async () => {
+        // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
+        // chat taking focus puts the letter away.
+        if (boxed) return;
         win?.webContents.send('summoned');
         if (win) chat?.summon(win);
       })();
@@ -724,8 +728,7 @@ app.whenReady().then(() => {
     if (win) chat?.show(win);
   });
   ipcMain.on('onboarding:open', () => onboarding?.show());
-  // The letter's promise. No chat opens: the letter tells them to summon her, and until her mind
-  // is connected that key opens Settings at her brain.
+  // The letter put away. No chat opens: the letter tells them to summon her.
   ipcMain.on('onboarding:gifted', () => {
     save({ onboarded: true });
     onboarding?.hide();

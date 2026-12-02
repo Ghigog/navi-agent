@@ -72,10 +72,10 @@ It is configured by environment variables:
 
 On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
 
-First launch opens on an envelope with her light inside. Opening it lets her out onto the desktop,
+First launch opens on an envelope with her light inside, lying on the desktop with no window around it. Opening it lets her out onto the desktop,
 where she starts following you, and leaves behind a letter about what she is and how her moods
 work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the sounds are made
-live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Promising to look after her closes the window.
+live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Clicking away from the letter, or pressing the summon key once she is out, puts it away.
 
 The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
 power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each

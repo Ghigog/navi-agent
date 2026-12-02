@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LETTER, letterParagraphs, SHORTCUT } from '../src/shared/letter.js';
 
-const all = [LETTER.greeting, ...LETTER.paragraphs, LETTER.signoff, LETTER.promise];
+const all = [LETTER.greeting, ...LETTER.paragraphs, LETTER.signoff];
 
 describe('the letter that comes with her', () => {
   it('never names a machine', () => {
