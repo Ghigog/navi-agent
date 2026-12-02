@@ -79,6 +79,9 @@ export async function summariseSession(opts: SummariseOptions): Promise<string> 
   return reply === null ? '' : parseSummary(reply);
 }
 
+/** A line that says there is nothing to say: "none", "n/a", "no likes were provided.", "nothing mentioned". */
+const EMPTY_ANSWER = /^(?:no|none|nothing|n\/a|not)\b[^.]*\b(?:provided|mentioned|stated|given|found|specified|applicable|known)\b|^(?:none|nothing|n\/a|no)\.?$/i;
+
 /** At most this many writes from one nudge: it is a nudge, not a rewrite of what she knows. */
 export const MAX_NUDGE_WRITES = 3;
 
@@ -98,6 +101,9 @@ export function parseNudge(raw: string): MemoryWrite[] {
     const text = m[3]!.replace(/^["'`<]|["'`>]$/g, '').trim();
     // A placeholder ("-", "n/a" written as punctuation) is not something to remember.
     if (text === '' || text.toUpperCase() === NOTHING || !/[a-z]{2}/i.test(text)) continue;
+    // The form filled in with nothing: "FACT: no lasting facts were provided." It was saved as a
+    // fact, and then found by the next question that shared a word with the message it came from.
+    if (EMPTY_ANSWER.test(text)) continue;
     writes.push({ kind, text, ...(m[1] ? { replaces: m[1].toLowerCase() } : {}) });
     if (writes.length === MAX_NUDGE_WRITES) break;
   }

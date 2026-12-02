@@ -335,6 +335,10 @@ describe('the snapshot', () => {
 describe('the nudge reply', () => {
   it('becomes at most three writes in the asked-for shape, and nothing for NOTHING', () => {
     expect(parseNudge('NOTHING')).toEqual([]);
+    // The form filled in with nothing is not three memories.
+    expect(parseNudge('FACT: no lasting facts were provided.\nLIKE: no likes were provided.\nDISLIKE: None')).toEqual([]);
+    expect(parseNudge('FACT: Not mentioned.\nLIKE: n/a')).toEqual([]);
+    expect(parseNudge('FACT: They have no pets.\nDISLIKE: noise')).toHaveLength(2);
     expect(parseNudge('Sure! Here you go:\n- FACT: They are a nurse.\n[f1a2] FACT: They live in Bristol.\nDISLIKE: long preambles\nLIKE: tea\nLIKE: more'))
       .toEqual([
         { kind: 'fact', text: 'They are a nurse.' },
