@@ -1,94 +1,78 @@
 <!doctype html>
 <meta charset="utf-8" />
 <title>Navi</title>
+<link rel="stylesheet" href="./glass.css" />
 <style>
-  /* Transparent and frameless, like the chat window; the card is the whole visible surface. */
+  /* Her unprompted remarks (NAV-112), in the same glass as her replies: never a window of its own. */
   html,
   body {
     margin: 0;
     height: 100%;
     background: transparent;
     overflow: hidden;
-    font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-    color: #e9e9ef;
+    font: var(--t-m) / 1.45 var(--font);
+    color: var(--ink);
     -webkit-user-select: none;
     user-select: none;
   }
 
   #card {
+    position: relative;
     box-sizing: border-box;
-    height: 100%;
-    margin: 6px;
-    padding: 10px 12px;
+    height: calc(100% - 14px);
+    margin: 10px 8px 4px;
+    padding: 10px 14px;
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 8px;
-    border-radius: 14px;
-    background: rgba(22, 23, 30, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    border-radius: var(--r-l);
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(-4px) scale(0.98);
+    filter: blur(3px);
     transition:
-      opacity 180ms ease,
-      transform 180ms ease;
+      opacity var(--base) var(--ease),
+      transform var(--base) var(--ease),
+      filter var(--base) var(--ease);
   }
   #card.shown {
     opacity: 1;
     transform: none;
+    filter: none;
+  }
+  #card::after {
+    content: '';
+    position: absolute;
+    inset: 1px 1px 52% 1px;
+    border-radius: calc(var(--r-l) - 1px) calc(var(--r-l) - 1px) 10px 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+    pointer-events: none;
   }
 
   #text {
+    position: relative;
+    z-index: 1;
+    font: var(--t-l) / 1.4 var(--font-round);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   #buttons {
+    position: relative;
+    z-index: 1;
     display: flex;
     gap: 6px;
   }
-  #buttons button {
-    flex: none;
-    border: 0;
-    border-radius: 8px;
-    padding: 4px 10px;
-    font: inherit;
-    background: rgba(255, 255, 255, 0.1);
-    color: inherit;
-  }
-  #buttons button:hover {
-    background: rgba(255, 255, 255, 0.18);
+  #buttons:empty {
+    display: none;
   }
 
-  /* The collapsed state (NAV-112): a dot, not a card, and never itself the reason a reminder
-     mattered less. */
   #marker {
     display: none;
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: rgba(255, 191, 0, 0.85);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-  }
-
-  body.collapsed #card {
-    display: none;
-  }
-  body.collapsed #marker {
-    display: block;
-  }
-
-  /* Reduced motion removes the animation, never the bubble itself. */
-  @media (prefers-reduced-motion: reduce) {
-    #card {
-      transition: none;
-    }
   }
 </style>
 
-<div id="card">
+<div id="card" class="glass">
   <div id="text"></div>
   <div id="buttons"></div>
 </div>
@@ -115,9 +99,10 @@
     document.body.classList.remove('collapsed');
     text.textContent = message.text;
     buttons.replaceChildren(
-      ...message.buttons.map((b) => {
+      ...message.buttons.map((b, i) => {
         const button = document.createElement('button');
         button.type = 'button';
+        button.className = i === 0 ? 'btn small primary' : 'btn small';
         button.textContent = b.label;
         button.addEventListener('click', () => window.naviBubble.action(b.id));
         return button;

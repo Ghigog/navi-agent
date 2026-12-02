@@ -13,13 +13,17 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { chatBounds, type Size } from '../shared/geometry.js';
+import { bubblePlacement, chatBounds, type Size } from '../shared/geometry.js';
 
 declare const __dirname: string;
 const here = __dirname;
 
-/** Wide enough for a paragraph, short enough not to own the screen. */
-export const CHAT_SIZE: Size = { width: 380, height: 440 };
+/**
+ * The patch of air her whisper surface floats in: wide enough for a paragraph in her bubble,
+ * tall enough for a bubble, a card and the pill. It is transparent and click-through everywhere
+ * except over the glass, so its size costs nothing outside what is drawn.
+ */
+export const CHAT_SIZE: Size = { width: 400, height: 380 };
 
 export interface ChatWindowOptions {
   /**
@@ -35,6 +39,13 @@ export interface ChatWindow {
   show(anchor: BrowserWindow): void;
   hide(): void;
   toggle(anchor: BrowserWindow): void;
+  /**
+   * The summon key. Opens it when closed; when it is already up, the renderer decides (bring the
+   * pill back, or put an empty one away), because only it knows whether she is mid-sentence.
+   */
+  summon(anchor: BrowserWindow): void;
+  /** True while the pointer is over the glass: only then does the window take clicks. */
+  setSolid(solid: boolean): void;
   isOpen(): boolean;
   /** Sends to the chat renderer, if it is still there. */
   send(channel: string, payload?: unknown): void;
@@ -79,7 +90,10 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   const place = (anchor: BrowserWindow): void => {
     const fairy = anchor.getBounds();
     const { workArea } = screen.getDisplayMatching(fairy);
-    win.setBounds(chatBounds(fairy, CHAT_SIZE, workArea));
+    const bounds = chatBounds(fairy, CHAT_SIZE, workArea);
+    win.setBounds(bounds);
+    // Her bubble's tail points back at her, so the page needs to know which side she is on.
+    win.webContents.send('chat:placement', bubblePlacement(fairy, bounds));
   };
 
   const isOpen = (): boolean => !win.isDestroyed() && win.isVisible();
@@ -87,6 +101,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   const show = (anchor: BrowserWindow): void => {
     if (win.isDestroyed()) return;
     place(anchor);
+    // Transparent air, not a panel: clicks pass through until the pointer is over the glass.
+    win.setIgnoreMouseEvents(true, { forward: true });
     win.show();
     // The hotkey is global, so Navi is usually in the background when this runs, and on macOS
     // showing a window in a background app does not give it the keyboard. Without this the
@@ -108,6 +124,15 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     show,
     hide,
     toggle: (anchor) => (isOpen() ? hide() : show(anchor)),
+    summon: (anchor) => {
+      if (!isOpen()) return show(anchor);
+      app.focus({ steal: true });
+      win.focus();
+      win.webContents.send('chat:summon');
+    },
+    setSolid: (solid) => {
+      if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
+    },
     send: (channel, payload) => {
       if (!win.isDestroyed()) win.webContents.send(channel, payload);
     },

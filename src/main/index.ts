@@ -348,7 +348,7 @@ app.whenReady().then(() => {
     globalShortcut.unregisterAll();
     const ok = globalShortcut.register(accelerator, () => {
       win?.webContents.send('summoned');
-      if (win) chat?.toggle(win);
+      if (win) chat?.summon(win);
     });
     if (!ok) console.warn(`could not register hotkey ${accelerator} — another app owns it`);
     return ok;
@@ -475,6 +475,7 @@ app.whenReady().then(() => {
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
   // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.
   ipcMain.on('goal:drop', (_e, id: unknown) => {
     if (typeof id === 'string') void askCore('goals:drop', id).catch(() => undefined);

@@ -35,6 +35,8 @@ const targets = [
 
 await mkdir('dist/renderer', { recursive: true });
 await cp('src/renderer/index.html', 'dist/renderer/index.html');
+// Navi Glass, the design tokens and controls every window links to.
+await cp('src/renderer/glass.css', 'dist/renderer/glass.css');
 await cp('src/renderer/chat.html', 'dist/renderer/chat.html');
 await cp('src/renderer/settings.html', 'dist/renderer/settings.html');
 await cp('src/renderer/onboarding.html', 'dist/renderer/onboarding.html');
@@ -50,6 +52,7 @@ await cp('src/renderer/android-fairy.html', 'android/app/src/main/assets/fairy/a
 
 // chat.html as it is, except that it loads the shim's bundle (which loads chat.ts) in place of chat.js.
 await mkdir('android/app/src/main/assets/chat', { recursive: true });
+await cp('src/renderer/glass.css', 'android/app/src/main/assets/chat/glass.css');
 const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
 await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 

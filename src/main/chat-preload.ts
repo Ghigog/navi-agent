@@ -27,6 +27,13 @@ contextBridge.exposeInMainWorld('naviChat', {
   onCoreStatus: (fn: (status: { state: 'remote' | 'local' | 'reconnecting' }) => void) =>
     ipcRenderer.on('core:status', (_e, status: { state: 'remote' | 'local' | 'reconnecting' }) => fn(status)),
   onFocus: (fn: () => void) => ipcRenderer.on('chat:focus', () => fn()),
+  /** The summon key, pressed while the window is already up. */
+  onSummon: (fn: () => void) => ipcRenderer.on('chat:summon', () => fn()),
+  /** Which side of her the window sits on, so the bubble's tail points at her. */
+  onPlacement: (fn: (p: { side: 'above' | 'below'; tailX: number }) => void) =>
+    ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; tailX: number }) => fn(p)),
+  /** The pointer is over the glass (true) or the empty air around it (false). */
+  setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
 
   /**
    * Voice (NAV-104). The microphone lives in this window because `getUserMedia` does; the main

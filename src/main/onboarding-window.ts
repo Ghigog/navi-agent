@@ -10,11 +10,12 @@
 
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
+import { glassWindow } from './glass-window.js';
 
 declare const __dirname: string;
 const here = __dirname;
 
-export const ONBOARDING_SIZE = { width: 620, height: 700 };
+export const ONBOARDING_SIZE = { width: 640, height: 660 };
 
 export interface OnboardingWindow {
   show(): void;
@@ -36,7 +37,9 @@ export function createOnboardingWindow(): OnboardingWindow {
       show: false,
       title: 'Navi',
       titleBarStyle: 'hiddenInset',
-      backgroundColor: '#16171e',
+      // Navi Glass: real frosted glass on macOS, where the page paints a tint over it; elsewhere
+      // the page paints its own sky and this only shows before it loads.
+      ...glassWindow(),
       webPreferences: {
         preload: join(here, '../preload/onboarding.cjs'),
         contextIsolation: true,

@@ -86,12 +86,6 @@ declare global {
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const panels = { settings: $('panel-settings'), prompt: $('panel-prompt'), memory: $('panel-memory') };
-const tabs = {
-  settings: $<HTMLButtonElement>('tab-settings'),
-  prompt: $<HTMLButtonElement>('tab-prompt'),
-  memory: $<HTMLButtonElement>('tab-memory'),
-};
 const saved = $('saved');
 const warning = $('warning');
 const relationship = $('relationship');
@@ -127,14 +121,19 @@ for (const p of PROVIDERS) {
   vendorSegmented.append(button);
 }
 
-type TabName = 'settings' | 'prompt' | 'memory';
+/** The sidebar's pages. Short ones, so nothing is found by scrolling past six other things. */
+type PageName = 'her' | 'brain' | 'voice' | 'noticing' | 'skills' | 'memory' | 'diagnostics';
+const pages = [...document.querySelectorAll<HTMLElement>('[data-page]')];
+const navButtons = [...document.querySelectorAll<HTMLButtonElement>('nav [data-go]')];
 
-function showTab(name: TabName): void {
-  for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
-  for (const [key, tab] of Object.entries(tabs)) tab.setAttribute('aria-selected', String(key === name));
-  if (name === 'prompt') void loadPrompt();
+function showPage(name: PageName): void {
+  for (const page of pages) page.hidden = page.dataset['page'] !== name;
+  for (const button of navButtons) button.setAttribute('aria-selected', String(button.dataset['go'] === name));
+  document.querySelector('main')?.scrollTo({ top: 0 });
   if (name === 'memory') void loadMemory();
+  if (name === 'diagnostics') void loadDiagnostics();
 }
+for (const button of navButtons) button.addEventListener('click', () => showPage(button.dataset['go'] as PageName));
 
 function flashSaved(): void {
   saved.classList.add('on');
@@ -160,7 +159,7 @@ function render(view: SettingsView): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('#provider button')) {
     button.setAttribute('aria-pressed', String(button.dataset['mode'] === mode));
   }
-  vendorsRow.dataset['off'] = String(mode !== 'cloud');
+  vendorsRow.hidden = mode !== 'cloud';
   for (const button of vendorSegmented.querySelectorAll<HTMLButtonElement>('button')) {
     button.setAttribute('aria-pressed', String(button.dataset['provider'] === cloud?.id));
   }
@@ -313,11 +312,21 @@ resetButton.addEventListener('click', async (e) => {
     resetButton.textContent = 'Really start over?';
     return;
   }
-  relationship.textContent = (await window.naviSettings?.resetEmotion()) ?? '';
+  showRelationship((await window.naviSettings?.resetEmotion()) ?? '');
   disarm();
   flashSaved();
 });
 document.addEventListener('click', disarm);
+
+/** Her relationship line, on the Her page and under her name in the sidebar. */
+function showRelationship(text: string): void {
+  // How she feels and what she calls you; the numbers behind it are a hover away.
+  const [feeling = '', level = ''] = text.split(' · ');
+  const short = [feeling.replace(/\s*\(.*\)$/, ''), level.replace('_', ' ')].filter(Boolean).join(' · ');
+  relationship.textContent = short;
+  relationship.title = text;
+  $('relationship-short').textContent = short;
+}
 
 async function loadPrompt(): Promise<void> {
   const record = await window.naviSettings?.lastPrompt();
@@ -362,9 +371,10 @@ $('copy-prompt').addEventListener('click', async () => {
   flashSaved();
 });
 
-tabs.settings.addEventListener('click', () => showTab('settings'));
-tabs.prompt.addEventListener('click', () => showTab('prompt'));
-tabs.memory.addEventListener('click', () => showTab('memory'));
+// The inspector is read when it is opened, so it shows the prompt of the latest turn.
+$('panel-prompt').addEventListener('toggle', () => {
+  if (($('panel-prompt') as HTMLDetailsElement).open) void loadPrompt();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -381,7 +391,7 @@ document.addEventListener('keydown', (e) => {
 void (async () => {
   const view = await window.naviSettings?.get();
   if (view) render(view);
-  relationship.textContent = (await window.naviSettings?.emotion()) ?? '';
+  showRelationship((await window.naviSettings?.emotion()) ?? '');
 })();
 
 // ---------------------------------------------------------------------------
@@ -429,7 +439,7 @@ function memoryGroup(
 
     if (item.id !== undefined) {
       const remove = document.createElement('button');
-      remove.className = 'plain';
+      remove.className = 'btn small';
       remove.textContent = 'Forget';
       remove.addEventListener('click', async () => {
         await forget(item.id!);
@@ -705,6 +715,7 @@ function renderMcp(servers: McpServerView[]): void {
       const toggle = document.createElement('label');
       const box = document.createElement('input');
       box.type = 'checkbox';
+      box.className = 'switch';
       box.checked = s.enabled;
       box.addEventListener('change', async () => {
         box.disabled = true;
@@ -717,12 +728,12 @@ function renderMcp(servers: McpServerView[]): void {
       });
       toggle.append(box, 'On');
       const edit = document.createElement('button');
-      edit.className = 'plain';
+      edit.className = 'btn small';
       edit.type = 'button';
       edit.textContent = 'Edit';
       edit.addEventListener('click', () => openMcpForm(s));
       const remove = document.createElement('button');
-      remove.className = 'plain danger';
+      remove.className = 'btn small danger';
       remove.type = 'button';
       remove.dataset['armed'] = 'false';
       remove.textContent = 'Remove';
@@ -961,7 +972,7 @@ function mutedRow(label: string, onUnmute: () => Promise<unknown>): HTMLElement 
   row.append(text);
 
   const unmute = document.createElement('button');
-  unmute.className = 'plain';
+  unmute.className = 'btn small';
   unmute.textContent = 'Unmute';
   unmute.addEventListener('click', async () => {
     await onUnmute();
@@ -1012,6 +1023,7 @@ async function loadDiagnostics(): Promise<void> {
   // Looking at the list while the window is open is what makes an entry seen.
   shownDiagnostics = newestFirst((await window.naviSettings?.diagnostics(document.visibilityState === 'visible')) ?? []);
   diagnosticsList.replaceChildren();
+  $('diagnostics-badge').hidden = shownDiagnostics.length === 0;
   if (shownDiagnostics.length === 0) {
     const none = document.createElement('div');
     none.className = 'note';
@@ -1116,7 +1128,7 @@ async function renderBrain(view: SettingsView): Promise<void> {
 $('keeps-seen').addEventListener('click', () => {
   if (lastFacts) void save({ seenLeaves: seenValue(lastFacts) });
 });
-$('keeps-memory').addEventListener('click', () => showTab('memory'));
+$('keeps-memory').addEventListener('click', () => showPage('memory'));
 
 $('brain-check').addEventListener('click', async () => {
   brainCheckNote.textContent = 'Checking…';
@@ -1147,7 +1159,7 @@ async function renderAbilities(): Promise<void> {
     if (go) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'plain';
+      button.className = 'btn small';
       button.textContent = go.label;
       button.addEventListener('click', go.run);
       item.append(button);
@@ -1161,6 +1173,7 @@ function fixTarget(a: Ability): { label: string; run(): void } | null {
   const fix = a.fix;
   if (a.status !== 'needs_setup' || !fix) return null;
   if (fix.kind === 'permission') return { label: 'Open setup', run: () => window.naviSettings?.openOnboarding() };
-  const id = fix.kind === 'connector' ? 'mcp-field' : 'voice-section';
-  return { label: fix.kind === 'connector' ? 'Go to connectors' : 'Go to Voice', run: () => $(id).scrollIntoView({ behavior: 'smooth' }) };
+  return fix.kind === 'connector'
+    ? { label: 'Go to Skills', run: () => showPage('skills') }
+    : { label: 'Go to Keys & voice', run: () => showPage('voice') };
 }

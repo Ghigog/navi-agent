@@ -193,6 +193,13 @@ that changes mid-session, or cursor note; those ride on the newest user message 
 that stays in history unchanged. Putting anything that changes into the prefix turns a half-second
 read into a ten-second one. Memory is a snapshot taken when a conversation opens.
 
+**There is no chat history on screen.** The summon key opens a glass pill; what you type
+evaporates when you send it, and her reply types itself into a glass bubble beside her and
+evaporates once read (`renderer/chat.ts`, pacing in `shared/whisper.ts`). She still remembers the
+conversation; to see something again, ask her to repeat it. The window is click-through except
+over the glass. Every surface is drawn in Navi Glass, `src/renderer/glass.css`: use its tokens and
+controls rather than new colours.
+
 **Every word is hers.** Nothing is ever said for her: no error text reaches a bubble. When she
 cannot think she is asleep on every surface, and Settings › Diagnostics explains why. What she
 says she did comes from what her skills actually did (`DONE` or `FAILED: reason`), and a receipt

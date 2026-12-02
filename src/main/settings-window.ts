@@ -13,6 +13,7 @@
 
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
+import { glassWindow } from './glass-window.js';
 
 declare const __dirname: string;
 const here = __dirname;
@@ -44,7 +45,9 @@ export function createSettingsWindow(): SettingsWindow {
       // macOS keeps its own close and zoom buttons; everywhere else this is simply frameless
       // and the window is closed from the panel's own button.
       titleBarStyle: 'hiddenInset',
-      backgroundColor: '#16171e',
+      // Navi Glass: real frosted glass on macOS, where the page paints a tint over it; elsewhere
+      // the page paints its own sky and this only shows before it loads.
+      ...glassWindow(),
       webPreferences: {
         preload: join(here, '../preload/settings.cjs'),
         contextIsolation: true,

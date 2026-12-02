@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatBounds, CHAT_GAP, INTERACTIVE_RADIUS } from '../src/shared/geometry.js';
+import { bubblePlacement, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS } from '../src/shared/geometry.js';
 
 // A 200px fairy window at (500, 300), so her body is centred on (600, 400).
 const FAIRY = { x: 500, y: 300, width: 200, height: 200 };
@@ -49,5 +49,17 @@ describe('chatBounds', () => {
     // Losing the bottom of the transcript is survivable. Losing the input box is not.
     const short = { x: 0, y: 0, width: 1440, height: 300 };
     expect(chatBounds(FAIRY, SIZE, short).y).toBe(0);
+  });
+});
+
+describe('bubblePlacement', () => {
+  it('says the window is below her, and where her body is along it', () => {
+    const bounds = chatBounds(FAIRY, SIZE, SCREEN);
+    expect(bubblePlacement(FAIRY, bounds)).toEqual({ side: 'below', tailX: 600 - bounds.x });
+  });
+
+  it('says above when there was no room below', () => {
+    const low = { ...FAIRY, y: 700 };
+    expect(bubblePlacement(low, chatBounds(low, SIZE, SCREEN)).side).toBe('above');
   });
 });

@@ -1,17 +1,25 @@
 /**
- * The chat surface.
+ * The chat surface: a whisper, not a transcript.
  *
- * Deliberately thin. It renders what the main process reports and sends what the user types;
- * it holds no conversation state, decides nothing about tools, and never touches the reply
- * text. Streamed deltas are appended exactly as they arrive — NAV-84 is the reason that is
- * worth stating: the Godot build parsed control tags out of the stream it was rendering, so a
- * partial tag reached the screen and any model that merely mentioned one triggered it. Text is
- * only ever text.
+ * There is no history on screen. The summon key opens a glass pill; what you type lifts off when
+ * you send it and evaporates like smoke; her reply types itself into a glass speech bubble beside
+ * her, lingers long enough to read, and evaporates too. If you missed it, you ask her to say it
+ * again — she remembers the conversation even though the screen does not.
+ *
+ * Still deliberately thin. It renders what the main process reports and sends what the user
+ * types; it holds no conversation state, decides nothing about tools, and never touches the reply
+ * text. The typewriter only paces how fast text she has already said appears; it never changes
+ * a character of it — NAV-84 is the reason that is worth stating: the Godot build parsed control
+ * tags out of the stream it was rendering. Text is only ever text.
+ *
+ * The window is transparent air around the glass, and click-through except over the glass:
+ * `setSolid` tells main whenever the pointer crosses into or out of an element marked `.hit`.
  */
 
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
+import { lingerMs, typeStep } from '../shared/whisper.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -27,7 +35,7 @@ declare global {
       confirm(id: number, said: boolean): void;
       hide(): void;
       openSettings(): void;
-      quit(): void;
+      quit?(): void;
       onEvent(fn: (event: ChatEvent | WireEvent) => void): void;
       onCoreStatus(fn: (status: { state: CoreState }) => void): void;
       onFocus(fn: () => void): void;
@@ -38,100 +46,358 @@ declare global {
       /** A reply that was a JSON object and was not drawn: recorded as a diagnostic, never shown. */
       stray(text: string): void;
       advanceGuide(): void;
-      dropGoal(id: string): void;
+      dropGoal?(id: string): void;
+      /** The summon key was pressed while the window was already up (desktop only). */
+      onSummon?(fn: () => void): void;
+      /** Which side of her the window sits on, and where her body is along its width (desktop only). */
+      onPlacement?(fn: (p: { side: 'above' | 'below'; tailX: number }) => void): void;
+      /** Whether the window should take the pointer: true only over the glass (desktop only). */
+      setSolid?(solid: boolean): void;
     };
   }
 }
 
-const transcript = document.getElementById('transcript') as HTMLDivElement;
-const empty = document.getElementById('empty') as HTMLDivElement;
-const input = document.getElementById('input') as HTMLTextAreaElement;
-const status = document.getElementById('status') as HTMLSpanElement;
-const mood = document.getElementById('mood') as HTMLDivElement;
-const provider = document.getElementById('provider') as HTMLDivElement;
-const dot = document.getElementById('dot') as HTMLDivElement;
-const goalPanel = document.getElementById('goal') as HTMLDivElement;
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const speech = $<HTMLDivElement>('speech');
+const words = $<HTMLDivElement>('words');
+const cards = $<HTMLDivElement>('cards');
+const ask = $<HTMLFormElement>('ask');
+const input = $<HTMLTextAreaElement>('input');
+const status = $<HTMLSpanElement>('status');
+const mood = $<HTMLSpanElement>('mood');
+const provider = $<HTMLSpanElement>('provider');
+const dot = $<HTMLSpanElement>('dot');
+const goalPanel = $<HTMLDivElement>('goal');
+const smoke = $<HTMLDivElement>('smoke');
 
 const model = createChatModel();
-/** The bubble of the message just sent, until core takes it: a refusal takes it back out. */
-let sentBubble: HTMLDivElement | null = null;
-let headerTimer: ReturnType<typeof setTimeout> | null = null;
+
+// ---------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------
+
 let busy = false;
-/** Open confirm cards by id, so a `confirmClosed` from another surface can withdraw one. */
-const openConfirms = new Map<number, HTMLDivElement>();
-/** Once core has reported where she is, that owns the provider line's text. */
+/** True while the pill is up and taking what you type. */
+let asking = false;
+/** What she has said this turn, in full, and how much of it is on screen. */
+let target = '';
+let shown = 0;
+/** The turn has ended (or the bubble is a one-off); once typed out, the linger clock may run. */
+let settled = false;
+let typing: number | null = null;
+let lingerTimer: ReturnType<typeof setTimeout> | null = null;
+let goneTimer: ReturnType<typeof setTimeout> | null = null;
+let headerTimer: ReturnType<typeof setTimeout> | null = null;
+/** The text just sent, until core takes it: a refusal puts it back in the pill. */
+let pending: string | null = null;
+/** Once core has reported where she is, that owns the provider chip's text. */
 let coreState: CoreState | null = null;
-/** The bubble currently being streamed into, if any. */
-let reply: HTMLDivElement | null = null;
 /** True while a walk-through (NAV-106) is showing a step, so a keypress knows what it means. */
 let guiding = false;
-/** The current step's bubble, updated in place rather than appended anew each time. */
-let guideBar: HTMLDivElement | null = null;
+let guideCard: HTMLDivElement | null = null;
+/** Open confirm cards by id, so a `confirmClosed` from another surface can withdraw one. */
+const openConfirms = new Map<number, HTMLDivElement>();
 
-function atBottom(): boolean {
-  return transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 40;
+// ---------------------------------------------------------------------------------------------
+// The pointer: click-through except over the glass
+// ---------------------------------------------------------------------------------------------
+
+let solid = false;
+function setSolid(next: boolean): void {
+  if (next === solid) return;
+  solid = next;
+  window.naviChat?.setSolid?.(next);
+}
+document.addEventListener('mousemove', (e) => {
+  const over = (e.target as HTMLElement | null)?.closest('.hit') as HTMLElement | null;
+  setSolid(over !== null && !over.hidden && getComputedStyle(over).opacity !== '0');
+});
+document.addEventListener('mouseleave', () => setSolid(false));
+
+// ---------------------------------------------------------------------------------------------
+// The pill
+// ---------------------------------------------------------------------------------------------
+
+function fit(): void {
+  input.style.height = 'auto';
+  input.style.height = `${input.scrollHeight}px`;
 }
 
-function bubble(kind: 'user' | 'navi' | 'error' | 'note', text: string): HTMLDivElement {
-  empty.remove();
-  // Follow the stream only when the user is already at the bottom. Scrolling up to re-read
-  // something and being yanked back down by the next token is worse than missing a line.
-  const follow = atBottom();
-  const el = document.createElement('div');
-  el.className = `msg ${kind}`;
-  el.textContent = text;
-  transcript.append(el);
-  if (follow) transcript.scrollTop = transcript.scrollHeight;
-  return el;
+function openAsk(seed = ''): void {
+  asking = true;
+  ask.hidden = false;
+  ask.classList.remove('released');
+  requestAnimationFrame(() => ask.classList.add('shown'));
+  if (seed !== '') input.value += seed;
+  fit();
+  input.focus();
+}
+
+function closeAsk(): void {
+  asking = false;
+  ask.classList.remove('shown');
+  input.blur();
+  settle();
+}
+
+/** The text lifts off where it was typed, letter by letter, and thins into nothing. */
+function puff(text: string, from: DOMRect): void {
+  const cloud = document.createElement('div');
+  cloud.className = 'puff';
+  cloud.style.left = `${from.left}px`;
+  cloud.style.top = `${from.top}px`;
+  cloud.style.width = `${from.width}px`;
+  const letters = [...text];
+  const spread = Math.min(18, 700 / Math.max(1, letters.length));
+  letters.forEach((ch, i) => {
+    const span = document.createElement('span');
+    span.textContent = ch;
+    span.style.animationDelay = `${Math.round(i * spread)}ms`;
+    span.style.setProperty('--dx', `${(Math.random() - 0.3) * 26}px`);
+    span.style.setProperty('--dy', `${-24 - Math.random() * 34}px`);
+    span.style.setProperty('--rot', `${(Math.random() - 0.5) * 30}deg`);
+    cloud.append(span);
+  });
+  smoke.append(cloud);
+  setTimeout(() => cloud.remove(), 1600 + letters.length * spread);
+}
+
+function send(): void {
+  const text = input.value.trim();
+  if (text === '' || busy) return;
+  const from = input.getBoundingClientRect();
+  input.value = '';
+  fit();
+  puff(text, from);
+  asking = false;
+  ask.classList.remove('shown');
+  ask.classList.add('released');
+  pending = text;
+  model.sent(text);
+  // An old reply does not linger under a new question; she starts thinking once your words have gone.
+  if (!speech.hidden) evaporate();
+  target = '';
+  thinkSoon();
+  window.naviChat?.send(text);
+}
+
+ask.addEventListener('submit', (e) => {
+  e.preventDefault();
+  send();
+});
+input.addEventListener('input', fit);
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !guiding) {
+    e.preventDefault();
+    send();
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Her bubble
+// ---------------------------------------------------------------------------------------------
+
+function clearTimers(): void {
+  if (lingerTimer !== null) clearTimeout(lingerTimer);
+  if (goneTimer !== null) clearTimeout(goneTimer);
+  lingerTimer = null;
+  goneTimer = null;
+}
+
+function showBubble(): void {
+  clearTimers();
+  speech.hidden = false;
+  speech.classList.remove('gone');
+  requestAnimationFrame(() => speech.classList.add('shown'));
+}
+
+/** Your words get the air to themselves for a moment before her motes appear. */
+let thinkTimer: ReturnType<typeof setTimeout> | null = null;
+function thinkSoon(): void {
+  if (thinkTimer !== null) clearTimeout(thinkTimer);
+  thinkTimer = setTimeout(() => {
+    thinkTimer = null;
+    if (target === '' && (busy || pending !== null)) think();
+  }, 900);
+}
+
+/** Three motes breathing until her first word. */
+function think(): void {
+  if (thinkTimer !== null) clearTimeout(thinkTimer);
+  thinkTimer = null;
+  if (typing !== null) cancelAnimationFrame(typing);
+  typing = null;
+  last = 0;
+  showBubble();
+  target = '';
+  shown = 0;
+  settled = false;
+  speech.classList.add('thinking');
+  speech.classList.remove('typing');
+  words.replaceChildren(
+    ...[0, 1, 2].map(() => {
+      const m = document.createElement('span');
+      m.className = 'mote';
+      return m;
+    }),
+  );
+  speech.querySelector('.receipts')?.remove();
+  speech.querySelector('.approval')?.remove();
+}
+
+/** Her words so far. The typewriter catches up at its own pace; nothing is ever rewritten. */
+function say(text: string): void {
+  if (speech.classList.contains('thinking') || speech.hidden || speech.classList.contains('gone')) {
+    showBubble();
+    speech.classList.remove('thinking');
+    words.textContent = '';
+    shown = 0;
+  }
+  // A reply that restarts (a retried turn) replaces rather than appends.
+  if (!text.startsWith(target.slice(0, shown))) shown = 0;
+  target = text;
+  speech.classList.add('typing');
+  if (typing === null) typing = requestAnimationFrame(tick);
+}
+
+let last = 0;
+function tick(now: number): void {
+  const dt = last === 0 ? 16 : Math.min(64, now - last);
+  last = now;
+  shown = Math.min(target.length, shown + typeStep(target.length - shown, dt));
+  const follow = words.scrollHeight - words.scrollTop - words.clientHeight < 24;
+  words.textContent = target.slice(0, shown);
+  if (follow) words.scrollTop = words.scrollHeight;
+  if (shown < target.length) {
+    typing = requestAnimationFrame(tick);
+    return;
+  }
+  typing = null;
+  last = 0;
+  if (settled) speech.classList.remove('typing');
+  linger();
+}
+
+/** Once she has finished and it is all on screen, the clock to evaporate starts. */
+function linger(): void {
+  if (!settled || shown < target.length || speech.hidden) return;
+  speech.classList.remove('typing');
+  if (lingerTimer !== null) clearTimeout(lingerTimer);
+  if (speech.matches(':hover')) return;
+  lingerTimer = setTimeout(evaporate, lingerMs(target));
+}
+
+function evaporate(): void {
+  clearTimers();
+  speech.classList.remove('shown', 'typing');
+  speech.classList.add('gone');
+  goneTimer = setTimeout(() => {
+    speech.hidden = true;
+    speech.classList.remove('gone', 'thinking');
+    words.textContent = '';
+    target = '';
+    shown = 0;
+    settle();
+  }, 1150);
+}
+
+// Reading it is a reason to keep it: the pointer on the bubble holds it, and leaving restarts the clock.
+speech.addEventListener('mouseenter', () => {
+  if (lingerTimer !== null) clearTimeout(lingerTimer);
+  lingerTimer = null;
+});
+speech.addEventListener('mouseleave', () => linger());
+
+/** A one-off line in her bubble (a reminder), typed and evaporating like a reply. */
+function sayOnce(text: string): void {
+  if (busy) {
+    notice(text);
+    return;
+  }
+  say('');
+  say(text);
+  settled = true;
 }
 
 /**
- * The approval affordance (NAV-101).
- *
- * One click on the reply it is about, rather than a command she has to interpret. The central
- * loop of the pet relationship had no input at all before this: the user could be nice to her,
- * and could not tell her she was right.
- *
- * It disappears once used. A second press would score the same reply twice, and leaving it there
- * afterwards invites exactly that.
+ * The approval affordance (NAV-101). One click on the reply it is about, gone once used: a second
+ * press would score the same reply twice.
  */
-function attachApproval(target: HTMLDivElement): void {
+function attachApproval(): void {
+  speech.querySelector('.approval')?.remove();
   const row = document.createElement('div');
   row.className = 'approval';
-
   const press = (liked: boolean) => () => {
     window.naviChat?.approve(liked);
     row.replaceChildren(document.createTextNode(liked ? 'she took that to heart' : 'noted'));
     row.classList.add('used');
   };
-
   for (const [label, liked, title] of [
-    ['👍', true, 'Tell her that was right. It raises her courage and she remembers how you liked it.'],
-    ['👎', false, 'Tell her that was not what you wanted.'],
+    ['👍', true, 'That was right. It raises her courage, and she remembers how you liked it.'],
+    ['👎', false, 'That was not what you wanted.'],
   ] as const) {
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = 'btn';
     button.textContent = label;
     button.title = title;
     button.addEventListener('click', press(liked));
     row.append(button);
   }
+  speech.append(row);
+}
 
-  target.append(row);
+/** The small marks under her words: what her skills really did, struck through when one failed. */
+function drawReceipts(items: { label: string; struck: boolean }[]): void {
+  speech.querySelector('.receipts')?.remove();
+  const row = document.createElement('div');
+  row.className = 'receipts';
+  for (const item of items) {
+    const mark = document.createElement('span');
+    mark.className = item.struck ? 'receipt failed' : 'receipt';
+    mark.textContent = item.label;
+    row.append(mark);
+  }
+  if (speech.hidden) showBubble();
+  speech.append(row);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cards: things that wait for you
+// ---------------------------------------------------------------------------------------------
+
+function card(kind: string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = `card glass hit ${kind}`;
+  cards.append(el);
+  return el;
+}
+
+function removeCard(el: HTMLElement, after = 0): void {
+  setTimeout(() => {
+    el.classList.add('leaving');
+    setTimeout(() => {
+      el.remove();
+      settle();
+    }, 820);
+  }, after);
+}
+
+/** A short line of chrome — "stopped", a reminder while she is busy — that fades on its own. */
+function notice(text: string, ms = 4000): void {
+  const el = card('notice');
+  el.textContent = text;
+  removeCard(el, ms);
 }
 
 /**
- * The confirmation card (NAV-91).
- *
- * Says what she wants to do, where, and why she is being asked, and defaults to nothing: an
- * unanswered card is a no, and there is no way to answer one by pressing return without reading
- * it. The user is being asked to let something change their machine, and the card is the only
- * moment they get to say no.
+ * The confirmation card (NAV-91). Says what she wants to do, where, and why she is being asked,
+ * and defaults to nothing: an unanswered card is a no, and it never evaporates on its own.
  */
 function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
-  const card = bubble('note', '');
-  card.classList.add('confirm');
-  openConfirms.set(event.id, card);
+  const el = card('confirm');
+  openConfirms.set(event.id, el);
 
   const what = document.createElement('div');
   what.className = 'what';
@@ -146,7 +412,6 @@ function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
   if (mcp) {
     for (const [key, value] of Object.entries(event.args ?? {})) {
       const line = document.createElement('div');
-      line.className = 'arg';
       line.textContent = `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
       why.append(line);
     }
@@ -154,214 +419,64 @@ function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
     why.textContent = event.detail === '' ? event.reason : `${event.detail} — ${event.reason}`;
   }
 
-  const row = document.createElement('div');
-  row.className = 'approval';
-
+  const actions = document.createElement('div');
+  actions.className = 'actions';
   const answer = (said: boolean) => () => {
     window.naviChat?.confirm(event.id, said);
     openConfirms.delete(event.id);
-    card.replaceChildren(document.createTextNode(said ? `Allowed: ${event.action}` : `Refused: ${event.action}`));
+    el.replaceChildren(document.createTextNode(said ? `Allowed: ${event.action}` : `Refused: ${event.action}`));
+    removeCard(el, 1600);
   };
-
   const no = document.createElement('button');
   no.type = 'button';
+  no.className = 'btn';
   no.textContent = 'No';
   no.addEventListener('click', answer(false));
-
   const yes = document.createElement('button');
   yes.type = 'button';
+  yes.className = 'btn primary';
   yes.textContent = 'Let her';
   yes.addEventListener('click', answer(true));
-
   // No in front of yes, and neither is focused. This is not a dialog to dismiss.
-  row.append(no, yes);
-  card.append(what, why, row);
+  actions.append(no, yes);
+  el.append(what, why, actions);
 }
 
-/**
- * The step bar for a walk-through (NAV-106).
- *
- * One element, updated in place across steps, rather than a new bubble per step: a transcript
- * that grew a line per step would read as a log of the walk-through rather than a place showing
- * her current one.
- */
+/** The step bar for a walk-through (NAV-106): one card, updated in place across steps. */
 function showGuideStep(event: Extract<ChatEvent, { type: 'guide' }>): void {
   guiding = true;
-  if (guideBar === null) {
-    guideBar = bubble('note', '');
-    guideBar.classList.add('guide');
-
+  if (guideCard === null) {
+    guideCard = card('guide');
+    const step = document.createElement('span');
+    step.className = 'step';
     const label = document.createElement('div');
     label.className = 'what';
-
     const next = document.createElement('button');
     next.type = 'button';
-    next.textContent = 'Next →';
-    next.title = 'Move to the next step. Enter or Space does the same.';
+    next.className = 'btn primary small';
+    next.textContent = 'Next';
+    next.title = 'Next step. Enter or Space does the same.';
     next.addEventListener('click', () => window.naviChat?.advanceGuide());
-
-    guideBar.append(label, next);
+    guideCard.append(step, label, next);
   }
-  (guideBar.querySelector('.what') as HTMLDivElement).textContent =
-    `Step ${event.index + 1}/${event.total}: ${event.text}`;
+  (guideCard.querySelector('.step') as HTMLElement).textContent = `${event.index + 1} / ${event.total}`;
+  (guideCard.querySelector('.what') as HTMLElement).textContent = event.text;
 }
 
 function endGuideStep(): void {
   guiding = false;
-  guideBar?.remove();
-  guideBar = null;
-}
-
-function setBusy(next: boolean): void {
-  busy = next;
-  input.disabled = next;
-  dot.classList.toggle('busy', next);
-  if (!next) {
-    status.textContent = '';
-    input.focus();
-  }
-}
-
-function send(): void {
-  const text = input.value.trim();
-  if (text === '' || busy) return;
-  input.value = '';
-  input.style.height = 'auto';
-  sentBubble = bubble('user', text);
-  model.sent(text);
-  window.naviChat?.send(text);
-}
-
-input.addEventListener('input', () => {
-  // Grow with the message, up to the max-height the stylesheet sets.
-  input.style.height = 'auto';
-  input.style.height = `${input.scrollHeight}px`;
-});
-
-input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    send();
-  }
-});
-
-// Escape stops the turn if one is running, and otherwise closes the window. Two jobs for one
-// key because it is the key people press to get out of something, and mid-reply "get out of
-// this" means the reply, not the window.
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (busy) window.naviChat?.cancel();
-  else window.naviChat?.hide();
-});
-
-document.getElementById('settings')?.addEventListener('click', () => window.naviChat?.openSettings());
-document.getElementById('quit')?.addEventListener('click', () => window.naviChat?.quit());
-
-// The conventional shortcut, handled here because a frameless overlay app has no menu bar to
-// hang it on.
-document.addEventListener('keydown', (e) => {
-  if (e.key === ',' && (e.metaKey || e.ctrlKey)) {
-    e.preventDefault();
-    window.naviChat?.openSettings();
-  }
-});
-
-// Advancing a walk-through (NAV-106): a keypress or a click, per its ticket. The click is the
-// "Next →" button; this is the keypress half, gated on `guiding` so Enter and Space keep their
-// ordinary meaning — sending a message, typing a space — the rest of the time.
-document.addEventListener('keydown', (e) => {
-  if (!guiding || (e.key !== 'Enter' && e.key !== ' ')) return;
-  e.preventDefault();
-  window.naviChat?.advanceGuide();
-});
-
-const CORE_LINE: Record<CoreState, string> = {
-  remote: 'NUC · connected',
-  local: 'local core',
-  reconnecting: 'reconnecting…',
-};
-
-// Reconnecting pulses the dot like thinking does, and nothing else changes: the input stays
-// enabled with its draft, and no banner or modal appears.
-window.naviChat?.onCoreStatus(({ state }) => {
-  coreState = state;
-  provider.textContent = CORE_LINE[state];
-  dot.classList.toggle('reconnecting', state === 'reconnecting');
-});
-
-window.naviChat?.onFocus(() => input.focus());
-
-/** Draws what the model decided. */
-function run(ops: ChatOp[]): void {
-  for (const op of ops) {
-    switch (op.op) {
-      case 'busy':
-        setBusy(op.on);
-        if (!op.on) reply = null;
-        break;
-      case 'reply':
-        reply ??= bubble('navi', '');
-        reply.textContent = op.text;
-        if (atBottom()) transcript.scrollTop = transcript.scrollHeight;
-        break;
-      case 'approval':
-        // Only on a reply she actually gave: nothing to approve of about silence or a cancelled turn.
-        if (reply !== null) attachApproval(reply);
-        break;
-      case 'stopped':
-        bubble('note', 'stopped');
-        break;
-      case 'header':
-        if (headerTimer !== null) clearTimeout(headerTimer);
-        headerTimer = null;
-        status.textContent = op.text;
-        if (op.clearAfterMs !== undefined) {
-          headerTimer = setTimeout(() => {
-            status.textContent = '';
-          }, op.clearAfterMs);
-        }
-        break;
-      case 'restore':
-        sentBubble?.remove();
-        sentBubble = null;
-        input.value = input.value === '' ? op.text : `${op.text}\n${input.value}`;
-        input.style.height = 'auto';
-        input.style.height = `${input.scrollHeight}px`;
-        break;
-      case 'receipts':
-        drawReceipts(reply, op.items);
-        break;
-      case 'stray':
-        window.naviChat?.stray(op.text);
-        break;
-    }
-  }
-}
-
-/** The small marks under her message: what her skills really did, struck through when one failed. */
-function drawReceipts(under: HTMLDivElement | null, items: { label: string; struck: boolean }[]): void {
-  const row = document.createElement('div');
-  row.className = 'receipts';
-  for (const item of items) {
-    const mark = document.createElement('span');
-    mark.className = item.struck ? 'receipt failed' : 'receipt';
-    mark.textContent = item.label;
-    row.append(mark);
-  }
-  if (under !== null) under.append(row);
-  else {
-    empty.remove();
-    transcript.append(row);
-  }
+  if (guideCard) removeCard(guideCard);
+  guideCard = null;
 }
 
 /**
- * The goal in hand as a small checklist (NAV-166): steps ticked, the one she is on marked, a
- * blocked one with its reason in the app's words. Drawn from the `goal` event, which core builds
- * from the goals store alone; nothing here reads what she said.
+ * The goal in hand as a small checklist (NAV-166), shown while the pill is up. Drawn from the
+ * `goal` event, which core builds from the goals store alone; nothing here reads what she said.
  */
+let goal: Checklist | null = null;
 function drawGoal(list: Checklist | null): void {
-  goalPanel.hidden = list === null;
+  goal = list;
+  goalPanel.hidden = list === null || !asking;
   if (list === null) {
     goalPanel.replaceChildren();
     return;
@@ -372,9 +487,10 @@ function drawGoal(list: Checklist | null): void {
   name.textContent = list.parked > 0 ? `${list.goal} (${list.parked} more waiting)` : list.goal;
   const drop = document.createElement('button');
   drop.type = 'button';
+  drop.className = 'btn quiet small';
   drop.textContent = 'Drop';
   drop.title = 'Stop working on this goal.';
-  drop.addEventListener('click', () => window.naviChat?.dropGoal(list.id));
+  drop.addEventListener('click', () => window.naviChat?.dropGoal?.(list.id));
   title.append(name, drop);
 
   const steps = document.createElement('ol');
@@ -393,20 +509,175 @@ function drawGoal(list: Checklist | null): void {
   goalPanel.replaceChildren(title, steps);
 }
 
+// ---------------------------------------------------------------------------------------------
+// When everything has evaporated, the window goes too
+// ---------------------------------------------------------------------------------------------
+
+function settle(): void {
+  goalPanel.hidden = goal === null || !asking;
+  if (asking || busy || !speech.hidden || cards.childElementCount > 0) return;
+  ask.hidden = true;
+  setSolid(false);
+  window.naviChat?.hide();
+}
+
+function setBusy(next: boolean): void {
+  busy = next;
+  dot.classList.toggle('busy', next);
+  if (!next) {
+    status.textContent = '';
+    settled = true;
+    if (speech.classList.contains('thinking')) evaporate();
+    else linger();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Keys
+// ---------------------------------------------------------------------------------------------
+
+document.addEventListener('keydown', (e) => {
+  // Advancing a walk-through (NAV-106) by keypress, only while one is showing a step.
+  if (guiding && (e.key === 'Enter' || e.key === ' ') && !asking) {
+    e.preventDefault();
+    window.naviChat?.advanceGuide();
+    return;
+  }
+  // Escape: stop her mid-reply; otherwise clear the air.
+  if (e.key === 'Escape') {
+    if (busy) {
+      window.naviChat?.cancel();
+      return;
+    }
+    if (asking && input.value !== '') {
+      input.value = '';
+      fit();
+      return;
+    }
+    if (!speech.hidden) evaporate();
+    closeAsk();
+    return;
+  }
+  if (e.key === ',' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    window.naviChat?.openSettings();
+    return;
+  }
+  // Answering her is just typing: any printable key while her bubble is up brings the pill back.
+  if (!asking && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    openAsk(e.key);
+  }
+});
+
+// Click away from an empty pill and it goes; a draft stays until you come back to it.
+window.addEventListener('blur', () => {
+  if (asking && input.value.trim() === '') closeAsk();
+});
+
+// ---------------------------------------------------------------------------------------------
+// From main
+// ---------------------------------------------------------------------------------------------
+
+const CORE_LINE: Record<CoreState, string> = {
+  remote: 'home',
+  local: 'local',
+  reconnecting: 'reconnecting…',
+};
+
+window.naviChat?.onCoreStatus(({ state }) => {
+  coreState = state;
+  provider.textContent = CORE_LINE[state];
+  dot.classList.toggle('reconnecting', state === 'reconnecting');
+});
+
+// Shown (summon key, a click on her, the end of setup): the pill comes up unless she is mid-reply.
+window.naviChat?.onFocus(() => {
+  if (pending === null && !busy) openAsk();
+  else if (asking) input.focus();
+});
+
+// The summon key again while the window is up: toggles the pill, never cuts her off.
+window.naviChat?.onSummon?.(() => {
+  if (asking) {
+    if (input.value.trim() === '') closeAsk();
+    else input.focus();
+  } else {
+    openAsk();
+  }
+});
+
+/** Where her body is along the window; the tail is aimed there from wherever the bubble sits. */
+let herX = window.innerWidth / 2;
+function aimTail(): void {
+  if (speech.hidden) return;
+  const x = herX - speech.offsetLeft;
+  speech.style.setProperty('--tail-x', `${Math.max(20, Math.min(speech.offsetWidth - 20, x))}px`);
+}
+new ResizeObserver(aimTail).observe(speech);
+
+window.naviChat?.onPlacement?.(({ side, tailX }) => {
+  document.body.classList.toggle('above', side === 'above');
+  herX = tailX;
+  aimTail();
+});
+
+function run(ops: ChatOp[]): void {
+  for (const op of ops) {
+    switch (op.op) {
+      case 'busy':
+        setBusy(op.on);
+        break;
+      case 'reply':
+        say(op.text);
+        break;
+      case 'approval':
+        if (target !== '') attachApproval();
+        break;
+      case 'stopped':
+        notice('stopped', 1800);
+        break;
+      case 'header':
+        if (headerTimer !== null) clearTimeout(headerTimer);
+        headerTimer = null;
+        status.textContent = op.text;
+        if (op.clearAfterMs !== undefined) {
+          headerTimer = setTimeout(() => {
+            status.textContent = '';
+          }, op.clearAfterMs);
+        }
+        break;
+      case 'restore':
+        // Core did not take it: the words come back to the pill, nothing was lost.
+        pending = null;
+        if (speech.classList.contains('thinking')) evaporate();
+        input.value = input.value === '' ? op.text : `${op.text}\n${input.value}`;
+        openAsk();
+        break;
+      case 'receipts':
+        drawReceipts(op.items);
+        break;
+      case 'stray':
+        window.naviChat?.stray(op.text);
+        break;
+    }
+  }
+}
+
 window.naviChat?.onEvent((event) => {
   switch (event.type) {
     case 'provider':
-      if (coreState === null) provider.textContent = `${event.remote ? 'cloud' : 'local'} · ${event.model}`;
+      if (coreState === null) provider.textContent = event.remote ? 'cloud' : 'local';
       provider.classList.toggle('remote', event.remote);
       provider.title = event.remote
-        ? 'What you type is sent to a hosted provider.'
-        : 'What you type stays on this machine.';
+        ? `What you type is sent to ${event.model} on a hosted provider.`
+        : `What you type stays on this machine (${event.model}).`;
       break;
 
     case 'emotion':
       // How she feels and what she calls you (emotions.md §9.3).
       mood.textContent = `${event.emotion} · ${event.relationship.replace('_', ' ')}`;
-      dot.style.background = `rgb(${event.tint.r}, ${event.tint.g}, ${event.tint.b})`;
+      dot.style.setProperty('--tint', `rgb(${event.tint.r}, ${event.tint.g}, ${event.tint.b})`);
       break;
 
     case 'start':
@@ -419,14 +690,15 @@ window.naviChat?.onEvent((event) => {
       // Everything about a turn, and about her state, is decided in `chat-model.ts`: no text is
       // ever drawn for a failure, and a stray JSON reply is never drawn at all.
       if (event.type === 'start') {
-        sentBubble = null;
-        reply = null;
+        pending = null;
+        if (speech.hidden && thinkTimer === null) think();
       }
       run(model.handle(event));
       break;
 
     case 'reminder':
-      bubble('note', `⏰ ${event.text}`);
+      // A hidden window has nothing to say it in; the bubble window carries reminders then.
+      if (!document.hidden) sayOnce(`⏰ ${event.text}`);
       break;
 
     case 'confirm':
@@ -434,19 +706,19 @@ window.naviChat?.onEvent((event) => {
       break;
 
     case 'user':
-      // Said on another surface: still the owner's message, and it belongs in this transcript.
-      bubble('user', event.text);
+      // Said on another surface. There is no transcript to put it in, and that is the point.
       break;
 
-    case 'confirmClosed':
+    case 'confirmClosed': {
       // Answered elsewhere (or timed out). Withdraw the card; nothing more for the user to do.
-      openConfirms.get(event.id)?.remove();
+      const el = openConfirms.get(event.id);
       openConfirms.delete(event.id);
+      if (el) removeCard(el);
       break;
+    }
 
     case 'listening':
-      // Shown rather than assumed. A recording nobody can see running is a recording nobody
-      // knows how to stop.
+      // Shown rather than assumed: a recording nobody can see running is one nobody can stop.
       status.textContent = event.on ? 'listening…' : '';
       dot.classList.toggle('listening', event.on);
       break;
@@ -466,18 +738,25 @@ window.naviChat?.onEvent((event) => {
 });
 
 /**
- * The talk key (NAV-104).
- *
- * The main process decides when to listen — it owns the global shortcut — and this window does
- * the listening, because the microphone is only reachable from a renderer. A failure here shows
- * up in the transcript and stops there: not being able to hear must never cost a turn she could
- * still have had by keyboard.
+ * The talk key (NAV-104). Main owns the global shortcut and decides when to listen; this window
+ * does the listening, because the microphone is only reachable from a renderer. Not being able to
+ * hear must never cost a turn she could still have had by keyboard.
  */
 const recorder = createRecorder((message) => window.naviChat?.voiceError(message));
 
-// A spoken message is the user's message. It appears in the transcript the same way a typed
-// one does; the difference is only how it got here.
-window.naviChat?.onTranscript((text) => bubble('user', text));
+// What she heard drifts off like anything typed: it was said, and it is gone.
+window.naviChat?.onTranscript((text) => {
+  const rect = ask.getBoundingClientRect();
+  pending = text;
+  closeAskQuietly();
+  puff(text, new DOMRect(rect.left + 36, rect.top + 10, rect.width - 90, rect.height));
+  thinkSoon();
+});
+
+function closeAskQuietly(): void {
+  asking = false;
+  ask.classList.remove('shown');
+}
 
 window.naviChat?.onListen((on) => {
   if (on) {
@@ -487,4 +766,5 @@ window.naviChat?.onListen((on) => {
   void recorder.stop().then((wav) => window.naviChat?.audio(wav));
 });
 
+ask.hidden = true;
 window.naviChat?.ready();

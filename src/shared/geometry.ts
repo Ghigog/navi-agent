@@ -69,3 +69,13 @@ export function chatBounds(fairy: Bounds, size: Size, workArea: Bounds, radius =
 
   return { x, y, width: size.width, height: size.height };
 }
+
+/**
+ * Which side of her the whisper window ended up on, and where her body falls along its width —
+ * what the speech bubble needs to point its tail back at her.
+ */
+export function bubblePlacement(fairy: Bounds, window: Bounds): { side: 'above' | 'below'; tailX: number } {
+  const cx = fairy.x + fairy.width / 2;
+  const cy = fairy.y + fairy.height / 2;
+  return { side: window.y >= cy ? 'below' : 'above', tailX: Math.round(cx - window.x) };
+}

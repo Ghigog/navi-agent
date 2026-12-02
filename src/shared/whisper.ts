@@ -1,0 +1,31 @@
+/**
+ * The pacing of the whisper surface (`renderer/chat.ts`): how fast her words type themselves out,
+ * and how long they stay before they evaporate. Pure, so it is testable without a window.
+ *
+ * Pacing only. Nothing here sees or changes what she said, only how much of it is on screen yet.
+ */
+
+/** Her own pace, in characters a millisecond: about forty a second, quick but legible as typing. */
+export const TYPE_RATE = 0.04;
+
+/** Extra pace per character still to type, so a long reply that arrives at once never drags. */
+export const CATCH_UP = 0.0015;
+
+/** How many characters to reveal after `dt` milliseconds, given how many are still to come. */
+export function typeStep(backlog: number, dt: number): number {
+  if (backlog <= 0 || dt <= 0) return 0;
+  return Math.min(backlog, (TYPE_RATE + backlog * CATCH_UP) * dt);
+}
+
+/** Shortest and longest a finished reply stays on screen. */
+export const LINGER_MIN_MS = 3500;
+export const LINGER_MAX_MS = 30_000;
+
+/**
+ * How long a finished reply stays before it evaporates: a beat to notice it, then time to read
+ * it at an unhurried pace (about 200 words a minute). Hovering it holds it longer than this.
+ */
+export function lingerMs(text: string): number {
+  const words = text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
+  return Math.max(LINGER_MIN_MS, Math.min(LINGER_MAX_MS, 2000 + words * 300));
+}
