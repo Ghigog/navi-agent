@@ -128,7 +128,13 @@ function fit(): void {
   input.style.height = `${input.scrollHeight}px`;
 }
 
+/** The pill takes this long to thin away; the window waits for it before it goes. */
+const PILL_GONE_MS = 1100;
+let pillTimer: ReturnType<typeof setTimeout> | null = null;
+
 function openAsk(seed = ''): void {
+  if (pillTimer !== null) clearTimeout(pillTimer);
+  pillTimer = null;
   asking = true;
   ask.hidden = false;
   ask.classList.remove('released');
@@ -141,8 +147,14 @@ function openAsk(seed = ''): void {
 function closeAsk(): void {
   asking = false;
   ask.classList.remove('shown');
+  ask.classList.add('released');
   input.blur();
-  settle();
+  goalPanel.hidden = true;
+  if (pillTimer !== null) clearTimeout(pillTimer);
+  pillTimer = setTimeout(() => {
+    pillTimer = null;
+    settle();
+  }, PILL_GONE_MS);
 }
 
 /** The text lifts off where it was typed, letter by letter, and thins into nothing. */
@@ -656,6 +668,8 @@ document.addEventListener('keydown', (e) => {
       return;
     }
     if (asking && input.value !== '') {
+      // Taken back, not sent: it still goes up as smoke rather than blinking out.
+      puff(input.value, input.getBoundingClientRect());
       input.value = '';
       fit();
       return;
