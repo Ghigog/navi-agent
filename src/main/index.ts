@@ -69,7 +69,7 @@ import type { Diagnostic } from '../core/stores/diagnostics-store.js';
 import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
-import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
+import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
 import { describe, NEW_NAVI, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
@@ -414,6 +414,9 @@ app.whenReady().then(() => {
    */
   const runner = createRunner();
   const play = createPlayer(runner);
+  // Piper is a script that needs Python's piper-tts, which a Mac does not have: without it she
+  // speaks in the Mac's own voice rather than not at all.
+  const systemVoice = createSystemVoice(runner);
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
       runner,
@@ -422,6 +425,7 @@ app.whenReady().then(() => {
       cleanup: (file) => unlink(file).catch(() => undefined),
       onError: (message) => fail('voice_failed', message),
       speed: s.voiceSpeed,
+      ...(systemVoice ? { fallback: systemVoice } : {}),
     });
   speaker = buildSpeaker(current);
 
