@@ -26,6 +26,12 @@ open it, and drag Navi into Applications. The first time, macOS blocks her becau
 notarised: open System Settings › Privacy & Security and click Open Anyway. After that she opens
 like any other app.
 
+Uninstalling her (dragging Navi to the Bin) makes her forget everything. macOS leaves her data in
+`~/Library/Application Support/Navi`, so each copy of the app is recorded there by its inode in
+`install.json`, and a new copy (from the .dmg again, after an uninstall or over the old one) empties
+that directory before anything loads: settings, key, memories, notes, and first run starts over.
+Reopening the same copy keeps everything (`src/main/fresh-install.ts`).
+
 Every push to main rebuilds the .dmg (`.github/workflows/mac-app.yml`), bundling `bin/`'s
 helper and voice binaries into the app. `npm run package:mac` builds the same thing locally into
 `release/`. Apple Silicon only, because the committed binaries are.

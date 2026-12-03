@@ -26,6 +26,7 @@ import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
 import { needsFrom, PAGE_PIECE, type Piece } from '../shared/triforce.js';
+import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
@@ -238,6 +239,12 @@ let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
  * nothing. It hands over to the one already running instead, which shows her and opens the chat.
  */
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// Uninstalling her makes her forget everything: a new copy of the app starts a new Navi.
+else forgetOnFreshInstall({
+  dir: app.getPath('userData'),
+  bundle: app.isPackaged && process.platform === 'darwin' ? bundleOf(process.execPath) : null,
+  log: (line) => console.log(line),
+});
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   win.showInactive();
