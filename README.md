@@ -79,7 +79,7 @@ work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the 
 live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Clicking away from the letter, or pressing the summon key once she is out, puts it away.
 
 The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
-power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each
+power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, and the empty triangle between them Diagnostics, each
 as a panel of the pill's own glass beside it (`src/main/settings-panel.ts`, the Settings page
 loaded with `?panel=1`). Each piece, a flat triangular chip at the left of the pill, is as bright as that feeling is
 high, its panel is tinted in its colour and grows out of it, and a piece glows when its page needs something: courage until

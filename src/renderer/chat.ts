@@ -433,7 +433,16 @@ speech.addEventListener('mouseenter', () => {
   if (lingerTimer !== null) clearTimeout(lingerTimer);
   lingerTimer = null;
 });
-speech.addEventListener('mouseleave', () => linger());
+speech.addEventListener('mouseleave', () => {
+  // Words you have selected stay until you have copied them and clicked away.
+  const picked = window.getSelection();
+  if (picked && !picked.isCollapsed && speech.contains(picked.anchorNode)) return;
+  linger();
+});
+document.addEventListener('selectionchange', () => {
+  const picked = window.getSelection();
+  if (picked && picked.isCollapsed && !speech.matches(':hover') && lingerTimer === null && !speech.hidden && settled) linger();
+});
 
 /** A one-off line in her bubble (a reminder), typed and evaporating like a reply. */
 function sayOnce(text: string): void {
@@ -884,10 +893,14 @@ function showTriforce(levels: TriforceLevels): void {
   }
 }
 
-function pressPiece(el: SVGGElement): void {
+/** The empty triangle between the three: Diagnostics, which belongs to no feeling. */
+const hollow = dot.querySelector<SVGElement>('.hollow');
+const pageOf = (el: SVGElement): string => (el === hollow ? 'diagnostics' : PIECE_PAGE[pieceOf(el)]);
+
+function pressPiece(el: SVGElement): void {
   const r = ask.getBoundingClientRect();
   const at = el.getBoundingClientRect();
-  const page = PIECE_PAGE[pieceOf(el)];
+  const page = pageOf(el);
   // Set before the panel takes focus, so the blur that follows does not put the pill away.
   panelOpen = page;
   // The panel grows out of the piece pressed, so it says where that is.
@@ -899,7 +912,7 @@ function pressPiece(el: SVGGElement): void {
   );
 }
 
-for (const el of pieces) {
+for (const el of [...pieces, ...(hollow ? [hollow] : [])]) {
   // Pressing a piece must not take the caret out of the pill or submit the form.
   el.addEventListener('mousedown', (e) => e.preventDefault());
   el.addEventListener('click', (e) => {
@@ -919,4 +932,5 @@ window.naviChat?.onNeeds?.((needs) => {
 window.naviChat?.onPanel?.((page) => {
   panelOpen = page;
   for (const el of pieces) el.classList.toggle('open', PIECE_PAGE[pieceOf(el)] === page);
+  hollow?.classList.toggle('open', page === 'diagnostics');
 });

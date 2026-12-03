@@ -13,7 +13,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
-import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, systemPreferences, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -319,6 +319,14 @@ app.whenReady().then(() => {
   };
   if (boxed) follow?.setPaused('boxed', true);
   onboarding = createOnboardingWindow();
+  // A change of desktop can leave her, or the glass under her words, undrawn until something
+  // else redraws them. Both are on every desktop, so they are simply drawn again.
+  if (process.platform === 'darwin') {
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', () => {
+      if (win && !win.isDestroyed() && win.isVisible()) win.webContents.invalidate();
+      chat?.restoreGlass();
+    });
+  }
   ipcMain.on('onboarding:release', (_e, at: unknown) => {
     const p = at as { x?: unknown; y?: unknown } | null;
     const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -773,7 +781,7 @@ app.whenReady().then(() => {
   // coordinates and is placed on screen here.
   ipcMain.on('panel:open', (_e, msg: unknown) => {
     const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown; from?: { x?: unknown; y?: unknown } };
-    const pages = ['navi', 'interact', 'actions'];
+    const pages = ['navi', 'interact', 'actions', 'diagnostics'];
     const at = chat?.bounds();
     const p = m?.pill;
     if (!at || typeof m?.page !== 'string' || !pages.includes(m.page) || !p) return;

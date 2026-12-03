@@ -148,9 +148,10 @@ const pages = [...document.querySelectorAll<HTMLElement>('[data-page]')];
 const navButtons = [...document.querySelectorAll<HTMLButtonElement>('nav [data-go]')];
 
 function showPage(name: PageName): void {
-  // A panel wears its piece's colour: green for Navi, blue for Interact, red for Actions.
+  // A panel wears its piece's colour: green for Navi, blue for Interact, red for Actions, and
+  // Diagnostics, the empty triangle between them, no colour at all.
   const piece = PAGE_PIECE[name];
-  if (piece) document.body.style.setProperty('--piece', PIECE_COLOR[piece]);
+  document.body.style.setProperty('--piece', piece ? PIECE_COLOR[piece] : '#8e8e93');
   for (const page of pages) page.hidden = page.dataset['page'] !== name;
   for (const button of navButtons) button.setAttribute('aria-selected', String(button.dataset['go'] === name));
   document.querySelector('main')?.scrollTo({ top: 0 });
