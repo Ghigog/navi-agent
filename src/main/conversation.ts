@@ -19,6 +19,7 @@
  *   Sentiment reaches it as the Love adjustment only, since the dimensions already felt it.
  */
 
+import { triforceLevels, type TriforceLevels } from '../shared/triforce.js';
 import type { Ability } from '../shared/abilities.js';
 import { abilityLines } from '../prompt/abilities.js';
 import type { Checklist } from '../shared/goals.js';
@@ -83,7 +84,7 @@ export type ChatEvent =
    * replies to a kind or mean message (§6): the surfaces answer it with an emoji and a brief glow
    * or dim. A surface too old to know either field ignores it.
    */
-  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; intensity?: number; reaction?: 'kind' | 'mean' }
+  | { type: 'emotion'; emotion: string; relationship: string; tint: Rgb; intensity?: number; reaction?: 'kind' | 'mean'; triforce?: TriforceLevels }
   /**
    * The talk key went down or up (NAV-104). Emitted by the main process rather than by a turn:
    * listening happens before there is a turn to belong to. It lives in this union because this
@@ -281,6 +282,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       relationship: state.relationshipLevel,
       tint: tintFor(state),
       intensity: intensityOf(state),
+      // Her three feelings and her love, for the triforce on the chat pill.
+      triforce: triforceLevels(state),
       ...(reaction ? { reaction } : {}),
     });
   };

@@ -7,6 +7,8 @@
  */
 
 import { createGuidanceTool } from '../agent/guidance.js';
+import { createPermissionTool } from '../agent/permission.js';
+import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createUiTools } from '../agent/ui.js';
 import type { ToolSchema } from '../prompt/types.js';
@@ -21,12 +23,16 @@ const NEEDS: Record<string, string> = {
   guide_through: 'pointing',
   observe_ui: 'ui',
   act_on_ui: 'ui',
+  ask_permission: 'setup',
+  show_settings: 'setup',
 };
 
 const tools = [
   ...createScreenTools(stub()).tools,
   createGuidanceTool(stub()),
   ...createUiTools(stub()),
+  createPermissionTool(stub()),
+  createSettingsHintTool(stub()),
 ];
 
 export const DESKTOP_TOOLS: Array<{ schema: ToolSchema; needs: string }> = tools.map((t) => ({

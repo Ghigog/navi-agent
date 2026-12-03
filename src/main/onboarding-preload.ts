@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('naviOnboarding', {
   /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
   brainCheck: () => ipcRenderer.invoke('brain:check'),
   brainFacts: () => ipcRenderer.invoke('brain:facts'),
+  /** Opens the envelope: she leaves it from this point in the page and starts following. */
+  release: (at: { x: number; y: number }) => ipcRenderer.send('onboarding:release', at),
+  /** Whether first run is done, so the guide reopened from Settings skips the envelope. */
+  onboarded: () => ipcRenderer.invoke('onboarding:onboarded'),
+  /** The letter is put away: first run is done, the window closes, and she is on her own. */
+  gifted: () => ipcRenderer.send('onboarding:gifted'),
+  /** The pointer is over the envelope or the letter; everywhere else clicks reach the desktop. */
+  solid: (on: boolean) => ipcRenderer.send('onboarding:solid', on),
   /** Marks first run done and closes the window. */
   finish: () => ipcRenderer.send('onboarding:finish'),
 });

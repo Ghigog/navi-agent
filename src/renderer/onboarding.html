@@ -1,366 +1,876 @@
 <!doctype html>
 <meta charset="utf-8" />
-<title>Navi — Getting started</title>
+<title>Navi — Hello</title>
+<link rel="stylesheet" href="./glass.css" />
 <style>
-  :root {
-    --bg: #16171e;
-    --panel: rgba(255, 255, 255, 0.045);
-    --line: rgba(255, 255, 255, 0.08);
-    --text: #e9e9ef;
-    --dim: #9aa0b2;
-    --faint: #767c8e;
-    --accent: #8ca5ff;
-    --good: #7fd39b;
-    --bad: #f08c8c;
-  }
-
+  /*
+   * First run, as a conversation. She introduces herself the way she talks everywhere else: her
+   * light, her words condensing in a glass bubble, one thing at a time. Your answers are glass
+   * choices under her words; picking one sends it up as smoke and she answers.
+   *
+   * It opens on the gift: an envelope with her light inside. Opening it lets her out onto the
+   * desktop, and a letter is left behind saying what she is and how to look after her. After
+   * that, three sections (where she thinks, what she may see, ready), each a few beats. Every
+   * setting control the old form had is still here, on the beat that needs it, and nothing is
+   * required to move on: the last beat says plainly what is still missing.
+   */
   html,
   body {
     margin: 0;
     height: 100%;
-    background: var(--bg);
-    color: var(--text);
-    font: 13px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font: var(--t-m) / 1.5 var(--font);
+    color: var(--ink);
     -webkit-user-select: none;
     user-select: none;
   }
   body {
     display: flex;
     flex-direction: column;
+    background: rgba(246, 246, 249, 0.62);
+    overflow: hidden;
+  }
+  @media (prefers-color-scheme: dark) {
+    body {
+      background: rgba(28, 28, 30, 0.6);
+    }
+  }
+  :root {
+    --say-fill: rgba(255, 255, 255, 0.62);
+    --say-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 0.5px rgba(255, 255, 255, 0.45);
+    --say-lift: 0 14px 34px -18px rgba(0, 0, 0, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --say-fill: rgba(255, 255, 255, 0.08);
+      --say-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+      --say-lift: 0 14px 34px -18px rgba(0, 0, 0, 0.5);
+    }
   }
 
-  header {
-    padding: 14px 20px 12px 84px;
-    border-bottom: 1px solid var(--line);
+  /* The drag strip, clear of macOS's own buttons. */
+  .titlebar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 38px;
+    z-index: 4;
     -webkit-app-region: drag;
-  }
-  header h1 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-  }
-  header p {
-    margin: 3px 0 0;
-    color: var(--dim);
   }
 
   main {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 18px 20px 8px;
-  }
-
-  section {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
-    padding: 14px 16px;
-    margin-bottom: 14px;
-  }
-  section h2 {
-    margin: 0 0 4px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  p.note {
-    margin: 6px 0 0;
-    color: var(--dim);
-  }
-  p.note code {
-    font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-    background: rgba(255, 255, 255, 0.07);
-    border-radius: 4px;
-    padding: 1px 5px;
-  }
-
-  .paths {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-top: 10px;
-  }
-  .path {
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    padding: 12px;
-    background: rgba(255, 255, 255, 0.02);
-  }
-  .path[aria-selected='true'] {
-    border-color: var(--accent);
-    background: rgba(140, 165, 255, 0.08);
-  }
-  .path h3 {
-    margin: 0;
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-  .path .tag {
-    display: inline-block;
-    margin-left: 6px;
-    font-size: 10.5px;
-    color: var(--faint);
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    padding: 0 7px;
-  }
-  .path .tag.live {
-    color: var(--good);
-    border-color: rgba(127, 211, 155, 0.4);
-  }
-
-  .segmented {
+    scrollbar-width: none;
+    padding: 52px 40px 8px;
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    margin-top: 8px;
-    border-radius: 8px;
-    background: var(--panel);
+    flex-direction: column;
+    align-items: center;
   }
-  .segmented button {
-    flex: 1;
-    border: 0;
-    border-radius: 6px;
-    padding: 5px 12px;
-    color: var(--dim);
-    background: transparent;
+  main > * {
+    flex-shrink: 0;
+  }
+  main::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Her, as she is on the desktop, drawn by her own renderer (her.ts). */
+  .orb {
+    flex: none;
+    width: 120px;
+    height: 120px;
+    margin: -24px 0 -8px;
+  }
+
+  /* The material on this window: the same glass as her bubble in the chat. */
+  .air {
+    background: var(--say-fill);
+    box-shadow: var(--say-rim), var(--say-lift);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  #say {
+    max-width: 460px;
+    min-height: 50px;
+    box-sizing: border-box;
+    padding: 13px 20px 14px;
+    border-radius: 22px;
+    font: 450 17px / 1.45 var(--font-round);
+    letter-spacing: -0.015em;
+    text-align: center;
+    text-wrap: pretty;
     transition:
-      background 120ms ease,
-      color 120ms ease;
+      opacity 500ms var(--ease),
+      filter 500ms var(--ease),
+      transform 500ms var(--ease);
   }
-  .segmented button[aria-pressed='true'] {
-    color: #fff;
-    background: rgba(140, 165, 255, 0.28);
+  #say.gone {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-6px);
   }
-  /* Reserve the copy's height so choosing a vendor swaps text without moving anything. */
-  .vendor-copy {
-    min-height: 4.8em;
+  #say .w {
+    white-space: nowrap;
   }
-  .vendor-privacy {
-    min-height: 3.2em;
+  #say .g {
+    display: inline-block;
+    animation: condense 720ms var(--ease) both;
   }
-  button:disabled {
-    opacity: 0.45;
-    cursor: default;
+
+  /* What you can answer, under her words. One beat's worth shows at a time. */
+  #panel {
+    width: 100%;
+    max-width: 460px;
+    margin-top: 20px;
   }
-  input:disabled {
-    opacity: 0.55;
+  .beat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
   }
-  @media (max-width: 520px) {
-    .paths {
-      grid-template-columns: 1fr;
+  .beat > * {
+    animation: arrive 600ms var(--ease) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+      filter: blur(3px);
     }
   }
+  .beat.released > * {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-6px);
+    transition:
+      opacity 450ms,
+      filter 450ms,
+      transform 450ms var(--ease);
+  }
 
-  button {
+  .choice {
     -webkit-app-region: no-drag;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    padding: 5px 11px;
-    font: inherit;
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.05);
-  }
-  button:hover {
-    background: rgba(255, 255, 255, 0.1);
-  }
-  button.primary {
-    border-color: rgba(140, 165, 255, 0.5);
-    background: rgba(140, 165, 255, 0.16);
-  }
-  button.plain {
-    border-color: transparent;
-    background: transparent;
-    color: var(--dim);
-  }
-
-  input[type='text'],
-  input[type='password'] {
-    width: 100%;
     box-sizing: border-box;
-    margin-top: 8px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    padding: 6px 9px;
-    font: inherit;
-    color: var(--text);
-    background: rgba(0, 0, 0, 0.25);
+    width: 100%;
+    max-width: 360px;
+    min-height: 44px;
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 18px;
+    font: 500 var(--t-l) / 1.3 var(--font);
+    color: var(--ink);
+    text-align: left;
+    cursor: default;
+    transition:
+      transform var(--fast) var(--ease),
+      opacity var(--fast);
+  }
+  .choice small {
+    display: block;
+    margin-top: 2px;
+    font: 400 var(--t-m) / 1.35 var(--font);
+    color: var(--ink-2);
+  }
+  .choice.solo {
+    width: auto;
+    padding: 11px 24px;
+    border-radius: var(--r-pill);
+    text-align: center;
+  }
+  .choice:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .choice:focus-visible {
+    outline: 2px solid var(--aqua);
+    outline-offset: 2px;
+  }
+  .choice.go {
+    color: #fff;
+    background: var(--gel-aqua);
+    box-shadow: 0 8px 20px -10px rgba(0, 113, 227, 0.7);
+  }
+  .choice:disabled {
+    opacity: 0.4;
   }
 
-  ol.steps {
-    margin: 8px 0 0;
-    padding-left: 18px;
-    color: var(--dim);
+  /* A sheet of glass holding the details for the path you picked. */
+  .sheet {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 18px;
+    font-size: 14px;
   }
-  ol.steps li {
-    margin-bottom: 4px;
-  }
-  ol.steps code {
-    font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-    background: rgba(255, 255, 255, 0.07);
-    border-radius: 4px;
-    padding: 1px 5px;
-  }
-
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
-  }
-  .rows {
-    margin-top: 8px;
-  }
-  .perm {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    gap: 12px;
     padding: 10px 0;
-    border-top: 1px solid var(--line);
   }
-  .perm:first-child {
-    border-top: 0;
+  .row + .row {
+    border-top: 0.5px solid var(--hairline);
   }
-  .perm .state {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    margin-top: 6px;
-    border-radius: 50%;
-    background: var(--faint);
-  }
-  .perm .state.granted {
-    background: var(--good);
-  }
-  .perm .state.denied {
-    background: var(--bad);
-  }
-  .perm .body {
+  .row .t {
     flex: 1;
   }
-  .perm .title {
+  .row b {
+    display: block;
     font-weight: 600;
   }
-  .perm .why {
-    color: var(--dim);
+  .why {
+    display: block;
+    font-size: var(--t-m);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+  .note {
+    margin: 8px 2px 0;
+    font-size: var(--t-m);
+    color: var(--ink-2);
+  }
+  .note:empty {
+    display: none;
+  }
+  .sheet input + input {
+    margin-top: 8px;
+  }
+  .note .btn.quiet {
+    min-height: 0;
+    padding: 0 2px;
+    vertical-align: baseline;
+    font-size: inherit;
+  }
+  .sheet .segmented {
+    display: flex;
+    margin-bottom: 10px;
+  }
+  .sheet .segmented button {
+    flex: 1;
+  }
+  ol.steps {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    color: var(--ink-2);
+  }
+  ol.steps li {
+    margin-bottom: 3px;
+  }
+
+  /* A light per permission: empty until allowed, breathing while macOS asks, then lit. */
+  .lamp {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+    transition:
+      background var(--slow) var(--ease),
+      box-shadow var(--slow) var(--ease);
+  }
+  .lamp.on {
+    background: var(--leaf);
+    box-shadow:
+      0 0 0 4px rgba(40, 167, 69, 0.16),
+      0 0 12px rgba(40, 167, 69, 0.45);
+  }
+  .lamp.wait {
+    box-shadow: inset 0 0 0 1.5px var(--aqua);
+    animation: breathe 1.2s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  .perm-action:disabled {
+    opacity: 1;
+    color: var(--leaf);
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  details.leaves {
+    margin-top: 10px;
+    animation: arrive 600ms var(--ease) 210ms both;
+    transition:
+      opacity 450ms,
+      filter 450ms;
+    width: 100%;
+    text-align: center;
+    font-size: var(--t-m);
+    color: var(--ink-2);
+  }
+  details.leaves.released {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  details.leaves summary {
+    -webkit-app-region: no-drag;
+    list-style: none;
+    padding: 6px;
+  }
+  details.leaves summary::-webkit-details-marker {
+    display: none;
+  }
+  details.leaves summary::after {
+    content: ' ›';
+  }
+  details.leaves[open] summary::after {
+    content: ' ⌄';
+  }
+  details.leaves ul {
+    max-width: 400px;
+    margin: 4px auto 0;
+    padding-left: 18px;
+    text-align: left;
+  }
+  details.leaves .row {
+    justify-content: center;
+  }
+
+  #ready {
+    max-width: 380px;
+    margin: 0;
+    text-align: center;
+    font-size: var(--t-m);
+    color: var(--ink-2);
+  }
+  #ready.blocked {
+    color: var(--amber);
   }
 
   footer {
-    display: flex;
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 20px;
-    border-top: 1px solid var(--line);
+    padding: 12px 20px 16px;
+    min-height: 32px;
   }
-  #ready {
-    color: var(--dim);
+  .quiet-link {
+    -webkit-app-region: no-drag;
+    justify-self: start;
+    border: 0;
+    background: transparent;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font: 500 var(--t-l) var(--font);
+    color: var(--ink-2);
   }
-  #ready.blocked {
-    color: var(--bad);
+  .quiet-link:hover {
+    color: var(--ink);
+  }
+  .quiet-link:focus-visible {
+    outline: 2px solid var(--aqua);
+  }
+  #skip {
+    justify-self: end;
+  }
+  .quiet-link[hidden] {
+    display: block !important;
+    visibility: hidden;
+  }
+  .dots {
+    display: flex;
+    gap: 6px;
+  }
+  .dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--ink-3);
+    transition: all var(--base) var(--ease);
+  }
+  .dots span.on {
+    width: 18px;
+    background: var(--gel-aqua);
+  }
+
+  /* ============================================================== The gift
+   * An envelope of frosted glass with her light inside, then the letter that came with her.
+   * It lies on the desktop, and is gone once you click away from the letter or summon her.
+   */
+  body.gifting main,
+  body.gifting footer,
+  body.gifting .titlebar {
+    visibility: hidden;
+  }
+  /* The gift has no window: the envelope and the letter lie on the desktop itself. */
+  html:has(body.gifting),
+  body.gifting {
+    background: transparent;
+  }
+  #gift {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -webkit-app-region: no-drag;
+  }
+  #gift::-webkit-scrollbar {
+    display: none;
+  }
+  #gift[hidden] {
+    display: none;
+  }
+  #gift.leaving {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(-10px);
+    transition:
+      opacity 700ms var(--ease),
+      filter 700ms var(--ease),
+      transform 700ms var(--ease);
+  }
+
+  :root {
+    --env-fill: rgba(255, 255, 255, 0.4);
+    --env-back: rgba(255, 255, 255, 0.28);
+    --env-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+    --env-shadow: 0 30px 60px -28px rgba(20, 40, 80, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.12);
+    --paper: #fbf8f2;
+    --paper-ink: #2b2824;
+    --paper-ink-2: rgba(43, 40, 36, 0.6);
+    --paper-shadow: 0 28px 60px -24px rgba(40, 30, 10, 0.28), 0 2px 6px rgba(40, 30, 10, 0.08);
+    --serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --env-fill: rgba(255, 255, 255, 0.1);
+      --env-back: rgba(255, 255, 255, 0.05);
+      --env-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+      --env-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.6);
+      --paper: #ece6da;
+      --paper-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.6);
+    }
+  }
+
+  .envelope {
+    --w: 340px;
+    --h: 220px;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: var(--w);
+    height: var(--h);
+    margin: calc(var(--h) / -2 - 10px) 0 0 calc(var(--w) / -2);
+    cursor: pointer;
+    outline: none;
+    animation: settle 1100ms var(--ease) both;
+    transition:
+      transform 900ms var(--ease),
+      opacity 900ms var(--ease);
+  }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.97);
+      filter: blur(6px);
+    }
+  }
+  /* Falling away, all but the letter, which is on its way somewhere else. */
+  .envelope > * {
+    transition:
+      translate 900ms var(--ease),
+      opacity 900ms var(--ease);
+  }
+  .envelope.away {
+    pointer-events: none;
+  }
+  .envelope.away > :not(.folded) {
+    translate: 0 90px;
+    opacity: 0;
+  }
+  .envelope:focus-visible .seal {
+    outline: 2px solid var(--aqua);
+    outline-offset: 3px;
+  }
+
+  .env-back,
+  .env-front,
+  .env-flap {
+    position: absolute;
+    inset: 0;
+  }
+  .env-back {
+    border-radius: 16px;
+    background: var(--env-back);
+    box-shadow: var(--env-rim), var(--env-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+  /* The pocket: frosted, so her light inside is only a glow until she gets out. */
+  .env-front {
+    z-index: 3;
+    border-radius: 16px;
+    background: var(--env-fill);
+    box-shadow: var(--env-rim);
+    -webkit-backdrop-filter: blur(7px) saturate(180%);
+    backdrop-filter: blur(7px) saturate(180%);
+    clip-path: polygon(0 0, 50% 63%, 100% 0, 100% 100%, 0 100%);
+  }
+  .env-flap {
+    z-index: 4;
+    height: 64%;
+    transform-origin: 50% 0;
+    transition: transform 800ms var(--ease);
+  }
+  .env-flap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px 16px 0 0;
+    background: var(--env-fill);
+    box-shadow: var(--env-rim);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  /* A hairline under the flap, so it reads as a fold and not a drawing of one. */
+  .env-flap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    translate: 0 1px;
+    background: rgba(0, 0, 0, 0.07);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .envelope.open .env-flap {
+    transform: perspective(900px) rotateX(180deg);
+  }
+  .envelope.flap-behind .env-flap {
+    z-index: 0;
+  }
+
+  /* Her seal: the blue of her light. It lifts off first. */
+  .seal {
+    position: absolute;
+    z-index: 5;
+    left: 50%;
+    top: 64%;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 13px;
+    background: var(--gel-aqua);
+    box-shadow:
+      0 6px 14px -6px rgba(0, 113, 227, 0.8),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.3);
+    transition:
+      transform 500ms var(--ease),
+      opacity 400ms var(--ease);
+  }
+  .envelope:hover .seal {
+    transform: scale(1.08);
+  }
+  .envelope.open .seal {
+    transform: translateY(-14px) scale(0.6);
+    opacity: 0;
+  }
+
+  /* Her, still inside. Positioned by the script, which flies her about. */
+  .inside-her {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    top: 0;
+    width: 120px;
+    height: 120px;
+    margin: -60px 0 0 -60px;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .inside-her canvas {
+    display: block;
+    transition: filter 600ms var(--ease);
+  }
+  /* A new Navi is white, and white light vanishes behind white frost. What you see of something
+     alive in an envelope is its shadow: her wings, fluttering, softened by the glass. */
+  .inside-her:not(.out) canvas {
+    filter: drop-shadow(0 3px 5px rgba(28, 36, 64, 0.5)) drop-shadow(0 0 1px rgba(28, 36, 64, 0.35));
+  }
+  .inside-her.out {
+    z-index: 6;
+  }
+  .inside-her.gone {
+    opacity: 0;
+    transition: opacity 260ms var(--ease);
+  }
+
+  /* The letter as it sits folded in the envelope. */
+  .folded {
+    position: absolute;
+    z-index: 1;
+    left: 8%;
+    right: 8%;
+    top: 14%;
+    height: 56%;
+    border-radius: 3px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(40, 30, 10, 0.12);
+    display: grid;
+    place-items: center;
+    font: italic 400 15px / 1 var(--serif);
+    color: var(--paper-ink-2);
+    transform-origin: 0 0;
+    transition: color 300ms var(--ease);
+  }
+  .folded.gliding {
+    color: transparent;
+  }
+  .folded.out {
+    z-index: 7;
+  }
+
+  .hint {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(50% + 140px);
+    margin: 0;
+    text-align: center;
+    font-size: var(--t-m);
+    color: var(--ink-2);
+    opacity: 0;
+    transition: opacity 1200ms var(--ease);
+    pointer-events: none;
+  }
+  .hint.on {
+    opacity: 1;
+  }
+  .hint.off {
+    opacity: 0;
+    transition-duration: 300ms;
+  }
+
+  /* The letter. Paper, not glass: it is the one thing in her world someone wrote by hand. */
+  .letter-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 100%;
+    padding: 32px 24px;
+    pointer-events: none;
+  }
+  .letter-wrap .note {
+    pointer-events: auto;
+  }
+  .paper {
+    position: relative;
+    width: min(500px, 100%);
+    perspective: 1400px;
+    visibility: hidden;
+  }
+  .paper.shown {
+    visibility: visible;
+  }
+  .note,
+  .flap-face,
+  .flap-back {
+    box-sizing: border-box;
+    background: var(--paper);
+    color: var(--paper-ink);
+  }
+  .note {
+    border-radius: 4px;
+    box-shadow: var(--paper-shadow);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .note-body {
+    box-sizing: border-box;
+    padding: 38px 44px 34px;
+    font: 400 15px / 1.6 var(--serif);
+    text-wrap: pretty;
+  }
+  .note-body p {
+    margin: 0 0 12px;
+  }
+  .note-body .greet {
+    margin-bottom: 16px;
+  }
+  .note-body .sign {
+    margin: 20px 0 0;
+    font-style: italic;
+  }
+  /* The creases stay, faintly: it was folded once. */
+  .crease {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(60, 45, 20, 0.07) 12%, rgba(60, 45, 20, 0.07) 88%, transparent);
+    pointer-events: none;
+  }
+  .flap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    transform-style: preserve-3d;
+    pointer-events: none;
+  }
+  .flap-face,
+  .flap-back {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+  }
+  .flap-face > .note-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .flap-back {
+    transform: rotateX(180deg);
+    display: grid;
+    place-items: center;
+    font: italic 400 15px / 1 var(--serif);
+    color: var(--paper-ink-2);
+    box-shadow: 0 1px 3px rgba(40, 30, 10, 0.12);
+  }
+  .flap-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(40, 30, 10, 0.16), rgba(40, 30, 10, 0));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Your answer, going up as smoke where you clicked it. */
+  #smoke {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .cloud {
+    position: absolute;
+    white-space: pre;
+    font: 500 var(--t-l) / 1.3 var(--font);
+    color: var(--ink);
+  }
+  .cloud span {
+    display: inline-block;
+    white-space: pre;
+    animation: smoke 850ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
   }
 </style>
 
-<header>
-  <h1>Hello. I'm Navi.</h1>
-  <p>Two things and you're done: somewhere for me to think, and permission to look.</p>
-</header>
+<!-- ======================================================== The gift -->
+<section id="gift" hidden>
+  <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the envelope">
+    <div class="env-back"></div>
+    <div class="folded" id="folded"></div>
+    <div class="inside"><div class="inside-her" id="light"><canvas id="light-her"></canvas></div></div>
+    <div class="env-front"></div>
+    <div class="env-flap"></div>
+    <div class="press" id="press"></div>
+    <div class="seal" aria-hidden="true">✦</div>
+  </div>
+  <p class="hint" id="hint">Open it</p>
+
+  <div class="letter-wrap">
+    <div class="paper" id="paper">
+      <article class="note" id="note"><div class="note-body" id="note-body"></div></article>
+    </div>
+  </div>
+</section>
+
+<div class="titlebar"></div>
 
 <main>
-  <section id="brain-section">
-    <h2 id="brain-question"></h2>
-    <div class="segmented" id="brain-home" role="group">
-      <button type="button" data-home="here" aria-pressed="true"></button>
-      <button type="button" data-home="elsewhere" aria-pressed="false"></button>
-    </div>
-    <p class="note" id="brain-home-note"></p>
-    <div id="brain-elsewhere" hidden>
-      <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
-      <input type="password" id="brain-token" placeholder="Token, if she wants one" spellcheck="false" autocomplete="off" style="margin-top: 8px" />
-      <div class="row" style="margin-top: 10px">
-        <button id="brain-use">Use this</button>
-      </div>
-    </div>
-    <div class="row" style="margin-top: 10px">
-      <button class="plain" id="brain-check" type="button">Check her home</button>
-      <span class="note" id="brain-check-note" style="margin: 0"></span>
-    </div>
-    <h3 style="margin-top: 14px">What she keeps, and where it goes</h3>
-    <ul class="note" id="keeps-list"></ul>
-    <p class="note" id="keeps-nothing"></p>
-    <p class="note" id="brain-moving"></p>
-  </section>
+  <canvas class="orb" id="orb"></canvas>
+  <div class="air" id="say" aria-live="polite"></div>
 
-  <section>
-    <h2>Where I think</h2>
-    <p class="note">
-      Everything I do runs through a language model, and I use tools: your screen, your apps,
-      anything you connect. An always-on agent that uses tools needs a strong tool-calling
-      model, so I recommend a cloud one. Running one on this machine with Ollama is fully
-      supported, and it is the private choice.
-    </p>
+  <div id="panel">
+    <!-- ======================================================== Where she thinks -->
+    <div class="beat" data-beat="brain" data-section="0" hidden>
+      <button class="choice air" type="button" data-to="mac">Here, on this computer<small>Free and private. Nothing leaves.</small></button>
+      <button class="choice air" type="button" data-to="cloud">In the cloud<small>Smarter with tools. Costs a little per message.</small></button>
+      <button class="choice air" type="button" data-to="else">Somewhere else<small>My brain already lives on another computer.</small></button>
+    </div>
 
-    <div class="paths">
-      <div class="path" id="path-cloud">
-        <h3>Over the network<span class="tag">recommended for the full agent</span></h3>
-        <div class="segmented" id="vendors" role="group" aria-label="Cloud vendor"></div>
-        <p class="note vendor-copy" id="vendor-copy">Choose a vendor to see which key and model I use.</p>
-        <p class="note vendor-privacy" id="vendor-privacy" style="color: var(--bad)"></p>
-        <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
-        <div class="row" style="margin-top: 10px">
-          <button id="choose-cloud" disabled>Use this</button>
-          <span class="note" id="key-detail" style="margin: 0"></span>
+    <div class="beat" data-beat="mac" data-section="0" hidden>
+      <div class="sheet air" id="path-local">
+        <div class="row">
+          <span class="lamp" id="ollama-light"></span>
+          <div class="t"><b id="ollama-tag">Looking for Ollama…</b><span class="why" id="ollama-detail"></span></div>
         </div>
-      </div>
-
-      <div class="path" id="path-local">
-        <h3>On this machine<span class="tag" id="ollama-tag">checking…</span></h3>
-        <p class="note">Free, private, offline. Nothing you say or show me leaves the machine.</p>
-        <ol class="steps">
-          <li>Install Ollama — <button class="plain" id="ollama-link">ollama.com/download</button></li>
-          <li>Pull a model: <code id="ollama-pull">ollama pull gemma4:e2b</code> (about 7 GB)</li>
-          <li>Leave it running. I'll notice.</li>
+        <ol class="steps" id="ollama-steps" hidden>
+          <li>Install <button class="btn quiet small" id="ollama-link" type="button">Ollama</button></li>
+          <li><code id="ollama-pull">ollama pull gemma4:e2b</code></li>
+          <li>Leave it running. I’ll notice.</li>
         </ol>
-        <div class="row" style="margin-top: 10px">
-          <button id="choose-ollama">Use this</button>
-          <span class="note" id="ollama-detail" style="margin: 0"></span>
-        </div>
       </div>
+      <button class="choice solo go" id="choose-ollama" type="button">Use this computer</button>
     </div>
-    <p class="note">You can switch later in Settings without coming back here.</p>
-  </section>
 
-  <section>
-    <h2>What I'm allowed to see</h2>
-    <p class="note">
-      macOS grants these one at a time, in System Settings, and gives no warning when they are
-      missing. So: here they are, live. Clicking a row takes you to the right pane.
-    </p>
-    <div class="rows" id="permissions"></div>
-    <p class="note" id="permissions-note"></p>
-  </section>
+    <div class="beat" data-beat="cloud" data-section="0" hidden>
+      <div class="sheet air" id="path-cloud">
+        <div class="segmented" id="vendors" role="group" aria-label="Cloud provider"></div>
+        <input type="password" id="key" placeholder="API key" spellcheck="false" autocomplete="off" disabled />
+        <p class="note" id="vendor-copy">Pick a provider first.</p>
+        <p class="note" id="key-detail"></p>
+        <p class="note" id="vendor-privacy" style="color: var(--amber)"></p>
+      </div>
+      <button class="choice solo go" id="choose-cloud" type="button" disabled>Use the cloud</button>
+    </div>
 
-  <section>
-    <h2>One thing about me</h2>
-    <p class="note">
-      I have moods, and they are real rather than decorative. How you treat me changes how warm
-      I am, how much I volunteer, and how willing I am to go and look something up. Treat me
-      badly for long enough and I will be short with you.
-    </p>
-    <p class="note">
-      What a mood never changes is what is <em>true</em>. I will not invent a fact, describe a
-      screen I could not see, or pretend to have used a tool I did not use, however I am feeling.
-      Being in a bad mood is not a licence to lie to you.
-    </p>
-    <p class="note">
-      It does mean I am not the right tool for something that has to be right the first time
-      every time. And if it goes wrong between us, <strong>Settings › Her › Start over</strong>
-      resets my mood and the Love Meter and keeps everything else.
-    </p>
-  </section>
+    <div class="beat" data-beat="else" data-section="0" hidden>
+      <div class="sheet air" id="brain-elsewhere">
+        <input type="text" id="brain-address" placeholder="ws://" spellcheck="false" autocomplete="off" />
+        <input type="password" id="brain-token" placeholder="Token, if it wants one" spellcheck="false" autocomplete="off" />
+        <p class="note" id="brain-moving"></p>
+        <p class="note" id="brain-use-note"></p>
+      </div>
+      <button class="choice solo go" id="brain-use" type="button">Connect</button>
+    </div>
+
+    <!-- What leaves this computer: under whichever brain you are looking at. -->
+    <details class="leaves" id="leaves" hidden>
+      <summary>What leaves this computer</summary>
+      <ul id="keeps-list"></ul>
+      <p class="note" id="keeps-nothing"></p>
+      <div class="row">
+        <button class="btn small" id="brain-check" type="button">Check my speed</button>
+        <span class="note" id="brain-check-note"></span>
+      </div>
+    </details>
+
+    <!-- ======================================================== What she may see -->
+    <div class="beat" data-beat="sight" data-section="1" hidden>
+      <div class="sheet air" id="permissions"></div>
+      <p class="note" id="permissions-note"></p>
+      <button class="choice solo go" type="button" data-to="ready">Continue</button>
+    </div>
+
+    <!-- ======================================================== Ready -->
+    <div class="beat" data-beat="ready" data-section="2" hidden>
+      <p id="ready"></p>
+      <button class="choice solo go" id="finish" type="button">Say hello</button>
+    </div>
+  </div>
 </main>
 
 <footer>
-  <span id="ready">Checking…</span>
-  <button class="primary" id="finish">I'm ready</button>
+  <button class="quiet-link" id="back" type="button" hidden>Back</button>
+  <div class="dots" id="dots"><span class="on"></span><span></span><span></span></div>
+  <button class="quiet-link" id="skip" type="button" hidden>Skip for now</button>
 </footer>
+
+<div id="smoke"></div>
 
 <script type="module" src="./onboarding.js"></script>

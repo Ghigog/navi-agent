@@ -86,6 +86,8 @@ export function createQueries({ memory, sessions, notes, emotion, diagnostics, m
         memory.reset();
         return view();
       case 'memory:recall': return recall(memory.load(), typeof args === 'string' ? args : '').lines;
+      // The chat log: every kept conversation, whole, newest first.
+      case 'sessions:get': return (sessions?.list() ?? []).map(({ id, at, lines }) => ({ id, at, lines })).reverse();
       case 'notes:get': return notes.load();
       case 'notes:delete':
         if (typeof args === 'string') notes.save(deleteNote(notes.load(), args));

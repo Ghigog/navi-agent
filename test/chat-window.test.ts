@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatBounds, CHAT_GAP, INTERACTIVE_RADIUS } from '../src/shared/geometry.js';
+import { asSpeechGlass, bubblePlacement, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, speechPaneBounds } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -49,5 +49,42 @@ describe('chatBounds', () => {
     // Losing the bottom of the transcript is survivable. Losing the input box is not.
     const short = { x: 0, y: 0, width: 1440, height: 300 };
     expect(chatBounds(FAIRY, SIZE, short).y).toBe(0);
+  });
+});
+
+describe('bubblePlacement', () => {
+  it('says the window is below her, and where her body is along it', () => {
+    const bounds = chatBounds(FAIRY, SIZE, SCREEN);
+    expect(bubblePlacement(FAIRY, bounds)).toEqual({ side: 'below', tailX: 600 - bounds.x });
+  });
+
+  it('says above when there was no room below', () => {
+    const low = { ...FAIRY, y: 700 };
+    expect(bubblePlacement(low, chatBounds(low, SIZE, SCREEN)).side).toBe('above');
+  });
+});
+
+describe('speechPaneBounds', () => {
+  const WIN = { x: 300, y: 200, width: 400, height: 380 };
+  const glass = { x: 40.4, y: 120.6, width: 220.3, height: 70.2, opacity: 1 };
+
+  it('lays the glass exactly under the bubble, in screen pixels', () => {
+    expect(speechPaneBounds(WIN, glass)).toEqual({ x: 340, y: 321, width: 221, height: 70 });
+  });
+
+  it('has nothing to sit under when the bubble is gone or invisible', () => {
+    expect(speechPaneBounds(WIN, null)).toBeNull();
+    expect(speechPaneBounds(WIN, { ...glass, opacity: 0 })).toBeNull();
+    expect(speechPaneBounds(WIN, { ...glass, width: 0 })).toBeNull();
+  });
+});
+
+describe('asSpeechGlass', () => {
+  it('takes a well-formed report and nothing else', () => {
+    const ok = { x: 1, y: 2, width: 3, height: 4, opacity: 0.5 };
+    expect(asSpeechGlass(ok)).toEqual(ok);
+    expect(asSpeechGlass(null)).toBeNull();
+    expect(asSpeechGlass({ ...ok, opacity: '1' })).toBeNull();
+    expect(asSpeechGlass({ ...ok, x: Number.NaN })).toBeNull();
   });
 });

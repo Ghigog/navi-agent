@@ -28,6 +28,7 @@ import {
   ollamaModelSuggestion,
   ollamaVersionNote,
   PREVIOUS_OLLAMA_DEFAULTS,
+  keyLabel,
 } from '../src/shared/onboarding.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 
@@ -254,5 +255,16 @@ describe('the local model (NAV-153)', () => {
     expect(ollamaModelSuggestion(ollamaDefault())).toBeNull();
     expect(ollamaModelSuggestion('qwen2.5:7b-instruct')).toBeNull();
     expect(ollamaModelSuggestion('')).toBeNull();
+  });
+});
+
+describe('keyLabel', () => {
+  it('writes the default summon key the way a Mac menu does', () => {
+    expect(keyLabel(DEFAULTS.hotkey)).toBe('⇧⌘N');
+  });
+
+  it('keeps a named key readable', () => {
+    expect(keyLabel('Control+Alt+Space')).toBe('⌃⌥ Space');
+    expect(keyLabel('CommandOrControl+k')).toBe('⌘K');
   });
 });

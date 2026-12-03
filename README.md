@@ -73,19 +73,44 @@ It is configured by environment variables:
 
 On the NUC it runs as a service: see [deploy/nuc-setup.md](deploy/nuc-setup.md), section 8.
 
-First launch opens a guided setup. It asks one question, "Where does Navi's brain live?": on this
-computer, or somewhere else (an address and a token). Then it picks her model, Ollama locally
-or an online provider, and works through the macOS permissions, which are shown live with links
-to the right System Settings panes. Reopen it any time from Settings.
+First launch opens on an envelope with her light inside, lying on the desktop with no window around it. Opening it lets her out onto the desktop,
+where she starts following you, and leaves behind a letter about what she is and how her moods
+work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the sounds are made
+live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Clicking away from the letter, or pressing the summon key once she is out, puts it away.
+
+The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
+power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each
+as a panel of the pill's own glass beside it (`src/main/settings-panel.ts`, the Settings page
+loaded with `?panel=1`). Each piece, a flat triangular chip at the left of the pill, is as bright as that feeling is
+high, its panel is tinted in its colour and grows out of it, and a piece glows when its page needs something: courage until
+her mind is connected (`mindReady` in `src/shared/onboarding.ts`) or while voice is on without
+her voice, wisdom when voice is on without the microphone or the screen was refused, power when
+she has been stopped or the calendar lost access. Choosing to run her on this computer
+offers to fetch what is missing, Ollama and her model, on one press (`src/main/mind-setup.ts`;
+macOS installs the app into Applications, elsewhere the Ollama site opens). Once connected, the
+key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
+her abilities section tells her what she lacks, and `ask_permission` (a desktop tool,
+`src/agent/permission.ts`) shows macOS's prompt once you agree. When she asks you to set something up
+in Settings, `show_settings` (`src/agent/settings-hint.ts`) lights that page's piece until you open
+it: asking you to add a connection lights power, the red one.
+
+Settings has four pages. **Navi**: the model and the Ollama server, then where her mind lives,
+then her voice. Her voice and hearing models are ours, not a setting: they are pulled on their
+own press into `userData/voice`, and found there before `bin/`. **Interact**: the keys, one
+Voice switch (speaking and hearing together; turning it on asks for the microphone) and "See
+the screen" (`seeScreen`; off withholds her screen tools, on asks for Screen Recording).
+**Actions**: her connections in one list, like Claude desktop's, with one "Add a connection"
+menu for the calendar, apps on this computer and custom MCP connectors. **Diagnostics** (in the
+Settings window, ⌘, from the chat): what went wrong, her memory, the chat log (every kept conversation, whole, from the `sessions:get`
+query) and the last prompt.
 
 The local default is `gemma4:e2b` (NAV-153), which sees, calls tools and is the fastest model
 that passed the harness; onboarding checks the Ollama version it was measured on (0.40.2) and
 says so when yours is older. Pull it with `ollama pull gemma4:e2b`. A stored `llama3.2:3b` is
-left alone and Settings suggests the new default beside it. A **speed check** times the brain's
-home and says in plain words when it is too slow to think locally (below 10 tokens a second):
-the same check runs headless as `npm run core -- --check`. When the brain is somewhere else,
-Settings shows its model read-only; the model is changed where she lives. The same screen says
-what she remembers and each way it can leave the computer, from the real configuration.
+left alone and Settings suggests the new default beside it. A **speed check**,
+`npm run core -- --check`, times the brain's home and says in plain words when it is too slow to
+think locally (below 10 tokens a second). When the brain is somewhere else, Settings shows its
+model read-only; the model is changed where she lives.
 
 Settings that matter for speed: `ollamaContext` (8192) and `ollamaKeepAlive` (`30m`), forwarded
 to core. She is warmed on launch and on wake, so the first message of the day is not the slow
@@ -194,6 +219,13 @@ harness runs that beat the current ones.
 that changes mid-session, or cursor note; those ride on the newest user message in a short block
 that stays in history unchanged. Putting anything that changes into the prefix turns a half-second
 read into a ten-second one. Memory is a snapshot of her core memories taken when a conversation opens.
+
+**There is no chat history on screen.** The summon key opens a glass pill; what you type
+evaporates when you send it, and her reply types itself into a glass bubble beside her and
+evaporates once read (`renderer/chat.ts`, pacing in `shared/whisper.ts`). She still remembers the
+conversation; to see something again, ask her to repeat it. The window is click-through except
+over the glass. Every surface is drawn in Navi Glass, `src/renderer/glass.css`: use its tokens and
+controls rather than new colours.
 
 **Every word is hers.** Nothing is ever said for her: no error text reaches a bubble. When she
 cannot think she is asleep on every surface, and Settings › Diagnostics explains why. What she

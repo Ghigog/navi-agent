@@ -134,6 +134,13 @@ export interface Settings {
   noticeActivity: boolean;
 
   /**
+   * "See the screen", the one switch Settings shows for her eyes. Off withholds the screen tools
+   * from her entirely; on lets her look when asked, once macOS allows it. On by default: macOS's
+   * own permission is the real gate, and she asks for it in conversation.
+   */
+  seeScreen: boolean;
+
+  /**
    * Quiet hours for section 5's remarks, in minutes since local midnight (`shared/interruption.ts`
    * reads them the same way it already reads everything else). Equal values mean no quiet hours —
    * `inQuietHours` already treats that as disabled, so there is nothing new to coerce here beyond
@@ -186,6 +193,7 @@ export const DEFAULTS: Settings = {
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
   noticeActivity: false,
+  seeScreen: true,
   quietHoursStart: 0,
   quietHoursEnd: 0,
   presenceActiveWindowMinutes: 10,

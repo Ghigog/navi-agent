@@ -20,12 +20,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
+import { asSpeechGlass } from '../shared/geometry.js';
 import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
+import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
+import { needsFrom, PAGE_PIECE, type Piece } from '../shared/triforce.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
-import { type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
+import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
@@ -35,6 +38,10 @@ import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from
 import { resolveCore, type ResolvedCore } from './local-core.js';
 import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
+import { createPermissionTool } from '../agent/permission.js';
+import { createSettingsHintTool } from '../agent/settings-hint.js';
+import { createMindSetup } from './mind-setup.js';
+import { scopePlan, setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
 import { createCalendarConnection } from './calendar-connection.js';
@@ -89,6 +96,10 @@ let win: BrowserWindow | null = null;
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
+/** One Settings page beside the chat pill, opened from the triforce. */
+let panel: SettingsPanel | null = null;
+/** Triforce pieces she has pointed the person to (show_settings), until they open that page. */
+const askedPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let cursor: CursorSource | null = null;
@@ -226,7 +237,9 @@ app.whenReady().then(() => {
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build', 'icon.png'));
 
-  win = createOverlay();
+  // First run: she starts in the envelope the guide opens on, and is let out when it is opened.
+  let boxed = !current.onboarded;
+  win = createOverlay({ boxed });
   // One poll, two readers. Click-through and following both act on the cursor, and two timers
   // would sample it at two rates and disagree about where it is (NAV-102).
   cursor = createCursorSource({ read: () => screen.getCursorScreenPoint(), fps: current.idleFps });
@@ -248,6 +261,21 @@ app.whenReady().then(() => {
     onVisibility: (open) => {
       follow?.setPaused('chat', open);
       if (open) sendWake('chat');
+      // Each time the pill comes up, the pieces whose pages need something glow.
+      if (open) void sendNeeds();
+      else panel?.close();
+    },
+  });
+  panel = createSettingsPanel({
+    onChange: (page) => {
+      chat?.send('chat:panel', page);
+      // Opening the page she pointed to is what she asked for.
+      const piece = page === null ? undefined : PAGE_PIECE[page];
+      if (piece && askedPieces.delete(piece)) void sendNeeds();
+      if (page === null) {
+        chat?.refocus();
+        void sendNeeds();
+      }
     },
   });
   // A collapse tells core nothing (it counts the remark ignored itself, on the same clock); it only frees the notice check.
@@ -258,7 +286,29 @@ app.whenReady().then(() => {
     settings: load,
     fromCore: () => askCore<Diagnostic[]>('diagnostics:list'),
   });
-  onboarding = createOnboardingWindow();
+  /**
+   * Out of the envelope. She appears where it was opened and, a breath later, finds the cursor
+   * on her own. Anything that ends first run lets her out too, so she is never left in the box.
+   */
+  const release = (at?: { x: number; y: number } | null): void => {
+    if (!boxed || !win || win.isDestroyed()) return;
+    boxed = false;
+    if (at) {
+      const b = win.getBounds();
+      win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
+    }
+    win.showInactive();
+    setTimeout(() => follow?.setPaused('boxed', false), 900);
+  };
+  if (boxed) follow?.setPaused('boxed', true);
+  onboarding = createOnboardingWindow({ onHide: () => release() });
+  ipcMain.on('onboarding:release', (_e, at: unknown) => {
+    const p = at as { x?: unknown; y?: unknown } | null;
+    const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
+    release(ok ? onboarding?.toScreen({ x: Number(p.x), y: Number(p.y) }) : null);
+  });
+  ipcMain.handle('onboarding:onboarded', () => load().onboarded);
+  ipcMain.on('onboarding:solid', (_e, on: unknown) => onboarding?.setSolid(on === true));
 
   // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
   // handed to the tool host below, which runs them when core routes a call to this surface.
@@ -322,7 +372,12 @@ app.whenReady().then(() => {
   surfaceEvents = createSurfaceEvents({
     chat: { send: (channel, payload) => chat?.send(channel, payload) },
     fairy: { send: (channel, payload) => win?.webContents.send(channel, payload) },
-    settings: { send: (channel, payload) => settings?.send(channel, payload) },
+    settings: {
+      send: (channel, payload) => {
+        settings?.send(channel, payload);
+        panel?.send(channel, payload);
+      },
+    },
     bubble: (text) => {
       // A remark still showing when a reminder pre-empts it never got an answer either.
       activeRemarkId = null;
@@ -334,6 +389,82 @@ app.whenReady().then(() => {
     onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
     onLooking: (on) => follow?.setLooking(on),
   });
+
+  /**
+   * Whether her mind is connected (`shared/onboarding.ts`'s `mindReady`). Until it is, summoning
+   * her opens Settings at her brain: the letter's "connect her mind", and a chat she could not
+   * answer in would be the worst first conversation. Once true it stays true until a setting
+   * changes, so a summons never waits on Ollama.
+   */
+  let mindKnown = false;
+  const mindConnected = async (): Promise<boolean> => {
+    if (mindKnown) return true;
+    const s = load();
+    const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
+    mindKnown = mindReady({
+      home: brainHome(s.coreUrl),
+      provider: { provider: s.provider, hasKey: hasApiKey(s, s.provider), ollamaReachable: reachable },
+      ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],
+      ollamaModel: String(s.ollamaModel),
+    });
+    return mindKnown;
+  };
+
+  /** Ollama and her model, fetched on the person's yes in Settings (`main/mind-setup.ts`). */
+  const mindSetup = createMindSetup({
+    baseUrl: () => load().ollamaBaseUrl,
+    model: () => String(load().ollamaModel),
+    local: () => brainHome(load().coreUrl) === 'here' && load().provider === 'ollama',
+    progress: (p) => {
+      // Checked afresh next time: a finished download is her voice or her mind, and only one connects her.
+      if (p.step === 'done') mindKnown = false;
+      settings?.send('mind:progress', p);
+      panel?.send('mind:progress', p);
+      if (p.step === 'done') void sendNeeds();
+    },
+  });
+  ipcMain.handle('mind:status', async () => {
+    const s = load();
+    const facts = await mindSetup.facts();
+    const all = setupPlan(facts);
+    const plan = scopePlan(all, 'mind');
+    const model = String(s.ollamaModel);
+    return {
+      here: facts.local === true,
+      plan,
+      offer: setupOffer(plan, model, facts.platform),
+      action: setupAction(plan, facts.platform),
+      voiceMissing: all.includes('voice'),
+      running: mindSetup.running(),
+      hotkey: s.hotkey,
+    };
+  });
+  /**
+   * Which triforce pieces glow (shared/triforce.ts): her mind or voice missing, a sense switched
+   * on that macOS has not allowed, or her actions stopped or a connection lost. Hoisted, and
+   * quiet if it runs before everything it reads exists.
+   */
+  async function sendNeeds(): Promise<void> {
+    try {
+      const s = load();
+      const p = permissions();
+      const facts = await mindSetup.facts();
+      chat?.send('chat:needs', needsFrom({
+        mindReady: await mindConnected(),
+        voiceOn: s.voiceOutput || s.voiceInput,
+        voiceMissing: facts.voiceMissing === true,
+        microphone: p.microphone,
+        seeScreen: s.seeScreen,
+        screen: p.screen,
+        halted: gate?.halted() ?? false,
+        calendarLost: calendarConnection.status().state === 'reconnect-required',
+        asked: [...askedPieces],
+      }));
+    } catch {
+      // Too early in startup: the next time the pill opens asks again.
+    }
+  }
+  ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
   /**
    * Shift+Cmd+N by default. The Swift daemon's old default, Shift+Ctrl+Alt+Space, collides
@@ -348,8 +479,13 @@ app.whenReady().then(() => {
     // `unregisterAll` is simpler than tracking which accelerator was registered last.
     globalShortcut.unregisterAll();
     const ok = globalShortcut.register(accelerator, () => {
-      win?.webContents.send('summoned');
-      if (win) chat?.toggle(win);
+      void (async () => {
+        // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
+        // chat taking focus puts the letter away.
+        if (boxed) return;
+        win?.webContents.send('summoned');
+        if (win) chat?.summon(win);
+      })();
     });
     if (!ok) console.warn(`could not register hotkey ${accelerator} — another app owns it`);
     return ok;
@@ -472,10 +608,13 @@ app.whenReady().then(() => {
   ipcMain.handle('policy:resume', () => {
     gate?.resume();
     save({ halted: false });
+    void sendNeeds();
     win?.webContents.send('acting', false);
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
+  ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));
   // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.
   ipcMain.on('goal:drop', (_e, id: unknown) => {
     if (typeof id === 'string') void askCore('goals:drop', id).catch(() => undefined);
@@ -503,7 +642,9 @@ app.whenReady().then(() => {
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
   ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
   ipcMain.on('chat:open', () => {
-    if (win) chat?.show(win);
+    void (async () => {
+      if (win) chat?.show(win);
+    })();
   });
 
   /**
@@ -562,7 +703,7 @@ app.whenReady().then(() => {
    * and a permission state read a second apart.
    */
   const onboardingState = async (): Promise<
-    OnboardingState & { ollamaModels: string[]; ollamaVersion: string | null; hasApiKey: Record<string, boolean> }
+    OnboardingState & { ollamaModels: string[]; ollamaVersion: string | null; hasApiKey: Record<string, boolean>; hotkey: string }
   > => {
     const s = load();
     const reachable = s.provider === 'ollama' ? await ollamaReachable(s.ollamaBaseUrl) : false;
@@ -573,6 +714,7 @@ app.whenReady().then(() => {
       ollamaModels: reachable ? await ollamaModels(s.ollamaBaseUrl) : [],
       ollamaVersion: reachable ? await ollamaVersion(s.ollamaBaseUrl) : null,
       hasApiKey: Object.fromEntries(PROVIDERS.map((p) => [p.id, hasApiKey(s, p.id)])),
+      hotkey: s.hotkey,
     };
   };
 
@@ -594,9 +736,36 @@ app.whenReady().then(() => {
     if (win) chat?.show(win);
   });
   ipcMain.on('onboarding:open', () => onboarding?.show());
+  // The letter put away. No chat opens: the letter tells them to summon her.
+  ipcMain.on('onboarding:gifted', () => {
+    save({ onboarded: true });
+    onboarding?.hide();
+  });
+
+  // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
+  ipcMain.handle('settings:request', (_e, kind: unknown) => {
+    if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
+    return request(kind, helper?.requestTrust);
+  });
 
   ipcMain.on('settings:open', () => settings?.show());
-  ipcMain.on('settings:close', () => settings?.hide());
+  ipcMain.on('settings:close', (e) => (panel?.owns(e.sender) ? panel.close() : settings?.hide()));
+  // A triforce piece: its page beside the pill. The pill's box arrives in the chat window's own
+  // coordinates and is placed on screen here.
+  ipcMain.on('panel:open', (_e, msg: unknown) => {
+    const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown; from?: { x?: unknown; y?: unknown } };
+    const pages = ['navi', 'interact', 'actions'];
+    const at = chat?.bounds();
+    const p = m?.pill;
+    if (!at || typeof m?.page !== 'string' || !pages.includes(m.page) || !p) return;
+    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    const pill = { x: Math.round(at.x + n(p.x)), y: Math.round(at.y + n(p.y)), width: Math.round(n(p.width)), height: Math.round(n(p.height)) };
+    const from = { x: Math.round(at.x + n(m.from?.x)), y: Math.round(at.y + n(m.from?.y)) };
+    panel?.toggle(m.page, pill, m.side === 'above' ? 'above' : 'below', from);
+  });
+  ipcMain.on('panel:size', (e, height: unknown) => {
+    if (panel?.owns(e.sender) && typeof height === 'number') panel.fit(height);
+  });
 
   // Where her brain lives (NAV-165): the speed check, and the facts the statement is built from.
   ipcMain.handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
@@ -627,6 +796,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('settings:get', () => view(load()));
   ipcMain.handle('settings:save', (_e, patch: unknown) => {
+    mindKnown = false;
     const next = save(patch);
     // Everything that reads a setting once rather than per turn has to be told it changed.
     const hotkeyRegistered = registerHotkey(next.hotkey);
@@ -638,6 +808,9 @@ app.whenReady().then(() => {
     sendPresenceSettings(next);
     sendModelSettings(next);
     void sendAbilityState();
+    void sendNeeds();
+    // "See the screen" adds or withholds her screen tools; core is told at once, not next connect.
+    link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
 
@@ -779,7 +952,7 @@ app.whenReady().then(() => {
    * viewer (NAV-93), notes (NAV-100, no reset — they are the user's own words, removed one at a
    * time), the emotion line and the last prompt (NAV-35). Each handler just forwards to core.
    */
-  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last']) {
+  for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last', 'sessions:get']) {
     ipcMain.handle(name, () => askCore(name));
   }
   for (const name of ['memory:forget', 'memory:remember', 'notes:delete']) {
@@ -852,13 +1025,31 @@ app.whenReady().then(() => {
    * The tool host (ADR 0002 § 5): what core may route to this machine. Every `act_on_ui` call still
    * goes through `gate.attempt`, so the NAV-91 check, confirm and halt apply to routed writes too.
    */
+  // She asks for what she lacks in conversation (first run has no checklist). Accessibility covers
+  // both Navi's own trust and the helper's, since she cannot act in apps without either.
+  const permissionTool = createPermissionTool({
+    request: async (permission) => {
+      const state = await request(permission, helper?.requestTrust);
+      if (permission === 'accessibility') await request('helperAccessibility', helper?.requestTrust);
+      return state;
+    },
+  });
+  // She shows them where to set something up: that page's piece glows until they open it.
+  const settingsHint = createSettingsHintTool({
+    show: (page) => {
+      askedPieces.add(PAGE_PIECE[page]!);
+      void sendNeeds();
+    },
+  });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
       { capability: 'pointing', tool: guideTool },
       ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
+      { capability: 'setup', tool: permissionTool },
+      { capability: 'setup', tool: settingsHint },
     ],
-    enabled: () => ['screen', 'pointing', 'ui'],
+    enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup'] : ['pointing', 'ui', 'setup']),
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),

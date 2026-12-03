@@ -21,13 +21,16 @@ export const SIZE = 100;
 /**
  * She launches where she will be standing a moment later: at the follow offset from the
  * cursor. `main/follow.ts` takes over from here and keeps her there (NAV-102).
+ *
+ * `boxed` is first run: she is created but not shown, because she is still in the envelope.
  */
-export function createOverlay(): BrowserWindow {
+export function createOverlay(opts: { boxed?: boolean } = {}): BrowserWindow {
   const cursor = screen.getCursorScreenPoint();
 
   const win = new BrowserWindow({
     width: SIZE,
     height: SIZE,
+    show: !opts.boxed,
     x: Math.round(cursor.x + FOLLOW_OFFSET.x),
     y: Math.round(cursor.y + FOLLOW_OFFSET.y),
     transparent: true,

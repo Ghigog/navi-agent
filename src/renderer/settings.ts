@@ -15,21 +15,14 @@
  * a save from here cannot erase one it could not see.
  */
 
-import {
-  BRAIN_ANSWERS, BRAIN_QUESTION, brainChoicePatch, brainStatement, describeBrainCheck, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY,
-  seenValue, unseenLeaves, type BrainCheckResult, type BrainFacts,
-} from '../shared/brain.js';
-import { abilityCopy, abilityName, cannot, type Ability } from '../shared/abilities.js';
+import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
+import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
+import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { entries, factTokens, FACT_BUDGET, MAX_EPISODES, type MemoryView } from '../shared/memory.js';
 import { upcoming, type Notes } from '../shared/notes.js';
 import { describeWhen } from '../shared/when.js';
-import { describeEntry, type AuditEntry } from '../shared/policy.js';
 import { statusMessage, type CalendarStatus } from '../shared/calendar-oauth.js';
-import { AMBIENT_CAPTURE_STATEMENT } from '../shared/ambient.js';
-import { nextCommitment } from '../shared/calendar.js';
-import type { AmbientSnapshot } from '../shared/ambient-log.js';
-import type { OutcomeLog } from '../shared/outcome-log.js';
 import { copyDetails, describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type DiagnosticEntry } from '../shared/diagnostics-view.js';
 
 import type { PromptRecord } from '../prompt/inspector.js';
@@ -53,48 +46,75 @@ declare global {
       memoryReset(): Promise<MemoryView>;
       notes(): Promise<Notes>;
       noteDelete(id: string): Promise<Notes>;
-      policyLog(): Promise<AuditEntry[]>;
       policyHalted(): Promise<boolean>;
       policyResume(): Promise<boolean>;
       calendarStatus(): Promise<CalendarStatus>;
       calendarConnect(): Promise<CalendarStatus>;
       calendarDisconnect(): Promise<void>;
-      ambientDeleteData(): Promise<void>;
-      ambientSnapshot(): Promise<AmbientSnapshot>;
-      outcomes(): Promise<OutcomeLog>;
-      outcomesUnmuteSubject(subject: string): Promise<OutcomeLog>;
-      outcomesUnmuteActivity(activity: string): Promise<OutcomeLog>;
-      outcomesMuteActivity(activity: string): Promise<OutcomeLog>;
       mcpList(): Promise<McpServerView[]>;
       mcpSave(server: Record<string, unknown>): Promise<McpServerView[]>;
       mcpRemove(name: string): Promise<McpServerView[]>;
       onMcpServers(cb: (servers: McpServerView[]) => void): void;
       emotion(): Promise<string>;
-      resetEmotion(): Promise<string>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       wake(): Promise<void>;
-      brainCheck(): Promise<BrainCheckResult>;
       brainFacts(): Promise<BrainFacts>;
-      abilities(): Promise<Ability[]>;
-      abilities(): Promise<Ability[]>;
-      openOnboarding(): void;
+      request?(kind: 'screen' | 'microphone'): Promise<string>;
+      onPage?(cb: (page: string) => void): void;
+      mindStatus?(): Promise<MindStatus>;
+      mindSetup?(scope: SetupScope): Promise<boolean>;
+      sessions(): Promise<Array<{ id: string; at: number; lines: string[] }>>;
+      onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
+      panelSize?(height: number): void;
+      onPanelMotion?(fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void): void;
     };
   }
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const panels = { settings: $('panel-settings'), prompt: $('panel-prompt'), memory: $('panel-memory') };
-const tabs = {
-  settings: $<HTMLButtonElement>('tab-settings'),
-  prompt: $<HTMLButtonElement>('tab-prompt'),
-  memory: $<HTMLButtonElement>('tab-memory'),
-};
+/**
+ * A triforce panel (main/settings-panel.ts): one page, no sidebar, in the pill's glass. The panel
+ * window grows to the page, so the page says how tall it is whenever that changes.
+ */
+const inPanel = new URLSearchParams(location.search).has('panel');
+document.body.classList.toggle('panel', inPanel);
+if (inPanel) {
+  const sheet = document.querySelector('main')!;
+  // Watching the pages, not the sheet: the sheet is capped at the window, and a page is not.
+  const report = new ResizeObserver(() => {
+    const page = sheet.querySelector<HTMLElement>(':scope > .page:not([hidden])');
+    const sheetPad = parseFloat(getComputedStyle(sheet).paddingTop) + parseFloat(getComputedStyle(sheet).paddingBottom);
+    const bodyPad = parseFloat(getComputedStyle(document.body).paddingTop) + parseFloat(getComputedStyle(document.body).paddingBottom);
+    const pad = sheetPad + bodyPad;
+    // Layout height, not the box on screen: while it grows or folds the box is scaled.
+    if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
+  });
+  for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
+
+  // It grows out of the piece that was pressed, with a little spring, and folds back into it.
+  window.naviSettings?.onPanelMotion?.((kind, from) => {
+    const r = sheet.getBoundingClientRect();
+    sheet.style.transformOrigin = from ? `${from.x - r.left}px ${from.y - r.top}px` : '50% 100%';
+    const folded = { transform: 'scale(0.05)', opacity: 0, filter: 'blur(6px)' };
+    const open = { transform: 'scale(1)', opacity: 1, filter: 'blur(0px)' };
+    sheet.getAnimations().forEach((a) => a.cancel());
+    if (kind === 'emerge') {
+      sheet.animate([folded, { transform: 'scale(1.015)', opacity: 1, filter: 'blur(0px)', offset: 0.75 }, open], {
+        duration: 340,
+        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+        fill: 'both',
+      });
+    } else {
+      sheet.animate([open, folded], { duration: 180, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)', fill: 'both' });
+    }
+  });
+}
+
 const saved = $('saved');
 const warning = $('warning');
-const relationship = $('relationship');
 const keyInput = $<HTMLInputElement>('apiKey');
 const cloudModelInput = $<HTMLInputElement>('cloudModel');
 const vendorsRow = $('vendors');
@@ -104,11 +124,6 @@ const coreTokenInput = $<HTMLInputElement>('coreToken');
 const coreTokenNote = $('core-token-note');
 const providerNote = $('provider-note');
 const ollamaModelSuggestionNote = $('ollama-model-suggestion');
-// NAV-113: minutes-since-midnight in Settings, a clock on screen — handled by hand like the key
-// field above, rather than the generic binder, because the conversion is not a straight round-trip.
-const quietStart = $<HTMLInputElement>('quietHoursStart');
-const quietEnd = $<HTMLInputElement>('quietHoursEnd');
-
 /** Every input that maps straight onto a settings key. The key field is handled on its own. */
 const bound = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-setting]')];
 
@@ -127,14 +142,29 @@ for (const p of PROVIDERS) {
   vendorSegmented.append(button);
 }
 
-type TabName = 'settings' | 'prompt' | 'memory';
+/** The sidebar's pages. Short ones, so nothing is found by scrolling past six other things. */
+type PageName = 'navi' | 'interact' | 'actions' | 'diagnostics';
+const pages = [...document.querySelectorAll<HTMLElement>('[data-page]')];
+const navButtons = [...document.querySelectorAll<HTMLButtonElement>('nav [data-go]')];
 
-function showTab(name: TabName): void {
-  for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
-  for (const [key, tab] of Object.entries(tabs)) tab.setAttribute('aria-selected', String(key === name));
-  if (name === 'prompt') void loadPrompt();
-  if (name === 'memory') void loadMemory();
+function showPage(name: PageName): void {
+  // A panel wears its piece's colour: green for Navi, blue for Interact, red for Actions.
+  const piece = PAGE_PIECE[name];
+  if (piece) document.body.style.setProperty('--piece', PIECE_COLOR[piece]);
+  for (const page of pages) page.hidden = page.dataset['page'] !== name;
+  for (const button of navButtons) button.setAttribute('aria-selected', String(button.dataset['go'] === name));
+  document.querySelector('main')?.scrollTo({ top: 0 });
+  if (name === 'diagnostics') {
+    void loadDiagnostics();
+    void loadMemory();
+    void loadChatLog();
+  }
+  if (name === 'actions') void loadActions();
 }
+for (const button of navButtons) button.addEventListener('click', () => showPage(button.dataset['go'] as PageName));
+window.naviSettings?.onPage?.((name) => {
+  if (pages.some((p) => p.dataset['page'] === name)) showPage(name as PageName);
+});
 
 function flashSaved(): void {
   saved.classList.add('on');
@@ -160,13 +190,14 @@ function render(view: SettingsView): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('#provider button')) {
     button.setAttribute('aria-pressed', String(button.dataset['mode'] === mode));
   }
-  vendorsRow.dataset['off'] = String(mode !== 'cloud');
   for (const button of vendorSegmented.querySelectorAll<HTMLButtonElement>('button')) {
     button.setAttribute('aria-pressed', String(button.dataset['provider'] === cloud?.id));
   }
   for (const field of document.querySelectorAll<HTMLElement>('[data-mode-only]')) {
     field.hidden = field.dataset['modeOnly'] !== mode || (mode === 'cloud' && !cloud);
   }
+  // After the loop: the vendor row is marked mode-only too, and shows whenever cloud is pressed.
+  vendorsRow.hidden = mode !== 'cloud';
 
   providerNote.textContent = cloud
     ? `What you say is sent to ${cloud.label}. Local Ollama is the offline path.`
@@ -195,27 +226,15 @@ function render(view: SettingsView): void {
     ? 'A token is saved. Type a new one to replace it; leaving this empty keeps it.'
     : 'Stored on this machine, and never shown again once saved.';
 
-  quietStart.value = minutesToClock(s.quietHoursStart);
-  quietEnd.value = minutesToClock(s.quietHoursEnd);
-  void renderBrain(view);
-  void renderAbilities();
+  renderInteract(view);
+  renderConnections();
+  void renderBrain();
+  void renderMind();
 }
 
 function cloudKeySetting(): string {
   const p = current && providerById(current.settings.provider);
   return p?.keySetting ?? 'openaiApiKey';
-}
-
-function minutesToClock(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-function clockToMinutes(clock: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(clock);
-  if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
 }
 
 async function save(patch: Record<string, unknown>): Promise<void> {
@@ -233,10 +252,6 @@ async function save(patch: Record<string, unknown>): Promise<void> {
       : '';
   flashSaved();
 }
-
-// The guide stays reachable after first run: the local-path setup instructions are the only
-// place they exist, and someone who started on cloud is exactly who needs them (NAV-92).
-$('open-onboarding').addEventListener('click', () => window.naviSettings?.openOnboarding());
 
 for (const el of bound) {
   el.addEventListener('change', () => {
@@ -299,25 +314,15 @@ $('clear-core-token').addEventListener('click', () => void save({ coreToken: '' 
 
 $('clear-key').addEventListener('click', () => void save({ [cloudKeySetting()]: '' }));
 
-// Two-step rather than a dialog: the second click is the confirmation, and clicking anywhere
-// else disarms it. Wiping a relationship someone has been building deserves the pause.
-const resetButton = $<HTMLButtonElement>('reset-emotion');
-const disarm = (): void => {
-  resetButton.dataset['armed'] = 'false';
-  resetButton.textContent = 'Start over';
-};
-resetButton.addEventListener('click', async (e) => {
-  e.stopPropagation();
-  if (resetButton.dataset['armed'] !== 'true') {
-    resetButton.dataset['armed'] = 'true';
-    resetButton.textContent = 'Really start over?';
-    return;
-  }
-  relationship.textContent = (await window.naviSettings?.resetEmotion()) ?? '';
-  disarm();
-  flashSaved();
-});
-document.addEventListener('click', disarm);
+/** Her relationship line, under her name in the sidebar. */
+function showRelationship(text: string): void {
+  // How she feels and what she calls you; the numbers behind it are a hover away.
+  const [feeling = '', level = ''] = text.split(' · ');
+  const short = [feeling.replace(/\s*\(.*\)$/, ''), level.replace('_', ' ')].filter(Boolean).join(' · ');
+  const line = $('relationship-short');
+  line.textContent = short;
+  line.title = text;
+}
 
 async function loadPrompt(): Promise<void> {
   const record = await window.naviSettings?.lastPrompt();
@@ -362,9 +367,10 @@ $('copy-prompt').addEventListener('click', async () => {
   flashSaved();
 });
 
-tabs.settings.addEventListener('click', () => showTab('settings'));
-tabs.prompt.addEventListener('click', () => showTab('prompt'));
-tabs.memory.addEventListener('click', () => showTab('memory'));
+// The inspector is read when it is opened, so it shows the prompt of the latest turn.
+$('panel-prompt').addEventListener('toggle', () => {
+  if (($('panel-prompt') as HTMLDetailsElement).open) void loadPrompt();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -381,7 +387,7 @@ document.addEventListener('keydown', (e) => {
 void (async () => {
   const view = await window.naviSettings?.get();
   if (view) render(view);
-  relationship.textContent = (await window.naviSettings?.emotion()) ?? '';
+  showRelationship((await window.naviSettings?.emotion()) ?? '');
 })();
 
 // ---------------------------------------------------------------------------
@@ -429,7 +435,7 @@ function memoryGroup(
 
     if (item.id !== undefined) {
       const remove = document.createElement('button');
-      remove.className = 'plain';
+      remove.className = 'btn small';
       remove.textContent = 'Forget';
       remove.addEventListener('click', async () => {
         await forget(item.id!);
@@ -456,7 +462,7 @@ function renderMemory(memory: MemoryView | undefined): boolean {
     .map((e) => ({ id: e.id, text: `${e.kind === 'like' ? 'liked' : 'disliked'}: ${e.text}` }));
   const sessions = memory.sessions ?? [];
 
-  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0 && sessions.length === 0) {
+  if (memory.facts.length === 0 && memory.episodes.length === 0 && preferences.length === 0) {
     memoryBudget.textContent = '';
     // Not the empty state yet: notes are a different store, and having none of one is not
     // having none of the other.
@@ -470,8 +476,6 @@ function renderMemory(memory: MemoryView | undefined): boolean {
     const episodes = [...memory.episodes].sort((a, b) => b.at - a.at);
     memoryBody.append(memoryGroup('Session summaries', episodes));
   }
-  // Whole conversations, which she searches when she recalls something. Newest first.
-  if (sessions.length > 0) memoryBody.append(memoryGroup('Conversations', sessions));
 
   // Stated because the whole store exists to stay small, and a number is the only honest way to
   // say whether it has.
@@ -521,6 +525,64 @@ async function loadMemory(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The chat log: every kept conversation, whole, one fold each
+// ---------------------------------------------------------------------------
+
+const chatLog = $('chat-log');
+
+/** "User: hi" as a speaker in bold and what they said. */
+function logLine(line: string): HTMLElement {
+  const p = document.createElement('p');
+  const m = /^(User|Navi|Assistant|Tool):\s?(.*)$/.exec(line);
+  if (m) {
+    const who = document.createElement('b');
+    who.textContent = `${m[1] === 'User' ? 'You' : m[1] === 'Assistant' ? 'Navi' : m[1]}: `;
+    p.append(who, m[2] ?? '');
+  } else p.textContent = line;
+  return p;
+}
+
+async function loadChatLog(): Promise<void> {
+  const sessions = (await window.naviSettings?.sessions().catch(() => null)) ?? [];
+  chatLog.replaceChildren();
+  if (sessions.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'note';
+    empty.style.padding = '12px 0';
+    empty.textContent = 'No conversations kept yet. Each one appears here once it ends.';
+    chatLog.append(empty);
+    return;
+  }
+  for (const s of sessions) {
+    const fold = document.createElement('details');
+    const summary = document.createElement('summary');
+    const text = document.createElement('span');
+    text.className = 'text';
+    const first = s.lines.find((l) => l.startsWith('User: ')) ?? s.lines[0] ?? '';
+    text.textContent = first.replace(/^User:\s?/, '');
+    const when = document.createElement('span');
+    when.className = 'when';
+    when.textContent = new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const forget = document.createElement('button');
+    forget.type = 'button';
+    forget.className = 'btn small';
+    forget.textContent = 'Forget';
+    forget.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await window.naviSettings?.memoryForget(s.id);
+      void loadChatLog();
+      flashSaved();
+    });
+    summary.append(text, when, forget);
+    const lines = document.createElement('div');
+    lines.className = 'lines';
+    lines.append(...s.lines.map(logLine));
+    fold.append(summary, lines);
+    chatLog.append(fold);
+  }
+}
+
 $('memory-save').addEventListener('click', async () => {
   const text = memoryAdd.value.trim();
   if (text === '') return;
@@ -554,115 +616,65 @@ memoryReset.addEventListener('click', async (e) => {
 document.addEventListener('click', disarmMemory);
 
 // ---------------------------------------------------------------------------
-// The safety gate (NAV-91)
+// Interact: keys, voice, and her eyes
 // ---------------------------------------------------------------------------
 
-const haltedState = $('halted-state');
-const resumeButton = $<HTMLButtonElement>('resume');
-const policyLog = $('policy-log');
+const voiceOn = $<HTMLInputElement>('voice-on');
+const seeScreen = $<HTMLInputElement>('seeScreen');
+const voiceNote = $('voice-note');
 
-function renderHalted(halted: boolean): void {
-  // Precise about what "stopped" means: pressing it cancels the reply, her voice and anything
-  // in flight, and she will not act on the machine again until this button is pressed. She can
-  // still be talked to — halting a conversation is not what an emergency stop is for.
-  haltedState.textContent = halted
-    ? 'Stopped. She will not touch anything on your machine until you start her again. You can still talk to her.'
-    : 'Running. She has not been stopped.';
-  haltedState.classList.toggle('stopped', halted);
+function renderInteract(view: SettingsView): void {
+  const s = view.settings;
+  // One switch for both directions: she speaks aloud and hears you, or neither.
+  voiceOn.checked = s.voiceOutput || s.voiceInput;
+  $('talk-field').hidden = !voiceOn.checked;
+  seeScreen.checked = s.seeScreen;
+}
+
+voiceOn.addEventListener('change', async () => {
+  const on = voiceOn.checked;
+  await save({ voiceOutput: on, voiceInput: on });
+  if (on) void window.naviSettings?.request?.('microphone');
+});
+
+seeScreen.addEventListener('change', async () => {
+  await save({ seeScreen: seeScreen.checked });
+  if (seeScreen.checked) void window.naviSettings?.request?.('screen');
+});
+
+// ---------------------------------------------------------------------------
+// Actions: her connections, in one list, and the stop key's undo when it has been pressed
+// ---------------------------------------------------------------------------
+
+async function loadHalted(): Promise<void> {
+  const halted = (await window.naviSettings?.policyHalted()) ?? false;
   // Starting her again is deliberately its own act rather than something the stop key toggles:
   // the moment you need the stop key is not a moment to be one keystroke from undoing it.
-  resumeButton.hidden = !halted;
+  $('halted-group').hidden = !halted;
+  $('halted-state').textContent = halted ? 'Stopped. She won’t touch anything until you start her again.' : '';
 }
 
-async function loadPolicy(): Promise<void> {
-  renderHalted((await window.naviSettings?.policyHalted()) ?? false);
-
-  const log = (await window.naviSettings?.policyLog()) ?? [];
-  policyLog.replaceChildren();
-
-  if (log.length === 0) {
-    const empty = document.createElement('div');
-    empty.textContent = 'Nothing yet. She has not tried to do anything to your machine.';
-    policyLog.append(empty);
-    return;
-  }
-
-  // Newest first: what just happened is what you opened this to see.
-  for (const entry of [...log].reverse()) {
-    const line = document.createElement('div');
-    line.textContent = describeEntry(entry);
-    policyLog.append(line);
-  }
-}
-
-resumeButton.addEventListener('click', async () => {
-  renderHalted((await window.naviSettings?.policyResume()) ?? false);
+$('resume').addEventListener('click', async () => {
+  await window.naviSettings?.policyResume();
+  void loadHalted();
   flashSaved();
 });
 
-$('refresh-log').addEventListener('click', () => void loadPolicy());
+let calendar: CalendarStatus | null = null;
 
-void loadPolicy();
-
-// ---------------------------------------------------------------------------
-// Presence (NAV-113) — the controls for backlog.md section 5. The first-run flow and the
-// "what Navi sees" transparency panel are NAV-118; this is only the switches and the off switch.
-// ---------------------------------------------------------------------------
-
-$('ambient-capture-statement').textContent = AMBIENT_CAPTURE_STATEMENT;
-
-const calendarStatusLabel = $('calendar-status');
-const calendarConnectButton = $<HTMLButtonElement>('calendar-connect');
-const calendarDisconnectButton = $<HTMLButtonElement>('calendar-disconnect');
-const calendarNote = $('calendar-note');
-
-function renderCalendarStatus(status: CalendarStatus): void {
-  const labels: Record<CalendarStatus['state'], string> = {
-    disconnected: 'Not connected.',
-    connected: 'Connected.',
-    'reconnect-required': 'Lost access — reconnect below.',
-    'admin-blocked': 'Blocked by your Google Workspace admin.',
-  };
-  calendarStatusLabel.textContent = labels[status.state];
-  calendarConnectButton.hidden = status.state === 'connected';
-  calendarDisconnectButton.hidden = status.state !== 'connected';
-  calendarNote.textContent = statusMessage(status) ?? '';
+async function loadActions(): Promise<void> {
+  void loadHalted();
+  calendar = (await window.naviSettings?.calendarStatus()) ?? null;
+  renderConnections();
 }
+void loadActions();
 
-async function loadCalendarStatus(): Promise<void> {
-  const status = await window.naviSettings?.calendarStatus();
-  if (status) renderCalendarStatus(status);
-}
-
-calendarConnectButton.addEventListener('click', async () => {
-  const status = await window.naviSettings?.calendarConnect();
-  if (status) renderCalendarStatus(status);
-  flashSaved();
-  void loadAmbientSnapshot();
-});
-calendarDisconnectButton.addEventListener('click', async () => {
-  await window.naviSettings?.calendarDisconnect();
-  await loadCalendarStatus();
-  flashSaved();
-  void loadAmbientSnapshot();
-});
-void loadCalendarStatus();
-
-/**
- * Quiet hours (NAV-110's `QuietHours`) are stored as minutes since midnight, the form the gate
- * already reads, but a person thinks in a clock — so these two fields are `type="time"` and
- * convert on the way in and out rather than carrying `data-setting`, the same reason the API key
- * field above is handled by hand instead of the generic binder.
- */
-for (const [el, key] of [
-  [quietStart, 'quietHoursStart'],
-  [quietEnd, 'quietHoursEnd'],
-] as const) {
-  el.addEventListener('change', () => {
-    const minutes = clockToMinutes(el.value);
-    if (minutes !== null) void save({ [key]: minutes });
-  });
-}
+const CALENDAR_STATE: Record<CalendarStatus['state'], string> = {
+  disconnected: 'Not connected',
+  connected: 'Connected',
+  'reconnect-required': 'Lost access',
+  'admin-blocked': 'Blocked by your Workspace admin',
+};
 
 // ---------------------------------------------------------------------------
 // MCP servers (EPIC-6): rows with live status, and one inline add/edit form.
@@ -692,53 +704,119 @@ export function mcpStatusText(s: McpServerView): string {
 
 function renderMcp(servers: McpServerView[]): void {
   mcpServers = servers;
-  mcpList.replaceChildren(
-    ...servers.map((s) => {
-      const row = document.createElement('div');
-      row.className = 'row mcp-row';
-      const name = document.createElement('span');
-      name.className = 'mcp-name';
-      name.textContent = s.name;
-      const status = document.createElement('span');
-      status.className = `mcp-status${s.state === 'failed' && s.enabled ? ' failed' : ''}`;
-      status.textContent = mcpStatusText(s);
-      const toggle = document.createElement('label');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
+  renderConnections();
+}
+
+/** A built-in connection's row: its name, a status, and one or two buttons. */
+function builtinRow(label: string, state: string, failed: boolean, buttons: Array<[string, () => void, boolean?]>): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'row mcp-row';
+  const name = document.createElement('span');
+  name.className = 'mcp-name';
+  name.textContent = label;
+  const status = document.createElement('span');
+  status.className = `mcp-status${failed ? ' failed' : ''}`;
+  status.textContent = state;
+  row.append(name, status);
+  for (const [text, run, danger] of buttons) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn small${danger ? ' danger' : ''}`;
+    b.textContent = text;
+    b.addEventListener('click', run);
+    row.append(b);
+  }
+  return row;
+}
+
+/** Every connection, built in or added, as one list: the calendar, apps on this computer, then the rest. */
+function renderConnections(): void {
+  const rows: HTMLElement[] = [];
+  if (calendar && calendar.state !== 'disconnected') {
+    const ok = calendar.state === 'connected';
+    rows.push(builtinRow('Google Calendar', statusMessage(calendar) ?? CALENDAR_STATE[calendar.state], !ok, [
+      ok
+        ? ['Disconnect', () => void disconnectCalendar()]
+        : ['Reconnect', () => void connectCalendar()],
+    ]));
+  }
+  const apps = String(current?.settings.allowedApps ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+  if (apps.length > 0) {
+    rows.push(builtinRow('Apps on this computer', apps.join(', '), false, [
+      ['Edit', () => openAppsForm()],
+      ['Remove', () => void save({ allowedApps: '' }), true],
+    ]));
+  }
+  rows.push(...mcpServers.map(mcpRow));
+  mcpList.replaceChildren(...rows);
+  $('connections-empty').hidden = rows.length > 0;
+}
+
+async function connectCalendar(): Promise<void> {
+  calendar = (await window.naviSettings?.calendarConnect()) ?? calendar;
+  renderConnections();
+  flashSaved();
+}
+async function disconnectCalendar(): Promise<void> {
+  await window.naviSettings?.calendarDisconnect();
+  await loadActions();
+  flashSaved();
+}
+
+const appsForm = $('apps-form');
+function openAppsForm(): void {
+  appsForm.hidden = false;
+  $('allowedApps').focus();
+}
+$('apps-done').addEventListener('click', () => {
+  appsForm.hidden = true;
+});
+
+function mcpRow(s: McpServerView): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'row mcp-row';
+  const name = document.createElement('span');
+  name.className = 'mcp-name';
+  name.textContent = s.name;
+  const status = document.createElement('span');
+  status.className = `mcp-status${s.state === 'failed' && s.enabled ? ' failed' : ''}`;
+  status.textContent = mcpStatusText(s);
+  const toggle = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.className = 'switch';
+  box.checked = s.enabled;
+  box.addEventListener('change', async () => {
+    box.disabled = true;
+    try {
+      renderMcp(await window.naviSettings!.mcpSave(mcpPayload(s, box.checked)));
+    } catch {
       box.checked = s.enabled;
-      box.addEventListener('change', async () => {
-        box.disabled = true;
-        try {
-          renderMcp(await window.naviSettings!.mcpSave(mcpPayload(s, box.checked)));
-        } catch {
-          box.checked = s.enabled;
-          box.disabled = false;
-        }
-      });
-      toggle.append(box, 'On');
-      const edit = document.createElement('button');
-      edit.className = 'plain';
-      edit.type = 'button';
-      edit.textContent = 'Edit';
-      edit.addEventListener('click', () => openMcpForm(s));
-      const remove = document.createElement('button');
-      remove.className = 'plain danger';
-      remove.type = 'button';
-      remove.dataset['armed'] = 'false';
-      remove.textContent = 'Remove';
-      remove.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (remove.dataset['armed'] !== 'true') {
-          remove.dataset['armed'] = 'true';
-          remove.textContent = 'Really remove?';
-          return;
-        }
-        renderMcp(await window.naviSettings!.mcpRemove(s.name));
-      });
-      row.append(name, status, toggle, edit, remove);
-      return row;
-    }),
-  );
+      box.disabled = false;
+    }
+  });
+  toggle.append(box, 'On');
+  const edit = document.createElement('button');
+  edit.className = 'btn small';
+  edit.type = 'button';
+  edit.textContent = 'Edit';
+  edit.addEventListener('click', () => openMcpForm(s));
+  const remove = document.createElement('button');
+  remove.className = 'btn small danger';
+  remove.type = 'button';
+  remove.dataset['armed'] = 'false';
+  remove.textContent = 'Remove';
+  remove.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (remove.dataset['armed'] !== 'true') {
+      remove.dataset['armed'] = 'true';
+      remove.textContent = 'Really remove?';
+      return;
+    }
+    renderMcp(await window.naviSettings!.mcpRemove(s.name));
+  });
+  row.append(name, status, toggle, edit, remove);
+  return row;
 }
 // Any click elsewhere disarms a half-confirmed Remove, as the other danger buttons do.
 document.addEventListener('click', () => {
@@ -808,7 +886,26 @@ function parseKeyValues(text: string): Record<string, string> {
   return out;
 }
 
-$('mcp-add').addEventListener('click', () => openMcpForm(null));
+const addButton = $<HTMLButtonElement>('mcp-add');
+const addMenu = $('add-menu');
+const closeAddMenu = (): void => {
+  addMenu.hidden = true;
+  addButton.setAttribute('aria-expanded', 'false');
+};
+addButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  addMenu.hidden = !addMenu.hidden;
+  addButton.setAttribute('aria-expanded', String(!addMenu.hidden));
+});
+document.addEventListener('click', closeAddMenu);
+for (const item of addMenu.querySelectorAll<HTMLButtonElement>('[data-add]')) {
+  item.addEventListener('click', () => {
+    closeAddMenu();
+    if (item.dataset['add'] === 'calendar') void connectCalendar();
+    else if (item.dataset['add'] === 'apps') openAppsForm();
+    else openMcpForm(null);
+  });
+}
 $('mcp-cancel').addEventListener('click', closeMcpForm);
 $('mcp-save').addEventListener('click', async () => {
   const http = mcpTransport.value === 'http';
@@ -832,178 +929,6 @@ $('mcp-save').addEventListener('click', async () => {
 window.naviSettings?.onMcpServers(renderMcp);
 void window.naviSettings?.mcpList().then(renderMcp).catch(() => undefined);
 
-const ambientDelete = $<HTMLButtonElement>('ambient-delete');
-const disarmAmbientDelete = (): void => {
-  ambientDelete.dataset['armed'] = 'false';
-  ambientDelete.textContent = 'Delete all data';
-};
-ambientDelete.addEventListener('click', async (e) => {
-  e.stopPropagation();
-  if (ambientDelete.dataset['armed'] !== 'true') {
-    ambientDelete.dataset['armed'] = 'true';
-    ambientDelete.textContent = 'Really delete it?';
-    return;
-  }
-  await window.naviSettings?.ambientDeleteData();
-  disarmAmbientDelete();
-  flashSaved();
-  void loadAmbientSnapshot();
-});
-document.addEventListener('click', disarmAmbientDelete);
-
-// ---------------------------------------------------------------------------
-// "What Navi sees" (NAV-118) — read-only, no model call and no network request of its own.
-// ---------------------------------------------------------------------------
-
-const ambientStatusNote = $('ambient-status-note');
-const ambientCalendarSnapshot = $('ambient-calendar-snapshot');
-const ambientActivity = $('ambient-activity');
-const ambientJudgements = $('ambient-judgements');
-
-/** One line per judgement, including the silent ones — the panel's whole point (backlog.md). */
-function describeJudgement(entry: AmbientSnapshot['judgements'][number]): string {
-  const time = new Date(entry.at).toLocaleTimeString();
-  const facts =
-    entry.facts.commitment === null
-      ? 'nothing coming up'
-      : `"${entry.facts.commitment.title}" in ${Math.round(entry.facts.minutesUntilLeaveBy ?? 0)} min`;
-
-  if (entry.outcome === 'spoke') return `${time} — said: "${entry.remark ?? ''}" (${facts})`;
-  if (entry.outcome === 'silent') return `${time} — thought about it, said nothing (${facts})`;
-  return `${time} — stayed quiet: ${entry.reason} (${facts})`;
-}
-
-/**
- * No silent failure here either (NAV-118's own rule, applied to itself): every reason the panel
- * could be empty is named, with what to do about it — not an inert screen.
- */
-function ambientCauses(snapshot: AmbientSnapshot, settings: SettingsView['settings']): string[] {
-  const causes: string[] = [];
-  if (snapshot.calendarStatus.state !== 'connected') {
-    causes.push('No calendar connected — connect one above so she has something to notice.');
-  }
-  if (!snapshot.hasCloudProvider) {
-    causes.push('No cloud key set in Settings › Model — the judgement call needs one and stays silent without it.');
-  }
-  if (settings.ambientPaused) {
-    causes.push('Presence is paused above — nothing here is being read right now.');
-  } else if (!settings.noticeActivity) {
-    causes.push('"What she may notice" is off above — she is not watching which app has your attention.');
-  }
-  return causes;
-}
-
-async function loadAmbientSnapshot(): Promise<void> {
-  const snapshot = await window.naviSettings?.ambientSnapshot();
-  if (!snapshot || !current) return;
-
-  ambientStatusNote.textContent = ambientCauses(snapshot, current.settings).join(' ');
-
-  const next = nextCommitment(snapshot.calendar, Date.now());
-  ambientCalendarSnapshot.textContent =
-    snapshot.calendarStatus.state !== 'connected'
-      ? 'Not connected.'
-      : next === null
-        ? `Connected. ${snapshot.calendar.events.length} event(s) cached, nothing coming up soon.`
-        : `Connected. Next: "${next.title}" at ${new Date(next.start).toLocaleTimeString()}.`;
-
-  ambientActivity.replaceChildren();
-  if (snapshot.activity.length === 0) {
-    const empty = document.createElement('div');
-    empty.textContent = 'Nothing noticed yet.';
-    ambientActivity.append(empty);
-  } else {
-    // Newest first, the same rule the audit log and the memory viewer already follow.
-    for (const event of [...snapshot.activity].reverse()) {
-      const line = document.createElement('div');
-      line.textContent = `${new Date(event.at).toLocaleTimeString()} — ${event.app.name}`;
-      ambientActivity.append(line);
-    }
-  }
-
-  ambientJudgements.replaceChildren();
-  if (snapshot.judgements.length === 0) {
-    const empty = document.createElement('div');
-    empty.textContent = 'No judgements made yet.';
-    ambientJudgements.append(empty);
-  } else {
-    for (const entry of [...snapshot.judgements].reverse()) {
-      const line = document.createElement('div');
-      line.textContent = describeJudgement(entry);
-      if (entry.outcome !== 'spoke') line.classList.add('silent');
-      ambientJudgements.append(line);
-    }
-  }
-}
-
-$('refresh-ambient').addEventListener('click', () => {
-  void loadAmbientSnapshot();
-  void loadOutcomeLog();
-});
-void loadAmbientSnapshot();
-
-// ---------------------------------------------------------------------------
-// Muted (NAV-115) — permanent, separate from the bubble's own backoff. A mute here is the same
-// store "Stop bringing this up" writes to; this panel is where one is reviewed, added by hand, or
-// undone.
-// ---------------------------------------------------------------------------
-
-const outcomeMutedList = $('outcome-muted-list');
-const outcomeMuteAdd = $<HTMLInputElement>('outcome-mute-add');
-
-function mutedRow(label: string, onUnmute: () => Promise<unknown>): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'memory-item';
-
-  const text = document.createElement('span');
-  text.className = 'text';
-  text.textContent = label;
-  row.append(text);
-
-  const unmute = document.createElement('button');
-  unmute.className = 'plain';
-  unmute.textContent = 'Unmute';
-  unmute.addEventListener('click', async () => {
-    await onUnmute();
-    flashSaved();
-    void loadOutcomeLog();
-  });
-  row.append(unmute);
-
-  return row;
-}
-
-async function loadOutcomeLog(): Promise<void> {
-  const log = await window.naviSettings?.outcomes();
-  outcomeMutedList.replaceChildren();
-  if (!log || (log.mutedActivities.length === 0 && log.mutedSubjects.length === 0)) {
-    const empty = document.createElement('div');
-    empty.textContent = 'Nothing muted.';
-    outcomeMutedList.append(empty);
-    return;
-  }
-
-  for (const activity of log.mutedActivities) {
-    outcomeMutedList.append(mutedRow(activity, () => window.naviSettings!.outcomesUnmuteActivity(activity)));
-  }
-  // The subject id (a bundle id today) is not a name anyone typed, so it is labelled as what it
-  // is rather than dressed up as an activity name it might not match.
-  for (const subject of log.mutedSubjects) {
-    outcomeMutedList.append(mutedRow(`app: ${subject}`, () => window.naviSettings!.outcomesUnmuteSubject(subject)));
-  }
-}
-
-$('outcome-mute-add-button').addEventListener('click', async () => {
-  const value = outcomeMuteAdd.value.trim();
-  if (value === '') return;
-  outcomeMuteAdd.value = '';
-  await window.naviSettings?.outcomesMuteActivity(value);
-  flashSaved();
-  void loadOutcomeLog();
-});
-
-void loadOutcomeLog();
-
 // Diagnostics (NAV-157): what went wrong while she was thinking, with its cause and fix.
 const diagnosticsList = $('diagnostics-list');
 let shownDiagnostics: DiagnosticEntry[] = [];
@@ -1012,6 +937,7 @@ async function loadDiagnostics(): Promise<void> {
   // Looking at the list while the window is open is what makes an entry seen.
   shownDiagnostics = newestFirst((await window.naviSettings?.diagnostics(document.visibilityState === 'visible')) ?? []);
   diagnosticsList.replaceChildren();
+  $('diagnostics-badge').hidden = shownDiagnostics.length === 0;
   if (shownDiagnostics.length === 0) {
     const none = document.createElement('div');
     none.className = 'note';
@@ -1056,15 +982,13 @@ document.addEventListener('visibilitychange', () => {
 });
 void loadDiagnostics();
 
-// Where her brain lives, and what leaves this computer (NAV-165).
+// Where her brain lives (NAV-165).
 const brainHomeButtons = [...document.querySelectorAll<HTMLButtonElement>('#brain-home button')];
 const brainElsewhere = $('brain-elsewhere');
-const brainCheckNote = $('brain-check-note');
 /** "Somewhere else" was pressed and no address has been entered yet, so nothing is saved. */
 let pickingElsewhere = false;
-let lastFacts: BrainFacts | null = null;
 
-$('brain-question').textContent = BRAIN_QUESTION;
+$('brain-moving').textContent = MOVING_COPY;
 for (const button of brainHomeButtons) {
   button.textContent = BRAIN_ANSWERS[button.dataset['home'] === 'elsewhere' ? 'elsewhere' : 'here'].title;
   button.addEventListener('click', () => {
@@ -1073,20 +997,18 @@ for (const button of brainHomeButtons) {
       void save(brainChoicePatch('here') ?? {});
     } else {
       pickingElsewhere = true;
-      if (current) void renderBrain(current);
+      void renderBrain();
     }
   });
 }
 
-async function renderBrain(view: SettingsView): Promise<void> {
+async function renderBrain(): Promise<void> {
   const facts = await window.naviSettings?.brainFacts();
   if (!facts) return;
-  lastFacts = facts;
   const home = facts.home === 'elsewhere' || pickingElsewhere ? 'elsewhere' : 'here';
   for (const button of brainHomeButtons) button.setAttribute('aria-pressed', String(button.dataset['home'] === home));
   $('brain-home-note').textContent = BRAIN_ANSWERS[home].detail;
   brainElsewhere.hidden = home !== 'elsewhere';
-  $('brain-moving').textContent = MOVING_COPY;
 
   // Her model is set where she lives: shown, not editable, when that is somewhere else.
   const readOnly = modelFieldsReadOnly(facts.home);
@@ -1097,70 +1019,95 @@ async function renderBrain(view: SettingsView): Promise<void> {
     $<HTMLInputElement>('brain-model').value = facts.model?.model ?? 'Not known yet';
     $('brain-model-note').textContent = MODEL_SET_ELSEWHERE_COPY;
   }
-
-  const statement = brainStatement(facts);
-  const list = $('keeps-list');
-  list.replaceChildren();
-  for (const line of [...statement.keeps, ...statement.leaves]) {
-    const item = document.createElement('li');
-    item.textContent = line.text;
-    list.append(item);
-  }
-  $('keeps-nothing').textContent = statement.nothingLeaves ?? '';
-
-  // Shown again, once, whenever a change makes a new way out apply.
-  const fresh = unseenLeaves(facts, view.settings.seenLeaves);
-  $('keeps-new').hidden = fresh.length === 0;
 }
 
-$('keeps-seen').addEventListener('click', () => {
-  if (lastFacts) void save({ seenLeaves: seenValue(lastFacts) });
+// ---------------------------------------------------------------------------------------------
+// Her mind on this computer: offered when something is missing, fetched only on the person's yes
+// ---------------------------------------------------------------------------------------------
+
+interface MindStatus {
+  here: boolean;
+  plan: SetupStep[];
+  offer: string;
+  action: string;
+  voiceMissing: boolean;
+  running: SetupScope | null;
+  hotkey: string;
+}
+
+/** One download section on the Navi page: her mind, or her voice. Each has its own bar and button. */
+function setupPart(scope: SetupScope, prefix: string) {
+  const part = {
+    scope,
+    section: $(`${prefix}-section`),
+    offer: $(`${prefix}-offer`),
+    bar: $(`${prefix}-bar`),
+    fill: $(`${prefix}-fill`),
+    note: $(prefix === 'mind' ? 'mind-note' : 'voice-progress'),
+    go: $<HTMLButtonElement>(`${prefix}-go`),
+  };
+  part.go.addEventListener('click', () => {
+    active = scope;
+    part.go.disabled = true;
+    part.bar.hidden = false;
+    part.note.textContent = '';
+    void window.naviSettings?.mindSetup?.(scope).finally(() => {
+      active = null;
+      part.go.disabled = false;
+      void renderMind();
+    });
+  });
+  return part;
+}
+
+/** The part a press started, so progress lands under the button that was pressed. */
+let active: SetupScope | null = null;
+const mindPart = setupPart('mind', 'mind');
+const voicePart = setupPart('voice', 'voice');
+
+async function renderMind(): Promise<void> {
+  const status = await window.naviSettings?.mindStatus?.().catch(() => null);
+  if (!status || active) return;
+  // Voice switched on with her voice not here yet: Interact says where it comes from.
+  voiceNote.replaceChildren();
+  if (status.voiceMissing && voiceOn.checked) {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'btn small';
+    go.textContent = 'Get her voice';
+    go.addEventListener('click', () => showPage('navi'));
+    voiceNote.append('Her voice isn’t on this computer yet. ', go);
+  }
+
+  const missing = status.plan.length > 0;
+  mindPart.section.hidden = !missing;
+  if (missing) {
+    mindPart.offer.textContent = status.offer;
+    mindPart.go.textContent = status.action;
+    mindPart.go.disabled = status.running !== null;
+    mindPart.bar.hidden = status.running !== 'mind';
+  }
+
+  voicePart.offer.textContent = status.voiceMissing ? VOICE_OFFER : VOICE_READY;
+  voicePart.go.hidden = !status.voiceMissing;
+  voicePart.go.disabled = status.running !== null;
+  voicePart.bar.hidden = status.running !== 'voice';
+}
+
+window.naviSettings?.onMindProgress?.((p) => {
+  const part = (active ?? (p.step === 'voice' ? 'voice' : 'mind')) === 'voice' ? voicePart : mindPart;
+  part.bar.hidden = p.step === 'failed' || p.step === 'done';
+  part.bar.classList.toggle('unknown', p.fraction === null);
+  part.fill.style.width = p.fraction === null ? '' : `${Math.round(p.fraction * 100)}%`;
+  if (p.step === 'done') {
+    part.note.textContent = '';
+    return;
+  }
+  part.note.textContent = p.message;
+  if (p.step === 'failed') part.go.textContent = 'Try again';
 });
-$('keeps-memory').addEventListener('click', () => showTab('memory'));
 
-$('brain-check').addEventListener('click', async () => {
-  brainCheckNote.textContent = 'Checking…';
-  try {
-    const result = await window.naviSettings?.brainCheck();
-    brainCheckNote.textContent = result ? describeBrainCheck(result) : '';
-    void renderAbilities();
-  } catch {
-    // Not connected to her brain; the home says so in its own words, not as an error.
-    brainCheckNote.textContent = 'She is not reachable from here yet.';
-  }
-});
-
-/**
- * What she cannot do right now (NAV-167): the same list her prompt carries, in the app's words,
- * each with where to go to change it. Hidden when she can do everything.
- */
-async function renderAbilities(): Promise<void> {
-  const list = await window.naviSettings?.abilities().catch(() => null);
-  const missing = list ? cannot(list) : [];
-  $('abilities-section').hidden = missing.length === 0;
-  const ul = $('abilities-list');
-  ul.replaceChildren();
-  for (const a of missing) {
-    const item = document.createElement('li');
-    item.textContent = `${abilityName(a)}. ${abilityCopy(a)} `;
-    const go = fixTarget(a);
-    if (go) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'plain';
-      button.textContent = go.label;
-      button.addEventListener('click', go.run);
-      item.append(button);
-    }
-    ul.append(item);
-  }
-}
-
-/** The link to the cure for a `needs_setup`: the guide for a permission, else the setting itself. */
-function fixTarget(a: Ability): { label: string; run(): void } | null {
-  const fix = a.fix;
-  if (a.status !== 'needs_setup' || !fix) return null;
-  if (fix.kind === 'permission') return { label: 'Open setup', run: () => window.naviSettings?.openOnboarding() };
-  const id = fix.kind === 'connector' ? 'mcp-field' : 'voice-section';
-  return { label: fix.kind === 'connector' ? 'Go to connectors' : 'Go to Voice', run: () => $(id).scrollIntoView({ behavior: 'smooth' }) };
-}
+void renderMind();
+setInterval(() => {
+  if (!document.hidden) void renderMind();
+}, 3000);

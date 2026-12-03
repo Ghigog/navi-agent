@@ -1,0 +1,401 @@
+/*
+ * Navi Glass — the design system every surface of hers is drawn in.
+ *
+ * Apple's materials, kept quiet: neutral frosted glass with a thin bright rim, deep soft
+ * shadows, one blue accent, generous radii and plenty of air. No gloss, no gel, no tint for its
+ * own sake. Her only colour is her own light — the tint of her mood — and everything she says
+ * appears near her and evaporates, so her surfaces should feel conjured, not like windows.
+ *
+ * Rules the tokens encode:
+ *  - Glass is never opaque, and never coloured: it takes its colour from what is behind it.
+ *  - One accent (blue). Green means good / granted, amber needs you, red refused / broken.
+ *  - Depth comes from blur and shadow, never from gradients on a control.
+ *  - Motion eases out and settles; nothing bounces. Things she says arrive and evaporate.
+ *  - Copy is short. A note under a control is one sentence or it is cut.
+ *
+ * Token names are older than this look (sky, aqua, gel): they are roles now, not hues.
+ * Plain CSS on purpose: every window loads it with a <link>, Android's WebView included.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Ground: pearl greys the glass floats over */
+  --sky-0: #fbfbfd;
+  --sky-1: #f2f2f6;
+  --sky-2: #e5e6eb;
+  --sky-3: #d1d3da;
+
+  /* Ink */
+  --ink: #1d1d1f;
+  --ink-2: rgba(29, 29, 31, 0.64);
+  --ink-3: rgba(29, 29, 31, 0.62);
+  --hairline: rgba(0, 0, 0, 0.08);
+
+  /* Accent and meaning */
+  --aqua: #0071e3;
+  --aqua-deep: #0066cc;
+  --aqua-soft: rgba(0, 113, 227, 0.1);
+  --leaf: #28a745;
+  --amber: #b35c00;
+  --coral: #d70015;
+  --orchid: #a855f7; /* a skill in use (shared/skill-light.ts) */
+
+  /* Glass: neutral, frosted, with a thin bright rim */
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(250, 250, 252, 0.7) 100%);
+  --glass-fill-quiet: rgba(255, 255, 255, 0.5);
+  --glass-edge: rgba(255, 255, 255, 0.55);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
+  --glass-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.22), 0 4px 14px -4px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --glass-blur: blur(40px) saturate(180%);
+  --field-fill: rgba(255, 255, 255, 0.6);
+  --track: rgba(0, 0, 0, 0.06);
+  --field-edge: rgba(0, 0, 0, 0.1);
+
+  /* Controls: flat. The names are kept so every surface follows. */
+  --gloss: none;
+  --gel-aqua: #0071e3;
+  --gel-glass: rgba(255, 255, 255, 0.72);
+
+  /* Shape */
+  --r-s: 10px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* Space: a 4px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  /* Type: SF throughout; her words in Display, a touch larger and tighter */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-round: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --t-xs: 11px;
+  --t-s: 12px;
+  --t-m: 13px;
+  --t-l: 15px;
+  --t-xl: 22px;
+  --t-xxl: 30px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
+  --fast: 180ms;
+  --base: 380ms;
+  --slow: 700ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky-0: #1c1c1e;
+    --sky-1: #161618;
+    --sky-2: #2c2c2e;
+    --sky-3: #3a3a3c;
+    --ink: #f5f5f7;
+    --ink-2: rgba(245, 245, 247, 0.68);
+    --ink-3: rgba(245, 245, 247, 0.52);
+    --hairline: rgba(255, 255, 255, 0.1);
+    --aqua: #2997ff;
+    --aqua-deep: #6cb8ff;
+    --aqua-soft: rgba(41, 151, 255, 0.16);
+    --leaf: #30d158;
+    --amber: #ffb340;
+    --coral: #ff6961;
+    --glass-fill: linear-gradient(180deg, rgba(52, 52, 56, 0.78) 0%, rgba(36, 36, 40, 0.72) 100%);
+    --glass-fill-quiet: rgba(44, 44, 48, 0.5);
+    --glass-edge: rgba(255, 255, 255, 0.12);
+    --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --glass-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.6), 0 4px 14px -4px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+    --field-fill: rgba(255, 255, 255, 0.06);
+    --field-edge: rgba(255, 255, 255, 0.12);
+    --switch-off: rgba(255, 255, 255, 0.16);
+    --track: rgba(255, 255, 255, 0.08);
+    --gel-glass: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Materials
+ * ------------------------------------------------------------------------------------------- */
+
+.glass {
+  background: var(--glass-fill);
+  border: 0.5px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Controls
+ * ------------------------------------------------------------------------------------------- */
+
+.btn {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 14px;
+  border: 0.5px solid var(--field-edge);
+  border-radius: var(--r-pill);
+  font: 500 var(--t-m) / 1 var(--font);
+  color: var(--ink);
+  background: var(--gel-glass);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  cursor: default;
+  white-space: nowrap;
+  transition: filter var(--fast) var(--ease), transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
+}
+.btn:hover {
+  filter: brightness(1.04) saturate(1.1);
+}
+.btn:active {
+  transform: translateY(0.5px);
+  filter: brightness(0.96);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.45;
+  filter: none;
+}
+.btn.primary {
+  color: #fff;
+  border-color: transparent;
+  background: var(--gel-aqua);
+  box-shadow: 0 1px 2px rgba(0, 60, 140, 0.2);
+}
+.btn.quiet {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--aqua-deep);
+  padding: 0 8px;
+}
+.btn.quiet:hover {
+  background: var(--aqua-soft);
+  filter: none;
+}
+.btn.danger {
+  color: var(--coral);
+}
+.btn.danger[data-armed='true'] {
+  color: #fff;
+  border-color: transparent;
+  background: #d70015; /* white on it reads in both themes; --coral is lighter in dark */
+}
+.btn.small {
+  min-height: 22px;
+  padding: 0 10px;
+  font-size: var(--t-s);
+}
+
+.field-input,
+input[type='text'],
+input[type='password'],
+input[type='number'],
+input[type='time'],
+textarea,
+select {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0.5px solid var(--field-edge);
+  border-radius: var(--r-s);
+  padding: 7px 11px;
+  font: var(--t-m) / 1.4 var(--font);
+  color: var(--ink);
+  background: var(--field-fill);
+  -webkit-user-select: text;
+  user-select: text;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+input:focus,
+textarea:focus,
+select:focus {
+  outline: 0;
+  border-color: var(--aqua);
+  box-shadow: 0 0 0 3px var(--aqua-soft);
+}
+input:disabled,
+textarea:disabled {
+  opacity: 0.55;
+}
+textarea {
+  resize: vertical;
+  min-height: 64px;
+  line-height: 1.5;
+}
+::placeholder {
+  color: var(--ink-3);
+}
+
+/* A switch, for every on/off setting. A plain checkbox underneath, so forms and tests still see one. */
+input[type='checkbox'].switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: var(--r-pill);
+  border: 0;
+  background: var(--switch-off, rgba(0, 0, 0, 0.1));
+  transition: background var(--fast) var(--ease);
+}
+input[type='checkbox'].switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transition: transform var(--fast) var(--ease);
+}
+input[type='checkbox'].switch:checked {
+  background: var(--leaf);
+}
+input[type='checkbox'].switch:checked::after {
+  transform: translateX(16px);
+}
+input[type='checkbox'].switch:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 2px;
+}
+
+/* A segmented control: one gel capsule sliding between choices. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.segmented button {
+  -webkit-app-region: no-drag;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 5px 14px;
+  white-space: nowrap;
+  font: 500 var(--t-m) / 1.2 var(--font);
+  color: var(--ink-2);
+  background: transparent;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.segmented button:hover {
+  color: var(--ink);
+}
+.segmented button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--sky-0);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  .segmented button[aria-pressed='true'] {
+    background: rgba(255, 255, 255, 0.18);
+  }
+}
+
+/* A status light: what a thing is doing, never decoration. */
+.light {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.light.good,
+.light.granted {
+  background: var(--leaf);
+  box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.15);
+}
+.light.warn,
+.light.unknown {
+  background: var(--amber);
+}
+.light.bad,
+.light.denied {
+  background: var(--coral);
+}
+
+code {
+  font: 11.5px/1.4 var(--mono);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--track);
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Her motion: how words arrive and how they leave, the same on every surface she speaks on.
+ * `condense` is a letter of hers arriving out of her light; `smoke` is any word going up and
+ * thinning into nothing (set --dx, --dy and --rot per letter).
+ * ------------------------------------------------------------------------------------------- */
+
+@keyframes condense {
+  0% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(0.18em) scale(0.92);
+    text-shadow: 0 0 10px rgba(124, 200, 255, 0.95);
+  }
+  45% {
+    opacity: 0.85;
+    filter: blur(0.6px);
+    text-shadow: 0 0 8px rgba(124, 200, 255, 0.55);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+    transform: none;
+    text-shadow: 0 0 0 rgba(124, 200, 255, 0);
+  }
+}
+
+@keyframes smoke {
+  0% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate(0, 0) scale(1);
+  }
+  30% {
+    opacity: 0.7;
+    filter: blur(1px);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(var(--dx), var(--dy)) scale(1.12) rotate(var(--rot));
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

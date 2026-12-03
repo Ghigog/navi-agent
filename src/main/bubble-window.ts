@@ -30,8 +30,8 @@ import { REMARK_ANSWER_MS } from '../shared/interruption.js';
 declare const __dirname: string;
 const here = __dirname;
 
-/** Wide enough for a line and up to three buttons, short enough to read as a bubble, not a card. */
-export const BUBBLE_SIZE: Size = { width: 320, height: 116 };
+/** Wide enough for a line and up to three buttons, with room around them for the haze to feather. */
+export const BUBBLE_SIZE: Size = { width: 340, height: 140 };
 
 /**
  * Visible in full until acted on or this long, whichever comes first. The same constant core's

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   memoryReset: () => ipcRenderer.invoke('memory:reset'),
   /** Notes and reminders (NAV-100), shown in the same viewer and deleted one at a time. */
   notes: () => ipcRenderer.invoke('notes:get'),
+  /** The chat log: kept conversations, whole, newest first. Forgotten through `memoryForget`. */
+  sessions: () => ipcRenderer.invoke('sessions:get'),
   noteDelete: (id: string) => ipcRenderer.invoke('notes:delete', id),
   /** The safety gate (NAV-91). The log is read-only from here; nothing may edit the record. */
   /** MCP servers and their status, from core. */
@@ -63,4 +65,25 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
   openOnboarding: () => ipcRenderer.send('onboarding:open'),
   close: () => ipcRenderer.send('settings:close'),
+  /** In a triforce panel: the page's height, so the panel fits it. */
+  panelSize: (height: number) => ipcRenderer.send('panel:size', height),
+  /** The panel grows out of (and folds back into) the triforce piece at this point. */
+  onPanelMotion: (fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void) => {
+    ipcRenderer.on('panel:emerge', (_e, from: { x: number; y: number } | null) => fn('emerge', from));
+    ipcRenderer.on('panel:recede', (_e, from: { x: number; y: number } | null) => fn('recede', from));
+  },
+  /** Asks macOS for the microphone or screen recording, as voice or "See the screen" turns on. */
+  request: (kind: 'screen' | 'microphone') => ipcRenderer.invoke('settings:request', kind),
+  /** Her mind on this computer: what is missing, and fetching it on the person's yes. */
+  mindStatus: () => ipcRenderer.invoke('mind:status'),
+  mindSetup: (scope: 'mind' | 'voice') => ipcRenderer.invoke('mind:setup', scope),
+  onMindProgress: (cb: (p: unknown) => void) => {
+    ipcRenderer.on('mind:progress', (_e, p: unknown) => cb(p));
+  },
+  /** The main process opening a particular page: the summon key before her mind is connected. */
+  onPage: (cb: (page: string) => void) => {
+    ipcRenderer.on('settings:page', (_e, page: unknown) => {
+      if (typeof page === 'string') cb(page);
+    });
+  },
 });

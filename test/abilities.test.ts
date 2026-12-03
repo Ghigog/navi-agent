@@ -77,7 +77,7 @@ describe('the prompt section', () => {
   it('lists only what she cannot do, under its title', () => {
     const text = system(abilities(all({ connectors: [] })));
     expect(text).toContain(`## ${ABILITIES_TITLE}`);
-    expect(text).toContain('email, calendar: not set up yet, in Settings');
+    expect(text).toContain('email, calendar: not set up yet, in Settings (show_settings shows them where)');
     expect(text).not.toContain('seeing the screen');
   });
 

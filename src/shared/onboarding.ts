@@ -264,3 +264,50 @@ export function ollamaModelSuggestion(stored: string, providers: readonly Provid
   if (next === '' || model === next || !PREVIOUS_OLLAMA_DEFAULTS.includes(model)) return null;
   return `Suggested: ${next}, which can see and use tools (ollama pull ${next}).`;
 }
+
+/**
+ * An Electron accelerator as macOS writes it in menus: "Shift+Command+N" is "⇧⌘N". First run
+ * names the real key rather than "your summon key", because a new user does not know theirs.
+ */
+export function keyLabel(accelerator: string): string {
+  const symbols: Record<string, string> = {
+    command: '⌘', cmd: '⌘', commandorcontrol: '⌘', cmdorctrl: '⌘', super: '⌘', meta: '⌘',
+    shift: '⇧', alt: '⌥', option: '⌥', altgr: '⌥', control: '⌃', ctrl: '⌃',
+    space: 'Space', return: '↩', enter: '↩', tab: '⇥', escape: '⎋', esc: '⎋',
+  };
+  return accelerator
+    .split('+')
+    .map((part) => symbols[part.trim().toLowerCase()] ?? part.trim().toUpperCase())
+    .join('')
+    .replace(/(.)Space$/, '$1 Space');
+}
+
+/**
+ * Whether a model of this name is among those Ollama has. `gemma4:e2b` and `gemma4:e2b` match, and
+ * so do `llama3` and `llama3:latest`, which is how Ollama lists an untagged pull.
+ */
+export function hasOllamaModel(models: readonly string[], want: string): boolean {
+  const norm = (m: string): string => m.trim().toLowerCase().replace(/:latest$/, '');
+  const w = norm(want);
+  return w !== '' && models.some((m) => norm(m) === w);
+}
+
+export interface MindFacts {
+  /** Where her brain lives: somewhere else is connected the moment it answers, and is not ours to judge. */
+  home: 'here' | 'elsewhere';
+  provider: ProviderReadiness;
+  ollamaModels: readonly string[];
+  /** The model she is set to think with locally. */
+  ollamaModel: string;
+}
+
+/**
+ * Whether her mind is connected: she can answer if spoken to. Until it is, the summon key opens
+ * Settings at her brain instead of a chat she could not reply in (the letter's "connect her mind").
+ */
+export function mindReady(f: MindFacts): boolean {
+  if (f.home === 'elsewhere') return true;
+  const entry = providerById(f.provider.provider);
+  if (entry?.kind === 'cloud') return f.provider.hasKey;
+  return f.provider.ollamaReachable && hasOllamaModel(f.ollamaModels, f.ollamaModel);
+}

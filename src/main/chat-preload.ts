@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('naviChat', {
   confirm: (id: number, said: boolean) => ipcRenderer.send('chat:confirm', { id, said }),
   hide: () => ipcRenderer.send('chat:hide'),
   openSettings: () => ipcRenderer.send('settings:open'),
+  /** A triforce piece: that page's settings, in a panel beside the pill (toggles). */
+  openPanel: (page: string, pill: unknown, side: unknown, from: unknown) => ipcRenderer.send('panel:open', { page, pill, side, from }),
+  /** Which triforce pieces' pages need something. */
+  onNeeds: (fn: (needs: unknown) => void) => ipcRenderer.on('chat:needs', (_e, needs: unknown) => fn(needs)),
+  /** The panel open beside the pill, or null when it closes. */
+  onPanel: (fn: (page: unknown) => void) => ipcRenderer.on('chat:panel', (_e, page: unknown) => fn(page)),
   /** The header's Quit button. She can be relaunched, so there is no confirmation. */
   quit: () => ipcRenderer.send('app:quit'),
   onEvent: (fn: (event: unknown) => void) =>
@@ -27,6 +33,18 @@ contextBridge.exposeInMainWorld('naviChat', {
   onCoreStatus: (fn: (status: { state: 'remote' | 'local' | 'reconnecting' }) => void) =>
     ipcRenderer.on('core:status', (_e, status: { state: 'remote' | 'local' | 'reconnecting' }) => fn(status)),
   onFocus: (fn: () => void) => ipcRenderer.on('chat:focus', () => fn()),
+  /** The summon key, pressed while the window is already up. */
+  onSummon: (fn: () => void) => ipcRenderer.on('chat:summon', () => fn()),
+  /** Which side of her the window sits on, so the bubble's tail points at her. */
+  onPlacement: (fn: (p: { side: 'above' | 'below'; tailX: number }) => void) =>
+    ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; tailX: number }) => fn(p)),
+  /** The pointer is over the glass (true) or the empty air around it (false). */
+  setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
+  /** True where the system draws real glass under her bubble (macOS): the page draws no haze then. */
+  nativeGlass: process.platform === 'darwin',
+  /** Her bubble's box and opacity, or null when it is gone, for the glass under it. */
+  speechGlass: (glass: { x: number; y: number; width: number; height: number; opacity: number } | null) =>
+    ipcRenderer.send('chat:speechGlass', glass),
 
   /**
    * Voice (NAV-104). The microphone lives in this window because `getUserMedia` does; the main
