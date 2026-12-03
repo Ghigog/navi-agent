@@ -163,57 +163,6 @@
     color: var(--coral);
   }
 
-  /* "That was right" / "that wasn't": tucked under the bubble, there when you look for it. */
-  .approval {
-    position: absolute;
-    z-index: 2;
-    right: 10px;
-    bottom: -12px;
-    display: flex;
-    gap: 4px;
-    opacity: 0;
-    transform: translateY(-2px);
-    transition:
-      opacity var(--fast) var(--ease),
-      transform var(--fast) var(--ease);
-  }
-  #speech:hover .approval,
-  .approval:focus-within {
-    opacity: 1;
-    transform: none;
-  }
-  .approval button {
-    width: 26px;
-    height: 26px;
-    min-height: 0;
-    padding: 0;
-    border-radius: 50%;
-    color: var(--ink-2);
-    background: var(--glass-fill);
-    box-shadow: var(--glass-shine), 0 4px 12px -2px rgba(0, 0, 0, 0.16);
-  }
-  .approval button:hover {
-    color: var(--aqua);
-  }
-  .approval svg {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .approval.used {
-    opacity: 1;
-    font: var(--t-xs) / 24px var(--font);
-    color: var(--ink-2);
-    padding: 0 10px;
-    border-radius: var(--r-pill);
-    background: var(--glass-fill);
-    box-shadow: var(--glass-shine), 0 4px 12px -2px rgba(0, 0, 0, 0.16);
-  }
-
   /* ---------------------------------------------------------------- cards: things that need you */
 
   #cards {
@@ -690,24 +639,6 @@
   }
 
   /* Approval: two faint marks under her words, no chrome. */
-  .approval {
-    bottom: -18px;
-    right: 14px;
-  }
-  .approval button {
-    width: 22px;
-    height: 22px;
-    background: transparent;
-    box-shadow: none;
-    border: 0;
-    color: var(--ink-3);
-  }
-  .approval.used {
-    background: transparent;
-    box-shadow: none;
-    padding: 0;
-    color: var(--ink-3);
-  }
 
   /* Receipts: plain small words. */
   .receipt {

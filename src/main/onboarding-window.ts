@@ -1,8 +1,9 @@
 /**
  * The first-run window (NAV-92).
  *
- * No window you can see: a clear pane over the whole desktop, so the envelope and then the letter
- * lie on the desktop itself. Clicks pass through everywhere except over them (`setSolid`, from
+ * No window you can see: a clear pane in the middle of the screen, just big enough for the letter,
+ * so the envelope and then the letter lie on the desktop itself. Kept to that size because a clear
+ * window the size of the screen costs every frame of her animation. Clicks pass through everywhere except over them (`setSolid`, from
  * the page). It is the one window that may open on its own, on first launch, because a new user
  * has no way to know it exists.
  */
@@ -24,8 +25,10 @@ export interface OnboardingWindow {
   toScreen(point: { x: number; y: number }): { x: number; y: number } | null;
 }
 
-/** `onHide`: the window went away, whether finished, closed or hidden. */
-export function createOnboardingWindow(opts: { onHide?: () => void } = {}): OnboardingWindow {
+/** The pane: the letter's width with room for its shadow, and as tall as the screen allows. */
+const PANE = { width: 620, height: 860 };
+
+export function createOnboardingWindow(): OnboardingWindow {
   let win: BrowserWindow | null = null;
   let quitting = false;
   app.on('before-quit', () => {
@@ -33,10 +36,15 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
   });
 
   const build = (): BrowserWindow => {
-    // The screen the pointer is on, below the menu bar.
+    // Centred on the screen the pointer is on, below the menu bar.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const width = Math.min(PANE.width, area.width);
+    const height = Math.min(PANE.height, area.height);
     const next = new BrowserWindow({
-      ...area,
+      x: Math.round(area.x + (area.width - width) / 2),
+      y: Math.round(area.y + (area.height - height) / 2),
+      width,
+      height,
       show: false,
       title: 'Navi',
       frame: false,
@@ -64,7 +72,6 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
       next.hide();
     });
 
-    next.on('hide', () => opts.onHide?.());
     next.setAlwaysOnTop(true, 'floating');
     next.setIgnoreMouseEvents(true, { forward: true });
 
@@ -75,10 +82,17 @@ export function createOnboardingWindow(opts: { onHide?: () => void } = {}): Onbo
   return {
     isOpen: () => win !== null && !win.isDestroyed() && win.isVisible(),
     show() {
-      if (win === null || win.isDestroyed()) win = build();
-      win.show();
-      app.focus({ steal: true });
-      win.focus();
+      const fresh = win === null || win.isDestroyed();
+      if (fresh) win = build();
+      const w = win!;
+      // Not before it has painted: a clear window shown early is a dark one for a moment.
+      const reveal = (): void => {
+        w.show();
+        app.focus({ steal: true });
+        w.focus();
+      };
+      if (fresh) w.once('ready-to-show', reveal);
+      else reveal();
     },
     hide() {
       if (win !== null && !win.isDestroyed()) win.hide();

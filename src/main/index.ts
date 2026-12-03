@@ -309,11 +309,16 @@ app.whenReady().then(() => {
       const b = win.getBounds();
       win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
     }
+    // Made hidden, so macOS may hold its first frame back until something else redraws it (a
+    // change of desktop did): put her back on every desktop, on top, and ask for a frame now.
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.showInactive();
+    win.webContents.invalidate();
     setTimeout(() => follow?.setPaused('boxed', false), 900);
   };
   if (boxed) follow?.setPaused('boxed', true);
-  onboarding = createOnboardingWindow({ onHide: () => release() });
+  onboarding = createOnboardingWindow();
   ipcMain.on('onboarding:release', (_e, at: unknown) => {
     const p = at as { x?: unknown; y?: unknown } | null;
     const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -744,6 +749,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('onboarding:finish', () => {
     save({ onboarded: true });
+    release();
     onboarding?.hide();
     if (win) chat?.show(win);
   });
@@ -751,6 +757,7 @@ app.whenReady().then(() => {
   // The letter put away. No chat opens: the letter tells them to summon her.
   ipcMain.on('onboarding:gifted', () => {
     save({ onboarded: true });
+    release();
     onboarding?.hide();
   });
 

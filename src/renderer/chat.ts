@@ -304,7 +304,6 @@ function think(): void {
     }),
   );
   speech.querySelector('.receipts')?.remove();
-  speech.querySelector('.approval')?.remove();
 }
 
 /**
@@ -445,36 +444,6 @@ function sayOnce(text: string): void {
   say('');
   say(text);
   settled = true;
-}
-
-/**
- * The approval affordance (NAV-101). One click on the reply it is about, gone once used: a second
- * press would score the same reply twice.
- */
-function attachApproval(): void {
-  speech.querySelector('.approval')?.remove();
-  const row = document.createElement('div');
-  row.className = 'approval';
-  const press = (liked: boolean) => () => {
-    window.naviChat?.approve(liked);
-    row.replaceChildren(document.createTextNode(liked ? 'she took that to heart' : 'noted'));
-    row.classList.add('used');
-  };
-  const THUMB = 'M5 7v6.5H3V7zM5 7l2.6-4.6c.9 0 1.6.8 1.4 1.7L8.6 6H12c.8 0 1.4.8 1.2 1.6l-1 4.5c-.1.8-.8 1.4-1.6 1.4H5';
-  for (const [liked, title, flip] of [
-    [true, 'That was right. It raises her courage, and she remembers how you liked it.', ''],
-    [false, 'That was not what you wanted.', ' transform="rotate(180 8 8)"'],
-  ] as const) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn';
-    button.title = title;
-    button.setAttribute('aria-label', liked ? 'That was right' : 'Not what I wanted');
-    button.innerHTML = `<svg viewBox="0 0 16 16"><path d="${THUMB}"${flip}/></svg>`;
-    button.addEventListener('click', press(liked));
-    row.append(button);
-  }
-  speech.append(row);
 }
 
 /** The small marks under her words: what her skills really did, struck through when one failed. */
@@ -765,7 +734,7 @@ function run(ops: ChatOp[]): void {
         say(op.text);
         break;
       case 'approval':
-        if (target !== '') attachApproval();
+        // No rating under her replies on the desktop: she reads how a reply landed from what you say next.
         break;
       case 'stopped':
         notice('stopped', 1800);
