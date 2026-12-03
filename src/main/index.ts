@@ -101,6 +101,8 @@ let settings: SettingsWindow | null = null;
 let panel: SettingsPanel | null = null;
 /** Triforce pieces she has pointed the person to (show_settings), until they open that page. */
 const askedPieces = new Set<Piece>();
+/** Those of them the pill has shown glowing: they go out when it closes. */
+const shownPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let cursor: CursorSource | null = null;
@@ -286,8 +288,13 @@ app.whenReady().then(() => {
       follow?.setPaused('chat', open);
       if (open) sendWake('chat');
       // Each time the pill comes up, the pieces whose pages need something glow.
-      if (open) void sendNeeds();
-      else panel?.close();
+      if (open) sendNeeds();
+      else {
+        panel?.close();
+        // Shown once: a piece she pointed to stays lit for this opening only, until she points again.
+        for (const piece of shownPieces) askedPieces.delete(piece);
+        shownPieces.clear();
+      }
     },
     // The pill stays put; she flies to it, and stays there while it is up.
     onSpot: (spot) => void follow?.flyTo(spot, { hold: 0, quiet: true }),
@@ -306,11 +313,11 @@ app.whenReady().then(() => {
       chat?.send('chat:panel', page);
       // Opening the page she pointed to is what she asked for.
       const piece = page === null ? undefined : PAGE_PIECE[page];
-      if (piece && askedPieces.delete(piece)) void sendNeeds();
+      if (piece && askedPieces.delete(piece)) sendNeeds();
       if (page === null) {
         // Back to the pill only if the click stayed in Navi; a click on the desktop keeps the desktop.
         if (chat?.isFocused() || panel?.isFocused()) chat?.refocus();
-        void sendNeeds();
+        sendNeeds();
       }
     },
   });
@@ -469,7 +476,7 @@ app.whenReady().then(() => {
       if (p.step === 'done') mindKnown = false;
       settings?.send('mind:progress', p);
       panel?.send('mind:progress', p);
-      if (p.step === 'done') void sendNeeds();
+      if (p.step === 'done') sendNeeds();
     },
   });
   ipcMain.handle('mind:status', async () => {
@@ -488,30 +495,11 @@ app.whenReady().then(() => {
       hotkey: s.hotkey,
     };
   });
-  /**
-   * Which triforce pieces glow (shared/triforce.ts): her mind or voice missing, a sense switched
-   * on that macOS has not allowed, or her actions stopped or a connection lost. Hoisted, and
-   * quiet if it runs before everything it reads exists.
-   */
-  async function sendNeeds(): Promise<void> {
-    try {
-      const s = load();
-      const p = permissions();
-      const facts = await mindSetup.facts();
-      chat?.send('chat:needs', needsFrom({
-        mindReady: await mindConnected(),
-        voiceOn: s.voiceOutput || s.voiceInput,
-        voiceMissing: facts.voiceMissing === true,
-        microphone: p.microphone,
-        seeScreen: s.seeScreen,
-        screen: p.screen,
-        halted: gate?.halted() ?? false,
-        calendarLost: calendarConnection.status().state === 'reconnect-required',
-        asked: [...askedPieces],
-      }));
-    } catch {
-      // Too early in startup: the next time the pill opens asks again.
-    }
+  /** Which triforce pieces glow (shared/triforce.ts): only those she has pointed to. Hoisted. */
+  function sendNeeds(): void {
+    // What she has pointed to glows while the pill is up; that opening is its one showing.
+    if (chat?.isOpen()) for (const piece of askedPieces) shownPieces.add(piece);
+    chat?.send('chat:needs', needsFrom([...askedPieces]));
   }
   ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
@@ -657,7 +645,7 @@ app.whenReady().then(() => {
   ipcMain.handle('policy:resume', () => {
     gate?.resume();
     save({ halted: false });
-    void sendNeeds();
+    sendNeeds();
     win?.webContents.send('acting', false);
     return false;
   });
@@ -869,7 +857,7 @@ app.whenReady().then(() => {
     sendPresenceSettings(next);
     sendModelSettings(next);
     void sendAbilityState();
-    void sendNeeds();
+    sendNeeds();
     // Vision adds or withholds her screen tools; core is told at once, not next connect.
     link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
@@ -1099,7 +1087,7 @@ app.whenReady().then(() => {
   const settingsHint = createSettingsHintTool({
     show: (page) => {
       askedPieces.add(PAGE_PIECE[page]!);
-      void sendNeeds();
+      sendNeeds();
     },
   });
   const toolHost = createToolHost({

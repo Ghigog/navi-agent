@@ -3,8 +3,10 @@
  *
  * When she asks the person to do something in Settings (add a connection, switch voice on,
  * connect her mind), she calls this with the page, and that page's triforce piece on the chat
- * pill glows until they open it: power (red) for Actions, wisdom (blue) for Interact, courage
- * (green) for Navi. It opens nothing itself; the person does that by pressing the piece.
+ * pill glows: power (red) for Actions, wisdom (blue) for Interact, courage (green) for Navi. It is
+ * the only thing that lights a piece, and it lights it for one showing of the pill (the one up
+ * now, or the next), until they open the page or the pill closes. It opens nothing itself; the
+ * person does that by pressing the piece.
  *
  * Runs on the desktop (ADR 0002 § 5): core offers the schema, `main/tool-host.ts` runs it.
  */
@@ -22,7 +24,7 @@ const PIECE: Record<SettingsPage, string> = {
 };
 
 export interface SettingsHintDeps {
-  /** Lights that page's piece until they open it. */
+  /** Lights that page's piece for one showing of the pill. */
   show(page: SettingsPage): void;
 }
 
@@ -32,7 +34,7 @@ export function createSettingsHintTool(deps: SettingsHintDeps): Tool {
       name: 'show_settings',
       description:
         'When you ask them to set something up, light the place to do it on their chat bar. ' +
-        'actions: connections (calendar, email, apps, tools). interact: voice, keys, seeing the screen. ' +
+        'actions: connections (calendar, email, apps, tools). interact: voice, keys, vision (seeing the screen). ' +
         'navi: your model and mind.',
       parameters: {
         type: 'object',
