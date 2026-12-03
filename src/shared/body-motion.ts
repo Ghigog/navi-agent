@@ -79,6 +79,18 @@ export function stepBody(from: BodyParams, to: BodyParams, dtMs: number, state: 
   };
 }
 
+/** The speed, in screen px/s, at which her wings reach about two thirds of their fastest. */
+export const FLUTTER_SPEED = 500;
+
+/**
+ * How hard her wings work for how fast she is moving: 0 hovering in place, approaching 1 as she
+ * flies faster. It saturates, so a dash across the screen is a blur rather than a runaway rate.
+ */
+export function flutterFor(pxPerSec: number): number {
+  if (!(pxPerSec > 0)) return 0;
+  return 1 - Math.exp(-pxPerSec / FLUTTER_SPEED);
+}
+
 /**
  * The daze wobble at `age` ms since it began, as a sideways offset in design units and a tilt in
  * radians. Zero at both ends, so she steps into and out of it without a jump.

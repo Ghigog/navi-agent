@@ -26,6 +26,7 @@ declare global {
       onGlow?(fn: (reaction: 'kind' | 'mean') => void): void;
       onBody(fn: (event: WireEvent) => void): void;
       onLook(fn: (relative: { x: number; y: number } | null) => void): void;
+      onSpeed?(fn: (pxPerSec: number) => void): void;
       requestWake(): void;
       requestChat(): void;
       requestMenu(): void;
@@ -113,6 +114,12 @@ window.navi?.onBody((event) => {
 window.navi?.onLook((relative) => {
   fairy.setLook(relative);
   loop.markActive();
+});
+
+// Her wings beat with how fast she is flying, so a flight is worth the active frame rate.
+window.navi?.onSpeed?.((pxPerSec) => {
+  fairy.setSpeed(pxPerSec);
+  if (pxPerSec > 0) loop.markActive();
 });
 
 // A cursor arriving over the fairy is motion worth spending frames on.

@@ -81,6 +81,11 @@ export interface FollowOptions {
    * when there is nothing to turn towards (NAV-158).
    */
   onLook?: (direction: Point | null) => void;
+  /**
+   * How fast her window is moving, in px/s: on every tick that moves her, and once with 0 when
+   * she stops. Her wings beat with it.
+   */
+  onSpeed?: (pxPerSec: number) => void;
   /** Where she looks when the cursor is unknown. Defaults to her own position, which is no turn. */
   screenCentre?: () => Point;
 }
@@ -132,6 +137,12 @@ export function createFollow(opts: FollowOptions): Follow {
   // What we last asked the window for, so a tick that changes nothing costs no window call.
   let applied: Point | null = null;
   let last: number | null = null;
+  let moving = false;
+  const still = (): void => {
+    if (!moving) return;
+    moving = false;
+    opts.onSpeed?.(0);
+  };
 
   const land = (): void => {
     const done = flight;
@@ -167,11 +178,18 @@ export function createFollow(opts: FollowOptions): Follow {
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
     const target = flight !== null ? flight.target : paused.size === 0 ? followTarget(cursorPoint, offset) : null;
-    if (target === null) return;
+    if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
     const next = stuck ? target : ease(pos, target, dt, speed);
+    const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
     pos = settled(next, target) ? { ...target } : next;
+    if (moved > 0 && !stuck) {
+      moving = true;
+      opts.onSpeed?.((moved * 1000) / dt);
+    } else {
+      still();
+    }
 
     const x = Math.round(pos.x);
     const y = Math.round(pos.y);

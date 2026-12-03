@@ -323,3 +323,27 @@ describe('the pointing arrow (NAV-103)', () => {
     expect(looks.length).toBe(n);
   });
 });
+
+describe('her speed, for her wings', () => {
+  it('reports faster for a far cursor than a near one, slowing as she arrives, then 0 once', () => {
+    const cursor = fakeCursor({ x: 0, y: 0 });
+    const w = fakeWindow({ x: 0, y: 0 });
+    const speeds: number[] = [];
+    createFollow({ window: w.win, cursor: cursor.source, onSpeed: (v) => speeds.push(v) });
+    cursor.tick(1);
+    cursor.tick(600);
+    speeds.length = 0;
+
+    cursor.moveTo({ x: 1200, y: 0 });
+    cursor.tick(2);
+    const far = speeds[speeds.length - 1]!;
+    cursor.tick(40);
+    const near = speeds[speeds.length - 1]!;
+    expect(far).toBeGreaterThan(near);
+    expect(near).toBeGreaterThan(0);
+
+    cursor.tick(600);
+    expect(speeds.filter((v) => v === 0)).toHaveLength(1);
+    expect(speeds[speeds.length - 1]).toBe(0);
+  });
+});

@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('navi', {
   /** Which way to turn while a look tool runs, relative to her centre; null when it ends. */
   onLook: (fn: (relative: { x: number; y: number } | null) => void) =>
     ipcRenderer.on('look', (_e, relative) => fn(relative)),
+  /** How fast her window is moving, in px/s; 0 once she stops. Her wings beat with it. */
+  onSpeed: (fn: (pxPerSec: number) => void) => ipcRenderer.on('speed', (_e, v: number) => fn(v)),
   /** A click on her while she is asleep: a poke. */
   requestWake: () => ipcRenderer.send('fairy:wake'),
   /** Clicking her opens the chat window. The hotkey should not be the only way in. */

@@ -70,3 +70,14 @@ describe('settled', () => {
     expect(settled({ x: 10.6, y: 10 }, { x: 10, y: 10 })).toBe(false);
   });
 });
+
+describe('flutterFor', () => {
+  it('is still at rest and beats harder the faster she flies, never past 1', async () => {
+    const { flutterFor } = await import('../src/shared/body-motion.js');
+    expect(flutterFor(0)).toBe(0);
+    expect(flutterFor(Number.NaN)).toBe(0);
+    expect(flutterFor(100)).toBeLessThan(flutterFor(500));
+    expect(flutterFor(500)).toBeLessThan(flutterFor(3000));
+    expect(flutterFor(1e6)).toBeLessThanOrEqual(1);
+  });
+});

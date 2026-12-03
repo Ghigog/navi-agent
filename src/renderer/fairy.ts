@@ -12,7 +12,7 @@
 
 import { type Rgb } from '../shared/emotion.js';
 import { bodyState, INITIAL_BODY, reduceBody, type BodyModel, type BodyState } from '../shared/body.js';
-import { IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
+import { flutterFor, IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
 import type { WireEvent } from '../shared/protocol.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS, glowAt, GLOW_TOTAL_MS, type Reaction } from '../shared/emoji.js';
 
@@ -70,6 +70,8 @@ export interface Fairy {
   bodyEvent(event: WireEvent): void;
   /** Which way she is looking, as a vector from her centre, while a look tool runs; null for none. */
   setLook(relative: { x: number; y: number } | null): void;
+  /** How fast her window is moving across the screen, in px/s: her wings beat with it. */
+  setSpeed(pxPerSec: number): void;
   /** Her body state on the last frame drawn. */
   body(): BodyState;
 }
@@ -171,6 +173,9 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   let lastT = 0;
   const reduced = opts.reducedMotion ?? ((): boolean => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   let breathPhase = 0;
+  /** The speed main last reported, and the flutter drawn, which chases it so a beat never jumps. */
+  let speed = 0;
+  let flutter = 0;
 
   const rgba = (c: Rgb, a: number): string => `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
 
@@ -204,12 +209,13 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     const ease = Math.min(1, dt / (target > awake ? 250 : 3000));
     awake += (target - awake) * ease;
 
-    // Flutter comes in bursts: a flurry of quick beats, then a slower glide with the wings held
-    // wider. Two slow waves multiplied make the bursts irregular without any randomness.
-    const wave = Math.sin(t * 0.0013) * Math.sin(t * 0.00071 + 1);
-    const flurry = awake * Math.max(0, Math.min(1, wave * 1.6 + 0.35));
+    // Her wings beat with her speed: a slow, wide hover in place, quickening as she flies faster.
+    // Speeding up is quick and easing off slower, so she keeps beating a moment after she stops.
+    const want = reducedMotion ? 0 : flutterFor(speed);
+    flutter += (want - flutter) * Math.min(1, dt / (want > flutter ? 120 : 400));
+    const flurry = awake * flutter;
     // The rate scales the whole beat, capped so a quick beat is still a beat at the active rate.
-    const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 5) * params.wingRate);
+    const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 7) * params.wingRate);
     beatPhase += (dt / 1000) * beatHz * Math.PI * 2;
     const amp = (0.35 + awake * 0.2 + flurry * 0.45) * (0.25 + 0.75 * params.wingOpen);
 
@@ -439,6 +445,10 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     },
     setLook: (relative) => {
       look = relative;
+    },
+    setSpeed: (pxPerSec) => {
+      speed = Number.isFinite(pxPerSec) && pxPerSec > 0 ? pxPerSec : 0;
+      if (speed > 0) stirred = true;
     },
     body: () => bodyState(body, lastT),
   };

@@ -271,6 +271,8 @@ app.whenReady().then(() => {
     onFlight: (relative) => win?.webContents.send('point', relative),
     // While she looks at the screen she turns towards the cursor, or the middle of the screen (NAV-158).
     onLook: (direction) => win?.webContents.send('look', direction),
+    // Her wings beat with how fast she is flying.
+    onSpeed: (pxPerSec) => win?.webContents.send('speed', pxPerSec),
     screenCentre: () => {
       const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
       return { x: x + width / 2, y: y + height / 2 };
