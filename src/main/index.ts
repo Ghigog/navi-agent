@@ -232,6 +232,18 @@ let surfaceEvents: SurfaceEvents | null = null;
 let lastTurn: number | null = null;
 let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
+/**
+ * One Navi at a time. A second copy (opened from Finder while one is already running, or from a
+ * terminal) would lose the summon key to the first and run a second core, so she would answer to
+ * nothing. It hands over to the one already running instead, which shows her and opens the chat.
+ */
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  win.showInactive();
+  chat?.summon(win);
+});
+
 app.whenReady().then(() => {
   const current = load();
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
