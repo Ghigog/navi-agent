@@ -41,7 +41,6 @@ export function openGift(opts: GiftOptions): Promise<void> {
   const envelope = $('envelope');
   const light = $('light');
   const folded = $('folded');
-  const hint = $('hint');
   const paper = $('paper');
   const note = $('note');
   const body = $('note-body');
@@ -55,7 +54,6 @@ export function openGift(opts: GiftOptions): Promise<void> {
   envelope.addEventListener('pointerenter', () => her.fairy.stir());
   const sound = createRustle();
   const stopFlutter = flutter(envelope, light, opts.reduceMotion, sound);
-  const hintTimer = setTimeout(() => hint.classList.add('on'), opts.reduceMotion ? 0 : 3200);
 
   // Clicks land on the page only over the envelope or the letter.
   let solid = false;
@@ -91,8 +89,6 @@ export function openGift(opts: GiftOptions): Promise<void> {
     const open = async (): Promise<void> => {
       if (opened) return;
       opened = true;
-      clearTimeout(hintTimer);
-      hint.classList.add('off');
       const from = stopFlutter();
 
       if (opts.reduceMotion) {
@@ -404,11 +400,17 @@ async function unfold(paper: HTMLElement, note: HTMLElement, body: HTMLElement, 
         transform: `translate(${target.left - from.left}px, ${target.top - from.top - from.height * 0.46}px) scale(${target.width / from.width}, ${target.height / from.height})`,
       },
     ],
-    { duration: 900, easing: ease, fill: 'forwards' },
+    // Slow all the way in, so it settles rather than lands.
+    { duration: 1200, easing: 'cubic-bezier(0.25, 0.1, 0.15, 1)', fill: 'forwards' },
   ).finished;
+  // The sheet hands over to the letter by fading through it, not by swapping in one frame.
   paper.classList.add('shown');
+  await Promise.all([
+    paper.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }).finished,
+    folded.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' }).finished,
+  ]);
   folded.style.visibility = 'hidden';
-  await wait(260);
+  await wait(200);
 
   const open = async (f: { el: HTMLElement; shade: HTMLElement }, start: string): Promise<void> => {
     sound.unfold();

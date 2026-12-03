@@ -554,7 +554,10 @@ void renderBrain();
  */
 void (async () => {
   const done = await window.naviOnboarding?.onboarded().catch(() => false);
-  if (done) return void show('brain');
+  if (done) {
+    document.body.classList.add('guide');
+    return void show('brain');
+  }
   await openGift({
     release: (at) => window.naviOnboarding?.release(at),
     solid: (on) => window.naviOnboarding?.solid(on),

@@ -26,11 +26,21 @@
   body {
     display: flex;
     flex-direction: column;
-    background: rgba(246, 246, 249, 0.62);
+    background: transparent;
     overflow: hidden;
   }
+  /* Nothing of the guide shows, not even for a frame, unless the page is the guide (onboarding.ts).
+     First run is only the gift, on a clear window. */
+  body:not(.guide) main,
+  body:not(.guide) footer,
+  body:not(.guide) .titlebar {
+    display: none;
+  }
+  body.guide {
+    background: rgba(246, 246, 249, 0.62);
+  }
   @media (prefers-color-scheme: dark) {
-    body {
+    body.guide {
       background: rgba(28, 28, 30, 0.6);
     }
   }
@@ -500,8 +510,6 @@
     border-radius: 16px;
     background: var(--env-back);
     box-shadow: var(--env-rim), var(--env-shadow);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
   }
   /* The pocket: frosted, so her light inside is only a glow until she gets out. */
   .env-front {
@@ -631,26 +639,6 @@
     z-index: 7;
   }
 
-  .hint {
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: calc(50% + 140px);
-    margin: 0;
-    text-align: center;
-    font-size: var(--t-m);
-    color: var(--ink-2);
-    opacity: 0;
-    transition: opacity 1200ms var(--ease);
-    pointer-events: none;
-  }
-  .hint.on {
-    opacity: 1;
-  }
-  .hint.off {
-    opacity: 0;
-    transition-duration: 300ms;
-  }
 
   /* The letter. Paper, not glass: it is the one thing in her world someone wrote by hand. */
   .letter-wrap {
@@ -780,7 +768,6 @@
     <div class="press" id="press"></div>
     <div class="seal" aria-hidden="true">✦</div>
   </div>
-  <p class="hint" id="hint">Open it</p>
 
   <div class="letter-wrap">
     <div class="paper" id="paper">

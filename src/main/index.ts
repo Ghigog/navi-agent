@@ -13,7 +13,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
-import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, systemPreferences, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -232,6 +232,18 @@ let surfaceEvents: SurfaceEvents | null = null;
 let lastTurn: number | null = null;
 let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
+/**
+ * One Navi at a time. A second copy (opened from Finder while one is already running, or from a
+ * terminal) would lose the summon key to the first and run a second core, so she would answer to
+ * nothing. It hands over to the one already running instead, which shows her and opens the chat.
+ */
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  win.showInactive();
+  chat?.summon(win);
+});
+
 app.whenReady().then(() => {
   const current = load();
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
@@ -297,11 +309,24 @@ app.whenReady().then(() => {
       const b = win.getBounds();
       win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
     }
+    // Made hidden, so macOS may hold its first frame back until something else redraws it (a
+    // change of desktop did): put her back on every desktop, on top, and ask for a frame now.
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.showInactive();
+    win.webContents.invalidate();
     setTimeout(() => follow?.setPaused('boxed', false), 900);
   };
   if (boxed) follow?.setPaused('boxed', true);
-  onboarding = createOnboardingWindow({ onHide: () => release() });
+  onboarding = createOnboardingWindow();
+  // A change of desktop can leave her, or the glass under her words, undrawn until something
+  // else redraws them. Both are on every desktop, so they are simply drawn again.
+  if (process.platform === 'darwin') {
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', () => {
+      if (win && !win.isDestroyed() && win.isVisible()) win.webContents.invalidate();
+      chat?.restoreGlass();
+    });
+  }
   ipcMain.on('onboarding:release', (_e, at: unknown) => {
     const p = at as { x?: unknown; y?: unknown } | null;
     const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -732,6 +757,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('onboarding:finish', () => {
     save({ onboarded: true });
+    release();
     onboarding?.hide();
     if (win) chat?.show(win);
   });
@@ -739,10 +765,15 @@ app.whenReady().then(() => {
   // The letter put away. No chat opens: the letter tells them to summon her.
   ipcMain.on('onboarding:gifted', () => {
     save({ onboarded: true });
+    release();
     onboarding?.hide();
   });
 
   // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
+  ipcMain.handle('settings:access', () => {
+    const p = permissions();
+    return { screen: p.screen, microphone: p.microphone };
+  });
   ipcMain.handle('settings:request', (_e, kind: unknown) => {
     if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
     return request(kind, helper?.requestTrust);
@@ -754,7 +785,7 @@ app.whenReady().then(() => {
   // coordinates and is placed on screen here.
   ipcMain.on('panel:open', (_e, msg: unknown) => {
     const m = msg as { page?: unknown; pill?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }; side?: unknown; from?: { x?: unknown; y?: unknown } };
-    const pages = ['navi', 'interact', 'actions'];
+    const pages = ['navi', 'interact', 'actions', 'diagnostics'];
     const at = chat?.bounds();
     const p = m?.pill;
     if (!at || typeof m?.page !== 'string' || !pages.includes(m.page) || !p) return;

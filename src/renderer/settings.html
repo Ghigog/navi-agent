@@ -150,6 +150,19 @@
   body.panel main::-webkit-scrollbar {
     display: none;
   }
+  /* No scrollbar anywhere in a panel, not even for the frame it folds away in. */
+  html:has(body.panel),
+  body.panel {
+    overflow: hidden;
+  }
+  body.panel *,
+  html:has(body.panel) {
+    scrollbar-width: none;
+  }
+  body.panel *::-webkit-scrollbar,
+  html:has(body.panel)::-webkit-scrollbar {
+    display: none;
+  }
   body.panel .group.glass {
     background: rgba(255, 255, 255, 0.5);
     border: 0;
@@ -370,11 +383,11 @@
     position: relative;
     padding: 4px 0 6px;
   }
+  /* Opens in place, pushing what is under it down, so nothing (a panel's edge least of all) can
+     cut it off; the panel grows to fit it. */
   .add-menu {
-    position: absolute;
-    z-index: 2;
-    top: calc(100% - 2px);
-    left: 0;
+    margin-top: 6px;
+    width: fit-content;
     min-width: 200px;
     display: flex;
     flex-direction: column;
@@ -778,10 +791,12 @@
         <label for="voice-on">Voice</label>
         <div><input type="checkbox" class="switch" id="voice-on" /></div>
         <p class="note" id="voice-note"></p>
+        <p class="note" id="mic-note" hidden></p>
       </div>
       <div class="field">
         <label for="seeScreen">See the screen</label>
         <div><input type="checkbox" class="switch" id="seeScreen" /></div>
+        <p class="note" id="screen-note" hidden></p>
       </div>
     </div>
   </div>

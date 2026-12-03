@@ -79,7 +79,7 @@ work (`src/shared/letter.ts`, the owner's own words). The envelope rustles; the 
 live from filtered noise (`src/renderer/rustle.ts`), so there are no audio files. Clicking away from the letter, or pressing the summon key once she is out, puts it away.
 
 The summon key opens the chat pill, which wears a small triforce (`src/shared/triforce.ts`):
-power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, each
+power (red, top) opens Actions, wisdom (blue, left) Interact, courage (green, right) Navi, and the empty triangle between them Diagnostics, each
 as a panel of the pill's own glass beside it (`src/main/settings-panel.ts`, the Settings page
 loaded with `?panel=1`). Each piece, a flat triangular chip at the left of the pill, is as bright as that feeling is
 high, its panel is tinted in its colour and grows out of it, and a piece glows when its page needs something: courage until
@@ -135,7 +135,9 @@ CI runs the four commands above on every push and pull request
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), NAV-82). It skips the Electron binary
 download, because nothing but `npm start` needs it — keep it that way: a suite that needs a
 display, a network or a running Ollama is a suite that goes red for reasons that are not about
-the code.
+the code. The Android app's tests and debug APK are their own workflow
+([`.github/workflows/android.yml`](.github/workflows/android.yml)), run only when the phone app or
+the renderer and shared code it bundles change.
 
 ## Running her on Android
 

@@ -45,6 +45,8 @@ export function createOverlay(opts: { boxed?: boolean } = {}): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // She is drawn and ready while still in the envelope, so she appears the moment she is let out.
+      backgroundThrottling: false,
     },
   });
 

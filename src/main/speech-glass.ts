@@ -18,6 +18,8 @@ export interface SpeechPane {
   /** Follow the bubble. Null, or an invisible bubble, hides the pane. */
   update(chat: BrowserWindow, glass: SpeechGlass | null): void;
   hide(): void;
+  /** After a change of desktop: macOS can drop the frost from a pane it carried across. */
+  restore(chat: BrowserWindow): void;
 }
 
 export function createSpeechPane(): SpeechPane {
@@ -53,6 +55,13 @@ export function createSpeechPane(): SpeechPane {
 
   return {
     hide,
+    restore(chat) {
+      if (!pane || pane.isDestroyed() || !pane.isVisible() || chat.isDestroyed()) return;
+      pane.setVibrancy('popover');
+      pane.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+      pane.showInactive();
+      chat.moveTop();
+    },
     update(chat, glass) {
       if (chat.isDestroyed() || !chat.isVisible()) return hide();
       const bounds = speechPaneBounds(chat.getBounds(), glass);

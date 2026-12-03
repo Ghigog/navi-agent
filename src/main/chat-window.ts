@@ -49,6 +49,8 @@ export interface ChatWindow {
   setSolid(solid: boolean): void;
   /** Where her bubble is and how visible, so real glass can sit under it (macOS only). */
   setSpeechGlass(glass: SpeechGlass | null): void;
+  /** The desktop changed: put the glass under her bubble back, frost and all. */
+  restoreGlass(): void;
   isOpen(): boolean;
   /** Where the window is on screen, so a panel can sit beside its pill. */
   bounds(): Electron.Rectangle | null;
@@ -144,6 +146,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       win.webContents.send('chat:summon');
     },
     setSpeechGlass: (glass) => pane?.update(win, glass),
+    restoreGlass: () => pane?.restore(win),
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
     },

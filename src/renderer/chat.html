@@ -83,7 +83,11 @@
   #speech.gone #words .g {
     animation: smoke 850ms cubic-bezier(0.3, 0, 0.6, 1) var(--d, 0ms) forwards;
   }
+  /* Her words can be selected and copied (⌘C), like any text. */
   #words {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
     position: relative;
     z-index: 1;
     max-height: 210px;
@@ -161,57 +165,6 @@
   .receipt.failed::before {
     content: '✕ ';
     color: var(--coral);
-  }
-
-  /* "That was right" / "that wasn't": tucked under the bubble, there when you look for it. */
-  .approval {
-    position: absolute;
-    z-index: 2;
-    right: 10px;
-    bottom: -12px;
-    display: flex;
-    gap: 4px;
-    opacity: 0;
-    transform: translateY(-2px);
-    transition:
-      opacity var(--fast) var(--ease),
-      transform var(--fast) var(--ease);
-  }
-  #speech:hover .approval,
-  .approval:focus-within {
-    opacity: 1;
-    transform: none;
-  }
-  .approval button {
-    width: 26px;
-    height: 26px;
-    min-height: 0;
-    padding: 0;
-    border-radius: 50%;
-    color: var(--ink-2);
-    background: var(--glass-fill);
-    box-shadow: var(--glass-shine), 0 4px 12px -2px rgba(0, 0, 0, 0.16);
-  }
-  .approval button:hover {
-    color: var(--aqua);
-  }
-  .approval svg {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .approval.used {
-    opacity: 1;
-    font: var(--t-xs) / 24px var(--font);
-    color: var(--ink-2);
-    padding: 0 10px;
-    border-radius: var(--r-pill);
-    background: var(--glass-fill);
-    box-shadow: var(--glass-shine), 0 4px 12px -2px rgba(0, 0, 0, 0.16);
   }
 
   /* ---------------------------------------------------------------- cards: things that need you */
@@ -444,6 +397,23 @@
     pointer-events: none;
     fill: url(#gem-glint);
     opacity: 0;
+  }
+  /* The empty triangle between the three: Diagnostics. Nothing but a faint cut in the glass,
+     a little clearer when you point at it. */
+  .triforce .hollow {
+    fill: rgba(255, 255, 255, 0.001);
+    stroke: rgba(128, 128, 140, 0.28);
+    stroke-width: 0.45;
+    stroke-linejoin: round;
+    cursor: default;
+    outline: none;
+    transition: stroke var(--fast) var(--ease), fill var(--fast) var(--ease);
+  }
+  .triforce .hollow:hover,
+  .triforce .hollow:focus-visible,
+  .triforce .hollow.open {
+    fill: rgba(255, 255, 255, 0.22);
+    stroke: rgba(128, 128, 140, 0.6);
   }
   .triforce .piece:hover,
   .triforce .piece:focus-visible,
@@ -690,24 +660,6 @@
   }
 
   /* Approval: two faint marks under her words, no chrome. */
-  .approval {
-    bottom: -18px;
-    right: 14px;
-  }
-  .approval button {
-    width: 22px;
-    height: 22px;
-    background: transparent;
-    box-shadow: none;
-    border: 0;
-    color: var(--ink-3);
-  }
-  .approval.used {
-    background: transparent;
-    box-shadow: none;
-    padding: 0;
-    color: var(--ink-3);
-  }
 
   /* Receipts: plain small words. */
   .receipt {
@@ -752,6 +704,7 @@
           <stop offset="0.62" stop-color="#fff" stop-opacity="0" />
         </linearGradient>
       </defs>
+      <polygon class="hollow" role="button" tabindex="0" aria-label="Diagnostics" points="7.50,11.40 16.50,11.40 12.00,19.20" />
       <g class="piece power" data-piece="power" style="--face: url(#f-power)" role="button" tabindex="0" aria-label="Actions (power)">
         <polygon class="edge" points="12.00,1.69 6.60,11.05 17.40,11.05" />
         <polygon class="face" points="12.00,0.69 6.60,10.05 17.40,10.05" />
