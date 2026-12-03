@@ -849,7 +849,7 @@ app.whenReady().then(() => {
     sendModelSettings(next);
     void sendAbilityState();
     void sendNeeds();
-    // "See the screen" adds or withholds her screen tools; core is told at once, not next connect.
+    // Vision adds or withholds her screen tools; core is told at once, not next connect.
     link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });

@@ -72,7 +72,7 @@ contextBridge.exposeInMainWorld('naviSettings', {
     ipcRenderer.on('panel:emerge', (_e, from: { x: number; y: number } | null) => fn('emerge', from));
     ipcRenderer.on('panel:recede', (_e, from: { x: number; y: number } | null) => fn('recede', from));
   },
-  /** Asks macOS for the microphone or screen recording, as voice or "See the screen" turns on. */
+  /** Asks macOS for the microphone or screen recording, as voice or Vision turns on. */
   request: (kind: 'screen' | 'microphone') => ipcRenderer.invoke('settings:request', kind),
   /** What macOS allows right now, so a switch is only on when it works. */
   access: () => ipcRenderer.invoke('settings:access'),

@@ -8,7 +8,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { shell, systemPreferences } from 'electron';
+import { desktopCapturer, shell, systemPreferences } from 'electron';
 import type { PermissionKind, Permissions, PermissionState } from '../shared/onboarding.js';
 import { SETTINGS_PANES } from '../shared/onboarding.js';
 import { helperBinaryPath } from './helper.js';
@@ -84,7 +84,9 @@ export async function request(
   if (!GATED) return 'not-required';
 
   if (kind === 'microphone') {
+    // macOS asks only once. After a no it answers no without asking, so open the pane instead.
     const granted = await systemPreferences.askForMediaAccess('microphone');
+    if (!granted) openPane('microphone');
     return granted ? 'granted' : 'denied';
   }
 
@@ -110,6 +112,15 @@ export async function request(
     return 'unknown';
   }
 
+  // macOS lists an app under Screen Recording only once it has tried to capture, so try (a tiny
+  // capture, thrown away) before opening the pane, or Navi is not there to switch on.
+  if (mediaAccess('screen') !== 'granted') {
+    try {
+      await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } });
+    } catch {
+      // Refused is the expected answer; the attempt is what puts her in the list.
+    }
+  }
   openPane(kind);
   return mediaAccess('screen');
 }

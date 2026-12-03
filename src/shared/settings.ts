@@ -134,7 +134,7 @@ export interface Settings {
   noticeActivity: boolean;
 
   /**
-   * "See the screen", the one switch Settings shows for her eyes. Off withholds the screen tools
+   * "Vision", the one switch Settings shows for her eyes. Off withholds the screen tools
    * from her entirely; on lets her look when asked, once macOS allows it. On by default: macOS's
    * own permission is the real gate, and she asks for it in conversation.
    */
