@@ -1,0 +1,65 @@
+# Android: the phone app's unit tests, and a debug APK to prove it still packages.
+#
+# Its own workflow, run only when something the phone app is built from changes: its own code,
+# and the renderer and shared code `npm run build` bundles into its assets. Nothing is uploaded.
+
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/renderer/**'
+      - 'src/shared/**'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'src/renderer/**'
+      - 'src/shared/**'
+      - 'build.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: unit tests and debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Build the fairy bundle
+        run: npm run build
+
+      - name: Unit tests and debug APK
+        working-directory: android
+        run: ./gradlew testDebugUnitTest assembleDebug
