@@ -4,7 +4,8 @@
  * The same page as the Settings window (`renderer/settings.html`, loaded with `?panel=1`), so
  * there is one copy of every control. It is frameless and transparent like the chat window; the
  * page draws the glass, reports its height, and the panel grows to fit it. It sits on the side of
- * the pill away from her, and goes when it loses focus, the way a menu does.
+ * the pill away from her. It stays until you click away from it (a click on the pill keeps it),
+ * and moves only when it is dragged, with the pill.
  */
 
 import { app, BrowserWindow, screen, type Rectangle } from 'electron';
@@ -29,12 +30,21 @@ export interface SettingsPanel {
   /** The page's own height, so the panel fits it. */
   fit(height: number): void;
   owns(sender: Electron.WebContents): boolean;
+  isFocused(): boolean;
+  bounds(): Rectangle | null;
+  /** Moves with the pill when it is dragged. */
+  moveBy(dx: number, dy: number): void;
   send(channel: string, payload?: unknown): void;
 }
 
 export interface SettingsPanelOptions {
   /** The open page changed (null: closed). The chat lights the piece and keeps its pill. */
   onChange(page: string | null): void;
+  /**
+   * It lost the keyboard: true to stay open anyway. Focus went to the pill, or to something the
+   * panel itself opened (System Settings, a macOS prompt) while the pointer is still over it.
+   */
+  keepOnBlur?(bounds: Rectangle): boolean;
 }
 
 export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
@@ -44,6 +54,8 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
   let hiding: ReturnType<typeof setTimeout> | null = null;
   let closed: { page: string; at: number } | null = null;
   let height = 320;
+  /** Which side of the pill it went on when it opened; kept, so a change of height never flips it. */
+  let wentAbove: boolean | null = null;
 
   const build = (): BrowserWindow => {
     const next = new BrowserWindow({
@@ -66,7 +78,10 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     });
     next.setAlwaysOnTop(true, 'screen-saver');
     next.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-    next.on('blur', () => close());
+    // After the blur has landed, so whatever took the focus is known.
+    next.on('blur', () => setTimeout(() => {
+      if (shown !== null && !next.isDestroyed() && !opts.keepOnBlur?.(next.getBounds())) close();
+    }, 0));
     next.loadFile(join(here, '../renderer/settings.html'), { query: { panel: '1' } });
     return next;
   };
@@ -83,13 +98,13 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     // `height` is the whole window's; the glass in it is HAZE smaller on each side.
     // Her far side if the page fits there, else the near side, else whichever has more room
     // (the page scrolls inside). Never over the pill.
-    const above = pill.y - area.y - 2 * GAP;
-    const below = area.y + area.height - (pill.y + pill.height) - 2 * GAP;
-    const far = side === 'above' ? above : below;
-    const near = side === 'above' ? below : above;
+    const roomAbove = pill.y - area.y - 2 * GAP;
+    const roomBelow = area.y + area.height - (pill.y + pill.height) - 2 * GAP;
+    const far = side === 'above' ? roomAbove : roomBelow;
+    const near = side === 'above' ? roomBelow : roomAbove;
     const glass = height - 2 * HAZE;
-    const goAbove = glass <= far ? side === 'above' : glass <= near ? side !== 'above' : above > below;
-    const fit = Math.max(120, Math.min(glass, goAbove ? above : below));
+    const goAbove = (wentAbove ??= glass <= far ? side === 'above' : glass <= near ? side !== 'above' : roomAbove > roomBelow);
+    const fit = Math.max(120, Math.min(glass, goAbove ? roomAbove : roomBelow));
     const y = goAbove ? pill.y - GAP - fit : pill.y + pill.height + GAP;
     const h = fit + 2 * HAZE;
     let x = Math.round(pill.x + (pill.width - width) / 2);
@@ -134,6 +149,7 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
       if (hiding) clearTimeout(hiding);
       hiding = null;
       anchor = { pill, side, from };
+      if (shown === null) wentAbove = null;
       shown = page;
       place();
       const open = (): void => {
@@ -155,6 +171,19 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
       place();
     },
     owns: (sender) => win !== null && !win.isDestroyed() && win.webContents === sender,
+    isFocused: () => win !== null && !win.isDestroyed() && win.isFocused(),
+    bounds: () => (shown !== null && win !== null && !win.isDestroyed() ? win.getBounds() : null),
+    moveBy(dx, dy) {
+      if (!anchor) return;
+      anchor = {
+        ...anchor,
+        pill: { ...anchor.pill, x: anchor.pill.x + dx, y: anchor.pill.y + dy },
+        from: { x: anchor.from.x + dx, y: anchor.from.y + dy },
+      };
+      if (shown === null || !win || win.isDestroyed()) return;
+      const b = win.getBounds();
+      win.setPosition(b.x + dx, b.y + dy);
+    },
     send(channel, payload) {
       if (win !== null && !win.isDestroyed()) win.webContents.send(channel, payload);
     },

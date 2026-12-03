@@ -22,28 +22,13 @@ describe('the triforce on the pill', () => {
     expect(pillShade(0).ink).toMatch(/255/);
     expect(pillShade(1).ink).toMatch(/rgba\(0, 0, 0/);
   });
-
-  it('glows courage until her mind is connected, and again for her voice', () => {
-    const calm = { mindReady: true, voiceOn: false, voiceMissing: true, microphone: 'not-determined', seeScreen: false, screen: 'denied', halted: false, calendarLost: false };
-    expect(needsFrom(calm)).toEqual({ courage: false, wisdom: false, power: false });
-    expect(needsFrom({ ...calm, mindReady: false }).courage).toBe(true);
-    const voice = needsFrom({ ...calm, voiceOn: true });
-    expect(voice.courage).toBe(true);
-    expect(voice.wisdom).toBe(true);
-    expect(needsFrom({ ...calm, voiceOn: true, voiceMissing: false, microphone: 'granted' })).toEqual({ courage: false, wisdom: false, power: false });
-    // She asks for the screen in conversation: only a refusal glows.
-    expect(needsFrom({ ...calm, seeScreen: true, screen: 'not-determined' }).wisdom).toBe(false);
-    expect(needsFrom({ ...calm, seeScreen: true }).wisdom).toBe(true);
-    expect(needsFrom({ ...calm, halted: true }).power).toBe(true);
-  });
 });
 
 describe('pieces she points to', () => {
-  const calm = { mindReady: true, voiceOn: false, voiceMissing: false, microphone: 'granted', seeScreen: false, screen: 'granted', halted: false, calendarLost: false };
   it('asking them to add a connection lights power, and only power', () => {
-    expect(needsFrom({ ...calm, asked: ['power'] })).toEqual({ power: true, wisdom: false, courage: false });
+    expect(needsFrom(['power'])).toEqual({ power: true, wisdom: false, courage: false });
   });
-  it('nothing asked, nothing lit', () => {
-    expect(needsFrom(calm)).toEqual(NO_NEEDS);
+  it('nothing asked, nothing lit, however unset the settings are', () => {
+    expect(needsFrom([])).toEqual(NO_NEEDS);
   });
 });

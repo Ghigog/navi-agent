@@ -81,6 +81,11 @@ export interface FollowOptions {
    * when there is nothing to turn towards (NAV-158).
    */
   onLook?: (direction: Point | null) => void;
+  /**
+   * How fast her window is moving, in px/s: on every tick that moves her, and once with 0 when
+   * she stops. Her wings beat with it.
+   */
+  onSpeed?: (pxPerSec: number) => void;
   /** Where she looks when the cursor is unknown. Defaults to her own position, which is no turn. */
   screenCentre?: () => Point;
 }
@@ -99,7 +104,7 @@ export interface Follow {
    * gesture. It never rejects: a pointing gesture that goes wrong must cost the gesture, not
    * the turn that asked for it.
    */
-  flyTo(point: Point, opts?: { hold?: number }): Promise<void>;
+  flyTo(point: Point, opts?: { hold?: number; quiet?: boolean }): Promise<void>;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -111,6 +116,8 @@ interface Flight {
   /** Where she is pointing at, in screen coordinates. What the user actually cares about. */
   destination: Point;
   hold: number;
+  /** Just going somewhere, not pointing at it: no arrow. */
+  quiet: boolean;
   startedAt: number | null;
   arrivedAt: number | null;
   resolve: () => void;
@@ -132,12 +139,18 @@ export function createFollow(opts: FollowOptions): Follow {
   // What we last asked the window for, so a tick that changes nothing costs no window call.
   let applied: Point | null = null;
   let last: number | null = null;
+  let moving = false;
+  const still = (): void => {
+    if (!moving) return;
+    moving = false;
+    opts.onSpeed?.(0);
+  };
 
   const land = (): void => {
     const done = flight;
     flight = null;
     if (done) {
-      opts.onFlight?.(null);
+      if (!done.quiet) opts.onFlight?.(null);
       done.resolve();
     }
   };
@@ -167,11 +180,18 @@ export function createFollow(opts: FollowOptions): Follow {
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
     const target = flight !== null ? flight.target : paused.size === 0 ? followTarget(cursorPoint, offset) : null;
-    if (target === null) return;
+    if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
     const next = stuck ? target : ease(pos, target, dt, speed);
+    const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
     pos = settled(next, target) ? { ...target } : next;
+    if (moved > 0 && !stuck) {
+      moving = true;
+      opts.onSpeed?.((moved * 1000) / dt);
+    } else {
+      still();
+    }
 
     const x = Math.round(pos.x);
     const y = Math.round(pos.y);
@@ -184,10 +204,12 @@ export function createFollow(opts: FollowOptions): Follow {
     if (flight !== null) {
       // Her body, not her window's corner: the window is 100px of mostly transparent aura, and
       // an arrow drawn from its corner points from nowhere the user can see.
-      opts.onFlight?.({
-        x: flight.destination.x - (pos.x + bounds.width / 2),
-        y: flight.destination.y - (pos.y + bounds.height / 2),
-      });
+      if (!flight.quiet) {
+        opts.onFlight?.({
+          x: flight.destination.x - (pos.x + bounds.width / 2),
+          y: flight.destination.y - (pos.y + bounds.height / 2),
+        });
+      }
 
       if (settled(pos, flight.target)) {
         if (flight.arrivedAt === null) flight.arrivedAt = t;
@@ -220,6 +242,7 @@ export function createFollow(opts: FollowOptions): Follow {
           target: centreOn(point, bounds),
           destination: { ...point },
           hold: flyOpts?.hold ?? DEFAULT_HOLD_MS,
+          quiet: flyOpts?.quiet === true,
           startedAt: null,
           arrivedAt: null,
           resolve,

@@ -48,7 +48,10 @@ export function speakerPaths(voiceName: string): SpeakerPaths {
   const voice = `voices/${voiceName}.onnx`;
   return {
     piper: join(dir, 'piper'),
-    voice: voiceFile(voice) ?? join(dir, voice),
+    // Looked up each time, so a voice downloaded after she started is found.
+    get voice() {
+      return voiceFile(voice) ?? join(dir, voice);
+    },
     scratch: (name) => join(tmpdir(), name),
   };
 }
@@ -56,6 +59,18 @@ export function speakerPaths(voiceName: string): SpeakerPaths {
 export function whisperPaths(modelFile: string): { whisper: string; model: string } {
   const dir = binDir();
   return { whisper: join(dir, 'whisper-cli'), model: voiceFile(modelFile) ?? join(dir, modelFile) };
+}
+
+/**
+ * The Mac's own voice, for when piper cannot run: `say` ships with macOS and plays as it speaks.
+ * Its default pace is about 180 words a minute, scaled by her speed. Null off macOS.
+ */
+export function createSystemVoice(runner: Runner): ((text: string, opts: { signal?: AbortSignal; speed: number }) => Promise<void>) | null {
+  if (process.platform !== 'darwin') return null;
+  return async (text, { signal, speed }) => {
+    const result = await runner.run('say', ['-r', String(Math.round(180 * speed)), '--', text], signal ? { signal } : {});
+    if (result.code !== 0 && result.code !== -1) throw new Error(`say exited ${result.code}: ${result.stderr.trim()}`);
+  };
 }
 
 /**

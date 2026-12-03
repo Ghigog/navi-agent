@@ -15,6 +15,7 @@
  * a save from here cannot erase one it could not see.
  */
 
+import { makeDraggable } from './drag.js';
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
@@ -69,6 +70,7 @@ declare global {
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
       panelSize?(height: number): void;
+      drag?(phase: 'start' | 'move' | 'end'): void;
       onPanelMotion?(fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void): void;
     };
   }
@@ -94,6 +96,8 @@ if (inPanel) {
     if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
   });
   for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
+  // Holding the panel anywhere but a control moves it, with the pill.
+  makeDraggable(sheet, (phase) => window.naviSettings?.drag?.(phase));
 
   // It grows out of the piece that was pressed, with a little spring, and folds back into it.
   window.naviSettings?.onPanelMotion?.((kind, from) => {
@@ -626,8 +630,9 @@ const seeScreen = $<HTMLInputElement>('seeScreen');
 const voiceNote = $('voice-note');
 
 /**
- * What macOS allows. A switch is on only when the thing works: wanted and allowed. Wanted but not
- * allowed shows off, with a line saying what is missing and a way to fix it.
+ * What macOS allows. A switch is on only when the thing works: wanted and allowed. Turning one on
+ * asks macOS, which opens the System Settings pane where it is granted, and the switch comes on by
+ * itself once it is.
  */
 let access: { screen: string; microphone: string } = { screen: 'granted', microphone: 'granted' };
 const allowed = (state: string): boolean => state === 'granted' || state === 'not-required';
@@ -639,19 +644,28 @@ async function refreshAccess(): Promise<void> {
   if (interactView) renderInteract(interactView);
 }
 
-/** The line under a switch that is wanted but not allowed. */
-function blocked(note: HTMLElement, show: boolean, text: string, kind: 'screen' | 'microphone'): void {
-  note.hidden = !show;
-  if (!show) return note.replaceChildren();
-  const fix = document.createElement('button');
-  fix.type = 'button';
-  fix.className = 'btn quiet small';
-  fix.textContent = kind === 'screen' ? 'Open Screen Recording' : 'Allow the microphone';
-  fix.addEventListener('click', async () => {
-    await window.naviSettings?.request?.(kind);
-    void refreshAccess();
-  });
-  note.replaceChildren(text + ' ', fix);
+/**
+ * After a switch asks macOS, look again every second for a couple of minutes, so it comes on as
+ * soon as the person allows it in System Settings, without coming back to this window first.
+ */
+let watching: ReturnType<typeof setInterval> | null = null;
+function watchAccess(kind: 'screen' | 'microphone'): void {
+  if (watching !== null) clearInterval(watching);
+  const until = Date.now() + 120_000;
+  watching = setInterval(() => {
+    void refreshAccess().then(() => {
+      if ((allowed(access[kind]) || Date.now() > until) && watching !== null) {
+        clearInterval(watching);
+        watching = null;
+      }
+    });
+  }, 1000);
+}
+
+async function ask(kind: 'screen' | 'microphone'): Promise<void> {
+  await window.naviSettings?.request?.(kind);
+  await refreshAccess();
+  if (!allowed(access[kind])) watchAccess(kind);
 }
 
 function renderInteract(view: SettingsView): void {
@@ -661,27 +675,20 @@ function renderInteract(view: SettingsView): void {
   const voiceWanted = s.voiceOutput || s.voiceInput;
   voiceOn.checked = voiceWanted && allowed(access.microphone);
   $('talk-field').hidden = !voiceOn.checked;
-  blocked($('mic-note'), voiceWanted && !allowed(access.microphone), 'macOS hasn’t let her hear you yet.', 'microphone');
   seeScreen.checked = s.seeScreen && allowed(access.screen);
-  blocked(
-    $('screen-note'),
-    s.seeScreen && !allowed(access.screen),
-    'macOS hasn’t let her see yet. Switch Navi on in Screen Recording, then reopen her.',
-    'screen',
-  );
 }
 
 voiceOn.addEventListener('change', async () => {
   const on = voiceOn.checked;
   await save({ voiceOutput: on, voiceInput: on });
-  if (on) await window.naviSettings?.request?.('microphone');
-  void refreshAccess();
+  if (on) await ask('microphone');
+  else void refreshAccess();
 });
 
 seeScreen.addEventListener('change', async () => {
   await save({ seeScreen: seeScreen.checked });
-  if (seeScreen.checked) await window.naviSettings?.request?.('screen');
-  void refreshAccess();
+  if (seeScreen.checked) await ask('screen');
+  else void refreshAccess();
 });
 
 // macOS changes these behind her back (System Settings), so look again whenever she is looked at.

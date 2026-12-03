@@ -74,38 +74,13 @@ export function pillShade(love: number): { glass: string; halo: string; ink: str
 /** Which pieces glow because their page needs something. */
 export type Needs = Record<Piece, boolean>;
 
-export interface NeedsFacts {
-  /** Her mind answers: the model is here, or the key is set, or she lives somewhere else. */
-  mindReady: boolean;
-  voiceOn: boolean;
-  /** Her voice and hearing files are not on this computer. */
-  voiceMissing: boolean;
-  microphone: string;
-  seeScreen: boolean;
-  /** Screen Recording. She asks for it herself in conversation, so only a refusal glows. */
-  screen: string;
-  /** The stop key was pressed and she has not been started again. */
-  halted: boolean;
-  /** The calendar was connected and has lost access. */
-  calendarLost: boolean;
-  /** Pieces she has pointed them to (show_settings), until they open that page. */
-  asked?: readonly Piece[];
-}
-
 /**
- * Courage (Navi) when her mind is not connected, or voice is on without her voice. Wisdom
- * (Interact) when voice is on without the microphone, or the screen is on and macOS refused it. Power (Actions) when she
- * has been stopped, or a connection has lost access. And any piece she has pointed them to with
- * show_settings (asking them to add a connection lights power), until they open its page.
+ * A piece glows only because she pointed to it (show_settings): a skill of hers, not an alarm.
+ * Nothing about the settings themselves lights one, however unset they are. main/index.ts keeps
+ * what she asked for and clears it once the pill that showed it closes, or its page is opened.
  */
-export function needsFrom(f: NeedsFacts): Needs {
-  const allowed = (state: string): boolean => state === 'granted';
-  const asked = (piece: Piece): boolean => f.asked?.includes(piece) === true;
-  return {
-    courage: !f.mindReady || (f.voiceOn && f.voiceMissing) || asked('courage'),
-    wisdom: (f.voiceOn && !allowed(f.microphone)) || (f.seeScreen && f.screen === 'denied') || asked('wisdom'),
-    power: f.halted || f.calendarLost || asked('power'),
-  };
+export function needsFrom(asked: readonly Piece[]): Needs {
+  return { courage: asked.includes('courage'), wisdom: asked.includes('wisdom'), power: asked.includes('power') };
 }
 
 export const NO_NEEDS: Needs = { courage: false, wisdom: false, power: false };

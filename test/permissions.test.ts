@@ -6,7 +6,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const shell = vi.hoisted(() => ({ showItemInFolder: vi.fn(), openExternal: vi.fn() }));
-vi.mock('electron', () => ({ shell, systemPreferences: {} }));
+const desktopCapturer = vi.hoisted(() => ({ getSources: vi.fn().mockRejectedValue(new Error('denied')) }));
+const systemPreferences = vi.hoisted(() => ({ getMediaAccessStatus: vi.fn(() => 'not-determined') }));
+vi.mock('electron', () => ({ shell, systemPreferences, desktopCapturer }));
 vi.mock('node:fs', () => ({ existsSync: () => true }));
 vi.mock('../src/main/helper.js', () => ({ helperBinaryPath: () => '/app/bin/navi-helper' }));
 
@@ -39,5 +41,22 @@ describe("request('helperAccessibility')", () => {
     expect(state).toBe('unknown');
     expect(shell.showItemInFolder).toHaveBeenCalledTimes(1);
     expect(shell.openExternal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("request('screen')", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('tries a capture first, so Navi is in the Screen Recording list, then opens it', async () => {
+    await request('screen');
+    expect(desktopCapturer.getSources).toHaveBeenCalledOnce();
+    expect(shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('Privacy_ScreenCapture'));
+    expect(desktopCapturer.getSources.mock.invocationCallOrder[0]).toBeLessThan(shell.openExternal.mock.invocationCallOrder[0]!);
+  });
+
+  it('does not capture when already allowed', async () => {
+    systemPreferences.getMediaAccessStatus.mockReturnValueOnce('granted').mockReturnValueOnce('granted');
+    expect(await request('screen')).toBe('granted');
+    expect(desktopCapturer.getSources).not.toHaveBeenCalled();
   });
 });

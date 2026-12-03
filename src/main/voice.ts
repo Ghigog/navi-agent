@@ -50,6 +50,12 @@ export interface SpeakerDeps {
   onError?(message: string): void;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */
   speed?: number;
+  /**
+   * Speaks a sentence aloud some other way (macOS: the system's own `say`), for when piper cannot
+   * run at all. Piper is tried once per speaker; after it fails, every sentence goes here, so a
+   * missing piper costs her voice's character, not her voice.
+   */
+  fallback?(text: string, opts: { signal?: AbortSignal; speed: number }): Promise<void>;
 }
 
 export interface Speaker {
@@ -78,6 +84,8 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   // One message per reply, not one per sentence: a missing piper binary fails on every sentence
   // and would otherwise fill the chat window with the same line twenty times.
   let reported = false;
+  /** Piper failed to run: the fallback speaks from now on. */
+  let piperBroken = false;
 
   const fail = (message: string): void => {
     if (reported) return;
@@ -87,6 +95,8 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
 
   const say = async (text: string): Promise<void> => {
     const signal = controller?.signal;
+    const speed = deps.speed !== undefined && deps.speed > 0 ? deps.speed : 1;
+    if (piperBroken && deps.fallback) return deps.fallback(text, signal ? { signal, speed } : { speed });
     const file = deps.paths.scratch(`navi-speech-${Date.now()}-${clip++}.wav`);
 
     // Piper's length_scale is time per unit of speech, so it is the reciprocal of rate: a speed
@@ -108,6 +118,10 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     if (signal?.aborted === true) return;
 
     if (result.code !== 0) {
+      if (deps.fallback) {
+        piperBroken = true;
+        return deps.fallback(text, signal ? { signal, speed } : { speed });
+      }
       fail(
         `Navi could not speak: piper exited ${result.code}. ` +
           (result.stderr.trim() === '' ? 'Check bin/piper and the voice model.' : result.stderr.trim()),

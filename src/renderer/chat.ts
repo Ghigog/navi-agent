@@ -16,6 +16,7 @@
  * `setSolid` tells main whenever the pointer crosses into or out of an element marked `.hit`.
  */
 
+import { makeDraggable, type DragPhase } from './drag.js';
 import { PIECE_PAGE, pieceLight, type Needs, type Piece, type TriforceLevels } from '../shared/triforce.js';
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
@@ -54,6 +55,7 @@ declare global {
       onPlacement?(fn: (p: { side: 'above' | 'below'; tailX: number }) => void): void;
       /** Whether the window should take the pointer: true only over the glass (desktop only). */
       setSolid?(solid: boolean): void;
+      drag?(phase: DragPhase): void;
       /** True where the system draws real glass under her bubble (macOS only). */
       nativeGlass?: boolean;
       /** Her bubble's box and opacity, or null once it has gone, for that glass to follow. */
@@ -73,6 +75,8 @@ const speech = $<HTMLDivElement>('speech');
 const words = $<HTMLDivElement>('words');
 const cards = $<HTMLDivElement>('cards');
 const ask = $<HTMLFormElement>('ask');
+// Holding the pill anywhere but the text or the triforce moves it (and any panel beside it).
+makeDraggable(ask, (phase) => window.naviChat?.drag?.(phase));
 const input = $<HTMLTextAreaElement>('input');
 const status = $<HTMLSpanElement>('status');
 const mood = $<HTMLSpanElement>('mood');
@@ -622,6 +626,8 @@ function drawGoal(list: Checklist | null): void {
 
 function settle(): void {
   goalPanel.hidden = goal === null || !asking;
+  // A panel beside the pill keeps it up: panels go only when you click away from them.
+  if (panelOpen !== null) return;
   if (asking || busy || !speech.hidden || cards.childElementCount > 0) return;
   ask.hidden = true;
   setSolid(false);

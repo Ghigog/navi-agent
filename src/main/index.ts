@@ -26,6 +26,7 @@ import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
 import { needsFrom, PAGE_PIECE, type Piece } from '../shared/triforce.js';
+import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
@@ -68,7 +69,7 @@ import type { Diagnostic } from '../core/stores/diagnostics-store.js';
 import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
-import { createPlayer, createRunner, speakerPaths, whisperPaths } from './exec.js';
+import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
 import { describe, NEW_NAVI, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
@@ -100,6 +101,8 @@ let settings: SettingsWindow | null = null;
 let panel: SettingsPanel | null = null;
 /** Triforce pieces she has pointed the person to (show_settings), until they open that page. */
 const askedPieces = new Set<Piece>();
+/** Those of them the pill has shown glowing: they go out when it closes. */
+const shownPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let cursor: CursorSource | null = null;
@@ -238,11 +241,20 @@ let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
  * nothing. It hands over to the one already running instead, which shows her and opens the chat.
  */
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// Uninstalling her makes her forget everything: a new copy of the app starts a new Navi.
+else forgetOnFreshInstall({
+  dir: app.getPath('userData'),
+  bundle: app.isPackaged && process.platform === 'darwin' ? bundleOf(process.execPath) : null,
+  log: (line) => console.log(line),
+});
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   win.showInactive();
   chat?.summon(win);
 });
+
+const contains = (b: { x: number; y: number; width: number; height: number }, p: { x: number; y: number }): boolean =>
+  p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
 
 app.whenReady().then(() => {
   const current = load();
@@ -264,6 +276,8 @@ app.whenReady().then(() => {
     onFlight: (relative) => win?.webContents.send('point', relative),
     // While she looks at the screen she turns towards the cursor, or the middle of the screen (NAV-158).
     onLook: (direction) => win?.webContents.send('look', direction),
+    // Her wings beat with how fast she is flying.
+    onSpeed: (pxPerSec) => win?.webContents.send('speed', pxPerSec),
     screenCentre: () => {
       const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
       return { x: x + width / 2, y: y + height / 2 };
@@ -274,19 +288,36 @@ app.whenReady().then(() => {
       follow?.setPaused('chat', open);
       if (open) sendWake('chat');
       // Each time the pill comes up, the pieces whose pages need something glow.
-      if (open) void sendNeeds();
-      else panel?.close();
+      if (open) sendNeeds();
+      else {
+        panel?.close();
+        // Shown once: a piece she pointed to stays lit for this opening only, until she points again.
+        for (const piece of shownPieces) askedPieces.delete(piece);
+        shownPieces.clear();
+      }
     },
+    // The pill stays put; she flies to it, and stays there while it is up.
+    onSpot: (spot) => void follow?.flyTo(spot, { hold: 0, quiet: true }),
+    onMoved: (dx, dy) => panel?.moveBy(dx, dy),
+    // Clicking away from the pill, while a panel is open beside it, is clicking away from both.
+    onBlur: () => setTimeout(() => {
+      if (panel?.page() == null || panel.isFocused()) return;
+      const b = panel.bounds();
+      if (b && contains(b, screen.getCursorScreenPoint())) return;
+      panel.close();
+    }, 0),
   });
   panel = createSettingsPanel({
+    keepOnBlur: (bounds) => chat?.isFocused() === true || contains(bounds, screen.getCursorScreenPoint()),
     onChange: (page) => {
       chat?.send('chat:panel', page);
       // Opening the page she pointed to is what she asked for.
       const piece = page === null ? undefined : PAGE_PIECE[page];
-      if (piece && askedPieces.delete(piece)) void sendNeeds();
+      if (piece && askedPieces.delete(piece)) sendNeeds();
       if (page === null) {
-        chat?.refocus();
-        void sendNeeds();
+        // Back to the pill only if the click stayed in Navi; a click on the desktop keeps the desktop.
+        if (chat?.isFocused() || panel?.isFocused()) chat?.refocus();
+        sendNeeds();
       }
     },
   });
@@ -383,6 +414,9 @@ app.whenReady().then(() => {
    */
   const runner = createRunner();
   const play = createPlayer(runner);
+  // Piper is a script that needs Python's piper-tts, which a Mac does not have: without it she
+  // speaks in the Mac's own voice rather than not at all.
+  const systemVoice = createSystemVoice(runner);
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
       runner,
@@ -391,6 +425,7 @@ app.whenReady().then(() => {
       cleanup: (file) => unlink(file).catch(() => undefined),
       onError: (message) => fail('voice_failed', message),
       speed: s.voiceSpeed,
+      ...(systemVoice ? { fallback: systemVoice } : {}),
     });
   speaker = buildSpeaker(current);
 
@@ -445,7 +480,7 @@ app.whenReady().then(() => {
       if (p.step === 'done') mindKnown = false;
       settings?.send('mind:progress', p);
       panel?.send('mind:progress', p);
-      if (p.step === 'done') void sendNeeds();
+      if (p.step === 'done') sendNeeds();
     },
   });
   ipcMain.handle('mind:status', async () => {
@@ -464,30 +499,11 @@ app.whenReady().then(() => {
       hotkey: s.hotkey,
     };
   });
-  /**
-   * Which triforce pieces glow (shared/triforce.ts): her mind or voice missing, a sense switched
-   * on that macOS has not allowed, or her actions stopped or a connection lost. Hoisted, and
-   * quiet if it runs before everything it reads exists.
-   */
-  async function sendNeeds(): Promise<void> {
-    try {
-      const s = load();
-      const p = permissions();
-      const facts = await mindSetup.facts();
-      chat?.send('chat:needs', needsFrom({
-        mindReady: await mindConnected(),
-        voiceOn: s.voiceOutput || s.voiceInput,
-        voiceMissing: facts.voiceMissing === true,
-        microphone: p.microphone,
-        seeScreen: s.seeScreen,
-        screen: p.screen,
-        halted: gate?.halted() ?? false,
-        calendarLost: calendarConnection.status().state === 'reconnect-required',
-        asked: [...askedPieces],
-      }));
-    } catch {
-      // Too early in startup: the next time the pill opens asks again.
-    }
+  /** Which triforce pieces glow (shared/triforce.ts): only those she has pointed to. Hoisted. */
+  function sendNeeds(): void {
+    // What she has pointed to glows while the pill is up; that opening is its one showing.
+    if (chat?.isOpen()) for (const piece of askedPieces) shownPieces.add(piece);
+    chat?.send('chat:needs', needsFrom([...askedPieces]));
   }
   ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
@@ -633,11 +649,17 @@ app.whenReady().then(() => {
   ipcMain.handle('policy:resume', () => {
     gate?.resume();
     save({ halted: false });
-    void sendNeeds();
+    sendNeeds();
     win?.webContents.send('acting', false);
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  ipcMain.on('chat:drag', (_e, phase: unknown) => {
+    if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
+  });
+  ipcMain.on('panel:drag', (_e, phase: unknown) => {
+    if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
+  });
   ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
   ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));
   // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.
@@ -839,8 +861,8 @@ app.whenReady().then(() => {
     sendPresenceSettings(next);
     sendModelSettings(next);
     void sendAbilityState();
-    void sendNeeds();
-    // "See the screen" adds or withholds her screen tools; core is told at once, not next connect.
+    sendNeeds();
+    // Vision adds or withholds her screen tools; core is told at once, not next connect.
     link?.caps(toolHost.capabilities());
     return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
   });
@@ -1069,7 +1091,7 @@ app.whenReady().then(() => {
   const settingsHint = createSettingsHintTool({
     show: (page) => {
       askedPieces.add(PAGE_PIECE[page]!);
-      void sendNeeds();
+      sendNeeds();
     },
   });
   const toolHost = createToolHost({

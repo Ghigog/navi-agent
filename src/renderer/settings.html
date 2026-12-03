@@ -127,6 +127,11 @@
     box-sizing: border-box;
     font-size: 13px;
   }
+  /* A page's own box holds its children's margins, so the height it reports is all of it and the
+     panel never scrolls a few pixels for a margin that leaked out of the measurement. */
+  body.panel .page:not([hidden]) {
+    display: flow-root;
+  }
   body.panel nav,
   body.panel .page > h1 {
     display: none;
@@ -791,12 +796,10 @@
         <label for="voice-on">Voice</label>
         <div><input type="checkbox" class="switch" id="voice-on" /></div>
         <p class="note" id="voice-note"></p>
-        <p class="note" id="mic-note" hidden></p>
       </div>
       <div class="field">
-        <label for="seeScreen">See the screen</label>
+        <label for="seeScreen">Vision</label>
         <div><input type="checkbox" class="switch" id="seeScreen" /></div>
-        <p class="note" id="screen-note" hidden></p>
       </div>
     </div>
   </div>
