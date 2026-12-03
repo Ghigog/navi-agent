@@ -251,6 +251,9 @@ app.on('second-instance', () => {
   chat?.summon(win);
 });
 
+const contains = (b: { x: number; y: number; width: number; height: number }, p: { x: number; y: number }): boolean =>
+  p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+
 app.whenReady().then(() => {
   const current = load();
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
@@ -286,15 +289,27 @@ app.whenReady().then(() => {
       if (open) void sendNeeds();
       else panel?.close();
     },
+    // The pill stays put; she flies to it, and stays there while it is up.
+    onSpot: (spot) => void follow?.flyTo(spot, { hold: 0, quiet: true }),
+    onMoved: (dx, dy) => panel?.moveBy(dx, dy),
+    // Clicking away from the pill, while a panel is open beside it, is clicking away from both.
+    onBlur: () => setTimeout(() => {
+      if (panel?.page() == null || panel.isFocused()) return;
+      const b = panel.bounds();
+      if (b && contains(b, screen.getCursorScreenPoint())) return;
+      panel.close();
+    }, 0),
   });
   panel = createSettingsPanel({
+    keepOnBlur: (bounds) => chat?.isFocused() === true || contains(bounds, screen.getCursorScreenPoint()),
     onChange: (page) => {
       chat?.send('chat:panel', page);
       // Opening the page she pointed to is what she asked for.
       const piece = page === null ? undefined : PAGE_PIECE[page];
       if (piece && askedPieces.delete(piece)) void sendNeeds();
       if (page === null) {
-        chat?.refocus();
+        // Back to the pill only if the click stayed in Navi; a click on the desktop keeps the desktop.
+        if (chat?.isFocused() || panel?.isFocused()) chat?.refocus();
         void sendNeeds();
       }
     },
@@ -647,6 +662,12 @@ app.whenReady().then(() => {
     return false;
   });
   ipcMain.on('chat:hide', () => chat?.hide());
+  ipcMain.on('chat:drag', (_e, phase: unknown) => {
+    if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
+  });
+  ipcMain.on('panel:drag', (_e, phase: unknown) => {
+    if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
+  });
   ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
   ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));
   // The checklist's Drop button (NAV-166). Core sends the new checklist as a `goal` event.

@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('naviChat', {
   /** Which side of her the window sits on, so the bubble's tail points at her. */
   onPlacement: (fn: (p: { side: 'above' | 'below'; tailX: number }) => void) =>
     ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; tailX: number }) => fn(p)),
+  /** Holding the pill's glass drags it (and the panel beside it); main reads the cursor. */
+  drag: (phase: 'start' | 'move' | 'end') => ipcRenderer.send('chat:drag', phase),
   /** The pointer is over the glass (true) or the empty air around it (false). */
   setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
   /** True where the system draws real glass under her bubble (macOS): the page draws no haze then. */

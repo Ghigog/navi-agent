@@ -15,6 +15,7 @@
  * a save from here cannot erase one it could not see.
  */
 
+import { makeDraggable } from './drag.js';
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
@@ -69,6 +70,7 @@ declare global {
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
       panelSize?(height: number): void;
+      drag?(phase: 'start' | 'move' | 'end'): void;
       onPanelMotion?(fn: (kind: 'emerge' | 'recede', from: { x: number; y: number } | null) => void): void;
     };
   }
@@ -94,6 +96,8 @@ if (inPanel) {
     if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
   });
   for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
+  // Holding the panel anywhere but a control moves it, with the pill.
+  makeDraggable(sheet, (phase) => window.naviSettings?.drag?.(phase));
 
   // It grows out of the piece that was pressed, with a little spring, and folds back into it.
   window.naviSettings?.onPanelMotion?.((kind, from) => {

@@ -104,7 +104,7 @@ export interface Follow {
    * gesture. It never rejects: a pointing gesture that goes wrong must cost the gesture, not
    * the turn that asked for it.
    */
-  flyTo(point: Point, opts?: { hold?: number }): Promise<void>;
+  flyTo(point: Point, opts?: { hold?: number; quiet?: boolean }): Promise<void>;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -116,6 +116,8 @@ interface Flight {
   /** Where she is pointing at, in screen coordinates. What the user actually cares about. */
   destination: Point;
   hold: number;
+  /** Just going somewhere, not pointing at it: no arrow. */
+  quiet: boolean;
   startedAt: number | null;
   arrivedAt: number | null;
   resolve: () => void;
@@ -148,7 +150,7 @@ export function createFollow(opts: FollowOptions): Follow {
     const done = flight;
     flight = null;
     if (done) {
-      opts.onFlight?.(null);
+      if (!done.quiet) opts.onFlight?.(null);
       done.resolve();
     }
   };
@@ -202,10 +204,12 @@ export function createFollow(opts: FollowOptions): Follow {
     if (flight !== null) {
       // Her body, not her window's corner: the window is 100px of mostly transparent aura, and
       // an arrow drawn from its corner points from nowhere the user can see.
-      opts.onFlight?.({
-        x: flight.destination.x - (pos.x + bounds.width / 2),
-        y: flight.destination.y - (pos.y + bounds.height / 2),
-      });
+      if (!flight.quiet) {
+        opts.onFlight?.({
+          x: flight.destination.x - (pos.x + bounds.width / 2),
+          y: flight.destination.y - (pos.y + bounds.height / 2),
+        });
+      }
 
       if (settled(pos, flight.target)) {
         if (flight.arrivedAt === null) flight.arrivedAt = t;
@@ -238,6 +242,7 @@ export function createFollow(opts: FollowOptions): Follow {
           target: centreOn(point, bounds),
           destination: { ...point },
           hold: flyOpts?.hold ?? DEFAULT_HOLD_MS,
+          quiet: flyOpts?.quiet === true,
           startedAt: null,
           arrivedAt: null,
           resolve,

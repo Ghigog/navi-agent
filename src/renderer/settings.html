@@ -127,6 +127,11 @@
     box-sizing: border-box;
     font-size: 13px;
   }
+  /* A page's own box holds its children's margins, so the height it reports is all of it and the
+     panel never scrolls a few pixels for a margin that leaked out of the measurement. */
+  body.panel .page:not([hidden]) {
+    display: flow-root;
+  }
   body.panel nav,
   body.panel .page > h1 {
     display: none;

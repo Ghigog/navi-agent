@@ -32,10 +32,12 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    /* The pill (and the hint under it) is pinned to the edge of the window away from her, so it
+       never moves: her bubble, cards and checklist stack out from it towards her. */
+    justify-content: flex-end;
     gap: 14px;
   }
-  /* Above her, everything hangs from the bottom so the bubble still sits closest to her. */
+  /* Above her, the order reverses, so the pill is pinned to the top and the bubble still sits closest to her. */
   body.above #stage {
     flex-direction: column-reverse;
   }

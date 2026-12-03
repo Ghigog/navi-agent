@@ -65,6 +65,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
   openOnboarding: () => ipcRenderer.send('onboarding:open'),
   close: () => ipcRenderer.send('settings:close'),
+  /** In a triforce panel: holding its glass drags it with the pill; main reads the cursor. */
+  drag: (phase: 'start' | 'move' | 'end') => ipcRenderer.send('panel:drag', phase),
   /** In a triforce panel: the page's height, so the panel fits it. */
   panelSize: (height: number) => ipcRenderer.send('panel:size', height),
   /** The panel grows out of (and folds back into) the triforce piece at this point. */
