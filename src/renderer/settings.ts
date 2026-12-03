@@ -61,6 +61,7 @@ declare global {
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
+      access?(): Promise<{ screen: string; microphone: string }>;
       onPage?(cb: (page: string) => void): void;
       mindStatus?(): Promise<MindStatus>;
       mindSetup?(scope: SetupScope): Promise<boolean>;
@@ -624,24 +625,71 @@ const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
 const voiceNote = $('voice-note');
 
+/**
+ * What macOS allows. A switch is on only when the thing works: wanted and allowed. Wanted but not
+ * allowed shows off, with a line saying what is missing and a way to fix it.
+ */
+let access: { screen: string; microphone: string } = { screen: 'granted', microphone: 'granted' };
+const allowed = (state: string): boolean => state === 'granted' || state === 'not-required';
+let interactView: SettingsView | null = null;
+
+async function refreshAccess(): Promise<void> {
+  const next = await window.naviSettings?.access?.().catch(() => null);
+  if (next) access = next;
+  if (interactView) renderInteract(interactView);
+}
+
+/** The line under a switch that is wanted but not allowed. */
+function blocked(note: HTMLElement, show: boolean, text: string, kind: 'screen' | 'microphone'): void {
+  note.hidden = !show;
+  if (!show) return note.replaceChildren();
+  const fix = document.createElement('button');
+  fix.type = 'button';
+  fix.className = 'btn quiet small';
+  fix.textContent = kind === 'screen' ? 'Open Screen Recording' : 'Allow the microphone';
+  fix.addEventListener('click', async () => {
+    await window.naviSettings?.request?.(kind);
+    void refreshAccess();
+  });
+  note.replaceChildren(text + ' ', fix);
+}
+
 function renderInteract(view: SettingsView): void {
+  interactView = view;
   const s = view.settings;
   // One switch for both directions: she speaks aloud and hears you, or neither.
-  voiceOn.checked = s.voiceOutput || s.voiceInput;
+  const voiceWanted = s.voiceOutput || s.voiceInput;
+  voiceOn.checked = voiceWanted && allowed(access.microphone);
   $('talk-field').hidden = !voiceOn.checked;
-  seeScreen.checked = s.seeScreen;
+  blocked($('mic-note'), voiceWanted && !allowed(access.microphone), 'macOS hasn’t let her hear you yet.', 'microphone');
+  seeScreen.checked = s.seeScreen && allowed(access.screen);
+  blocked(
+    $('screen-note'),
+    s.seeScreen && !allowed(access.screen),
+    'macOS hasn’t let her see yet. Switch Navi on in Screen Recording, then reopen her.',
+    'screen',
+  );
 }
 
 voiceOn.addEventListener('change', async () => {
   const on = voiceOn.checked;
   await save({ voiceOutput: on, voiceInput: on });
-  if (on) void window.naviSettings?.request?.('microphone');
+  if (on) await window.naviSettings?.request?.('microphone');
+  void refreshAccess();
 });
 
 seeScreen.addEventListener('change', async () => {
   await save({ seeScreen: seeScreen.checked });
-  if (seeScreen.checked) void window.naviSettings?.request?.('screen');
+  if (seeScreen.checked) await window.naviSettings?.request?.('screen');
+  void refreshAccess();
 });
+
+// macOS changes these behind her back (System Settings), so look again whenever she is looked at.
+window.addEventListener('focus', () => void refreshAccess());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void refreshAccess();
+});
+void refreshAccess();
 
 // ---------------------------------------------------------------------------
 // Actions: her connections, in one list, and the stop key's undo when it has been pressed

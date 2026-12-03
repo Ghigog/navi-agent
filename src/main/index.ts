@@ -770,6 +770,10 @@ app.whenReady().then(() => {
   });
 
   // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
+  ipcMain.handle('settings:access', () => {
+    const p = permissions();
+    return { screen: p.screen, microphone: p.microphone };
+  });
   ipcMain.handle('settings:request', (_e, kind: unknown) => {
     if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
     return request(kind, helper?.requestTrust);
