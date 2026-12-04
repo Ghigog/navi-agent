@@ -2,7 +2,25 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../src/shared/geometry.js';
 import { createFollow, DEFAULT_HOLD_MS, type FollowWindow } from '../src/main/follow.js';
 import type { CursorSource } from '../src/main/cursor.js';
-import { FOLLOW_OFFSET } from '../src/shared/motion.js';
+import { leashTarget } from '../src/shared/motion.js';
+
+/** The radius these tests follow at, passed explicitly rather than relying on follow.ts's own default. */
+const RADIUS = 100;
+
+/**
+ * Where she fully settles on a leash (NAV-182): a cursor that stops moving leaves every later
+ * tick re-aiming at the same point on the same line, so this — not a fixed offset — is where
+ * enough ticks (`cursor.tick`) converge to, to within rounding.
+ */
+function settled(body: Point, cursor: Point, radius = RADIUS): Point {
+  const p = leashTarget(body, cursor, radius);
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
+/** A 100x100 window's top-left, from where its centre — her body — should be. */
+function windowFor(body: Point): Point {
+  return { x: body.x - 50, y: body.y - 50 };
+}
 
 const FRAME = 1000 / 60;
 
@@ -75,15 +93,16 @@ describe('createFollow', () => {
     expect(w.at().x).toBeLessThan(200);
   });
 
-  it('arrives at the follow offset and stops', () => {
+  it('arrives at the edge of her radius, on the leash, and stops', () => {
     const cursor = fakeCursor({ x: 0, y: 0 });
     const w = fakeWindow({ x: 0, y: 0 });
-    createFollow({ window: w.win, cursor: cursor.source });
+    createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
     cursor.moveTo({ x: 600, y: 400 });
     cursor.tick(120);
 
-    expect(w.at()).toEqual({ x: 600 + FOLLOW_OFFSET.x, y: 400 + FOLLOW_OFFSET.y });
+    expect(w.at()).toEqual(windowFor(settled({ x: 50, y: 50 }, { x: 600, y: 400 })));
+    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
   });
 
   it('costs no window call once the cursor is still and she has caught up', () => {
@@ -103,8 +122,9 @@ describe('createFollow', () => {
   it('stands still while the chat window is open, and catches up after', () => {
     const cursor = fakeCursor({ x: 100, y: 100 });
     const w = fakeWindow({ x: 0, y: 0 });
-    const follow = createFollow({ window: w.win, cursor: cursor.source });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
+    // Within radius of (100, 100) from the start, so nothing to close yet.
     cursor.tick(200);
     const parked = w.at();
 
@@ -117,14 +137,17 @@ describe('createFollow', () => {
     expect(follow.isFollowing()).toBe(false);
 
     follow.setPaused('chat', false);
+    const bodyBeforeCatchUp = { x: parked.x + 50, y: parked.y + 50 };
     cursor.tick(200);
-    expect(w.at()).toEqual({ x: 900 + FOLLOW_OFFSET.x, y: 700 + FOLLOW_OFFSET.y });
+    const expected = windowFor(settled(bodyBeforeCatchUp, { x: 900, y: 700 }));
+    expect(w.at().x).toBeCloseTo(expected.x, -1);
+    expect(w.at().y).toBeCloseTo(expected.y, -1);
   });
 
   it('flies her body onto the point, holds, then follows again', async () => {
     const cursor = fakeCursor({ x: 0, y: 0 });
     const w = fakeWindow({ x: 0, y: 0 });
-    const follow = createFollow({ window: w.win, cursor: cursor.source });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
     let landed = false;
     const flight = follow.flyTo({ x: 800, y: 600 }).then(() => {
@@ -145,9 +168,10 @@ describe('createFollow', () => {
     await flight;
     expect(follow.isFollowing()).toBe(true);
 
+    const bodyAtLanding = w.body();
     cursor.moveTo({ x: 100, y: 100 });
     cursor.tick(200);
-    expect(w.at()).toEqual({ x: 100 + FOLLOW_OFFSET.x, y: 100 + FOLLOW_OFFSET.y });
+    expect(w.at()).toEqual(windowFor(settled(bodyAtLanding, { x: 100, y: 100 })));
   });
 
   it('flies even while the chat window is open', async () => {
@@ -187,7 +211,7 @@ describe('createFollow', () => {
   it('abort ends a flight early and restores following', async () => {
     const cursor = fakeCursor({ x: 100, y: 100 });
     const w = fakeWindow({ x: 0, y: 0 });
-    const follow = createFollow({ window: w.win, cursor: cursor.source });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
     const flight = follow.flyTo({ x: 900, y: 700 });
     cursor.tick(5);
@@ -195,23 +219,28 @@ describe('createFollow', () => {
     await flight;
 
     expect(follow.isFollowing()).toBe(true);
+    const bodyAtAbort = w.body();
     cursor.tick(300);
-    expect(w.at()).toEqual({ x: 100 + FOLLOW_OFFSET.x, y: 100 + FOLLOW_OFFSET.y });
+    expect(w.at()).toEqual(windowFor(settled(bodyAtAbort, { x: 100, y: 100 })));
   });
 
   it('eases from where she actually is when something else moves the window', () => {
-    const cursor = fakeCursor({ x: 100, y: 100 });
+    // Outside her radius throughout, so she is still mid-chase (not settled) at every tick below
+    // — the property under test needs her actually moving.
+    const cursor = fakeCursor({ x: 300, y: 300 });
     const w = fakeWindow({ x: 0, y: 0 });
-    createFollow({ window: w.win, cursor: cursor.source });
+    createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
-    cursor.tick(200);
+    cursor.tick(3);
     w.place({ x: 50, y: 50 });
+    const before = w.at();
     cursor.tick(1);
 
     // Easing from the position we last set rather than the one she is at would teleport her
-    // back the moment the next frame ran.
-    expect(w.at().x).toBeGreaterThan(50);
-    expect(w.at().x).toBeLessThan(80);
+    // back the moment the next frame ran, towards wherever that stale position led instead of
+    // onward from (50, 50).
+    expect(w.at().x).toBeGreaterThan(before.x);
+    expect(w.at().x).toBeLessThan(before.x + 30);
   });
 
   it('stops moving her once stopped', () => {
@@ -222,6 +251,22 @@ describe('createFollow', () => {
     follow.stop();
     cursor.tick(200);
     expect(w.at()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('settles closer once the Love Meter says to, and takes effect on the next tick (NAV-182)', () => {
+    const cursor = fakeCursor({ x: 0, y: 0 });
+    const w = fakeWindow({ x: 0, y: 0 });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: 200 });
+
+    cursor.moveTo({ x: 600, y: 400 });
+    cursor.tick(200);
+    const distant = Math.hypot(w.body().x - 600, w.body().y - 400);
+    expect(distant).toBeCloseTo(200, -1);
+
+    follow.setRadius(50);
+    cursor.tick(200);
+    const close = Math.hypot(w.body().x - 600, w.body().y - 400);
+    expect(close).toBeCloseTo(50, -1);
   });
 });
 
@@ -279,7 +324,7 @@ describe('the pointing arrow (NAV-103)', () => {
   it('stops following while asleep and resumes when she is ready (NAV-158)', () => {
     const cursor = fakeCursor({ x: 0, y: 0 });
     const w = fakeWindow({ x: 0, y: 0 });
-    const follow = createFollow({ window: w.win, cursor: cursor.source });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
 
     follow.setPaused('asleep', true);
     expect(follow.isFollowing()).toBe(false);
@@ -289,7 +334,7 @@ describe('the pointing arrow (NAV-103)', () => {
 
     follow.setPaused('asleep', false);
     cursor.tick(120);
-    expect(w.at()).toEqual({ x: 600 + FOLLOW_OFFSET.x, y: 400 + FOLLOW_OFFSET.y });
+    expect(w.at()).toEqual(windowFor(settled({ x: 50, y: 50 }, { x: 600, y: 400 })));
   });
 
   it('asleep does not release a pause the chat window still holds', () => {

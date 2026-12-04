@@ -37,6 +37,26 @@ export function centreOn(point: Point, size: Size): Point {
 }
 
 /**
+ * Where her body belongs relative to the cursor, on a leash rather than a fixed offset (NAV-182):
+ * drawn toward it while she is more than `radius` away, holding her ground once she is within
+ * that, rather than re-centring on it. `radius` comes from the Love Meter (`emotion.ts`'s
+ * `settleRadius`) — close for a friend, distant for a stranger.
+ *
+ * The direction she holds is whichever way she was approaching from, not a fixed compass point:
+ * called every tick with her *current* body, the result pulls her along the straight line to the
+ * cursor, so a cursor that stops moving leaves her settling smoothly onto it rather than snapping
+ * sideways onto some canonical angle.
+ */
+export function leashTarget(body: Point, cursor: Point, radius: number): Point {
+  const dx = body.x - cursor.x;
+  const dy = body.y - cursor.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= radius) return body;
+  const scale = radius / dist;
+  return { x: cursor.x + dx * scale, y: cursor.y + dy * scale };
+}
+
+/**
  * One step of easing towards a target.
  *
  * Godot used `pos.lerp(target, lerp_speed * delta)`, which is frame-rate dependent: the same

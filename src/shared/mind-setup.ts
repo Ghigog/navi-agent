@@ -20,12 +20,12 @@ export type SetupStep = 'app' | 'start' | 'model' | 'voice';
 export const VOICE_FILES: ReadonlyArray<{ file: string; url: string }> = [
   { file: 'ggml-base.en.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin' },
   {
-    file: 'voices/en_US-amy-medium.onnx',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/medium/en_US-amy-medium.onnx',
+    file: 'voices/en_US-hfc_female-medium.onnx',
+    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx',
   },
   {
-    file: 'voices/en_US-amy-medium.onnx.json',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/medium/en_US-amy-medium.onnx.json',
+    file: 'voices/en_US-hfc_female-medium.onnx.json',
+    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json',
   },
 ];
 

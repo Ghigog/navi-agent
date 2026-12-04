@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   onCoreStatus: (fn: (status: { state: 'remote' | 'local' | 'reconnecting' }) => void) =>
     ipcRenderer.on('core:status', (_e, status: { state: 'remote' | 'local' | 'reconnecting' }) => fn(status)),
   onFocus: (fn: () => void) => ipcRenderer.on('chat:focus', () => fn()),
+  /** Whether she is actively speaking right now (NAV-182): paces her words onto the screen. */
+  onSpeaking: (fn: (active: boolean) => void) =>
+    ipcRenderer.on('chat:speaking', (_e, active: boolean) => fn(active)),
   /** The summon key, pressed while the window is already up. */
   onSummon: (fn: () => void) => ipcRenderer.on('chat:summon', () => fn()),
   /** Which side of her the window sits on, so the bubble's tail points at her. */
@@ -57,6 +60,8 @@ contextBridge.exposeInMainWorld('naviChat', {
     ipcRenderer.on('voice:listen', (_e, on: boolean) => fn(on)),
   /** A finished take, as WAV bytes. Null when there was not enough of one to bother with. */
   audio: (wav: Uint8Array | null) => ipcRenderer.send('voice:audio', wav),
+  /** A snapshot of the take so far, mid-recording: a live line while she is still speaking. */
+  partialAudio: (wav: Uint8Array) => ipcRenderer.send('voice:partial', wav),
   /** Something went wrong with the microphone. Shown in the transcript, never thrown. */
   voiceError: (message: string) => ipcRenderer.send('voice:error', message),
   /** A reply that was a JSON object and was not drawn (NAV-157): recorded as a diagnostic. */
@@ -64,6 +69,11 @@ contextBridge.exposeInMainWorld('naviChat', {
   /** What she heard. Rendered as the user's own message, because that is what it is. */
   onTranscript: (fn: (text: string) => void) =>
     ipcRenderer.on('voice:transcript', (_e, text: string) => fn(text)),
+  /** The recording had nothing worth sending: the pill it opened to listen can close again. */
+  onVoiceEmpty: (fn: () => void) => ipcRenderer.on('voice:empty', () => fn()),
+  /** A guess at what she is hearing, while she is still hearing it. Replaced by `onTranscript`. */
+  onPartialTranscript: (fn: (text: string) => void) =>
+    ipcRenderer.on('voice:partialText', (_e, text: string) => fn(text)),
 
   /** The checklist's Drop button (NAV-166): the user ends the goal in hand. */
   dropGoal: (id: string) => ipcRenderer.send('goal:drop', id),

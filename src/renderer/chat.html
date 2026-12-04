@@ -400,11 +400,11 @@
     fill: url(#gem-glint);
     opacity: 0;
   }
-  /* The empty triangle between the three: Diagnostics. Nothing but a faint cut in the glass,
-     a little clearer when you point at it. */
+  /* The triangle between the three: Diagnostics. A solid white chip, like the other three, so it
+     reads as a fourth button rather than a gap in the set. */
   .triforce .hollow {
-    fill: rgba(255, 255, 255, 0.001);
-    stroke: rgba(128, 128, 140, 0.28);
+    fill: rgba(255, 255, 255, 0.82);
+    stroke: rgba(128, 128, 140, 0.35);
     stroke-width: 0.45;
     stroke-linejoin: round;
     cursor: default;
@@ -414,7 +414,7 @@
   .triforce .hollow:hover,
   .triforce .hollow:focus-visible,
   .triforce .hollow.open {
-    fill: rgba(255, 255, 255, 0.22);
+    fill: #fff;
     stroke: rgba(128, 128, 140, 0.6);
   }
   .triforce .piece:hover,

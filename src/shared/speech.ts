@@ -10,6 +10,8 @@
  * backticks, bullet markers — and a synthesiser will happily pronounce all of it.
  */
 
+import { stripEmoji } from './text.js';
+
 /**
  * Ends a sentence, unless it is one of the abbreviations below.
  *
@@ -42,10 +44,11 @@ const MIN_SENTENCE = 4;
  *
  * Code fences go entirely: a shell command read aloud is noise, and she will have shown it on
  * screen anyway. Everything else is unwrapped rather than removed — the words inside emphasis
- * are still words.
+ * are still words. Emoji are stripped here too, not just upstream at the source of her dialogue
+ * (`shared/text.ts`) — this runs on whatever text a caller hands it, from wherever it came.
  */
 export function speakable(text: string): string {
-  return text
+  return stripEmoji(text)
     .replace(/```[\s\S]*?```/g, '\n')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')

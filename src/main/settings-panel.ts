@@ -16,6 +16,14 @@ const here = __dirname;
 
 const WIDTH = 420;
 const GAP = 10;
+/**
+ * How tall a page might turn out to be, for the one-time decision below — before the real page
+ * has reported its own height (`fit`), the window is still at last page's height or the 320
+ * default. Deciding "above" on that number, near the top of the screen, picks a side there is
+ * not really room for once the real, usually taller, page lays out and the window grows into
+ * the menu bar. Probing with a generous height instead means that decision needs real room.
+ */
+const ROOM_PROBE = 420;
 /** The page pads the glass by this much inside the window, for its haze (settings.html). */
 const HAZE = 14;
 /** A press on the piece that is already open lands just after the blur that closed it. */
@@ -76,7 +84,10 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
         sandbox: false,
       },
     });
-    next.setAlwaysOnTop(true, 'screen-saver');
+    // One level above the chat window and the bubble (both plain 'screen-saver'): a menu that a
+    // reply arriving underneath could outrank would have you reading her words through it, when
+    // the point of opening it is to look at it, not at what's behind.
+    next.setAlwaysOnTop(true, 'screen-saver', 1);
     next.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     // After the blur has landed, so whatever took the focus is known.
     next.on('blur', () => setTimeout(() => {
@@ -103,7 +114,8 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     const far = side === 'above' ? roomAbove : roomBelow;
     const near = side === 'above' ? roomBelow : roomAbove;
     const glass = height - 2 * HAZE;
-    const goAbove = (wentAbove ??= glass <= far ? side === 'above' : glass <= near ? side !== 'above' : roomAbove > roomBelow);
+    const probe = Math.max(glass, ROOM_PROBE - 2 * HAZE);
+    const goAbove = (wentAbove ??= probe <= far ? side === 'above' : probe <= near ? side !== 'above' : roomAbove > roomBelow);
     const fit = Math.max(120, Math.min(glass, goAbove ? roomAbove : roomBelow));
     const y = goAbove ? pill.y - GAP - fit : pill.y + pill.height + GAP;
     const h = fit + 2 * HAZE;

@@ -25,7 +25,7 @@ import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
-import { needsFrom, PAGE_PIECE, type Piece } from '../shared/triforce.js';
+import { needsFrom, PAGE_PIECE, triforceLevels, type Piece } from '../shared/triforce.js';
 import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
@@ -70,7 +70,7 @@ import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagn
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
-import { describe, NEW_NAVI, tintFor, type EmotionState } from '../shared/emotion.js';
+import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, view, type Settings } from '../shared/settings.js';
 
 /**
@@ -271,6 +271,8 @@ app.whenReady().then(() => {
   follow = createFollow({
     window: win,
     cursor,
+    // Before anything has told her otherwise, a new Navi's own neutral love score (NAV-182).
+    radius: settleRadius(triforceLevels(NEW_NAVI).love),
     // The renderer draws the pointing arrow but cannot know which way to aim it; this is the
     // one place that knows both her window's position and where she is going (NAV-103).
     onFlight: (relative) => win?.webContents.send('point', relative),
@@ -424,6 +426,7 @@ app.whenReady().then(() => {
       play,
       cleanup: (file) => unlink(file).catch(() => undefined),
       onError: (message) => fail('voice_failed', message),
+      onSpeaking: (active) => chat?.send('chat:speaking', active),
       speed: s.voiceSpeed,
       ...(systemVoice ? { fallback: systemVoice } : {}),
     });
@@ -448,6 +451,8 @@ app.whenReady().then(() => {
     // Asleep she lies where she is; on `ready` she follows again (NAV-158).
     onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
     onLooking: (on) => follow?.setLooking(on),
+    // How close she settles while following rides on the same number as the triforce pill (NAV-182).
+    onLove: (love) => follow?.setRadius(settleRadius(love)),
   });
 
   /**
@@ -556,6 +561,10 @@ app.whenReady().then(() => {
     chat?.send('chat:event', { type: 'listening', on });
     // She should look like she is paying attention, not like she is thinking.
     win?.webContents.send('busy', on);
+    // Shown and focused, the same as any other time the chat window opens (NAV-182): a version
+    // that merely showed it (`showInactive`) never gave it real OS focus, which meant it could
+    // never blur either — "click away and it goes" never fired and the window stayed up forever.
+    if (on && win) chat?.show(win);
   };
 
   /**
@@ -710,7 +719,12 @@ app.whenReady().then(() => {
    */
   ipcMain.on('voice:audio', async (_e, wav: unknown) => {
     setListening(false);
-    if (!(wav instanceof Uint8Array) || wav.byteLength === 0) return;
+    if (!(wav instanceof Uint8Array) || wav.byteLength === 0) {
+      // Nothing worth sending, but the pill was opened to listen (NAV-182): without this it sits
+      // there with nothing happening and nothing left to close it.
+      chat?.send('voice:empty');
+      return;
+    }
 
     const file = join(tmpdir(), `navi-take-${Date.now()}.wav`);
     try {
@@ -721,10 +735,12 @@ app.whenReady().then(() => {
 
       if (error !== undefined) {
         fail('voice_failed', error);
+        chat?.send('voice:empty');
         return;
       }
       if (text === '') {
         fail('voice_failed', 'No speech was recognised in the recording.');
+        chat?.send('voice:empty');
         return;
       }
 
@@ -735,6 +751,29 @@ app.whenReady().then(() => {
       link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
     } finally {
       await unlink(file).catch(() => undefined);
+    }
+  });
+
+  /**
+   * A guess at what she is hearing, taken mid-recording (NAV-182): the same transcriber, on
+   * whatever has been said so far, so the words fill in like Wispr Flow rather than arriving all
+   * at once when the key comes up. One at a time — a second guess overlapping the first would
+   * only fall further behind — and never a turn of its own: `voice:audio` still decides that.
+   */
+  let guessing = false;
+  ipcMain.on('voice:partial', async (_e, wav: unknown) => {
+    if (guessing || !(wav instanceof Uint8Array) || wav.byteLength === 0) return;
+    guessing = true;
+    const file = join(tmpdir(), `navi-partial-${Date.now()}.wav`);
+    try {
+      await writeFile(file, wav);
+      const s = load();
+      const transcriber = createTranscriber({ runner, ...whisperPaths(s.speechModel) });
+      const { text } = await transcriber.transcribe(file);
+      if (text !== '') chat?.send('voice:partialText', text);
+    } finally {
+      await unlink(file).catch(() => undefined);
+      guessing = false;
     }
   });
 

@@ -83,12 +83,13 @@
     display: none;
   }
 
-  /* Her, as she is on the desktop, drawn by her own renderer (her.ts). */
+  /* Her, as she is on the desktop, drawn by her own renderer (her.ts): 100px, matching the
+     overlay's own size, so she is not a visibly different Navi there and here. */
   .orb {
     flex: none;
-    width: 120px;
-    height: 120px;
-    margin: -24px 0 -8px;
+    width: 100px;
+    height: 100px;
+    margin: -14px 0 2px;
   }
 
   /* The material on this window: the same glass as her bubble in the chat. */
@@ -591,9 +592,9 @@
     z-index: 2;
     left: 0;
     top: 0;
-    width: 120px;
-    height: 120px;
-    margin: -60px 0 0 -60px;
+    width: 100px;
+    height: 100px;
+    margin: -50px 0 0 -50px;
     pointer-events: none;
     will-change: transform;
   }

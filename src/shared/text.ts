@@ -19,6 +19,20 @@ export function estimateTokens(text: string): number {
 }
 
 /**
+ * Emoji, and their modifiers (variation selectors, ZWJ joins, skin tones, keycaps, flags).
+ *
+ * Her dialogue does not carry them — on screen or spoken, see `speech.ts` — so this is applied
+ * to the model's own text, not just what a synthesiser reads aloud. Her other emoji, the ones
+ * that float beside her body on an emotion change (`shared/emoji.ts`), are a separate, specified
+ * channel and untouched by this.
+ */
+const EMOJI = /\p{Extended_Pictographic}(?:‍\p{Extended_Pictographic})*️?|\p{Regional_Indicator}{2}|[0-9#*]️?⃣/gu;
+
+export function stripEmoji(text: string): string {
+  return text.replace(EMOJI, '');
+}
+
+/**
  * Words too common to mean anything about topical overlap. Short, on purpose: this is a rough
  * measure and a long stopword list would imply a precision it does not have.
  */

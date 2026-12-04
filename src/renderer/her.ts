@@ -3,11 +3,13 @@
  *
  * The guide shows her in the envelope and above her words. That is the same pearl and wings as
  * on the desktop (`fairy.ts`), at the same scale, so the one you meet in the window is the one
- * that flies out of it. A new Navi has no mood yet, so she starts in the neutral tint the
- * overlay starts in.
+ * that flies out of it. She starts in NEW_NAVI's shy tint here too — the same one the overlay
+ * is already showing behind her, hidden, by the time the guide gets this far (`createOverlay`,
+ * `boxed`) — so there is no flash from a placeholder colour to her real one when she steps out.
  */
 
-import { createFairy, emotionColor, type Fairy } from './fairy.js';
+import { NEW_NAVI, tintFor } from '../shared/emotion.js';
+import { createFairy, type Fairy } from './fairy.js';
 
 export interface Her {
   fairy: Fairy;
@@ -17,7 +19,7 @@ export interface Her {
 /** Draws her into `canvas` at `size` CSS pixels until stopped. */
 export function mountHer(canvas: HTMLCanvasElement, size: number): Her {
   const fairy = createFairy(canvas, { size });
-  fairy.setTint(emotionColor(0, 0, 0, 0));
+  fairy.setTint(tintFor(NEW_NAVI));
   let last = performance.now();
   let frame = 0;
   const tick = (t: number): void => {

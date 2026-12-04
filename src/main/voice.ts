@@ -32,6 +32,12 @@ export interface SpeakerPaths {
   piper: string;
   /** The `.onnx` voice model. */
   voice: string;
+  /**
+   * The model's `.onnx.json` config. Piper looks for this beside the model by default, which
+   * breaks the moment the two come from different places — the model downloaded into her voice
+   * folder, its config still only bundled in `bin/`. Passed explicitly so that split is fine.
+   */
+  config?: string;
   /** Where a synthesised clip is written before it is played. Given a unique name per clip. */
   scratch(name: string): string;
 }
@@ -48,6 +54,11 @@ export interface SpeakerDeps {
    * she says nothing on a failure, and Settings says why.
    */
   onError?(message: string): void;
+  /**
+   * Whether she is actively speaking right now (NAV-182). Wired to the chat window, so her words
+   * can be paced onto the screen against her own voice instead of a fixed reading speed.
+   */
+  onSpeaking?(active: boolean): void;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */
   speed?: number;
   /**
@@ -93,10 +104,17 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     deps.onError?.(message);
   };
 
-  const say = async (text: string): Promise<void> => {
+  /** A sentence turned into something playable, without having played any of it yet. */
+  type Prepared = { kind: 'file'; file: string } | { kind: 'fallback'; text: string };
+
+  /**
+   * The slow part: synthesis takes a second or more a sentence. Kept apart from playing it so the
+   * *next* sentence can be made ready while this one is still being heard, instead of a silence
+   * before every single one of them.
+   */
+  const prepare = async (text: string): Promise<Prepared | null> => {
     const signal = controller?.signal;
-    const speed = deps.speed !== undefined && deps.speed > 0 ? deps.speed : 1;
-    if (piperBroken && deps.fallback) return deps.fallback(text, signal ? { signal, speed } : { speed });
+    if (piperBroken) return { kind: 'fallback', text };
     const file = deps.paths.scratch(`navi-speech-${Date.now()}-${clip++}.wav`);
 
     // Piper's length_scale is time per unit of speech, so it is the reciprocal of rate: a speed
@@ -108,6 +126,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       deps.paths.piper,
       [
         '--model', deps.paths.voice,
+        ...(deps.paths.config ? ['--config', deps.paths.config] : []),
         '--output_file', file,
         '--length_scale', String(lengthScale),
         text,
@@ -115,41 +134,71 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       signal ? { signal } : {},
     );
 
-    if (signal?.aborted === true) return;
+    if (signal?.aborted === true) return null;
 
     if (result.code !== 0) {
       if (deps.fallback) {
         piperBroken = true;
-        return deps.fallback(text, signal ? { signal, speed } : { speed });
+        return { kind: 'fallback', text };
       }
       fail(
         `Navi could not speak: piper exited ${result.code}. ` +
           (result.stderr.trim() === '' ? 'Check bin/piper and the voice model.' : result.stderr.trim()),
       );
-      return;
+      return null;
     }
 
-    await deps.play(file, signal ? { signal } : {});
-    await deps.cleanup?.(file).catch(() => {});
+    return { kind: 'file', file };
+  };
+
+  /** Plays what `prepare` made ready. */
+  const perform = async (p: Prepared): Promise<void> => {
+    const signal = controller?.signal;
+    const speed = deps.speed !== undefined && deps.speed > 0 ? deps.speed : 1;
+    if (p.kind === 'fallback') {
+      await deps.fallback?.(p.text, signal ? { signal, speed } : { speed });
+      return;
+    }
+    await deps.play(p.file, signal ? { signal } : {});
+    await deps.cleanup?.(p.file).catch(() => {});
   };
 
   const aborted = (): boolean => controller?.signal.aborted === true;
 
+  /**
+   * One sentence ahead at all times (NAV-182): without this, each sentence was synthesised only
+   * after the last one had *finished playing*, so a second-long wait fell between every one of
+   * them — more silence than speech, for a sentence that takes a couple of seconds to say.
+   */
   const drain = async (): Promise<void> => {
-    while (queue.length > 0) {
-      const next = queue.shift();
-      if (next === undefined) break;
-      if (aborted()) break;
+    const next = (): Promise<Prepared | null> | null => (queue.length > 0 ? prepare(queue.shift()!) : null);
+    let current = next();
+    while (current !== null) {
+      let ready: Prepared | null = null;
       try {
-        await say(next);
+        ready = await current;
       } catch (err) {
-        // Never rethrown. The turn belongs to the text; speech is an ornament on it.
-        if (!aborted()) {
-          fail(`Navi could not speak: ${err instanceof Error ? err.message : String(err)}`);
+        if (!aborted()) fail(`Navi could not speak: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      // Started now, when there already is one, so it has this sentence's playback to finish in.
+      let following = aborted() ? null : next();
+      if (ready !== null && !aborted()) {
+        try {
+          await perform(ready);
+        } catch (err) {
+          // Never rethrown. The turn belongs to the text; speech is an ornament on it.
+          if (!aborted()) fail(`Navi could not speak: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
+      // Nothing was ready to get a head start on — but more may have arrived while this one
+      // played (she is still mid-reply, the model still writing). Checked again now rather than
+      // left for whatever `push` happens to arrive next: with nothing pending, this loop would
+      // otherwise exit and report her as having stopped speaking when she has not.
+      if (following === null && !aborted()) following = next();
+      current = following;
     }
     draining = null;
+    deps.onSpeaking?.(false);
   };
 
   const enqueue = (sentences: readonly string[]): void => {
@@ -162,6 +211,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     }
     if (queue.length > 0 && draining === null) {
       controller ??= new AbortController();
+      deps.onSpeaking?.(true);
       draining = drain();
     }
   };
@@ -184,6 +234,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       controller?.abort();
       controller = null;
       reported = false;
+      deps.onSpeaking?.(false);
     },
 
     speaking: () => draining !== null,

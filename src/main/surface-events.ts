@@ -41,6 +41,8 @@ export interface SurfaceEventsDeps {
    */
   onAsleep?(asleep: boolean): void;
   onLooking?(looking: boolean): void;
+  /** The Love Meter changed (0..1, `triforceLevels`'s own unit): how close she keeps (NAV-182). */
+  onLove?(love: number): void;
   /** Injectable clock for the daze. */
   now?(): number;
 }
@@ -86,7 +88,13 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
     if (!out) return;
     // She speaks a sentence at a time as it finishes, rather than waiting for the reply.
     switch (event.type) {
-      case 'start': out.stop(); break;
+      case 'start':
+        out.stop();
+        // Said the moment the turn starts, not once the first sentence is actually ready to
+        // synthesise (NAV-182): that gap was enough for the chat window's fast, reading-paced
+        // typewriter to race ahead and show the whole reply before she had made a sound of it.
+        deps.chat.send('chat:speaking', true);
+        break;
       case 'delta': out.push(event.text); break;
       case 'done': if (event.cancelled) out.stop(); else out.finish(); break;
       case 'error': out.stop(); break;
@@ -109,6 +117,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
         // A kind message brightens her briefly and a mean one dims her (§9.1).
         if (event.reaction) deps.fairy.send('glow', event.reaction);
         if (tracked.char !== null) deps.fairy.send('emoji', tracked.char);
+        if (event.triforce) deps.onLove?.(event.triforce.love);
         break;
       }
       case 'start':

@@ -17,7 +17,7 @@
 
 import type { Point } from '../shared/geometry.js';
 import { lookDirection } from '../shared/body-motion.js';
-import { centreOn, ease, followTarget, FOLLOW_OFFSET, LERP_SPEED, settled } from '../shared/motion.js';
+import { centreOn, ease, leashTarget, LERP_SPEED, settled } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
 
 /** The window, reduced to what following needs. `BrowserWindow` satisfies it. */
@@ -63,7 +63,12 @@ export const MAX_FLIGHT_MS = 5000;
 export interface FollowOptions {
   window: FollowWindow;
   cursor: CursorSource;
-  offset?: Point;
+  /**
+   * How close her body settles to the cursor once she has closed the distance (NAV-182), in CSS
+   * pixels. The Love Meter owns the real number (`shared/emotion.ts`'s `settleRadius`) and
+   * `setRadius` keeps it current as it changes; this is only where she starts out.
+   */
+  radius?: number;
   speed?: number;
   /**
    * Called while she is flying, with the target expressed relative to the centre of her window,
@@ -97,6 +102,8 @@ export interface Follow {
   isFlying(): boolean;
   /** True while a look tool is running: `onLook` is called each tick. */
   setLooking(on: boolean): void;
+  /** How close she settles to the cursor from now on (NAV-182). Takes effect on the next tick. */
+  setRadius(px: number): void;
   /**
    * Suspends following, eases her body onto `point`, holds there, then follows again.
    *
@@ -123,14 +130,17 @@ interface Flight {
   resolve: () => void;
 }
 
+/** Her starting distance, before anything has told `setRadius` what the Love Meter says. */
+const DEFAULT_RADIUS = 100;
+
 export function createFollow(opts: FollowOptions): Follow {
   const { window: win, cursor } = opts;
-  const offset = opts.offset ?? FOLLOW_OFFSET;
   const speed = opts.speed ?? LERP_SPEED;
 
   const paused = new Set<PauseReason>();
   let flight: Flight | null = null;
   let looking = false;
+  let radius = opts.radius ?? DEFAULT_RADIUS;
 
   // The sub-pixel position, kept separately from the window's own integer bounds. Rounding
   // every frame and easing from the rounded value is what made the Godot build jitter, and is
@@ -170,8 +180,10 @@ export function createFollow(opts: FollowOptions): Follow {
     last = t;
     if (dt <= 0) return;
 
+    // Her body, not the window's corner: a 100px window is mostly transparent aura, and both the
+    // leash and the look direction are about where she visibly is.
+    const body = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
     if (looking) {
-      const body = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
       opts.onLook?.(lookDirection(body, cursorPoint, opts.screenCentre?.() ?? body));
     }
 
@@ -179,7 +191,7 @@ export function createFollow(opts: FollowOptions): Follow {
 
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
-    const target = flight !== null ? flight.target : paused.size === 0 ? followTarget(cursorPoint, offset) : null;
+    const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(leashTarget(body, cursorPoint, radius), bounds) : null;
     if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
@@ -231,6 +243,9 @@ export function createFollow(opts: FollowOptions): Follow {
       if (on === looking) return;
       looking = on;
       if (!on) opts.onLook?.(null);
+    },
+    setRadius(px) {
+      radius = px;
     },
     flyTo(point, flyOpts) {
       // A second flight replaces the first rather than queueing behind it: the newer target is

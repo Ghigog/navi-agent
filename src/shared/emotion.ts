@@ -717,6 +717,19 @@ export function tintFor(s: EmotionState): Rgb {
   return emotionColor(s.courage, s.wisdom, s.power, s.loveScore);
 }
 
+/** How close she stands when she is not reaching for anything (`main/follow.ts`), in CSS pixels. */
+export const FOLLOW_RADIUS_MAX = 220;
+export const FOLLOW_RADIUS_MIN = 36;
+
+/**
+ * How close she settles while following, from the Love Meter alone: a stranger keeps her
+ * distance, a best friend stands almost at your hand. `love` is 0..1 (`triforceLevels`'s own
+ * unit, so a caller already holding that number needs no second conversion).
+ */
+export function settleRadius(love: number): number {
+  return FOLLOW_RADIUS_MAX - (FOLLOW_RADIUS_MAX - FOLLOW_RADIUS_MIN) * clamp(love, 0, 1);
+}
+
 /** A value for a person or a prompt: one decimal at most, signed. */
 export function formatValue(v: number): string {
   const r = Math.round(v * 10) / 10;

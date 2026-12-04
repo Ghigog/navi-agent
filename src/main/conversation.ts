@@ -39,6 +39,7 @@ import { classify as classifyFailure, stateEvent, type FailureKind, type StateEv
 import type { ToolRegistry } from '../agent/tools.js';
 import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
+import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import {
   containsHedging,
@@ -577,6 +578,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
             onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
           },
         });
+        // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is
+        // kept in history for her to read back, and what the chat log keeps are all this text.
+        result.text = stripEmoji(result.text);
 
         if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
         if (result.text !== '') said.push(`Navi: ${result.text}`);
@@ -622,6 +626,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           // Cancelled. The message and however far she got stay in history, because that is
           // what is on screen. The turn is not scored: its outcome would be a reading of an
           // interruption, not of how she did.
+          streamed = stripEmoji(streamed);
           if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
           if (streamed !== '') said.push(`Navi: ${streamed}`);
           deps.emit({ type: 'done', text: streamed, cancelled: true });

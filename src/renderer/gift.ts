@@ -49,7 +49,9 @@ export function openGift(opts: GiftOptions): Promise<void> {
   document.body.classList.add('gifting');
   gift.hidden = false;
 
-  const her = mountHer($<HTMLCanvasElement>('light-her'), 120);
+  // Same 100px as the overlay (`overlay.ts`'s SIZE): she has to be the same size the moment she
+  // steps out, or the hand-off from this her to the real one on the desktop reads as two fairies.
+  const her = mountHer($<HTMLCanvasElement>('light-her'), 100);
   // Your pointer near the envelope wakes her the way a hover does on the desktop.
   envelope.addEventListener('pointerenter', () => her.fairy.stir());
   const sound = createRustle();

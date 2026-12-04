@@ -184,7 +184,7 @@ export const DEFAULTS: Settings = {
   voiceOutput: false,
   voiceInput: false,
   voiceHotkey: 'Shift+Command+V',
-  voiceName: 'en_US-amy-medium',
+  voiceName: 'en_US-hfc_female-medium',
   voiceSpeed: 1,
   speechModel: 'ggml-base.en.bin',
   onboarded: false,

@@ -164,6 +164,7 @@ function showPage(name: PageName): void {
     void loadDiagnostics();
     void loadMemory();
     void loadChatLog();
+    void loadPrompt();
   }
   if (name === 'actions') void loadActions();
 }
@@ -365,18 +366,9 @@ async function loadPrompt(): Promise<void> {
   }
 }
 
-$('refresh-prompt').addEventListener('click', () => void loadPrompt());
-$('copy-prompt').addEventListener('click', async () => {
-  const record = await window.naviSettings?.lastPrompt();
-  if (!record) return;
-  await window.naviSettings?.copy(record.prompt);
-  flashSaved();
-});
-
-// The inspector is read when it is opened, so it shows the prompt of the latest turn.
-$('panel-prompt').addEventListener('toggle', () => {
-  if (($('panel-prompt') as HTMLDetailsElement).open) void loadPrompt();
-});
+// Loaded alongside the chat log (see `loadChatLog`), not behind its own refresh: it is diagnostic
+// state of the same kind as the sessions above it, and the text is selectable (`.layer > pre`),
+// so there is nothing a copy button would do that dragging and ⌘C does not already do.
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -1159,8 +1151,14 @@ window.naviSettings?.onMindProgress?.((p) => {
     part.note.textContent = '';
     return;
   }
-  part.note.textContent = p.message;
-  if (p.step === 'failed') part.go.textContent = 'Try again';
+  if (p.step === 'failed') {
+    part.note.textContent = p.message;
+    part.go.textContent = 'Try again';
+    return;
+  }
+  // The button already says what is happening; the note underneath does not need to repeat it.
+  part.note.textContent = '';
+  part.go.textContent = p.message;
 });
 
 void renderMind();

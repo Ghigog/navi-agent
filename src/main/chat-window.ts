@@ -177,7 +177,10 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     win.show();
     // The hotkey is global, so Navi is usually in the background when this runs, and on macOS
     // showing a window in a background app does not give it the keyboard. Without this the
-    // panel appears and what you type goes to whatever you were using before.
+    // panel appears and what you type goes to whatever you were using before. It also means the
+    // window can actually blur later — showing it without focus (NAV-182 first tried this, for
+    // listening) left it with no focus to ever lose, so "click away and it goes" never fired and
+    // it stayed up forever.
     app.focus({ steal: true });
     win.focus();
     win.webContents.send('chat:focus');

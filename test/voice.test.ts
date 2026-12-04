@@ -31,6 +31,7 @@ function speakerWith(runner: Runner, over: { speed?: number; playFails?: boolean
   const played: string[] = [];
   const removed: string[] = [];
   const errors: string[] = [];
+  const speaking: boolean[] = [];
 
   const speaker = createSpeaker({
     runner,
@@ -43,10 +44,11 @@ function speakerWith(runner: Runner, over: { speed?: number; playFails?: boolean
       removed.push(file);
     },
     onError: (m) => errors.push(m),
+    onSpeaking: (active) => speaking.push(active),
     ...(over.speed === undefined ? {} : { speed: over.speed }),
   });
 
-  return { speaker, played, removed, errors };
+  return { speaker, played, removed, errors, speaking };
 }
 
 /** Reads back the text argument piper was given: the last one, after all the flags. */
@@ -78,6 +80,62 @@ describe('speaking', () => {
     await speaker.finish();
     expect(played).toHaveLength(3);
     expect(new Set(played).size).toBe(3);
+  });
+
+  it('synthesises the next sentence while this one is still playing, not after (NAV-182)', async () => {
+    const { runner, calls } = fakeRunner();
+    // A plain `let` reassigned only inside the `play` closure keeps its narrowed `null` type at
+    // the call site below, as far as TS's control-flow analysis is concerned — wrapping it in an
+    // object sidesteps that.
+    const held: { release: (() => void) | null } = { release: null };
+    const speaker = createSpeaker({
+      runner,
+      paths: { piper: '/bin/piper', voice: '/voices/amy.onnx', scratch: (name) => `/tmp/${name}` },
+      // Never resolves until told to: holds "One." playing so "Two." has to be made ready
+      // alongside it, not after it, for this test to see both calls land first.
+      play: () => new Promise<void>((resolve) => (held.release = resolve)),
+    });
+
+    speaker.push('One. Two. ');
+    await new Promise((r) => setTimeout(r, 0));
+
+    // "One." is still playing (nothing has released it), yet "Two." was already synthesised —
+    // the whole point: no silent gap waiting for synthesis once a sentence starts playing.
+    expect(spokenText(calls)).toEqual(['One.', 'Two.']);
+
+    held.release?.();
+    await new Promise((r) => setTimeout(r, 0));
+    held.release?.();
+    await speaker.finish();
+  });
+
+  it('picks up a sentence that only arrives while the previous one is still playing (NAV-182)', async () => {
+    const { runner, calls } = fakeRunner();
+    const held: { release: (() => void) | null } = { release: null };
+    const speaking: boolean[] = [];
+    const speaker = createSpeaker({
+      runner,
+      paths: { piper: '/bin/piper', voice: '/voices/amy.onnx', scratch: (name) => `/tmp/${name}` },
+      play: () => new Promise<void>((resolve) => (held.release = resolve)),
+      onSpeaking: (active) => speaking.push(active),
+    });
+
+    speaker.push('One. ');
+    await new Promise((r) => setTimeout(r, 0));
+    // Nothing else was waiting when "One." started, so only it has been synthesised so far.
+    expect(spokenText(calls)).toEqual(['One.']);
+
+    // The model is still writing while "One." is being heard.
+    speaker.push('Two. ');
+    held.release?.();
+    await new Promise((r) => setTimeout(r, 0));
+    held.release?.();
+    await speaker.finish();
+
+    // "Two." was still spoken — a sentence arriving mid-playback is not dropped — and she was
+    // never reported as having gone quiet in between, since she had not.
+    expect(spokenText(calls)).toEqual(['One.', 'Two.']);
+    expect(speaking).toEqual([true, false]);
   });
 
   it('cleans up each clip once it has been played', async () => {
@@ -147,6 +205,26 @@ describe('speaking', () => {
     speaker.push(`${'la '.repeat(400)}. `);
     await speaker.finish();
     expect(spokenText(calls)[0]!.length).toBe(MAX_SPOKEN_CHARS);
+  });
+
+  it('says when it starts and stops speaking, so the chat window can pace her words to it (NAV-182)', async () => {
+    const { runner } = fakeRunner();
+    const { speaker, speaking } = speakerWith(runner);
+
+    speaker.push('One. Two. ');
+    await speaker.finish();
+
+    expect(speaking).toEqual([true, false]);
+  });
+
+  it('says it has stopped speaking the moment a turn is cancelled, not whenever draining notices', async () => {
+    const { runner } = fakeRunner();
+    const { speaker, speaking } = speakerWith(runner);
+
+    speaker.push('One. Two. Three. ');
+    speaker.stop();
+
+    expect(speaking.at(-1)).toBe(false);
   });
 });
 

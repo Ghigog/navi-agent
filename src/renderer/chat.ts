@@ -21,7 +21,7 @@ import { PIECE_PAGE, pieceLight, type Needs, type Piece, type TriforceLevels } f
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
-import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
+import { lingerMs, pauseAfter, speakingStep, typeStep } from '../shared/whisper.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -41,9 +41,17 @@ declare global {
       onEvent(fn: (event: ChatEvent | WireEvent) => void): void;
       onCoreStatus(fn: (status: { state: CoreState }) => void): void;
       onFocus(fn: () => void): void;
+      /** Whether she is actively speaking right now (desktop only): paces her words onto the screen. */
+      onSpeaking?(fn: (active: boolean) => void): void;
       onListen(fn: (on: boolean) => void): void;
       onTranscript(fn: (text: string) => void): void;
+      /** The recording had nothing worth sending (desktop only): the pill it opened can close. */
+      onVoiceEmpty?(fn: () => void): void;
+      /** A guess at what she's hearing, while she's still hearing it (desktop only). */
+      onPartialTranscript?(fn: (text: string) => void): void;
       audio(wav: Uint8Array | null): void;
+      /** A snapshot of the take so far, for a live partial transcript (desktop only). */
+      partialAudio?(wav: Uint8Array): void;
       voiceError(message: string): void;
       /** A reply that was a JSON object and was not drawn: recorded as a diagnostic, never shown. */
       stray(text: string): void;
@@ -320,6 +328,14 @@ let drawn = 0;
 let word: HTMLSpanElement | null = null;
 let hold = 0;
 
+/** Whether she is actively speaking this reply right now (NAV-182): paces `tick` to her own voice. */
+let herVoiceActive = false;
+window.naviChat?.onSpeaking?.((active) => {
+  herVoiceActive = active;
+  // She may have finished talking after the text itself had already caught up and sat waiting.
+  if (!active) linger();
+});
+
 function clearWords(): void {
   words.textContent = '';
   drawn = 0;
@@ -368,7 +384,13 @@ function tick(now: number): void {
   const dt = last === 0 ? 16 : Math.min(64, now - last);
   last = now;
   const follow = words.scrollHeight - words.scrollTop - words.clientHeight < 24;
-  if (hold > 0) {
+  if (herVoiceActive) {
+    // Paced to her own voice (NAV-182), not reading speed: no breath-holds either, since piper's
+    // own pauses between sentences are already in how long this takes.
+    shown = Math.min(glyphs.length, shown + speakingStep(glyphs.length - shown, dt));
+    const end = Math.floor(shown);
+    while (drawn < end) drawGlyph(glyphs[drawn++] ?? '');
+  } else if (hold > 0) {
     hold -= dt;
   } else {
     shown = Math.min(glyphs.length, shown + typeStep(glyphs.length - shown, dt));
@@ -399,9 +421,9 @@ function tick(now: number): void {
   linger();
 }
 
-/** Once she has finished and it is all on screen, the clock to evaporate starts. */
+/** Once she has finished, said it all, and stopped actually speaking, the clock to evaporate starts. */
 function linger(): void {
-  if (!settled || drawn < glyphs.length || speech.hidden) return;
+  if (!settled || drawn < glyphs.length || speech.hidden || herVoiceActive) return;
   speech.classList.remove('typing');
   if (lingerTimer !== null) clearTimeout(lingerTimer);
   if (speech.matches(':hover')) return;
@@ -861,6 +883,10 @@ window.naviChat?.onEvent((event) => {
  */
 const recorder = createRecorder((message) => window.naviChat?.voiceError(message));
 
+/** How often a guess at the take so far goes to main while she is listening (NAV-182). */
+const PARTIAL_MS = 1200;
+let partialTimer: ReturnType<typeof setInterval> | null = null;
+
 // What she heard drifts off like anything typed: it was said, and it is gone.
 window.naviChat?.onTranscript((text) => {
   const rect = ask.getBoundingClientRect();
@@ -870,15 +896,40 @@ window.naviChat?.onTranscript((text) => {
   thinkSoon();
 });
 
+// Filled in as she hears it, like Wispr Flow, rather than left blank until the key comes back up.
+// `onTranscript`'s own final pass overwrites whatever guess was sitting here when it lands.
+window.naviChat?.onPartialTranscript?.((text) => {
+  if (!asking) return;
+  input.value = text;
+  fit();
+});
+
+// Nothing worth sending: the pill opened to listen just folds back up, as if it were never asked.
+window.naviChat?.onVoiceEmpty?.(() => {
+  closeAskQuietly();
+  settle();
+});
+
 function closeAskQuietly(): void {
   asking = false;
   ask.classList.remove('shown');
+  input.value = '';
 }
 
 window.naviChat?.onListen((on) => {
   if (on) {
     void recorder.start();
+    openAsk();
+    input.value = '';
+    partialTimer = setInterval(() => {
+      const wav = recorder.peek();
+      if (wav) window.naviChat?.partialAudio?.(wav);
+    }, PARTIAL_MS);
     return;
+  }
+  if (partialTimer !== null) {
+    clearInterval(partialTimer);
+    partialTimer = null;
   }
   void recorder.stop().then((wav) => window.naviChat?.audio(wav));
 });

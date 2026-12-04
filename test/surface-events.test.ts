@@ -92,6 +92,18 @@ describe('surface events', () => {
     expect(off.out.push).not.toHaveBeenCalled();
   });
 
+  it('says she is speaking the moment the turn starts, not once the first sentence is ready (NAV-182)', () => {
+    const { events, chat } = setup(true);
+    events.handle(frame({ type: 'start' }));
+    // The chat window's typewriter has to know this before any text arrives, or it races ahead
+    // of her voice and shows the whole reply before piper has produced a sound.
+    expect(chat.send).toHaveBeenCalledWith('chat:speaking', true);
+
+    const { events: off, chat: offChat } = setup(false);
+    off.handle(frame({ type: 'start' }));
+    expect(offChat.send).not.toHaveBeenCalledWith('chat:speaking', true);
+  });
+
   it('ends a failed turn without a word, and leaves a turn alone on busy', () => {
     const { events, chat, fairy, bubble, out } = setup(true);
     events.handle(frame({ type: 'start' }));

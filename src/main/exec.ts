@@ -7,7 +7,7 @@
  */
 
 import { app } from 'electron';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRunner } from './runner.js';
@@ -46,11 +46,25 @@ export function voiceFile(relative: string): string | null {
 export function speakerPaths(voiceName: string): SpeakerPaths {
   const dir = binDir();
   const voice = `voices/${voiceName}.onnx`;
+  const config = `${voice}.json`;
   return {
     piper: join(dir, 'piper'),
     // Looked up each time, so a voice downloaded after she started is found.
     get voice() {
-      return voiceFile(voice) ?? join(dir, voice);
+      const model = voiceFile(voice) ?? join(dir, voice);
+      // The piper actually installed here ignores --config and always wants "<model>.json" beside
+      // the model file, so a model downloaded into her voice folder with its config only bundled
+      // in bin/ fails to load at all. Copied into place once; a no-op on every call after.
+      const beside = `${model}.json`;
+      if (!existsSync(beside)) {
+        const bundled = voiceFile(config);
+        if (bundled !== null) copyFileSync(bundled, beside);
+      }
+      return model;
+    },
+    // Passed explicitly too, for a piper build that does honour it.
+    get config() {
+      return voiceFile(config) ?? join(dir, config);
     },
     scratch: (name) => join(tmpdir(), name),
   };

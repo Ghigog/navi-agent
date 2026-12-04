@@ -460,16 +460,11 @@
     color: var(--ink-2);
   }
 
-  /* Prompt inspector */
-  #prompt-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 0;
-    color: var(--ink-2);
-  }
-  #prompt-meta #prompt-when {
-    flex: 1;
+  /* Prompt inspector, folded into the chat log it documents. */
+  #panel-prompt .when {
+    color: var(--ink-3);
+    font-size: var(--t-xs);
+    font-weight: 400;
   }
   .layer {
     margin-bottom: 12px;
@@ -883,16 +878,10 @@
     <div id="memory-body"></div>
 
     <div class="group-title">Chat log</div>
-    <div class="group glass" id="chat-log"></div>
-
     <div class="group glass">
-      <details class="more" id="panel-prompt" style="border-top: 0">
-        <summary>The exact prompt she was last sent</summary>
-        <div id="prompt-meta">
-          <span id="prompt-when">No prompt yet.</span>
-          <button class="btn small" id="refresh-prompt" type="button">Refresh</button>
-          <button class="btn small" id="copy-prompt" type="button">Copy</button>
-        </div>
+      <div id="chat-log"></div>
+      <details class="more" id="panel-prompt">
+        <summary>The exact prompt she was last sent <span id="prompt-when" class="when"></span></summary>
         <div id="prompt-body"></div>
       </details>
     </div>

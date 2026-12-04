@@ -4,6 +4,7 @@ import {
   ease,
   followTarget,
   FOLLOW_OFFSET,
+  leashTarget,
   LERP_SPEED,
   settled,
 } from '../src/shared/motion.js';
@@ -61,6 +62,29 @@ describe('ease', () => {
   it('stands still for a zero or negative frame', () => {
     expect(ease({ x: 5, y: 5 }, { x: 100, y: 100 }, 0)).toEqual({ x: 5, y: 5 });
     expect(ease({ x: 5, y: 5 }, { x: 100, y: 100 }, -16)).toEqual({ x: 5, y: 5 });
+  });
+});
+
+describe('leashTarget', () => {
+  it('holds her ground once she is within radius, even right on top of the cursor', () => {
+    expect(leashTarget({ x: 10, y: 0 }, { x: 0, y: 0 }, 50)).toEqual({ x: 10, y: 0 });
+    expect(leashTarget({ x: 0, y: 0 }, { x: 0, y: 0 }, 50)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('draws her to exactly radius away, along the line she is already on', () => {
+    // 3-4-5 triangle: she is 500 away on a (300, 400) line from the cursor.
+    const target = leashTarget({ x: 300, y: 400 }, { x: 0, y: 0 }, 100);
+    expect(target.x).toBeCloseTo(60, 5);
+    expect(target.y).toBeCloseTo(80, 5);
+    expect(Math.hypot(target.x, target.y)).toBeCloseTo(100, 5);
+  });
+
+  it('keeps a smaller radius for a closer relationship and a larger one for a distant one', () => {
+    // Same approach, a tighter leash: she ends up nearer the cursor, same direction.
+    const close = leashTarget({ x: 300, y: 400 }, { x: 0, y: 0 }, 40);
+    const far = leashTarget({ x: 300, y: 400 }, { x: 0, y: 0 }, 200);
+    expect(Math.hypot(close.x, close.y)).toBeLessThan(Math.hypot(far.x, far.y));
+    expect(close.x / close.y).toBeCloseTo(far.x / far.y, 5);
   });
 });
 

@@ -62,7 +62,9 @@ declare global {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const say = $('say');
-const orb = mountHer($<HTMLCanvasElement>('orb'), 120).fairy;
+// 100, not a round guide-sized number: the overlay draws her at 100px (`overlay.ts`'s SIZE), and
+// a guide fairy at any other scale is a visibly different Navi the moment the two sit side by side.
+const orb = mountHer($<HTMLCanvasElement>('orb'), 100).fairy;
 const smoke = $('smoke');
 const leaves = $('leaves');
 const back = $<HTMLButtonElement>('back');

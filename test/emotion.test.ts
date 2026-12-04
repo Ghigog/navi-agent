@@ -32,6 +32,7 @@ import {
   saysCannot,
   saysDontKnow,
   settle,
+  settleRadius,
   type Emotion,
   type EmotionState,
   type Level,
@@ -780,5 +781,14 @@ suite('colour and logs', () => {
   it('describes a state in one line, with Low dimensions in lower case', () => {
     expect(describe(NEW_NAVI)).toBe('a little afraid (fear) · acquaintance · love 0 · c-4 W0 P0');
     expect(describe(drift(makeState({ courage: -8, at: 0 }), DRIFT_HALF_LIFE_MS))).toContain('c-4');
+  });
+
+  it('keeps a stranger at a distance and lets a best friend in close (NAV-182)', () => {
+    expect(settleRadius(0)).toBeGreaterThan(settleRadius(1));
+    expect(settleRadius(0.5)).toBeGreaterThan(settleRadius(1));
+    expect(settleRadius(0.5)).toBeLessThan(settleRadius(0));
+    // Out-of-range love is clamped rather than producing a radius past either end.
+    expect(settleRadius(-1)).toBe(settleRadius(0));
+    expect(settleRadius(2)).toBe(settleRadius(1));
   });
 });

@@ -18,6 +18,20 @@ export function typeStep(backlog: number, dt: number): number {
 }
 
 /**
+ * Her pace while she is actually speaking (NAV-182), close to piper's own natural rate rather than
+ * reading speed: about her own words a second, not forty. No catch-up term, unlike `typeStep` — a
+ * long reply should still arrive with her voice, not sprint ahead of it the way a fast reader's
+ * pace would, leaving the rest of it sitting there finished while she is still only half done.
+ */
+export const SPEAKING_RATE = 0.014;
+
+/** How many characters to reveal after `dt` milliseconds while she is actually speaking. */
+export function speakingStep(backlog: number, dt: number): number {
+  if (backlog <= 0 || dt <= 0) return 0;
+  return Math.min(backlog, SPEAKING_RATE * dt);
+}
+
+/**
  * A breath after punctuation, so she reads as speaking rather than printing: longest at the end
  * of a sentence, shorter at a comma. It shrinks as the backlog grows, so a reply that arrives all
  * at once is not held back by its own full stops.
