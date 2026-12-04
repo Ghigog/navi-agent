@@ -258,6 +258,9 @@ const contains = (b: { x: number; y: number; width: number; height: number }, p:
 
 app.whenReady().then(() => {
   const current = load();
+  // The cursor poll's two rates: idle while she is still, active while she flies.
+  let rates = { idle: current.idleFps, active: current.activeFps };
+  let flying = false;
   // Packaged, the .icns from build/ is the bundle's icon; unpackaged (`npm start`) the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build', 'icon.png'));
 
@@ -278,8 +281,13 @@ app.whenReady().then(() => {
     onFlight: (relative) => win?.webContents.send('point', relative),
     // While she looks at the screen she turns towards the cursor, or the middle of the screen (NAV-158).
     onLook: (direction) => win?.webContents.send('look', direction),
-    // Her wings beat with how fast she is flying.
-    onSpeed: (pxPerSec) => win?.webContents.send('speed', pxPerSec),
+    // Her wings beat with how fast she is flying, and while she flies her window moves at the
+    // active rate: at the idle rate it steps along at 30fps however smoothly she is drawn.
+    onSpeed: (pxPerSec) => {
+      win?.webContents.send('speed', pxPerSec);
+      flying = pxPerSec > 0;
+      cursor?.setRate(flying ? rates.active : rates.idle);
+    },
     screenCentre: () => {
       const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
       return { x: x + width / 2, y: y + height / 2 };
@@ -541,7 +549,8 @@ app.whenReady().then(() => {
     win?.webContents.send('rates', { idle: s.idleFps, active: s.activeFps });
     // The cursor poll is a permanent timer, so it is measured against ADR 0001's idle CPU bar
     // like the render loop is, and it moves with the same setting.
-    cursor?.setRate(s.idleFps);
+    rates = { idle: s.idleFps, active: s.activeFps };
+    cursor?.setRate(flying ? rates.active : rates.idle);
   };
 
   /**
