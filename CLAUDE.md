@@ -41,8 +41,8 @@ Otherwise pick the sensible option, note it in one line, and keep going.
 
 ## The work itself
 
-Everything goes straight to `main`: commit and push there, no branches or PRs. It's one person's
-project. `npm start` runs from `~/Documents/personal_apps/navi`, a symlink to this checkout.
+Everything ends up on `main`. Pushing there directly is fine, and so is a PR, as long as it's
+merged rather than left waiting on a branch. It's one person's project. `npm start` runs from `~/Documents/personal_apps/navi`, a symlink to this checkout.
 
 Conventions are in `README.md` — one app now, at the repository root (NAV-105). Run `npm test`
 and `npm run typecheck` before pushing. Both are under a second.
