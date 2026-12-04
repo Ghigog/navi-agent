@@ -38,6 +38,8 @@ export interface QueryStores {
   memory: MemoryStore;
   /** Optional: a core that keeps no session transcripts lists none (NAV-171). */
   sessions?: SessionStore;
+  /** Optional: the conversation still going, shown first in the chat log before it is kept. */
+  live?: () => readonly string[];
   notes: NotesStore;
   emotion: EmotionStore;
   /** Optional: a core that keeps no failures answers no `diagnostics:` queries. */
@@ -54,7 +56,7 @@ export interface QueryStores {
   goals?: Pick<GoalKeeper, 'checklist' | 'drop'>;
 }
 
-export function createQueries({ memory, sessions, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, sessions, live, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   /** The memory viewer's data: the stores, and the kept sessions beside them (NAV-171). */
   const view = (): MemoryView => ({ ...memory.load(), ...(sessions ? { sessions: sessions.list().map(sessionView).reverse() } : {}) });
@@ -87,7 +89,12 @@ export function createQueries({ memory, sessions, notes, emotion, diagnostics, m
         return view();
       case 'memory:recall': return recall(memory.load(), typeof args === 'string' ? args : '').lines;
       // The chat log: every kept conversation, whole, newest first.
-      case 'sessions:get': return (sessions?.list() ?? []).map(({ id, at, lines }) => ({ id, at, lines })).reverse();
+      // The one still going comes first: sessions are kept only when core stops.
+      case 'sessions:get': {
+        const kept = (sessions?.list() ?? []).map(({ id, at, lines }) => ({ id, at, lines })).reverse();
+        const now = live?.() ?? [];
+        return now.length > 0 ? [{ id: 'live', at: Date.now(), lines: [...now], live: true }, ...kept] : kept;
+      }
       case 'notes:get': return notes.load();
       case 'notes:delete':
         if (typeof args === 'string') notes.save(deleteNote(notes.load(), args));

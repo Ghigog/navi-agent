@@ -182,6 +182,9 @@ requests, one kept wrongly).
 | The turn hit the round-trip ceiling | −3 |
 | The request needed a skill she does not have, or she said she can't | −4 |
 
+Her own "I can't" counts on a question as well as a request: "Can you open Terminal?" reads as a
+question, and her refusal is still a thing she could not do. It never counts on chat.
+
 A correction is detected by a phrase list ("no, I meant", "that's not what I asked") and by the
 not liked control. It counts against Wisdom when the corrected turn was a knowledge answer, and
 against Courage otherwise. Corrections cost more than successes earn. That cost is what keeps a

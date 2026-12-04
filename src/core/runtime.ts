@@ -94,6 +94,8 @@ export interface Runtime {
   /** True while a surface of kind `desktop` is connected. */
   desktopActive(): boolean;
   endSession(): Promise<void>;
+  /** The conversation still going, not yet kept: the chat log's first entry. */
+  currentSession(): string[];
 }
 
 interface Queued { text: string; from: string; context?: SendContext; images?: SendImage[] }
@@ -479,5 +481,6 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     warmUp: prime,
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     endSession: () => conversation.endSession(),
+    currentSession: () => conversation.current(),
   };
 }

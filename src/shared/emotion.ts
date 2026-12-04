@@ -571,7 +571,9 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
 
   // Power.
-  const saidCannot = outcome.saidCannot === true && outcome.needsSkill !== false;
+  // "Can you open Terminal?" reads as a question, not a request, so her "I can't" counts on either;
+  // only chat is spared, where "I can't" is about nothing she was asked to do.
+  const saidCannot = outcome.saidCannot === true && (outcome.needsSkill !== false || outcome.needsKnowledge === true);
   if (outcome.skillAdded === true) names.push('skillAdded');
   if (outcome.goalFinished === true) names.push('goalFinished');
   if (worked) names.push('skillWorked');

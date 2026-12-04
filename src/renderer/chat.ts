@@ -181,14 +181,20 @@ function closeAsk(): void {
 }
 
 /** The text lifts off where it was typed, letter by letter, and thins into nothing. */
-function puff(text: string, from: DOMRect): void {
+function puff(text: string, from: DOMRect, fromField = false): void {
   const cloud = document.createElement('div');
   cloud.className = 'puff';
-  cloud.style.left = `${from.left}px`;
-  cloud.style.top = `${from.top}px`;
-  cloud.style.width = `${from.width}px`;
+  // In the field's own type, and from inside its padding when it came from the field, so sending
+  // does not make the words jump or shrink.
+  const look = getComputedStyle(input);
+  const pad = (v: string): number => (fromField ? parseFloat(v) || 0 : 0);
+  cloud.style.left = `${from.left + pad(look.paddingLeft)}px`;
+  cloud.style.top = `${from.top + pad(look.paddingTop)}px`;
+  cloud.style.width = `${from.width - pad(look.paddingLeft) - pad(look.paddingRight)}px`;
+  cloud.style.font = look.font;
+  cloud.style.letterSpacing = look.letterSpacing;
   const letters = [...text];
-  const spread = Math.min(9, 360 / Math.max(1, letters.length));
+  const spread = Math.min(4.5, 180 / Math.max(1, letters.length));
   letters.forEach((ch, i) => {
     const span = document.createElement('span');
     span.textContent = ch;
@@ -199,7 +205,7 @@ function puff(text: string, from: DOMRect): void {
     cloud.append(span);
   });
   smoke.append(cloud);
-  setTimeout(() => cloud.remove(), 1000 + letters.length * spread);
+  setTimeout(() => cloud.remove(), 500 + letters.length * spread);
 }
 
 function send(): void {
@@ -208,7 +214,7 @@ function send(): void {
   const from = input.getBoundingClientRect();
   input.value = '';
   fit();
-  puff(text, from);
+  puff(text, from, true);
   asking = false;
   ask.classList.remove('shown');
   ask.classList.add('released');
@@ -434,7 +440,7 @@ function evaporate(): void {
   clearTimers();
   // Each letter gets its own drift, a little later along the line, like your words when you send them.
   const letters = words.querySelectorAll<HTMLSpanElement>('.g');
-  const spread = Math.min(9, 380 / Math.max(1, letters.length));
+  const spread = Math.min(4.5, 190 / Math.max(1, letters.length));
   letters.forEach((g, i) => {
     g.style.setProperty('--d', `${Math.round(i * spread)}ms`);
     g.style.setProperty('--dx', `${(Math.random() - 0.4) * 12}px`);
@@ -686,7 +692,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (asking && input.value !== '') {
       // Taken back, not sent: it still goes up as smoke rather than blinking out.
-      puff(input.value, input.getBoundingClientRect());
+      puff(input.value, input.getBoundingClientRect(), true);
       input.value = '';
       fit();
       return;

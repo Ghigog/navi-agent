@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     emotion,
     diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
-    query: createQueries({ memory: memoryStore, sessions: sessionStore, notes: notesStore, emotion, diagnostics,
+    query: createQueries({ memory: memoryStore, sessions: sessionStore, live: () => runtime.currentSession(), notes: notesStore, emotion, diagnostics,
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },
       brain: { createProvider, telegram: () => telegramOn },

@@ -397,6 +397,10 @@ suite('events (§4.1, §4.3)', () => {
       expect(result.events).toEqual([]);
     });
 
+    it('costs Power when she says she cannot on a turn read as a question ("Can you open Terminal?")', () => {
+      expect(evaluate(well(), { needsKnowledge: true, needsSkill: false, saidCannot: true }).state.power).toBe(-4);
+    });
+
     it('leaves Power alone on a request answered in words, and costs it when she says she cannot', () => {
       expect(evaluate(well(), { needsSkill: true }).state.power).toBe(0);
       expect(evaluate(well(), { needsSkill: true, saidCannot: true }).state.power).toBe(-4);

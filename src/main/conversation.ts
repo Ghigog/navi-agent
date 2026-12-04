@@ -239,6 +239,8 @@ export interface Conversation {
    * rather than one that fails.
    */
   endSession(): Promise<void>;
+  /** The session so far, as `endSession` will keep it: for the chat log while it is still going. */
+  current(): string[];
   /**
    * Her memory as this session's system prompt carries it (NAV-171): read from the store the first
    * time it is asked for in a session and the same string until `endSession`. The warm-up asks
@@ -395,6 +397,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
     busy: () => inFlight !== null,
     history: () => messages,
     snapshot,
+    current: () => [...log],
 
     async endSession() {
       try {

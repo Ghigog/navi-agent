@@ -66,7 +66,7 @@ declare global {
       onPage?(cb: (page: string) => void): void;
       mindStatus?(): Promise<MindStatus>;
       mindSetup?(scope: SetupScope): Promise<boolean>;
-      sessions(): Promise<Array<{ id: string; at: number; lines: string[] }>>;
+      sessions(): Promise<Array<{ id: string; at: number; lines: string[]; live?: boolean }>>;
       onMindProgress?(cb: (p: SetupProgress) => void): void;
       close(): void;
       panelSize?(height: number): void;
@@ -548,7 +548,7 @@ async function loadChatLog(): Promise<void> {
     const empty = document.createElement('p');
     empty.className = 'note';
     empty.style.padding = '12px 0';
-    empty.textContent = 'No conversations kept yet. Each one appears here once it ends.';
+    empty.textContent = 'No conversations yet.';
     chatLog.append(empty);
     return;
   }
@@ -561,7 +561,18 @@ async function loadChatLog(): Promise<void> {
     text.textContent = first.replace(/^User:\s?/, '');
     const when = document.createElement('span');
     when.className = 'when';
-    when.textContent = new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    when.textContent = s.live === true ? 'Now' : new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const lines = document.createElement('div');
+    lines.className = 'lines';
+    lines.append(...s.lines.map(logLine));
+    if (s.live === true) {
+      // Still going: kept, and forgettable, once it ends.
+      fold.open = true;
+      summary.append(text, when);
+      fold.append(summary, lines);
+      chatLog.append(fold);
+      continue;
+    }
     const forget = document.createElement('button');
     forget.type = 'button';
     forget.className = 'btn small';
@@ -573,9 +584,6 @@ async function loadChatLog(): Promise<void> {
       flashSaved();
     });
     summary.append(text, when, forget);
-    const lines = document.createElement('div');
-    lines.className = 'lines';
-    lines.append(...s.lines.map(logLine));
     fold.append(summary, lines);
     chatLog.append(fold);
   }
