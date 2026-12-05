@@ -268,14 +268,20 @@ const nativeGlass = window.naviChat?.nativeGlass === true && typeof window.naviC
 document.body.classList.toggle('native-glass', nativeGlass);
 let glassFrame: number | null = null;
 let lastGlass = '';
+let lastGlassBox: { x: number; y: number; width: number; height: number } | null = null;
 function followGlass(): void {
   if (!nativeGlass || glassFrame !== null) return;
   const step = (): void => {
     let glass: { x: number; y: number; width: number; height: number; opacity: number } | null = null;
     if (!speech.hidden) {
-      const r = speech.getBoundingClientRect();
       const opacity = Math.round(Number(getComputedStyle(speech).opacity) * 100) / 100;
-      glass = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), opacity };
+      // Fading, the pane only thins: moving and resizing a native window every frame with the
+      // bubble's lift is what made the fade stutter, so it keeps the place it had.
+      const held = speech.classList.contains('gone') ? lastGlassBox : null;
+      const r = held ?? speech.getBoundingClientRect();
+      const box = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+      lastGlassBox = box;
+      glass = { ...box, opacity };
     }
     const key = JSON.stringify(glass);
     if (key !== lastGlass) {
