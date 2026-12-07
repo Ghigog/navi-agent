@@ -12,6 +12,7 @@
  */
 
 import { downsample, encodeWav, WHISPER_RATE } from '../shared/wav.js';
+import { measure, type Sound } from '../shared/voice-wave.js';
 
 /** Shorter than this and it is a mis-press, not a sentence. Transcribing it wastes a second. */
 export const MIN_TAKE_SECONDS = 0.35;
@@ -29,6 +30,8 @@ export interface Recorder {
    */
   peek(): Uint8Array | null;
   recording(): boolean;
+  /** How the last slice sounded, for the voice pill's dots. Silence when not recording. */
+  sound(): Sound;
 }
 
 /**
@@ -49,6 +52,7 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
    * waits for it instead of finding no context yet and reporting an empty take. */
   let starting: Promise<void> | null = null;
   let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  let latest: Sound = { level: 0, pitch: null };
 
   const teardown = (): void => {
     if (releaseTimer !== null) clearTimeout(releaseTimer);
@@ -74,6 +78,7 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
 
   return {
     recording: () => active,
+    sound: () => (active ? latest : { level: 0, pitch: null }),
 
     peek() {
       if (!active || context === null) return null;
@@ -104,12 +109,14 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
           // Deprecated, and the replacement (AudioWorklet) needs a separate module file loaded
           // over a URL, which a file:// renderer cannot do without more machinery than this
           // deserves. Revisit when it actually stops working.
-          const processor = context.createScriptProcessor(4096, 1, 1);
+          const processor = context.createScriptProcessor(2048, 1, 1);
 
           processor.onaudioprocess = (event) => {
             if (!active) return;
-            chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-            if (chunks.length * 4096 > (context?.sampleRate ?? WHISPER_RATE) * MAX_TAKE_SECONDS) {
+            const slice = new Float32Array(event.inputBuffer.getChannelData(0));
+            chunks.push(slice);
+            latest = measure(slice, context?.sampleRate ?? WHISPER_RATE);
+            if (chunks.length * 2048 > (context?.sampleRate ?? WHISPER_RATE) * MAX_TAKE_SECONDS) {
               active = false;
             }
           };

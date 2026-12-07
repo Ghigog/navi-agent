@@ -24,6 +24,7 @@ import type { Checklist } from '../shared/goals.js';
 import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
 import { sentenceEnds } from '../shared/speech.js';
 import { createRecorder } from './mic.js';
+import { waveShape } from '../shared/voice-wave.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -110,6 +111,8 @@ const model = createChatModel();
 let busy = false;
 /** True while the pill is up and taking what you type. */
 let asking = false;
+/** Whether this window is recording a take for the talk key right now. */
+let listening = false;
 /** What she has said this turn, in full, and how much of it is on screen. */
 let target = '';
 let shown = 0;
@@ -185,6 +188,8 @@ function openAsk(seed = ''): void {
   if (pillTimer !== null) clearTimeout(pillTimer);
   pillTimer = null;
   asking = true;
+  // Typing is the wide pill; only the talk key turns it into the voice column.
+  if (!listening) ask.classList.remove('voice');
   release();
   ask.hidden = false;
   ask.classList.remove('released');
@@ -1049,29 +1054,48 @@ window.naviChat?.onEvent((event) => {
  */
 const recorder = createRecorder((message) => window.naviChat?.voiceError(message));
 
-/** How often a guess at the take so far goes to main while she is listening (NAV-182). */
-const PARTIAL_MS = 1200;
-let partialTimer: ReturnType<typeof setInterval> | null = null;
 
-// What she heard drifts off like anything typed: it was said, and it is gone.
+// What she heard was said, and it is gone: the voice column thins away and she starts thinking.
 window.naviChat?.onTranscript((text) => {
   pending = text;
-  // From the pill, as the pill would have shown it: the final pass replaces the last guess first.
-  input.value = text;
-  fit();
-  puff(text, input);
-  emptyHeld();
+  input.value = '';
   closeAskQuietly();
   thinkSoon();
 });
 
-// Filled in as she hears it, like Wispr Flow, rather than left blank until the key comes back up.
-// `onTranscript`'s own final pass overwrites whatever guess was sitting here when it lands.
-window.naviChat?.onPartialTranscript?.((text) => {
-  if (!asking) return;
-  input.value = text;
-  fit();
-});
+/** The voice column's dots (NAV-104): built once, swollen each frame from the microphone. */
+const WAVE_DOTS = 13;
+const WAVE_MAX_W = 30;
+const waveDots = Array.from({ length: WAVE_DOTS }, () => document.createElement('i'));
+document.getElementById('wave')?.replaceChildren(...waveDots);
+const waveNow = new Array<number>(WAVE_DOTS).fill(0);
+let waveFrame: number | null = null;
+
+function drawWave(): void {
+  const shape = waveShape(recorder.sound(), WAVE_DOTS);
+  waveDots.forEach((dot, i) => {
+    // Quick to swell, slower to settle, so the column breathes rather than flickers.
+    const want = shape[i] ?? 0;
+    const was = waveNow[i] ?? 0;
+    const now = was + (want - was) * (want > was ? 0.5 : 0.18);
+    waveNow[i] = now;
+    dot.style.width = `${5 + now * (WAVE_MAX_W - 5)}px`;
+    dot.style.opacity = String(0.35 + now * 0.65);
+  });
+  waveFrame = requestAnimationFrame(drawWave);
+}
+
+function startWave(): void {
+  ask.classList.add('voice');
+  waveNow.fill(0);
+  if (waveFrame === null) waveFrame = requestAnimationFrame(drawWave);
+}
+
+/** Stops the dots. The column keeps its shape as it thins away; the next typed opening widens it. */
+function stopWave(): void {
+  if (waveFrame !== null) cancelAnimationFrame(waveFrame);
+  waveFrame = null;
+}
 
 // Nothing worth sending: the pill opened to listen just folds back up, as if it were never asked.
 window.naviChat?.onVoiceEmpty?.(() => {
@@ -1085,9 +1109,6 @@ function closeAskQuietly(): void {
   if (!held) input.value = '';
 }
 
-/** Whether this window is recording a take for the talk key right now. */
-let listening = false;
-
 window.naviChat?.onListen((on) => {
   // A stop for a take that was never started (or already sent) has nothing to send back.
   if (on === listening) return;
@@ -1096,16 +1117,11 @@ window.naviChat?.onListen((on) => {
     void recorder.start();
     openAsk();
     input.value = '';
-    partialTimer = setInterval(() => {
-      const wav = recorder.peek();
-      if (wav) window.naviChat?.partialAudio?.(wav);
-    }, PARTIAL_MS);
+    input.blur();
+    startWave();
     return;
   }
-  if (partialTimer !== null) {
-    clearInterval(partialTimer);
-    partialTimer = null;
-  }
+  stopWave();
   void recorder.stop().then((wav) => window.naviChat?.audio(wav));
 });
 

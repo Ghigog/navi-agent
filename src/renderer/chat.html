@@ -460,6 +460,45 @@
     }
   }
 
+  /* ---------------------------------------------------------------- talking to her
+     The talk key turns the pill on its side: a narrow glass column, the triforce at the top, and
+     under it a column of dots that swell with how loud you are, the swell sitting higher the
+     higher your voice. No text in it: that is how it reads as listening, not typing. */
+  #wave {
+    display: none;
+  }
+  #ask.voice {
+    width: 52px;
+    flex-direction: column;
+    gap: 12px;
+    padding: 15px 0 17px;
+    border-radius: 26px;
+  }
+  #ask.voice #input,
+  #ask.voice #provider {
+    display: none;
+  }
+  #ask.voice #wave {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  #wave i {
+    display: block;
+    width: 5px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--ink-2);
+    opacity: 0.35;
+  }
+  /* Only the dots say she is listening: no "listening…" line under the column. */
+  #ask.voice + #hint {
+    display: none;
+  }
+
   /* The input never shows a scrollbar: it grows to four lines, then scrolls silently. */
   #input {
     scrollbar-width: none;
@@ -734,6 +773,7 @@
         <polyline class="shine" points="15.10,16.11 18.00,11.09 19.60,13.86" />
       </g>
     </svg>
+    <div id="wave" aria-hidden="true"></div>
     <textarea id="input" rows="1" spellcheck="false" placeholder="" aria-label="Say something to Navi"></textarea>
     <span id="provider" hidden></span>
   </form>
