@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAppTools, type AppPort } from '../src/agent/apps.js';
+import { createAppTools, openedText, type AppPort } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createMacApps, LIST_RUNNING, TERMINATE } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
@@ -14,6 +14,7 @@ describe('which app they meant', () => {
   it('takes an exact name over one that contains it', () => {
     expect(pickApp('notes', INSTALLED)).toEqual({ name: 'Notes' });
     expect(pickApp('the Spotify app', INSTALLED)).toEqual({ name: 'Spotify' });
+    expect(pickApp('a new Notes window', INSTALLED)).toEqual({ name: 'Notes' });
   });
 
   it('finds a name by whole words in order', () => {
@@ -87,6 +88,12 @@ describe('the tools', () => {
     expect(quit!.changes?.({ name: 'Safari' })).toBe(true);
   });
 
+  it('never let her claim a window that was not made', () => {
+    expect(openedText({ name: 'Terminal', was: 'new-window' })).toBe('A new Terminal window is open.');
+    expect(openedText({ name: 'Spotify', was: 'already-open' })).toMatch(/already open.*No new window/);
+    expect(openedText({ name: 'Notes' })).toBe('Notes is open.');
+  });
+
   it('leave a receipt', () => {
     expect(receiptFor('open_app', true).label).toBe('opened an app');
     expect(receiptFor('quit_app', false)).toEqual({ label: 'quit an app', struck: true });
@@ -97,6 +104,7 @@ describe('the Mac half', () => {
   const dirs: Record<string, string[]> = {
     '/Applications': ['Google Chrome.app', 'Spotify.app', '.DS_Store'],
     '/System/Applications': ['Notes.app'],
+    '/System/Applications/Utilities': ['Terminal.app'],
   };
   function mac(answers: (cmd: string, args: readonly string[]) => RunResult) {
     const ran: Array<[string, readonly string[]]> = [];
@@ -105,15 +113,33 @@ describe('the Mac half', () => {
       list: async (dir) => dirs[dir] ?? [],
       selfPid: 1,
       platform: 'darwin',
+      home: '/Users/me',
     });
     return { port, ran };
   }
   const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '' });
 
   it('opens the installed app by its path', async () => {
-    const { port, ran } = mac(() => ok());
+    const { port, ran } = mac(() => ok('[]'));
     expect(await port.open('chrome')).toEqual({ ok: true, name: 'Google Chrome' });
-    expect(ran).toEqual([['open', ['-a', '/Applications/Google Chrome.app']]]);
+    expect(ran.filter(([cmd]) => cmd === 'open')).toEqual([['open', ['-a', '/Applications/Google Chrome.app']]]);
+  });
+
+  it('says when the app was only brought to the front', async () => {
+    const running = JSON.stringify([{ name: 'Spotify', pid: 40 }]);
+    const { port } = mac((_cmd, args) => (args.includes(LIST_RUNNING) ? ok(running) : ok()));
+    expect(await port.open('spotify')).toEqual({ ok: true, name: 'Spotify', was: 'already-open' });
+  });
+
+  it('still opens when the open apps cannot be listed', async () => {
+    const { port } = mac((cmd) => (cmd === 'osascript' ? { code: 1, stdout: '', stderr: 'no' } : ok()));
+    expect(await port.open('notes')).toEqual({ ok: true, name: 'Notes' });
+  });
+
+  it('opens a terminal as a new window on their home folder, even when one is open', async () => {
+    const { port, ran } = mac(() => ok());
+    expect(await port.open('a terminal window')).toEqual({ ok: true, name: 'Terminal', was: 'new-window' });
+    expect(ran).toEqual([['open', ['-a', '/System/Applications/Utilities/Terminal.app', '/Users/me']]]);
   });
 
   it('falls back to LaunchServices, and says when nothing has that name', async () => {

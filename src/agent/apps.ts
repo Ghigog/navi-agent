@@ -21,8 +21,19 @@ export const OPEN_APP = 'open_app';
 export const QUIT_APP = 'quit_app';
 export const APP_TOOLS: readonly string[] = [OPEN_APP, QUIT_APP];
 
-/** What an attempt came to. `name` is the app's real name, which is what she says back. */
-export type AppOutcome = { ok: true; name: string } | { ok: false; reason: string };
+/**
+ * What an attempt came to. `name` is the app's real name, which is what she says back. `was` says
+ * what opening actually did when it was more or less than a launch: a new window, or only bringing
+ * an app that was already open to the front.
+ */
+export type AppOutcome = { ok: true; name: string; was?: 'new-window' | 'already-open' } | { ok: false; reason: string };
+
+/** What she is told, in words that leave no room to claim a window that was never made. */
+export function openedText(out: { name: string; was?: 'new-window' | 'already-open' }): string {
+  if (out.was === 'new-window') return `A new ${out.name} window is open.`;
+  if (out.was === 'already-open') return `${out.name} was already open, so it was brought to the front. No new window was made.`;
+  return `${out.name} is open.`;
+}
 
 export interface AppPort {
   open(said: string): Promise<AppOutcome>;
@@ -54,7 +65,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       if (!out.ok) return { content: out.reason, isError: true };
       return {
         content: tool === OPEN_APP
-          ? `${out.name} is open.`
+          ? openedText(out)
           : `${out.name} was asked to quit. If it has unsaved work it will ask them first.`,
       };
     } catch (err) {

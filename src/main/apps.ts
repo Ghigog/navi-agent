@@ -3,7 +3,10 @@
  * and a directory lister, so a test drives it with fakes.
  *
  * Opening is `open -a` on the app found by name among the installed ones, falling back to
- * LaunchServices' own lookup for one installed somewhere else. Quitting asks AppKit
+ * LaunchServices' own lookup for one installed somewhere else. `open -a` on an app that is already
+ * running only brings it to the front, so she is told when that is all that happened. A terminal is
+ * opened on their home folder instead, which makes a new window every time: "open a terminal"
+ * means a fresh shell, not the window that is already busy. Quitting asks AppKit
  * (`NSRunningApplication.terminate`, through osascript's JavaScript bridge) for the app's own
  * quit, the same as ⌘Q: nothing is killed, and an app with unsaved work asks first. No Apple
  * Event goes to the app, so there is no Automation prompt per app.
@@ -53,9 +56,14 @@ export interface MacAppsDeps {
   /** Navi's own pid, which she never quits from here. */
   selfPid?: number;
   platform?: NodeJS.Platform;
+  /** The folder a new terminal window starts in. Default their home folder. */
+  home?: string;
 }
 
 interface Running { name: string; pid: number }
+
+/** Apps that open a new window when handed a folder. */
+export const TERMINALS: readonly string[] = ['Terminal', 'iTerm', 'iTerm2'];
 
 const ambiguous = (names: string[]): string => `More than one app fits: ${names.join(', ')}. Ask them which.`;
 
@@ -63,6 +71,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
   const list = deps.list ?? ((dir: string) => readdir(dir).catch(() => [] as string[]));
   const selfPid = deps.selfPid ?? process.pid;
   const mac = (deps.platform ?? process.platform) === 'darwin';
+  const home = deps.home ?? homedir();
   const notMac: AppOutcome = { ok: false, reason: 'Opening and quitting apps only works on a Mac.' };
 
   async function installed(): Promise<Map<string, string>> {
@@ -93,8 +102,17 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       const pick = pickApp(said, [...apps.keys()]);
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
       if (pick) {
-        const r = await deps.runner.run('open', ['-a', apps.get(pick.name)!]);
-        return r.code === 0 ? { ok: true, name: pick.name } : { ok: false, reason: `${pick.name} would not open: ${r.stderr.trim()}` };
+        const path = apps.get(pick.name)!;
+        const fail = (r: { stderr: string }): AppOutcome => ({ ok: false, reason: `${pick.name} would not open: ${r.stderr.trim()}` });
+        if (TERMINALS.includes(pick.name)) {
+          const r = await deps.runner.run('open', ['-a', path, home]);
+          return r.code === 0 ? { ok: true, name: pick.name, was: 'new-window' } : fail(r);
+        }
+        // Whether it was already open decides what she can honestly say. Not knowing is not a failure.
+        const already = await running().then((open) => open.some((a) => a.name === pick.name), () => false);
+        const r = await deps.runner.run('open', ['-a', path]);
+        if (r.code !== 0) return fail(r);
+        return already ? { ok: true, name: pick.name, was: 'already-open' } : { ok: true, name: pick.name };
       }
       // Not in the usual places: LaunchServices may still know it by that name.
       const r = await deps.runner.run('open', ['-a', said]);

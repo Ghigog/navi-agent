@@ -9,14 +9,14 @@
 
 export type Pick = { name: string } | { ambiguous: string[] } | null;
 
-/** "the Google Chrome.app" and "google  chrome" are the same name. */
+/** "the Google Chrome.app", "google  chrome" and "a Google Chrome window" are the same name. */
 export function normaliseApp(name: string): string {
   return name
     .trim()
     .toLowerCase()
     .replace(/\.app$/, '')
-    .replace(/^the\s+/, '')
-    .replace(/\s+app$/, '')
+    .replace(/^(a new|the|an|a|new)\s+/, '')
+    .replace(/\s+(app|window)$/, '')
     .replace(/\s+/g, ' ');
 }
 
