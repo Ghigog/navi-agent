@@ -853,11 +853,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Click away from an empty pill and it goes; a draft stays until you come back to it.
+// Click away from the pill and it goes. A draft is kept for the next time it comes up.
 window.addEventListener('blur', () => {
   // Focus went to one of her panels, opened from the triforce: the pill stays.
   if (panelOpen !== null) return;
-  if (asking && input.value.trim() === '') closeAsk();
+  if (asking) closeAsk();
   dismiss();
 });
 
