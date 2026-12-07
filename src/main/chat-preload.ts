@@ -37,6 +37,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   onSpeaking: (fn: (active: boolean) => void) =>
     ipcRenderer.on('chat:speaking', (_e, active: boolean) => fn(active)),
   /** The summon key, pressed while the window is already up. */
+  /** The n-th sentence of her reply starts playing now and lasts `ms` (NAV-182). */
+  onVoice: (fn: (clip: { index: number; ms: number }) => void) =>
+    ipcRenderer.on('chat:voice', (_e, clip: { index: number; ms: number }) => fn(clip)),
   onSummon: (fn: () => void) => ipcRenderer.on('chat:summon', () => fn()),
   /** Which side of her the window sits on, so the bubble's tail points at her. */
   onPlacement: (fn: (p: { side: 'above' | 'below'; tailX: number }) => void) =>

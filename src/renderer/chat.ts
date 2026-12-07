@@ -21,7 +21,8 @@ import { PIECE_PAGE, pieceLight, type Needs, type Piece, type TriforceLevels } f
 import type { ChatEvent, WireEvent } from '../shared/protocol.js';
 import { createChatModel, type ChatOp } from '../shared/chat-model.js';
 import type { Checklist } from '../shared/goals.js';
-import { lingerMs, pauseAfter, speakingStep, typeStep } from '../shared/whisper.js';
+import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
+import { sentenceEnds } from '../shared/speech.js';
 import { createRecorder } from './mic.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -43,6 +44,8 @@ declare global {
       onFocus(fn: () => void): void;
       /** Whether she is actively speaking right now (desktop only): paces her words onto the screen. */
       onSpeaking?(fn: (active: boolean) => void): void;
+      /** The n-th sentence of her reply starts playing now, for `ms` (desktop only). */
+      onVoice?(fn: (clip: { index: number; ms: number }) => void): void;
       onListen(fn: (on: boolean) => void): void;
       onTranscript(fn: (text: string) => void): void;
       /** The recording had nothing worth sending (desktop only): the pill it opened can close. */
@@ -370,6 +373,7 @@ function think(): void {
   word = null;
   hold = 0;
   settled = false;
+  awaitingVoice = false;
   speech.classList.add('thinking');
   speech.classList.remove('typing');
   words.replaceChildren(
@@ -394,11 +398,45 @@ let hold = 0;
 
 /** Whether she is actively speaking this reply right now (NAV-182): paces `tick` to her own voice. */
 let herVoiceActive = false;
+/**
+ * The sentence she is saying aloud right now: its index in the reply, how much was on screen when
+ * it started, and when and for how long it plays. Her words are revealed only as she says them,
+ * sentence by sentence over each clip's real length, so a slow synthesiser holds the text back
+ * rather than leaving her voice seconds behind it.
+ */
+let clip: { index: number; from: number; at: number; ms: number } | null = null;
+/** Her reply has arrived but she has not started saying it yet: the thinking motes stay up. */
+let awaitingVoice = false;
+/** The longest her words wait for her voice to start before they are shown anyway. */
+const VOICE_WAIT_MS = 12_000;
+let voiceGiveUp: ReturnType<typeof setTimeout> | null = null;
+
 window.naviChat?.onSpeaking?.((active) => {
   herVoiceActive = active;
-  // She may have finished talking after the text itself had already caught up and sat waiting.
-  if (!active) linger();
+  clip = null;
+  if (!active) {
+    // She could not speak, or has finished: whatever is left types out at reading pace.
+    if (awaitingVoice) say(target);
+    else if (drawn < glyphs.length && typing === null) typing = requestAnimationFrame(tick);
+    // She may have finished talking after the text itself had already caught up and sat waiting.
+    linger();
+  }
 });
+window.naviChat?.onVoice?.(({ index, ms }) => {
+  clip = { index, from: shown, at: performance.now(), ms: Math.max(1, ms) };
+  if (awaitingVoice) say(target);
+  else if (typing === null) {
+    speech.classList.add('typing');
+    typing = requestAnimationFrame(tick);
+  }
+});
+
+/** Where, in glyphs, the n-th spoken sentence of what is on screen ends. */
+function spokenEnd(index: number): number {
+  const ends = sentenceEnds(target);
+  const end = ends[index];
+  return end === undefined ? glyphs.length : Math.min(glyphs.length, [...target.slice(0, end)].length);
+}
 
 function clearWords(): void {
   words.textContent = '';
@@ -408,7 +446,26 @@ function clearWords(): void {
 }
 
 function say(text: string): void {
-  if (speech.classList.contains('thinking') || speech.hidden || speech.classList.contains('gone')) {
+  const fresh = speech.classList.contains('thinking') || speech.hidden || speech.classList.contains('gone');
+  if (fresh && text !== '' && herVoiceActive && clip === null) {
+    // Held until her voice actually starts, so the first words appear as she says them. Not
+    // forever: a synthesiser that hangs must not take her words with it.
+    if (!awaitingVoice) {
+      if (voiceGiveUp !== null) clearTimeout(voiceGiveUp);
+      voiceGiveUp = setTimeout(() => {
+        voiceGiveUp = null;
+        if (!awaitingVoice) return;
+        herVoiceActive = false;
+        say(target);
+      }, VOICE_WAIT_MS);
+    }
+    awaitingVoice = true;
+    glyphs = [...text];
+    target = text;
+    return;
+  }
+  awaitingVoice = false;
+  if (fresh) {
     showBubble();
     speech.classList.remove('thinking');
     clearWords();
@@ -449,11 +506,26 @@ function tick(now: number): void {
   last = now;
   const follow = words.scrollHeight - words.scrollTop - words.clientHeight < 24;
   if (herVoiceActive) {
-    // Paced to her own voice (NAV-182), not reading speed: no breath-holds either, since piper's
-    // own pauses between sentences are already in how long this takes.
-    shown = Math.min(glyphs.length, shown + speakingStep(glyphs.length - shown, dt));
-    const end = Math.floor(shown);
-    while (drawn < end) drawGlyph(glyphs[drawn++] ?? '');
+    // Paced to her own voice (NAV-182): each sentence over the length of its own clip, and
+    // nothing past the sentence she is saying. Between clips it waits for the next one.
+    if (clip !== null) {
+      const end = spokenEnd(clip.index);
+      const p = Math.min(1, (now - clip.at) / clip.ms);
+      shown = Math.max(shown, Math.min(end, clip.from + (end - clip.from) * p));
+      const upTo = Math.floor(shown);
+      while (drawn < upTo) drawGlyph(glyphs[drawn++] ?? '');
+      if (p >= 1 && drawn < glyphs.length) {
+        // Said all of this sentence; the next clip restarts the clock.
+        if (follow) words.scrollTop = words.scrollHeight;
+        typing = null;
+        last = 0;
+        return;
+      }
+    } else if (drawn < glyphs.length) {
+      typing = null;
+      last = 0;
+      return;
+    }
   } else if (hold > 0) {
     hold -= dt;
   } else {
@@ -726,7 +798,7 @@ function setBusy(next: boolean): void {
   if (!next) {
     status.textContent = '';
     settled = true;
-    if (speech.classList.contains('thinking')) evaporate();
+    if (speech.classList.contains('thinking') && !awaitingVoice) evaporate();
     else linger();
   }
 }

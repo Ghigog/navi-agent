@@ -59,6 +59,14 @@ export interface SpeakerDeps {
    * can be paced onto the screen against her own voice instead of a fixed reading speed.
    */
   onSpeaking?(active: boolean): void;
+  /**
+   * The n-th sentence of this reply (from 0) is starting to play now, and lasts about `ms`. The
+   * screen reveals that sentence over exactly that time, so her words never run ahead of her
+   * voice however long synthesis took (NAV-182).
+   */
+  onSentence?(index: number, ms: number): void;
+  /** How long a synthesised clip plays, read from the file. Null when it cannot tell. */
+  clipMs?(file: string): Promise<number | null>;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */
   speed?: number;
   /**
@@ -85,6 +93,15 @@ export interface Speaker {
 /** Anything past this is a model that has run away, and she should not read it aloud for a minute. */
 export const MAX_SPOKEN_CHARS = 600;
 
+/**
+ * A guess at how long a sentence takes to say, for when the clip cannot say so itself (the
+ * system voice): about 170 words a minute at speed 1, a little under `say`'s own 180.
+ */
+export function estimateSpeechMs(text: string, speed = 1): number {
+  const words = text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
+  return Math.max(400, (words / (170 * (speed > 0 ? speed : 1))) * 60_000);
+}
+
 export function createSpeaker(deps: SpeakerDeps): Speaker {
   const stream: SentenceStream = createSentenceStream();
   const queue: string[] = [];
@@ -92,6 +109,8 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   let draining: Promise<void> | null = null;
   let controller: AbortController | null = null;
   let clip = 0;
+  /** Sentences of this reply played so far, failed ones included, so indexes match the text's. */
+  let said = 0;
   // One message per reply, not one per sentence: a missing piper binary fails on every sentence
   // and would otherwise fill the chat window with the same line twenty times.
   let reported = false;
@@ -105,7 +124,11 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   };
 
   /** A sentence turned into something playable, without having played any of it yet. */
-  type Prepared = { kind: 'file'; file: string } | { kind: 'fallback'; text: string };
+  type Prepared =
+    | { kind: 'file'; file: string; text: string }
+    | { kind: 'fallback'; text: string }
+    /** Could not be made: nothing is heard, but it still counts as one of the reply's sentences. */
+    | { kind: 'failed' };
 
   /**
    * The slow part: synthesis takes a second or more a sentence. Kept apart from playing it so the
@@ -145,20 +168,29 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
         `Navi could not speak: piper exited ${result.code}. ` +
           (result.stderr.trim() === '' ? 'Check bin/piper and the voice model.' : result.stderr.trim()),
       );
-      return null;
+      return { kind: 'failed' };
     }
 
-    return { kind: 'file', file };
+    return { kind: 'file', file, text };
   };
 
   /** Plays what `prepare` made ready. */
   const perform = async (p: Prepared): Promise<void> => {
     const signal = controller?.signal;
     const speed = deps.speed !== undefined && deps.speed > 0 ? deps.speed : 1;
+    const index = said++;
+    if (p.kind === 'failed') return;
     if (p.kind === 'fallback') {
+      deps.onSentence?.(index, estimateSpeechMs(p.text, speed));
       await deps.fallback?.(p.text, signal ? { signal, speed } : { speed });
       return;
     }
+    const ms = (await deps.clipMs?.(p.file).catch(() => null)) ?? estimateSpeechMs(p.text, speed);
+    if (signal?.aborted === true) {
+      await deps.cleanup?.(p.file).catch(() => {});
+      return;
+    }
+    deps.onSentence?.(index, ms);
     await deps.play(p.file, signal ? { signal } : {});
     await deps.cleanup?.(p.file).catch(() => {});
   };
@@ -178,7 +210,10 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       try {
         ready = await current;
       } catch (err) {
-        if (!aborted()) fail(`Navi could not speak: ${err instanceof Error ? err.message : String(err)}`);
+        if (!aborted()) {
+          fail(`Navi could not speak: ${err instanceof Error ? err.message : String(err)}`);
+          ready = { kind: 'failed' };
+        }
       }
       // Started now, when there already is one, so it has this sentence's playback to finish in.
       let following = aborted() ? null : next();
@@ -224,7 +259,11 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     async finish() {
       const tail = stream.flush();
       if (tail !== null) enqueue([tail]);
+      // Nothing in this reply was speakable (all code, say): the screen was told she would speak
+      // when the turn started, and must hear that she will not, or it waits for her forever.
+      if (draining === null) deps.onSpeaking?.(false);
       await draining;
+      if (draining === null) said = 0;
       reported = false;
     },
 
@@ -233,6 +272,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       queue.length = 0;
       controller?.abort();
       controller = null;
+      said = 0;
       reported = false;
       deps.onSpeaking?.(false);
     },

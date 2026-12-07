@@ -77,3 +77,18 @@ export function encodeWav(samples: Float32Array, sampleRate = WHISPER_RATE): Uin
 export function durationOf(samples: Float32Array, sampleRate = WHISPER_RATE): number {
   return sampleRate > 0 ? samples.length / sampleRate : 0;
 }
+
+/**
+ * How long a WAV file plays, from its header and its size on disk (NAV-182): the screen paces her
+ * words over exactly this, so they arrive with her voice. Null when the header is not a WAV one.
+ * Byte rate from the fmt chunk; everything past the canonical header counted as samples, which
+ * is what piper writes.
+ */
+export function wavDurationMs(header: Uint8Array, totalBytes: number): number | null {
+  if (header.length < WAV_HEADER_BYTES) return null;
+  const tag = (at: number): string => String.fromCharCode(...header.subarray(at, at + 4));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  const byteRate = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(28, true);
+  if (byteRate <= 0) return null;
+  return (Math.max(0, totalBytes - WAV_HEADER_BYTES) / byteRate) * 1000;
+}
