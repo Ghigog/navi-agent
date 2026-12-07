@@ -16,6 +16,11 @@
  */
 
 import { makeDraggable } from './drag.js';
+
+/** The commit this build came from (build.mjs), so the running Navi can be checked against main. */
+declare const __NAVI_COMMIT__: string | undefined;
+const buildLine = document.getElementById('build-commit');
+if (buildLine) buildLine.textContent = `Build ${typeof __NAVI_COMMIT__ === 'string' ? __NAVI_COMMIT__ : 'from source'}`;
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';

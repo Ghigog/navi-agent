@@ -3,6 +3,7 @@
 
 import { build, context } from 'esbuild';
 import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const watch = process.argv.includes('--watch');
@@ -11,6 +12,17 @@ const watch = process.argv.includes('--watch');
 // and carry 'dev', which never resets anything.
 const dev = watch || process.argv.includes('--dev');
 const stamp = dev ? 'dev' : `${new Date().toISOString()}-${randomBytes(4).toString('hex')}`;
+
+// Which commit this build is, shown in Settings › Diagnostics so the running Navi can be checked
+// against main at a glance. "+edits" when the folder had uncommitted changes.
+const commit = (() => {
+  try {
+    const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain', '--untracked-files=no') === '' ? '' : '+edits');
+  } catch {
+    return 'unknown';
+  }
+})();
 
 const targets = [
   { entryPoints: ['src/main/index.ts'], outfile: 'dist/main/index.cjs', platform: 'node', format: 'cjs' },
@@ -57,7 +69,7 @@ const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
 await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
-  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp) } };
+  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };
   if (watch) {
     const ctx = await context(config);
     await ctx.watch();
@@ -66,4 +78,4 @@ for (const t of targets) {
   }
 }
 
-console.log(watch ? 'watching…' : `built (stamp ${stamp})`);
+console.log(watch ? 'watching…' : `built ${commit} (stamp ${stamp})`);
