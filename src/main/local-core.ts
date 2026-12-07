@@ -70,6 +70,8 @@ export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCor
     NAVI_CORE_HOST: '127.0.0.1',
     NAVI_CORE_PORT: String(port),
     NAVI_CORE_TOKEN: token,
+    // So she stops when this app dies without stopping her (core/main.ts).
+    NAVI_CORE_PARENT: String(process.pid),
   };
   if (opts.dataDir) env.NAVI_DATA_DIR = opts.dataDir;
 

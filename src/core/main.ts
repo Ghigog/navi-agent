@@ -295,6 +295,25 @@ async function main(): Promise<void> {
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+
+  // Started by the desktop app: when that app dies without stopping her (a crash, a kill -9), she
+  // goes too, instead of holding the port so the next launch cannot start a mind of its own.
+  const parent = Number(process.env.NAVI_CORE_PARENT);
+  if (Number.isInteger(parent) && parent > 0) {
+    setInterval(() => {
+      if (!parentAlive(parent)) void shutdown('desktop app gone');
+    }, 2000).unref();
+  }
+}
+
+function parentAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: it exists, it just is not ours to signal.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 main().catch((err) => {
