@@ -11,6 +11,7 @@ import { createProvider } from '../agent/client.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
+import { APP_TOOLS } from '../agent/apps.js';
 import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
@@ -228,6 +229,11 @@ async function main(): Promise<void> {
   for (const tool of mergeTools(builtIn)) registry.register(tool);
   // After the ten, so the order they were measured in stands (NAV-166).
   goals.register();
+  // Opening and quitting apps (agent/apps.ts): outside the ten, routed to the desktop, and
+  // registered last so the order the rest were measured in stands.
+  for (const { schema, needs } of DESKTOP_TOOLS) {
+    if (APP_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => true });
+  }
 
   reminders = createReminders({
     read: notesStore.load,

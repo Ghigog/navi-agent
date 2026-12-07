@@ -40,6 +40,8 @@ const RECEIPT_WORDS: Record<string, string> = {
   act_on_ui: 'did that on screen',
   ask_permission: 'asked macOS',
   show_settings: 'showed you where',
+  open_app: 'opened an app',
+  quit_app: 'quit an app',
 };
 export const RECEIPT_FALLBACK = 'action done';
 

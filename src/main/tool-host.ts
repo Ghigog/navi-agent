@@ -12,8 +12,11 @@ import type { Tool, ToolResult } from '../agent/tools.js';
 import type { Point } from '../shared/geometry.js';
 import type { CallFrame } from '../shared/protocol.js';
 
-/** `setup`: asking macOS for a permission, or lighting a piece of the triforce, which only this machine can do. */
-export type Capability = 'screen' | 'pointing' | 'ui' | 'setup';
+/**
+ * `setup`: asking macOS for a permission, or lighting a piece of the triforce, which only this
+ * machine can do. `apps`: opening and quitting apps on it.
+ */
+export type Capability = 'screen' | 'pointing' | 'ui' | 'setup' | 'apps';
 
 export interface HostedTool {
   capability: Capability;

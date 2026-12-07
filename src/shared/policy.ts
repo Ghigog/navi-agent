@@ -97,6 +97,14 @@ export const READ_ACTIONS: readonly string[] = [
 export const WRITE_ACTIONS: readonly string[] = ['click_element', 'type_text', 'focus_window', 'press_key'];
 
 /**
+ * Opening and quitting an app (`agent/apps.ts`). Writes, so they count against the turn's budget
+ * and stop with the kill switch, but they need no card and no allowlist: they act on the app as a
+ * whole, never inside it, and only when asked. A quit is the app's own, which asks about unsaved
+ * work itself, so nothing here can lose anything the user could not get back.
+ */
+export const APP_ACTIONS: readonly string[] = ['open_app', 'quit_app'];
+
+/**
  * Writes allowed in one turn.
  *
  * A model that has decided to click will sometimes decide to click forever. This bounds that
@@ -132,6 +140,7 @@ export function tierOf(action: Action): ActionTier {
   // The accessibility API reports `AXSecureTextField`, and a password typed into the wrong place
   // is not a mistake anybody can take back.
   if (action.secureField === true) return 'forbidden';
+  if (APP_ACTIONS.includes(action.name)) return 'write';
   if (action.app !== undefined && DENIED_APPS.includes(normalise(action.app))) return 'forbidden';
   if (action.server !== undefined) {
     // The hint is the server's own claim, so it may only tighten the name check, never loosen it.
@@ -173,6 +182,18 @@ export function decide(action: Action, state: PolicyState, confirmed = false): D
 
   if (tier === 'read') {
     return { tier, allowed: true, confirmable: false, reason: 'Reading the screen needs no confirmation.' };
+  }
+
+  if (APP_ACTIONS.includes(action.name)) {
+    if (state.writesThisTurn >= MAX_WRITES_PER_TURN) {
+      return {
+        tier,
+        allowed: false,
+        confirmable: false,
+        reason: `Navi has already done ${MAX_WRITES_PER_TURN} things this turn. Ask her again if that was not enough.`,
+      };
+    }
+    return { tier, allowed: true, confirmable: false, reason: 'Opening or quitting an app they asked for needs no card.' };
   }
 
   // An MCP action's target is its server, so the app allowlist does not apply to it.
