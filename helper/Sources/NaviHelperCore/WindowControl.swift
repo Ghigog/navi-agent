@@ -48,6 +48,33 @@ public final class WindowControl {
     return []
   }
 
+  /// The app's windows on other Spaces, which `kAXWindows` leaves out. There is no public API for
+  /// them: each of an app's elements can be made from a remote token (pid, "coco", an element id),
+  /// and the ids of its windows are small, so the first thousand are tried. The same thing window
+  /// switchers do. Absent the private symbol, there are simply none.
+  private func windowsOnOtherSpaces(pid: pid_t) -> [AXUIElement] {
+    guard let create = Self.createWithToken else { return [] }
+    var out: [AXUIElement] = []
+    for id in UInt64(0)..<1000 {
+      var token = Data(count: 20)
+      token.withUnsafeMutableBytes { p in
+        p.storeBytes(of: pid, toByteOffset: 0, as: Int32.self)
+        p.storeBytes(of: Int32(0), toByteOffset: 4, as: Int32.self)
+        p.storeBytes(of: Int32(0x636f_636f), toByteOffset: 8, as: Int32.self)
+        p.storeBytes(of: id, toByteOffset: 12, as: UInt64.self)
+      }
+      guard let element = create(token as CFData)?.takeRetainedValue() else { continue }
+      if axString(element, kAXRoleAttribute) == (kAXWindowRole as String) { out.append(element) }
+    }
+    return out
+  }
+
+  private typealias CreateWithToken = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
+  private static let createWithToken: CreateWithToken? = {
+    guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "_AXUIElementCreateWithRemoteToken") else { return nil }
+    return unsafeBitCast(symbol, to: CreateWithToken.self)
+  }()
+
   /// A normal, titled window of the app that macOS lists but is not on this Space.
   private func hasWindowElsewhere(pid: pid_t) -> Bool {
     guard let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: AnyObject]]
@@ -62,7 +89,9 @@ public final class WindowControl {
   private func windows(pid: pid_t) -> [AppWindow] {
     let app = AXUIElementCreateApplication(pid)
     let main = axElement(app, kAXMainWindowAttribute)
-    return (axElements(app, kAXWindowsAttribute) ?? []).compactMap { window in
+    var all = axElements(app, kAXWindowsAttribute) ?? []
+    for other in windowsOnOtherSpaces(pid: pid) where !all.contains(where: { CFEqual($0, other) }) { all.append(other) }
+    return all.compactMap { window in
       let role = axString(window, kAXSubroleAttribute)
       // Sheets, drawers and floating palettes are not what "the window" means.
       if let role, role != (kAXStandardWindowSubrole as String), role != "AXDialog" { return nil }

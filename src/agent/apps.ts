@@ -38,7 +38,7 @@ const ACTION_OF: Record<string, WindowAction> = {
  * what opening actually did when it was more or less than a launch: a new window, or only bringing
  * an app that was already open to the front.
  */
-export type AppOutcome = { ok: true; name: string; was?: 'new-window' | 'already-open' } | { ok: false; reason: string };
+export type AppOutcome = { ok: true; name: string; was?: 'new-window' | 'already-open'; count?: number } | { ok: false; reason: string };
 
 /** What she is told, in words that leave no room to claim a window that was never made. */
 export function openedText(out: { name: string; was?: 'new-window' | 'already-open' }): string {
@@ -56,8 +56,11 @@ export type Approach = (spot: { x: number; y: number }) => Promise<void>;
 export interface AppPort {
   open(said: string, approach?: Approach): Promise<AppOutcome>;
   quit(said: string, approach?: Approach): Promise<AppOutcome>;
-  /** One window of the app: the main one, else the first she can see. `title` picks among several. */
-  window(said: string, action: WindowAction, approach?: Approach, title?: string): Promise<AppOutcome>;
+  /**
+   * One window of the app: the main one, else the first she can see. `title` picks among several;
+   * `all` takes every one (minimize and close only). `count` in the outcome says how many.
+   */
+  window(said: string, action: WindowAction, approach?: Approach, title?: string, all?: boolean): Promise<AppOutcome>;
 }
 
 /** The part of `main/gate.ts`'s `Gate` these need, duck-typed as in `agent/ui.ts`. */
@@ -73,10 +76,12 @@ export interface AppToolsDeps {
 }
 
 /** What she is told after a window action. */
-export function windowText(action: WindowAction, name: string): string {
-  if (action === 'minimize') return `The ${name} window is minimized.`;
-  if (action === 'maximize') return `The ${name} window is full screen.`;
-  return `The ${name} window was asked to close. If it has unsaved work it will ask them first.`;
+export function windowText(action: WindowAction, name: string, count = 1): string {
+  const which = count === 1 ? `The ${name} window is` : `All ${count} ${name} windows are`;
+  if (action === 'minimize') return `${which} minimized.`;
+  if (action === 'maximize') return `${which} full screen.`;
+  const asked = count === 1 ? `The ${name} window was` : `All ${count} ${name} windows were`;
+  return `${asked} asked to close. If one has unsaved work it will ask them first.`;
 }
 
 const nameArg = { type: 'string', description: 'The app, as they called it, e.g. "Spotify".' };
@@ -93,9 +98,10 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       const action = ACTION_OF[tool];
       if (action) {
         const title = typeof args['title'] === 'string' && args['title'].trim() !== '' ? args['title'].trim() : undefined;
-        const out = await deps.port.window(said, action, deps.approach, title);
+        const all = args['all'] === true;
+        const out = await deps.port.window(said, action, deps.approach, title, all);
         if (!out.ok) return { content: out.reason, isError: true };
-        return { content: windowText(action, out.name), settled: true };
+        return { content: windowText(action, out.name, out.count ?? 1), settled: true };
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
@@ -130,12 +136,13 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       run: (args) => run(QUIT_APP, args),
       changes: () => true,
     },
-    windowTool(MINIMIZE_WINDOW, "Minimize one of an app's windows to the Dock, when they ask."),
-    windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask."),
-    windowTool(CLOSE_WINDOW, "Close one of an app's windows (not the whole app), when they ask."),
+    windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, or all of its windows, when they ask.", true),
+    windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
+    windowTool(CLOSE_WINDOW, "Close an app's window, or all of its windows (not the app itself), when they ask.", true),
   ];
 
-  function windowTool(name: string, description: string): Tool {
+  function windowTool(name: string, description: string, many: boolean): Tool {
+    const allArg = { all: { type: 'boolean', description: 'True for every window of the app ("all my Terminal windows"). Default: one.' } };
     return {
       schema: {
         name,
@@ -145,6 +152,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
           properties: {
             name: nameArg,
             title: { type: 'string', description: 'Optional: words from the window title, when the app has several windows.' },
+            ...(many ? allArg : {}),
           },
           required: ['name'],
         },

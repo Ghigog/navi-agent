@@ -242,7 +242,7 @@ describe('arranging windows', () => {
     const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
     const flights: Array<{ x: number; y: number }> = [];
     const out = await port.window('godot', 'minimize', async (p) => { flights.push(p); done.push('flew'); });
-    expect(out).toEqual({ ok: true, name: 'Godot' });
+    expect(out).toEqual({ ok: true, name: 'Godot', count: 1 });
     expect(flights).toEqual([{ x: 39, y: 44 }]);
     expect(done).toEqual(['windows 36530 true', 'flew', 'minimize el_1']);
   });
@@ -256,6 +256,25 @@ describe('arranging windows', () => {
     const port2 = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk: again.desk, selfPid: 1, platform: 'darwin' });
     await port2.window('godot', 'maximize');
     expect(again.done).toContain('fullscreen el_1');
+  });
+
+  it('minimizes every window when asked for all, flying to each, skipping ones already down', async () => {
+    const two = [win({ id: 'a' }), win({ id: 'b', minimizeButton: { x: 500, y: 300, width: 16, height: 16 } }), win({ id: 'c', minimized: true })];
+    const { desk, done } = deskFor(two);
+    const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
+    const flights: Array<{ x: number; y: number }> = [];
+    expect(await port.window('godot', 'minimize', async (p) => { flights.push(p); }, undefined, true)).toEqual({ ok: true, name: 'Godot', count: 2 });
+    expect(done.filter((d) => d.startsWith('minimize'))).toEqual(['minimize a', 'minimize b']);
+    expect(flights).toEqual([{ x: 39, y: 44 }, { x: 508, y: 308 }]);
+  });
+
+  it('tells her how many it did', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    let got: unknown;
+    const port: AppPort = { ...fakePort(), window: async (_s, _a, _ap, _t, all) => { got = all; return { ok: true, name: 'Terminal', count: 3 }; } };
+    const min = createAppTools({ port, gate }).find((t) => t.schema.name === 'minimize_window')!;
+    expect((await min.run({ name: 'terminal', all: true })).content).toBe('All 3 Terminal windows are minimized.');
+    expect(got).toBe(true);
   });
 
   it('says when the app has no window, or is not open', async () => {

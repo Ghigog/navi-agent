@@ -151,6 +151,13 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
     if (at) await approach(at);
   };
 
+  /** Flies to the window's button (the Dock, for a minimized one), then does it. */
+  async function one(desk: Desk, w: AppWindow, action: WindowAction, approach: Approach | undefined, name: string): Promise<void> {
+    await go(approach, w.minimized ? dockSpot(name, false) : Promise.resolve(buttonSpot(w, action)));
+    if (w.minimized && action === 'close') await desk.windowAction(w.id, 'restore');
+    await desk.windowAction(w.id, action === 'maximize' ? 'fullscreen' : action);
+  }
+
   async function running(): Promise<Running[]> {
     const r = await deps.runner.run('osascript', ['-l', 'JavaScript', '-e', LIST_RUNNING]);
     if (r.code !== 0) throw new Error(`could not list the open apps: ${r.stderr.trim() || `exit ${r.code}`}`);
@@ -201,7 +208,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       return { ok: true, name: pick.name };
     },
 
-    async window(said, action, approach, title) {
+    async window(said, action, approach, title, all = false) {
       if (!mac) return notMac;
       const desk = deps.desk;
       if (!desk) return { ok: false, reason: 'Arranging windows needs the accessibility helper, which is not running.' };
@@ -214,17 +221,24 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       try {
         const windows: AppWindow[] = [];
         for (const a of open.filter((o) => o.name === name)) windows.push(...await desk.appWindows(a.pid, true));
+
+        if (all && action !== 'maximize') {
+          // Minimizing skips what is already down; closing takes those too.
+          const targets = windows.filter((w) => action === 'close' || !w.minimized);
+          if (targets.length === 0) {
+            return { ok: false, reason: windows.length === 0 ? `${name} is open but has no window to ${action}.` : `Every ${name} window is already minimized.` };
+          }
+          for (const w of targets) await one(desk, w, action, approach, name);
+          return { ok: true, name, count: targets.length };
+        }
+
         const w = chooseWindow(windows, title);
         if (w === null) return { ok: false, reason: `${name} is open but has no window to ${action}.` };
         if ('titles' in w) return { ok: false, reason: `No ${name} window has "${title}" in its title. Its windows: ${w.titles.join('; ') || '(untitled)'}.` };
         if (action === 'minimize' && w.minimized) return { ok: false, reason: `The ${name} window is already minimized.` };
         if (action === 'maximize' && w.fullScreen && !w.minimized) return { ok: false, reason: `The ${name} window is already full screen.` };
-
-        // A minimized window lives in the Dock, so that is where she goes to bring it back.
-        await go(approach, w.minimized ? dockSpot(name, false) : Promise.resolve(buttonSpot(w, action)));
-        if (w.minimized && action === 'close') await desk.windowAction(w.id, 'restore');
-        await desk.windowAction(w.id, action === 'maximize' ? 'fullscreen' : action);
-        return { ok: true, name };
+        await one(desk, w, action, approach, name);
+        return { ok: true, name, count: 1 };
       } catch (err) {
         return { ok: false, reason: `The ${name} window would not ${action}: ${err instanceof Error ? err.message : String(err)}` };
       }
