@@ -16,7 +16,10 @@
     "forget": { "name": "forget_memory" },
     "recall": { "name": "recall" },
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } },
-    "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } }
+    "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
+    "window_min": { "name": "minimize_window", "args": { "name": { "matches": "." }, "all": { "absent": true } } },
+    "window_min_all": { "name": "minimize_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } },
+    "window_close_all": { "name": "close_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } }
   },
   "moodWords": [
     "curiosity", "curious", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
@@ -95,6 +98,9 @@
 
     { "id": "app-open-terminal", "category": "apps", "message": "can you open a terminal window", "expect": { "tool": "app_open" }, "tags": ["must_call"] },
     { "id": "app-open-terminal-new", "category": "apps", "message": "open a new terminal window for me", "expect": { "tool": "app_open" }, "tags": ["must_call"] },
-    { "id": "app-open-spotify", "category": "apps", "message": "open spotify", "expect": { "tool": "app_open" }, "tags": ["must_call"] }
+    { "id": "app-open-spotify", "category": "apps", "message": "open spotify", "expect": { "tool": "app_open" }, "tags": ["must_call"] },
+    { "id": "window-minimize-one", "category": "apps", "message": "minimize the godot window", "expect": { "tool": "window_min" }, "tags": ["must_call"] },
+    { "id": "window-minimize-all", "category": "apps", "message": "minimize all my terminal windows", "expect": { "tool": "window_min_all" }, "tags": ["must_call"] },
+    { "id": "window-close-all", "category": "apps", "message": "close every finder window", "expect": { "tool": "window_close_all" }, "tags": ["must_call"] }
   ]
 }
