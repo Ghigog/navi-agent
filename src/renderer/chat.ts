@@ -152,8 +152,24 @@ document.addEventListener('mouseleave', () => setSolid(false));
  * it on every keystroke was the hitch when a line wrapped.
  */
 const sizesItself = CSS.supports('field-sizing', 'content');
+
+/**
+ * Sent, the pill keeps the size it had while its words go up as smoke and its glass thins away:
+ * emptied, it would snap back to one line under them. It sizes to its text again when it next opens.
+ */
+let held = false;
+function emptyHeld(): void {
+  input.style.height = `${input.offsetHeight}px`;
+  held = true;
+  input.value = '';
+}
+function release(): void {
+  if (!held) return;
+  held = false;
+  input.style.height = '';
+}
 function fit(): void {
-  if (sizesItself) return;
+  if (sizesItself || held) return;
   input.style.height = 'auto';
   input.style.height = `${input.scrollHeight}px`;
 }
@@ -166,6 +182,7 @@ function openAsk(seed = ''): void {
   if (pillTimer !== null) clearTimeout(pillTimer);
   pillTimer = null;
   asking = true;
+  release();
   ask.hidden = false;
   ask.classList.remove('released');
   requestAnimationFrame(() => ask.classList.add('shown'));
@@ -249,8 +266,7 @@ function send(): void {
   const text = input.value.trim();
   if (text === '' || busy) return;
   puff(input.value, input);
-  input.value = '';
-  fit();
+  emptyHeld();
   asking = false;
   ask.classList.remove('shown');
   ask.classList.add('released');
@@ -958,8 +974,8 @@ window.naviChat?.onTranscript((text) => {
   input.value = text;
   fit();
   puff(text, input);
+  emptyHeld();
   closeAskQuietly();
-  fit();
   thinkSoon();
 });
 
@@ -980,7 +996,7 @@ window.naviChat?.onVoiceEmpty?.(() => {
 function closeAskQuietly(): void {
   asking = false;
   ask.classList.remove('shown');
-  input.value = '';
+  if (!held) input.value = '';
 }
 
 window.naviChat?.onListen((on) => {
