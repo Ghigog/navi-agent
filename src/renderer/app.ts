@@ -1,5 +1,5 @@
 /**
- * Renderer entry. Draws the fairy, and opens the chat window when she is clicked.
+ * Renderer entry. Draws the fairy. Clicking her does not open the chat; the summon key does.
  *
  * The chat surface itself is a separate window (main/chat-window.ts) and not part of this one:
  * the overlay is click-through by default, and a click-through window cannot receive a
@@ -28,7 +28,6 @@ declare global {
       onLook(fn: (relative: { x: number; y: number } | null) => void): void;
       onSpeed?(fn: (pxPerSec: number) => void): void;
       requestWake(): void;
-      requestChat(): void;
       requestMenu(): void;
     };
   }
@@ -142,11 +141,6 @@ canvas.addEventListener('contextmenu', (event) => {
 canvas.addEventListener('click', () => {
   fairy.stir();
   // Asleep, a click is a poke, not a request to talk: core makes one wake attempt.
-  if (fairy.body() === 'asleep') {
-    window.navi?.requestWake();
-    loop.markActive();
-    return;
-  }
-  window.navi?.requestChat();
+  if (fairy.body() === 'asleep') window.navi?.requestWake();
   loop.markActive();
 });

@@ -142,7 +142,7 @@ export function blockers(state: OnboardingState): Blocker[] {
   if (state.permissions.accessibility === 'denied') {
     out.push({
       kind: 'accessibility',
-      message: 'Accessibility is off, so her summon key will not work while another app has focus. Clicking her still opens the chat.',
+      message: 'Accessibility is off, so her summon key will not work while another app has focus. Right-click her and choose Chat to open it.',
       fatal: false,
     });
   }

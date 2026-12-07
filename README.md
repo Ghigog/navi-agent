@@ -439,9 +439,9 @@ printf 'Electron.app/Contents/MacOS/Electron' > node_modules/electron/path.txt
 
 ## Talking to her
 
-`Shift+Cmd+N` toggles the chat window, and so does clicking her — the main process only lets a
-click reach the overlay while the cursor is over her body, so the transparent aura is not a
-button. Enter sends, Shift+Enter is a newline, and Escape stops a reply in progress or closes
+`Shift+Cmd+N` toggles the chat window. Clicking her does not open it: a click only stirs her, or
+pokes her awake if she is asleep (the main process only lets a click reach the overlay while the
+cursor is over her body, so the transparent aura is not a button). Enter sends, Shift+Enter is a newline, and Escape stops a reply in progress or closes
 the window when there is nothing to stop.
 
 Right-clicking (or Ctrl-clicking) her opens a menu with Chat, Settings and Quit, and the chat

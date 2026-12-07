@@ -38,8 +38,6 @@ contextBridge.exposeInMainWorld('navi', {
   onSpeed: (fn: (pxPerSec: number) => void) => ipcRenderer.on('speed', (_e, v: number) => fn(v)),
   /** A click on her while she is asleep: a poke. */
   requestWake: () => ipcRenderer.send('fairy:wake'),
-  /** Clicking her opens the chat window. The hotkey should not be the only way in. */
-  requestChat: () => ipcRenderer.send('chat:open'),
   /** Right-click or Ctrl-click on her body: the main process pops up the native menu. */
   requestMenu: () => ipcRenderer.send('fairy:menu'),
 });

@@ -253,7 +253,7 @@ async function save(patch: Record<string, unknown>): Promise<void> {
   // nothing with no idea why.
   const s = result.view.settings;
   warning.textContent = !result.hotkeyRegistered
-    ? `Another app owns ${s.hotkey}. Clicking her still opens the chat.`
+    ? `Another app owns ${s.hotkey}. Right-click her and choose Chat to open it.`
     : !result.voiceHotkeyRegistered
       ? `Another app owns ${s.voiceHotkey}. Pick a different talk key.`
       : '';

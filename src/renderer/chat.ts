@@ -794,7 +794,7 @@ window.naviChat?.onCoreStatus(({ state }) => {
   dot.classList.toggle('reconnecting', state === 'reconnecting');
 });
 
-// Shown (summon key, a click on her, the end of setup): the pill comes up unless she is mid-reply.
+// Shown (summon key, Chat in her menu, the end of setup): the pill comes up unless she is mid-reply.
 window.naviChat?.onFocus(() => {
   if (pending === null && !busy) openAsk();
   else if (asking) input.focus();

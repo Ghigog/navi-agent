@@ -708,11 +708,6 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
   ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
-  ipcMain.on('chat:open', () => {
-    void (async () => {
-      if (win) chat?.show(win);
-    })();
-  });
 
   /**
    * The bubble (NAV-112), one channel for every button on it. Which buttons exist and what each
