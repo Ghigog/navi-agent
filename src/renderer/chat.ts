@@ -628,6 +628,16 @@ function drawReceipts(items: { label: string; struck: boolean }[]): void {
     mark.textContent = item.label;
     row.append(mark);
   }
+  if (target === '' && !awaitingVoice) {
+    // A turn that ended on settled actions says nothing: the receipts are her whole reply, so the
+    // bubble that was thinking (or already fading) shows them for a moment instead of vanishing.
+    speech.classList.remove('thinking');
+    clearWords();
+    showBubble();
+    speech.append(row);
+    if (!busy) linger();
+    return;
+  }
   if (speech.hidden) showBubble();
   speech.append(row);
 }

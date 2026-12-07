@@ -30,6 +30,13 @@ export interface ToolResult {
    */
   cursorAnchored?: boolean;
   isError?: boolean;
+  /**
+   * Set by an action that did exactly what was asked, with nothing the user needs to hear about
+   * it: no caveat, no surprise, no information they asked for. When every call in a round is a
+   * settled change, the loop ends the turn there instead of asking the model to talk about it,
+   * and the receipt is the whole reply. Anything with something to say leaves this unset.
+   */
+  settled?: boolean;
 }
 
 export interface Tool {

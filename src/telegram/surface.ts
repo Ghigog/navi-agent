@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Surface } from '../core/server.js';
 import { PROTOCOL_VERSION, type CoreFrame, type SurfaceFrame, type WireEvent } from '../shared/protocol.js';
+import { receiptFor } from '../shared/chat-model.js';
 import { redact } from '../shared/redact.js';
 import type { BotApi, TelegramMessage, TelegramUpdate } from './bot-api.js';
 import { createCards } from './cards.js';
@@ -70,6 +71,8 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
   /** True from the owner's Telegram message until its turn ends: confirms in it are theirs to answer here. */
   let ownTurn = false;
   let text = '';
+  /** What this turn's actions did, for a turn that ends on them with nothing said. */
+  let receipts: string[] = [];
   /** The owner's latest message, which an outage marks. */
   let lastOwnerMessage: number | null = null;
   /** True once this outage has been marked: one reaction per outage, cleared when she is ready. */
@@ -94,6 +97,10 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         ownTurn = event.from === SURFACE_ID;
         reply = ownTurn ? createReply({ api, chatId: ownerChat, log }) : null;
         text = '';
+        receipts = [];
+        return;
+      case 'action':
+        if (event.ok) receipts.push(receiptFor(event.tool, true).label);
         return;
       case 'emotion':
         latest = { emotion: event.emotion, relationship: event.relationship };
@@ -115,7 +122,10 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         ownTurn = false;
         const foot = r && latest && !sameMood(lastShown, latest) ? moodLine(latest, random) : undefined;
         if (foot) lastShown = latest;
-        void r?.done(event.text || text, foot);
+        const said = event.text || text;
+        // A turn that ended on settled actions says nothing: the receipts are the reply.
+        if (said === '' && receipts.length > 0 && !event.cancelled) void r?.done(`✓ ${receipts.join(', ')}`, foot);
+        else void r?.done(said, foot);
         return;
       }
       case 'presence':

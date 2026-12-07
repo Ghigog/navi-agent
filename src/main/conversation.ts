@@ -587,6 +587,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
         if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
         if (result.text !== '') said.push(`Navi: ${result.text}`);
+        // Ended on settled actions: nothing was said, so what was done stands as her side of
+        // the exchange in history, where it reads as a short reply. The user sees the receipts.
+        if (result.text === '' && result.settled !== undefined) messages.push({ role: 'assistant', content: result.settled });
 
         lastShape = {
           tools: toolsUsed,

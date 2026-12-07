@@ -77,6 +77,8 @@ export function createMemoryTools(access: MemoryAccess): Tool[] {
     access.save(result.memory);
     const { entry, replaced, dropped } = result;
     return {
+      // Making room or nearly full is worth telling them; a plain save is not.
+      ...(dropped.length === 0 && fullness(result.memory, entry.kind) < 80 ? { settled: true } : {}),
       content: [
         `Saved as ${entry.id}: "${entry.text}"${replaced ? `, in place of ${replaced.id}` : ''}.`,
         fullnessLine(result.memory, entry.kind),
@@ -168,7 +170,7 @@ export function createMemoryTools(access: MemoryAccess): Tool[] {
       const result = forgetEntry(access.load(), id);
       if (!result.ok) return failed(result.reason);
       access.save(result.memory);
-      return { content: `Forgot ${result.entry.id}: "${result.entry.text}". ${fullnessLine(result.memory, result.entry.kind)}` };
+      return { content: `Forgot ${result.entry.id}: "${result.entry.text}". ${fullnessLine(result.memory, result.entry.kind)}`, settled: true };
     },
   };
 

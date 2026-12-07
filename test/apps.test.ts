@@ -80,6 +80,18 @@ describe('the tools', () => {
     expect(port.calls).toEqual([]);
   });
 
+  it('settle a plain open, and leave "already open" for her to say', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const port: AppPort = {
+      open: async (said) => (said === 'spotify' ? { ok: true, name: 'Spotify', was: 'already-open' } : { ok: true, name: 'Terminal', was: 'new-window' }),
+      quit: async () => ({ ok: true, name: 'Safari' }),
+    };
+    const [open, quit] = createAppTools({ port, gate });
+    expect((await open!.run({ name: 'terminal' })).settled).toBe(true);
+    expect((await open!.run({ name: 'spotify' })).settled).toBeUndefined();
+    expect((await quit!.run({ name: 'safari' })).settled).toBe(true);
+  });
+
   it('pass a failure back as hers to say', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
     const [, quit] = createAppTools({ port: fakePort(), gate });

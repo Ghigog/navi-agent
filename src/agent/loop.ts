@@ -19,7 +19,7 @@
  */
 
 import type { ChatCompletionMessageParam, Provider, StreamRequest } from './client.js';
-import { shortReason, withStatus, type ToolRegistry, type ToolResult } from './tools.js';
+import { DONE, shortReason, withStatus, type ToolRegistry, type ToolResult } from './tools.js';
 import { imageIsOptional, SIGHT_TOOLS } from './screen.js';
 
 export interface AgentEvents {
@@ -72,6 +72,12 @@ export interface RunResult {
    * Holds what was written, which was never shown, for diagnostics.
    */
   muddled?: string;
+  /**
+   * Set when the turn ended on settled actions, with no follow-up request to the model: what the
+   * tools said, without their status words. The caller keeps it in history as her side of the
+   * exchange, but shows the user only the receipts.
+   */
+  settled?: string;
 }
 
 export const DEFAULT_MAX_ITERATIONS = 6;
@@ -305,6 +311,10 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       })),
     });
 
+    // Whether every call this round changed something and settled it, and what each said.
+    let quiet = true;
+    const settledSaid: string[] = [];
+
     for (const call of ordered) {
       const parsed = parseToolArgs(call.args);
       if (!parsed.ok) {
@@ -350,6 +360,11 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       }
       ended(call.name, result.isError !== true, result.content);
       if (changed) opts.events?.onAction?.(call.name, result.isError !== true);
+      if (changed && result.isError !== true && result.settled === true && !hasImage) {
+        settledSaid.push((result.content.startsWith(DONE) ? result.content.slice(DONE.length) : result.content).trim());
+      } else {
+        quiet = false;
+      }
       if (result.isError !== true && LOOKS.includes(call.name)) looked = true;
 
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
@@ -359,6 +374,14 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         if (note !== undefined) anchored = true;
         messages.push(imageMessage(call.name, result, note));
       }
+    }
+
+    // Every call did what was asked and has nothing to add: the receipts say it, and asking the
+    // model to say it again would cost a round trip and earn "There you go! Anything else?".
+    // Anything that failed, warned or returned information still goes back to her to speak.
+    if (quiet && settledSaid.length === ordered.length) {
+      const said = settledSaid.filter((t) => t !== '').join(' ');
+      return { text, messages, exhausted: false, settled: said === '' ? DONE : said };
     }
   }
 

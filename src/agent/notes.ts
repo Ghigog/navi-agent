@@ -89,7 +89,7 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
 
       const tags = typeof args['tags'] === 'string' ? args['tags'].split(',') : [];
       const note = writer.save(text, tags);
-      return { content: `Saved: ${note.text}` };
+      return { content: `Saved: ${note.text}`, settled: true };
     },
   };
 
@@ -209,7 +209,7 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
         return { content: 'Nothing removed: no repeating reminder has that id. Use list_notes to find it.', isError: true };
       }
       writer.remove(note.id);
-      return { content: `Removed the repeating reminder: ${note.text}` };
+      return { content: `Removed the repeating reminder: ${note.text}`, settled: true };
     },
   };
 

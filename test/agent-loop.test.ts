@@ -414,3 +414,54 @@ describe('a tool call written out as text (small local models)', () => {
     expect(result.text).toBe('{curly} is my favourite');
   });
 });
+
+describe('settled actions end the turn without a follow-up request', () => {
+  const action = (result: { content: string; isError?: boolean; settled?: boolean }, changes = true): Tool => ({
+    schema: { name: 'open_app', description: 'Open an app.', parameters: { type: 'object', properties: { name: { type: 'string', description: 'app' } }, required: ['name'] } },
+    run: async () => result,
+    changes: () => changes,
+  });
+
+  it('stops after a clean action, with the tool\'s words as what was settled', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Terminal"}'), textChunks('There you go!')]);
+    const actions: [string, boolean][] = [];
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open a terminal' }],
+      registry: registryWith(action({ content: 'A new Terminal window is open.', settled: true })),
+      events: { onAction: (n, ok) => actions.push([n, ok]) },
+    });
+    expect(calls).toHaveLength(1);
+    expect(result.text).toBe('');
+    expect(result.settled).toBe('A new Terminal window is open.');
+    expect(actions).toEqual([['open_app', true]]);
+  });
+
+  it('goes back to her when the action has something to say', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Terminal"}'), textChunks('It was already open.')]);
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open a terminal' }],
+      registry: registryWith(action({ content: 'Terminal was already open, so it was brought to the front.' })),
+    });
+    expect(calls).toHaveLength(2);
+    expect(result.text).toBe('It was already open.');
+    expect(result.settled).toBeUndefined();
+  });
+
+  it('goes back to her when the action failed, settled or not', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Nope"}'), textChunks('No app called that.')]);
+    await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open nope' }],
+      registry: registryWith(action({ content: 'No app called Nope.', isError: true, settled: true })),
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('goes back to her when the tool changes nothing', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"x"}'), textChunks('Here it is.')]);
+    await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'x' }],
+      registry: registryWith(action({ content: 'Found it.', settled: true }, false)),
+    });
+    expect(calls).toHaveLength(2);
+  });
+});

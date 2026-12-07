@@ -67,6 +67,8 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         content: tool === OPEN_APP
           ? openedText(out)
           : `${out.name} was asked to quit. If it has unsaved work it will ask them first.`,
+        // "Already open" is a surprise worth a word; a plain open or quit is not.
+        ...(tool === OPEN_APP && out.was === 'already-open' ? {} : { settled: true }),
       };
     } catch (err) {
       return { content: err instanceof Error ? err.message : String(err), isError: true };
