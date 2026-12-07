@@ -42,6 +42,9 @@ const RECEIPT_WORDS: Record<string, string> = {
   show_settings: 'showed you where',
   open_app: 'opened an app',
   quit_app: 'quit an app',
+  minimize_window: 'minimized a window',
+  maximize_window: 'made a window full screen',
+  close_window: 'closed a window',
 };
 export const RECEIPT_FALLBACK = 'action done';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAppTools, openedText, type AppPort } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
-import { createMacApps, LIST_RUNNING, TERMINATE } from '../src/main/apps.js';
+import { buttonSpot, chooseWindow, createMacApps, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
 import type { RunResult } from '../src/main/voice.js';
 import { pickApp } from '../src/shared/apps.js';
@@ -50,12 +50,13 @@ function fakePort(): AppPort & { calls: string[] } {
     calls,
     open: async (said) => { calls.push(`open ${said}`); return { ok: true, name: 'Spotify' }; },
     quit: async (said) => { calls.push(`quit ${said}`); return { ok: false, reason: `Nothing called "${said}" is open.` }; },
+    window: async (said, action) => { calls.push(`${action} ${said}`); return { ok: true, name: 'Godot' }; },
   };
 }
 
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
-    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app']);
+    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window']);
   });
 
   it('open through the gate, which spends the turn budget without asking', async () => {
@@ -85,6 +86,7 @@ describe('the tools', () => {
     const port: AppPort = {
       open: async (said) => (said === 'spotify' ? { ok: true, name: 'Spotify', was: 'already-open' } : { ok: true, name: 'Terminal', was: 'new-window' }),
       quit: async () => ({ ok: true, name: 'Safari' }),
+      window: async () => ({ ok: true, name: 'Godot' }),
     };
     const [open, quit] = createAppTools({ port, gate });
     expect((await open!.run({ name: 'terminal' })).settled).toBe(true);
@@ -177,5 +179,102 @@ describe('the Mac half', () => {
   it('only works on a Mac', async () => {
     const port = createMacApps({ runner: { run: async () => ok() }, platform: 'linux' });
     expect((await port.open('Notes')).ok).toBe(false);
+  });
+});
+
+describe('arranging windows', () => {
+  const win = (over: Partial<AppWindow>): AppWindow => ({
+    id: 'el_1', title: 'main.tscn - MassivePoker - Godot Engine', frame: { x: 0, y: 30, width: 1440, height: 797 },
+    minimized: false, fullScreen: false, main: true,
+    closeButton: { x: 8, y: 36, width: 16, height: 16 },
+    minimizeButton: { x: 31, y: 36, width: 16, height: 16 },
+    zoomButton: { x: 54, y: 36, width: 16, height: 16 },
+    ...over,
+  });
+
+  it('the three tools go through the gate without a card and are settled', async () => {
+    let asked = 0;
+    const gate = createGate({ allowedApps: () => [], confirm: async () => { asked++; return true; }, now: () => 0 });
+    const port = fakePort();
+    const tools = createAppTools({ port, gate });
+    const byName = (n: string) => tools.find((t) => t.schema.name === n)!;
+    expect(await byName('minimize_window').run({ name: 'godot' })).toEqual({ content: 'The Godot window is minimized.', settled: true });
+    expect((await byName('maximize_window').run({ name: 'godot' })).content).toBe('The Godot window is full screen.');
+    expect((await byName('close_window').run({ name: 'godot' })).content).toMatch(/asked to close/);
+    expect(port.calls).toEqual(['minimize godot', 'maximize godot', 'close godot']);
+    expect(asked).toBe(0);
+  });
+
+  it('picks the window by title, else the main one showing', () => {
+    const a = win({ id: 'a', title: 'Project', main: false });
+    const b = win({ id: 'b', title: 'Game', main: true, minimized: true });
+    const c = win({ id: 'c', title: 'Docs', main: false });
+    expect(chooseWindow([a, b, c])).toBe(a);
+    expect(chooseWindow([a, b, c], 'game')).toBe(b);
+    expect(chooseWindow([a], 'nope')).toEqual({ titles: ['Project'] });
+    expect(chooseWindow([])).toBeNull();
+  });
+
+  it('flies to the button she presses, never above the screen', () => {
+    expect(buttonSpot(win({}), 'minimize')).toEqual({ x: 39, y: 44 });
+    expect(buttonSpot(win({}), 'close')).toEqual({ x: 16, y: 44 });
+    const full = win({ frame: { x: 0, y: 0, width: 1440, height: 900 }, fullScreen: true, zoomButton: { x: 54, y: -24, width: 16, height: 16 } });
+    expect(buttonSpot(full, 'maximize')).toEqual({ x: 62, y: 6 });
+    expect(buttonSpot(win({ closeButton: null }), 'close')).toEqual({ x: 720, y: 42 });
+  });
+
+  function deskFor(windows: AppWindow[]) {
+    const done: string[] = [];
+    const desk: Desk = {
+      dockItems: async () => [
+        { title: 'Godot', frame: { x: 100, y: 860, width: 40, height: 40 } },
+        { title: 'Applications', frame: { x: 600, y: 860, width: 40, height: 40 } },
+      ],
+      appWindows: async (pid, reach) => { done.push(`windows ${pid} ${reach}`); return windows; },
+      windowAction: async (id, action) => { done.push(`${action} ${id}`); },
+    };
+    return { desk, done };
+  }
+  const running = JSON.stringify([{ name: 'Godot', pid: 36530 }]);
+
+  it('flies to the minimize button, then minimizes, reaching other desktops', async () => {
+    const { desk, done } = deskFor([win({})]);
+    const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
+    const flights: Array<{ x: number; y: number }> = [];
+    const out = await port.window('godot', 'minimize', async (p) => { flights.push(p); done.push('flew'); });
+    expect(out).toEqual({ ok: true, name: 'Godot' });
+    expect(flights).toEqual([{ x: 39, y: 44 }]);
+    expect(done).toEqual(['windows 36530 true', 'flew', 'minimize el_1']);
+  });
+
+  it('maximize is full screen; already there is said, not done', async () => {
+    const { desk, done } = deskFor([win({ fullScreen: true })]);
+    const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
+    expect(await port.window('godot', 'maximize')).toEqual({ ok: false, reason: 'The Godot window is already full screen.' });
+    expect(done).toEqual(['windows 36530 true']);
+    const again = deskFor([win({})]);
+    const port2 = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk: again.desk, selfPid: 1, platform: 'darwin' });
+    await port2.window('godot', 'maximize');
+    expect(again.done).toContain('fullscreen el_1');
+  });
+
+  it('says when the app has no window, or is not open', async () => {
+    const { desk } = deskFor([]);
+    const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
+    expect(await port.window('godot', 'close')).toEqual({ ok: false, reason: 'Godot is open but has no window to close.' });
+    expect((await port.window('blender', 'close')).ok).toBe(false);
+  });
+
+  it('flies to the Dock icon before opening, or to Applications when it is not there', async () => {
+    const { desk } = deskFor([]);
+    const flights: Array<{ x: number; y: number }> = [];
+    const port = createMacApps({
+      runner: { run: async () => ({ code: 0, stdout: '[]', stderr: '' }) },
+      list: async (dir) => (dir === '/Applications' ? ['Godot.app', 'Spotify.app'] : []),
+      desk, selfPid: 1, platform: 'darwin',
+    });
+    await port.open('godot', async (p) => { flights.push(p); });
+    await port.open('spotify', async (p) => { flights.push(p); });
+    expect(flights).toEqual([{ x: 120, y: 880 }, { x: 620, y: 880 }]);
   });
 });

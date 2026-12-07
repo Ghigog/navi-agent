@@ -20,6 +20,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { UiPort } from '../agent/ui.js';
+import type { AppWindow } from './apps.js';
 import { binDir } from './exec.js';
 import {
   encodeRequest,
@@ -140,6 +141,23 @@ export type DockItem = z.infer<typeof dockSchema>['items'][number];
 /** The Dock's icons, in order: what macOS calls each and where it is. */
 export const parseDockItems = (result: unknown): DockItem[] => parseResult('dock_items', dockSchema, result).items;
 
+const buttonSchema = frameSchema.nullable().optional();
+const appWindowsSchema = z.object({
+  windows: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    frame: frameSchema,
+    minimized: z.boolean(),
+    fullScreen: z.boolean(),
+    main: z.boolean(),
+    closeButton: buttonSchema,
+    minimizeButton: buttonSchema,
+    zoomButton: buttonSchema,
+  })),
+});
+
+export const parseAppWindows = (result: unknown): AppWindow[] => parseResult('app_windows', appWindowsSchema, result).windows;
+
 export const parseOcrResult = (result: unknown): OcrResult => parseResult('ocr', ocrSchema, result);
 
 export interface HelperHandle {
@@ -150,6 +168,10 @@ export interface HelperHandle {
   openApps(): Promise<AppInfo[]>;
   /** The Dock's icons (`dock_items`). A helper built before this op rejects with `unknown_op`. */
   dockItems(): Promise<DockItem[]>;
+  /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
+  appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
+  /** Minimize, restore, close or full-screen a window from `appWindows` (`window_action`). */
+  windowAction(id: string, action: 'minimize' | 'restore' | 'close' | 'fullscreen'): Promise<void>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
   requestTrust(): Promise<{ trusted: boolean }>;
   /** The element under a point and its labelled neighbours. Rejects `app_denied` over a denied app. */
@@ -296,6 +318,12 @@ export function startHelper(): HelperHandle {
     },
     async dockItems() {
       return parseDockItems(await call('dock_items'));
+    },
+    async appWindows(pid, reach) {
+      return parseAppWindows(await call('app_windows', { pid, reach }));
+    },
+    async windowAction(id, action) {
+      await call('window_action', { id, action });
     },
     async openApps() {
       return parseOpenApps(await call('list_windows'));

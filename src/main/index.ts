@@ -1153,7 +1153,22 @@ app.whenReady().then(() => {
     },
   });
   // Opening and quitting apps: through the same gate, so the kill switch stops them too.
-  const appTools = createAppTools({ port: createMacApps({ runner: createRunner() }), gate: { attempt: (action) => gate!.attempt(action) } });
+  // She flies to what she is about to press (the app's Dock icon, a window's button) and then
+  // presses it. Bounded, so a flight that never lands cannot hold the action up.
+  const approach = (spot: { x: number; y: number }): Promise<void> =>
+    Promise.race([follow?.flyTo(spot, { hold: 300 }) ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))]);
+  const appTools = createAppTools({
+    port: createMacApps({
+      runner: createRunner(),
+      desk: {
+        dockItems: () => helper!.dockItems(),
+        appWindows: (pid, reach) => helper!.appWindows(pid, reach),
+        windowAction: (id, action) => helper!.windowAction(id, action),
+      },
+    }),
+    gate: { attempt: (action) => gate!.attempt(action) },
+    approach,
+  });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),

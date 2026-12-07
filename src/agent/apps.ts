@@ -19,7 +19,19 @@ import type { Tool, ToolResult } from './tools.js';
 
 export const OPEN_APP = 'open_app';
 export const QUIT_APP = 'quit_app';
-export const APP_TOOLS: readonly string[] = [OPEN_APP, QUIT_APP];
+export const MINIMIZE_WINDOW = 'minimize_window';
+export const MAXIMIZE_WINDOW = 'maximize_window';
+export const CLOSE_WINDOW = 'close_window';
+export const WINDOW_TOOLS: readonly string[] = [MINIMIZE_WINDOW, MAXIMIZE_WINDOW, CLOSE_WINDOW];
+export const APP_TOOLS: readonly string[] = [OPEN_APP, QUIT_APP, ...WINDOW_TOOLS];
+
+/** What a window tool does to the window. Maximize is full screen, as the green button does. */
+export type WindowAction = 'minimize' | 'maximize' | 'close';
+const ACTION_OF: Record<string, WindowAction> = {
+  [MINIMIZE_WINDOW]: 'minimize',
+  [MAXIMIZE_WINDOW]: 'maximize',
+  [CLOSE_WINDOW]: 'close',
+};
 
 /**
  * What an attempt came to. `name` is the app's real name, which is what she says back. `was` says
@@ -35,9 +47,17 @@ export function openedText(out: { name: string; was?: 'new-window' | 'already-op
   return `${out.name} is open.`;
 }
 
+/**
+ * Where on the screen she is about to act (the app's Dock icon, a window's button), so she can fly
+ * there first. Awaited: she arrives, then it happens. Never rejects.
+ */
+export type Approach = (spot: { x: number; y: number }) => Promise<void>;
+
 export interface AppPort {
-  open(said: string): Promise<AppOutcome>;
-  quit(said: string): Promise<AppOutcome>;
+  open(said: string, approach?: Approach): Promise<AppOutcome>;
+  quit(said: string, approach?: Approach): Promise<AppOutcome>;
+  /** One window of the app: the main one, else the first she can see. `title` picks among several. */
+  window(said: string, action: WindowAction, approach?: Approach, title?: string): Promise<AppOutcome>;
 }
 
 /** The part of `main/gate.ts`'s `Gate` these need, duck-typed as in `agent/ui.ts`. */
@@ -48,6 +68,15 @@ export interface AppGate {
 export interface AppToolsDeps {
   port: AppPort;
   gate: AppGate;
+  /** Flies her to a spot. Without it she acts from wherever she is. */
+  approach?: Approach;
+}
+
+/** What she is told after a window action. */
+export function windowText(action: WindowAction, name: string): string {
+  if (action === 'minimize') return `The ${name} window is minimized.`;
+  if (action === 'maximize') return `The ${name} window is full screen.`;
+  return `The ${name} window was asked to close. If it has unsaved work it will ask them first.`;
 }
 
 const nameArg = { type: 'string', description: 'The app, as they called it, e.g. "Spotify".' };
@@ -61,7 +90,14 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     if (!gated.proceed) return { content: gated.decision.reason, isError: true };
 
     try {
-      const out = tool === OPEN_APP ? await deps.port.open(said) : await deps.port.quit(said);
+      const action = ACTION_OF[tool];
+      if (action) {
+        const title = typeof args['title'] === 'string' && args['title'].trim() !== '' ? args['title'].trim() : undefined;
+        const out = await deps.port.window(said, action, deps.approach, title);
+        if (!out.ok) return { content: out.reason, isError: true };
+        return { content: windowText(action, out.name), settled: true };
+      }
+      const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
       return {
         content: tool === OPEN_APP
@@ -94,5 +130,27 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       run: (args) => run(QUIT_APP, args),
       changes: () => true,
     },
+    windowTool(MINIMIZE_WINDOW, "Minimize one of an app's windows to the Dock, when they ask."),
+    windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask."),
+    windowTool(CLOSE_WINDOW, "Close one of an app's windows (not the whole app), when they ask."),
   ];
+
+  function windowTool(name: string, description: string): Tool {
+    return {
+      schema: {
+        name,
+        description: `${description} Finds the window itself, even on another desktop or full screen: no need to look first.`,
+        parameters: {
+          type: 'object',
+          properties: {
+            name: nameArg,
+            title: { type: 'string', description: 'Optional: words from the window title, when the app has several windows.' },
+          },
+          required: ['name'],
+        },
+      },
+      run: (args) => run(name, args),
+      changes: () => true,
+    };
+  }
 }

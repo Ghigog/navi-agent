@@ -15,8 +15,8 @@
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AppOutcome, AppPort } from '../agent/apps.js';
-import { pickApp } from '../shared/apps.js';
+import type { Approach, AppOutcome, AppPort, WindowAction } from '../agent/apps.js';
+import { normaliseApp, pickApp } from '../shared/apps.js';
 import type { Runner } from './voice.js';
 
 /** Where apps live. One level deep, plus Utilities, which is where macOS keeps half of its own. */
@@ -49,8 +49,57 @@ export const TERMINATE = `function run(argv) {
   return a.terminate ? 'ok' : 'refused';
 }`;
 
+/** A window as the helper reports it (`app_windows`): where it is and where its buttons are. */
+export interface AppWindow {
+  id: string;
+  title: string;
+  frame: Rect;
+  minimized: boolean;
+  fullScreen: boolean;
+  main: boolean;
+  closeButton?: Rect | null | undefined;
+  minimizeButton?: Rect | null | undefined;
+  zoomButton?: Rect | null | undefined;
+}
+
+interface Rect { x: number; y: number; width: number; height: number }
+
+/** The accessibility half, from the native helper. Without it she can open and quit, but not arrange windows. */
+export interface Desk {
+  dockItems(): Promise<Array<{ title: string; frame: Rect }>>;
+  /** `reach` lets the helper bring the app forward to find a window on another Space. */
+  appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
+  windowAction(id: string, action: 'minimize' | 'restore' | 'close' | 'fullscreen'): Promise<void>;
+}
+
+const centre = (r: Rect): { x: number; y: number } => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+
+/**
+ * Which window "the Godot window" is: the one whose title has their words, else the app's main
+ * window, else the first one showing, else any. Pure, for the tests.
+ */
+export function chooseWindow(windows: readonly AppWindow[], title?: string): AppWindow | { titles: string[] } | null {
+  if (windows.length === 0) return null;
+  if (title) {
+    const want = title.toLowerCase();
+    const hits = windows.filter((w) => w.title.toLowerCase().includes(want));
+    if (hits.length === 0) return { titles: windows.map((w) => w.title).filter((t) => t !== '') };
+    return hits[0]!;
+  }
+  return windows.find((w) => w.main && !w.minimized) ?? windows.find((w) => !w.minimized) ?? windows[0]!;
+}
+
+/** The button she flies to for an action; a window without one gets its title bar. Never above the screen's top. */
+export function buttonSpot(w: AppWindow, action: WindowAction): { x: number; y: number } {
+  const button = action === 'minimize' ? w.minimizeButton : action === 'maximize' ? w.zoomButton : w.closeButton;
+  // A full-screen window's title bar is tucked above the screen until the pointer reaches the top.
+  const spot = button ? centre(button) : { x: w.frame.x + w.frame.width / 2, y: w.frame.y + 12 };
+  return { x: spot.x, y: Math.max(spot.y, w.frame.y + 6) };
+}
+
 export interface MacAppsDeps {
   runner: Runner;
+  desk?: Desk;
   /** Directory entries, or none when the directory is missing. */
   list?(dir: string): Promise<string[]>;
   /** Navi's own pid, which she never quits from here. */
@@ -86,6 +135,21 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
     return found;
   }
 
+  /** The app's Dock icon, else (when opening) the Applications folder in the Dock, for her to fly to. */
+  async function dockSpot(name: string | null, orApplications = true): Promise<{ x: number; y: number } | null> {
+    const items = await deps.desk?.dockItems().catch(() => []) ?? [];
+    const icon = name ? items.find((i) => normaliseApp(i.title) === normaliseApp(name)) : undefined;
+    const folder = orApplications ? items.find((i) => i.title === 'Applications') : undefined;
+    const at = icon ?? folder;
+    return at ? centre(at.frame) : null;
+  }
+
+  const go = async (approach: Approach | undefined, spot: Promise<{ x: number; y: number } | null>): Promise<void> => {
+    if (!approach) return;
+    const at = await spot.catch(() => null);
+    if (at) await approach(at);
+  };
+
   async function running(): Promise<Running[]> {
     const r = await deps.runner.run('osascript', ['-l', 'JavaScript', '-e', LIST_RUNNING]);
     if (r.code !== 0) throw new Error(`could not list the open apps: ${r.stderr.trim() || `exit ${r.code}`}`);
@@ -96,11 +160,12 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
   }
 
   return {
-    async open(said) {
+    async open(said, approach) {
       if (!mac) return notMac;
       const apps = await installed();
       const pick = pickApp(said, [...apps.keys()]);
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
+      await go(approach, dockSpot(pick ? pick.name : null));
       if (pick) {
         const path = apps.get(pick.name)!;
         const fail = (r: { stderr: string }): AppOutcome => ({ ok: false, reason: `${pick.name} would not open: ${r.stderr.trim()}` });
@@ -119,12 +184,13 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       return r.code === 0 ? { ok: true, name: said } : { ok: false, reason: `No app called "${said}" is installed.` };
     },
 
-    async quit(said) {
+    async quit(said, approach) {
       if (!mac) return notMac;
       const open = await running();
       const pick = pickApp(said, open.map((a) => a.name));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
       if (!pick) return { ok: false, reason: `Nothing called "${said}" is open.` };
+      await go(approach, dockSpot(pick.name, false));
       // Two windows of one app are one app; quitting it quits every instance by that name.
       const pids = open.filter((a) => a.name === pick.name).map((a) => a.pid);
       for (const pid of pids) {
@@ -132,6 +198,35 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
         if (r.code !== 0 || r.stdout.trim() === 'refused') return { ok: false, reason: `${pick.name} would not quit${r.stderr.trim() ? `: ${r.stderr.trim()}` : ''}.` };
       }
       return { ok: true, name: pick.name };
+    },
+
+    async window(said, action, approach, title) {
+      if (!mac) return notMac;
+      const desk = deps.desk;
+      if (!desk) return { ok: false, reason: 'Arranging windows needs the accessibility helper, which is not running.' };
+      const open = await running();
+      const pick = pickApp(said, open.map((a) => a.name));
+      if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
+      if (!pick) return { ok: false, reason: `Nothing called "${said}" is open.` };
+      const name = pick.name;
+
+      try {
+        const windows: AppWindow[] = [];
+        for (const a of open.filter((o) => o.name === name)) windows.push(...await desk.appWindows(a.pid, true));
+        const w = chooseWindow(windows, title);
+        if (w === null) return { ok: false, reason: `${name} is open but has no window to ${action}.` };
+        if ('titles' in w) return { ok: false, reason: `No ${name} window has "${title}" in its title. Its windows: ${w.titles.join('; ') || '(untitled)'}.` };
+        if (action === 'minimize' && w.minimized) return { ok: false, reason: `The ${name} window is already minimized.` };
+        if (action === 'maximize' && w.fullScreen && !w.minimized) return { ok: false, reason: `The ${name} window is already full screen.` };
+
+        // A minimized window lives in the Dock, so that is where she goes to bring it back.
+        await go(approach, w.minimized ? dockSpot(name, false) : Promise.resolve(buttonSpot(w, action)));
+        if (w.minimized && action === 'close') await desk.windowAction(w.id, 'restore');
+        await desk.windowAction(w.id, action === 'maximize' ? 'fullscreen' : action);
+        return { ok: true, name };
+      } catch (err) {
+        return { ok: false, reason: `The ${name} window would not ${action}: ${err instanceof Error ? err.message : String(err)}` };
+      }
     },
   };
 }

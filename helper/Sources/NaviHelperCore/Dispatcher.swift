@@ -9,6 +9,7 @@ public final class Dispatcher {
   private lazy var windows = WindowList(registry: registry)
   private lazy var tree = AXTree(registry: registry)
   private lazy var input = InputSynthesis(registry: registry)
+  private lazy var control = WindowControl(registry: registry)
 
   public init() {}
 
@@ -35,6 +36,14 @@ public final class Dispatcher {
 
     case "dock_items":
       return .success(request.id, .object(["items": toJSONValue(windows.dockItems())]))
+
+    case "app_windows":
+      let pid = pid_t(try requireDouble(request.params, "pid"))
+      return .success(request.id, .object(["windows": toJSONValue(try control.appWindows(pid: pid, reach: request.params?["reach"]?.boolValue ?? false))]))
+
+    case "window_action":
+      try control.act(handle: try requireString(request.params, "id"), action: try requireString(request.params, "action"))
+      return .success(request.id, .object(["ok": true]))
 
     case "focused_window":
       return .success(request.id, .object(["window": toJSONValue(try windows.focusedWindow())]))

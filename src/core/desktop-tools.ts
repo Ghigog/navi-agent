@@ -28,6 +28,9 @@ const NEEDS: Record<string, string> = {
   show_settings: 'setup',
   open_app: 'apps',
   quit_app: 'apps',
+  minimize_window: 'apps',
+  maximize_window: 'apps',
+  close_window: 'apps',
 };
 
 const tools = [

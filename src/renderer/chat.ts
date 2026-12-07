@@ -862,19 +862,14 @@ window.addEventListener('blur', () => {
 });
 
 /**
- * A click anywhere puts her words away once she has finished saying them. Anywhere else on the
- * screen takes the focus from this window, which is how a click-through window hears of it; a
- * click on the bubble itself counts too, unless it was the end of selecting some of her words.
+ * A click anywhere else on the screen puts her words away once she has finished saying them: it
+ * takes the focus from this window, which is how a click-through window hears of it. A click on
+ * the bubble itself keeps it, so her words can be selected and copied.
  */
 function dismiss(): void {
   if (busy || speech.hidden || speech.classList.contains('gone')) return;
   evaporate();
 }
-speech.addEventListener('click', () => {
-  const picked = window.getSelection();
-  if (picked && !picked.isCollapsed && speech.contains(picked.anchorNode)) return;
-  dismiss();
-});
 
 // ---------------------------------------------------------------------------------------------
 // From main
