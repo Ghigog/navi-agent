@@ -13,7 +13,7 @@ import type { Settings } from './settings.js';
 
 export const FAILURE_KINDS = [
   'model_unreachable', 'model_missing', 'model_loading', 'no_key', 'bad_key',
-  'out_of_turns', 'muddled', 'voice_failed', 'busy', 'unknown',
+  'out_of_turns', 'muddled', 'voice_failed', 'busy', 'core_port_taken', 'core_failed', 'unknown',
 ] as const;
 
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -42,6 +42,8 @@ const STATES: Record<FailureKind, FailureState | null> = {
   muddled: 'dazed',
   voice_failed: null,
   busy: 'busy',
+  core_port_taken: 'asleep',
+  core_failed: 'asleep',
   unknown: 'asleep',
 };
 
@@ -108,6 +110,12 @@ export function classify(err: unknown, _settings: Settings): FailureKind {
   return 'unknown';
 }
 
+/** A local core that would not start (`main/local-core.ts`'s errors), or nothing. */
+export function coreKind(detail: string): FailureKind | null {
+  if (!/^local core /.test(detail)) return null;
+  return /EADDRINUSE/.test(detail) ? 'core_port_taken' : 'core_failed';
+}
+
 export interface FailureText {
   cause: string;
   fix: string;
@@ -151,6 +159,10 @@ export function explainFailure(kind: FailureKind, settings: Settings): FailureTe
       return { cause: 'Her voice or the microphone did not work.', fix: 'Check that Navi may use the microphone, and that voice is set up in Settings.' };
     case 'busy':
       return { cause: 'She already had as many messages waiting as she can hold.', fix: 'Wait for her to reply, then send it again.' };
+    case 'core_port_taken':
+      return { cause: 'Her mind could not start: another copy of Navi was still using her port.', fix: 'Quit the other copy, or wait a few seconds, then wake her.' };
+    case 'core_failed':
+      return { cause: 'Her mind (navi-core) stopped before it was ready.', fix: 'Wake her. The details say why.' };
     case 'unknown':
       return { cause: 'Something went wrong while she was thinking.', fix: 'Wake her. If it happens again, copy the details.' };
   }

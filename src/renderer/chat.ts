@@ -854,12 +854,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Click away from the pill and it goes. A draft is kept for the next time it comes up.
-window.addEventListener('blur', () => {
+function clickedAway(): void {
   // Focus went to one of her panels, opened from the triforce: the pill stays.
   if (panelOpen !== null) return;
   if (asking) closeAsk();
   dismiss();
-});
+}
+window.addEventListener('blur', clickedAway);
 
 /**
  * A click anywhere else on the screen puts her words away once she has finished saying them: it
@@ -1147,7 +1148,12 @@ window.naviChat?.onNeeds?.((needs) => {
   for (const el of pieces) el.classList.toggle('needs', needs[pieceOf(el)]);
 });
 window.naviChat?.onPanel?.((page) => {
+  const closed = panelOpen !== null && page === null;
   panelOpen = page;
+  // A click away from an open panel closes the panel, and the pill lost its focus to the panel
+  // long before, so it hears no blur of its own: unless main hands the focus back (the click
+  // stayed in Navi), that click was away from the pill too.
+  if (closed) setTimeout(() => { if (!document.hasFocus()) clickedAway(); }, 150);
   for (const el of pieces) el.classList.toggle('open', PIECE_PAGE[pieceOf(el)] === page);
   hollow?.classList.toggle('open', page === 'diagnostics');
 });

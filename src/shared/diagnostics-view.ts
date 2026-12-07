@@ -4,7 +4,11 @@
  * only turns it into elements.
  */
 
-import type { FailureKind } from './failures.js';
+import { coreKind, explainFailure, type FailureKind } from './failures.js';
+import { DEFAULTS } from './settings.js';
+
+/** The core kinds' words do not depend on the provider. */
+const explainCore = (kind: FailureKind) => explainFailure(kind, DEFAULTS);
 
 /** The shape core stores and serves (`diagnostics:list`). */
 export interface DiagnosticEntry {
@@ -26,11 +30,19 @@ export interface DiagnosticView {
 
 export const NO_DIAGNOSTICS = 'Nothing has gone wrong.';
 
+const TITLES: Partial<Record<FailureKind, string>> = {
+  core_port_taken: 'her mind could not start',
+  core_failed: 'her mind stopped',
+};
+
 export function describeDiagnostic(d: DiagnosticEntry, formatTime: (at: number) => string = (at) => new Date(at).toLocaleString()): DiagnosticView {
+  // Kept before core failures had a kind of their own: named from their detail now.
+  const kind = d.kind === 'unknown' ? coreKind(d.detail) ?? d.kind : d.kind;
+  const text = kind === d.kind ? d : explainCore(kind);
   return {
-    title: d.kind.replace(/_/g, ' '),
-    cause: d.cause,
-    fix: d.fix,
+    title: TITLES[kind] ?? kind.replace(/_/g, ' '),
+    cause: text.cause,
+    fix: text.fix,
     time: formatTime(d.at),
     detail: d.detail === '' ? 'No detail was kept.' : d.detail,
   };

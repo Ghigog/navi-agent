@@ -47,7 +47,9 @@ export const SHUTDOWN_MS = 10_000;
 /** How long the first warm-up waits for MCP servers, whose tools are part of what it sends. */
 export const MCP_WARM_WAIT_MS = 5000;
 
-const log = (line: string): void => console.log(line);
+// Stderr: the desktop starts core with stdout ignored and reads stderr to say why it stopped (an
+// EADDRINUSE there is the one failure it waits out). On stdout every reason was lost.
+const log = (line: string): void => console.error(line);
 
 /** Set once the Telegram surface is up; `brain:info` tells surfaces so the statement can say it. */
 let telegramOn = false;

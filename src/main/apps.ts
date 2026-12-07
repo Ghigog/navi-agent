@@ -35,8 +35,9 @@ export const LIST_RUNNING = `function run() {
   const out = [];
   for (let i = 0; i < apps.count; i++) {
     const a = apps.objectAtIndex(i);
-    if (a.activationPolicy !== 0) continue;
-    out.push({ name: ObjC.unwrap(a.localizedName), pid: a.processIdentifier });
+    // The bridge hands enums and pids back as strings ("0"), so compare them as numbers.
+    if (Number(a.activationPolicy) !== 0) continue;
+    out.push({ name: ObjC.unwrap(a.localizedName), pid: Number(a.processIdentifier) });
   }
   return JSON.stringify(out);
 }`;

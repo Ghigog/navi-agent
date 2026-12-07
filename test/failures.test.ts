@@ -80,6 +80,7 @@ describe('the state event', () => {
   const expected: Record<FailureKind, FailureState | null> = {
     model_unreachable: 'asleep', model_missing: 'asleep', no_key: 'asleep', bad_key: 'asleep', unknown: 'asleep',
     model_loading: 'waking', muddled: 'dazed', out_of_turns: 'dazed', busy: 'busy', voice_failed: null,
+    core_port_taken: 'asleep', core_failed: 'asleep',
   };
 
   it.each(FAILURE_KINDS)('for %s carries a state and a kind, and no text', (kind) => {
@@ -195,5 +196,18 @@ describe('no authored failure lines', () => {
       .map((f) => join(f.parentPath, f.name))
       .filter((f) => /MUDDLED|BUSY_MESSAGE/.test(readFileSync(f, 'utf8')));
     expect(found).toEqual([]);
+  });
+});
+
+describe('a local core that would not start', () => {
+  it('has a kind of its own, and its own title, even when it was stored as unknown', async () => {
+    const { coreKind } = await import('../src/shared/failures.js');
+    const { describeDiagnostic } = await import('../src/shared/diagnostics-view.js');
+    expect(coreKind('local core exited (code 1): listen EADDRINUSE: address already in use 127.0.0.1:7420')).toBe('core_port_taken');
+    expect(coreKind('local core exited (code 1): (no stderr)')).toBe('core_failed');
+    expect(coreKind('fetch failed')).toBeNull();
+    const old = describeDiagnostic({ at: 0, kind: 'unknown', detail: 'local core exited (code 1): (no stderr)', cause: 'Something went wrong while she was thinking.', fix: 'Wake her.' });
+    expect(old.title).toBe('her mind stopped');
+    expect(old.cause).toMatch(/navi-core/);
   });
 });

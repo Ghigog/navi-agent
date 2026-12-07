@@ -278,3 +278,10 @@ describe('arranging windows', () => {
     expect(flights).toEqual([{ x: 120, y: 880 }, { x: 620, y: 880 }]);
   });
 });
+
+describe('the list of open apps', () => {
+  it('compares the bridge\'s string enums as numbers', () => {
+    expect(LIST_RUNNING).toContain('Number(a.activationPolicy) !== 0');
+    expect(LIST_RUNNING).toContain('pid: Number(a.processIdentifier)');
+  });
+});

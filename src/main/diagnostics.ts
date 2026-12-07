@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from '../core/stores/diagnostics-store.js';
-import { classify, type FailureKind } from '../shared/failures.js';
+import { classify, coreKind, failureDetail, type FailureKind } from '../shared/failures.js';
 import type { Settings } from '../shared/settings.js';
 
 export interface DiagnosticsHubDeps {
@@ -39,6 +39,8 @@ export interface DiagnosticsHub {
  * the model-specific kinds would put the wrong cause in Settings.
  */
 export function classifyHere(error: unknown, settings: Settings): FailureKind {
+  const core = coreKind(failureDetail(error));
+  if (core) return core;
   const kind = classify(error, settings);
   return kind.startsWith('model_') ? 'unknown' : kind;
 }
