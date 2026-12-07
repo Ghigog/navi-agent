@@ -90,7 +90,11 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  // macOS can clear a window's place on every desktop when it is moved (see `FollowWindow` in
+  // follow.ts), so this runs again after every move. Left on one desktop, the open pill keeps her
+  // paused beside it while she is carried to the next one, where she stands frozen with no pill.
+  const everywhere = (): void => win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  everywhere();
   win.loadFile(join(here, '../renderer/chat.html'));
   const pane = process.platform === 'darwin' ? createSpeechPane() : null;
   win.on('hide', () => pane?.hide());
@@ -139,6 +143,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       placed = { ...placed, ...inside(placed.x, placed.y) };
     }
     win.setBounds({ x: placed.x, y: placed.y, ...CHAT_SIZE });
+    everywhere();
     // She is on her way to the middle of its near edge, so that is where the tail points.
     win.webContents.send('chat:placement', { side: placed.side, tailX: Math.round(CHAT_SIZE.width / 2) });
     opts.onSpot?.(spot(placed));
@@ -158,6 +163,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     const next = inside(dragging.at.x + cursor.x - dragging.cursor.x, dragging.at.y + cursor.y - dragging.cursor.y);
     if (next.x !== before.x || next.y !== before.y) {
       win.setPosition(next.x, next.y);
+      everywhere();
       opts.onMoved?.(next.x - before.x, next.y - before.y);
     }
     placed = { x: next.x, y: next.y, side: placed?.side ?? 'below' };

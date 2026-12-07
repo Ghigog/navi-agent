@@ -29,6 +29,7 @@ function run(opts: { idleFps: number; activeFps: number; ms: number; markActiveA
     }
     queue.shift()?.(t);
   }
+  loop.stop();
   vi.restoreAllMocks();
   return drawn;
 }
@@ -103,8 +104,98 @@ describe('setRates', () => {
     drawn.length = 0;
     for (let t = 1000; t <= 2000; t += step) queue.shift()?.(t);
 
+    loop.stop();
     expect(atSixty).toBeGreaterThanOrEqual(59);
     expect(drawn.length).toBeLessThanOrEqual(12);
     expect(drawn.length).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe('stalled rAF (a change of desktop on macOS)', () => {
+  /** A fake clock with one repeating check and one-shot timers, driven by hand. */
+  function harness() {
+    let clock = 0;
+    const raf: Array<(t: number) => void> = [];
+    const timers: Array<{ at: number; cb: () => void; id: number }> = [];
+    let repeat: { cb: () => void; ms: number; next: number } | null = null;
+    let ids = 0;
+    const drawn: number[] = [];
+    const loop = createLoop({
+      idleFps: 30,
+      activeFps: 60,
+      render: (t) => drawn.push(t),
+      schedule: (cb) => {
+        raf.push(cb);
+      },
+      now: () => clock,
+      setTimer: (cb, ms) => {
+        const id = ++ids;
+        timers.push({ at: clock + ms, cb, id });
+        return id;
+      },
+      clearTimer: (id) => {
+        const i = timers.findIndex((x) => x.id === id);
+        if (i >= 0) timers.splice(i, 1);
+      },
+      setRepeat: (cb, ms) => {
+        repeat = { cb, ms, next: ms };
+        return 1;
+      },
+      clearRepeat: () => {
+        repeat = null;
+      },
+    });
+    /** Advances the clock to `to`, firing timers as they fall due; rAF fires only if `rafAlive`. */
+    const advance = (to: number, rafAlive: boolean) => {
+      const step = 1000 / 60;
+      for (let t = clock; t <= to; t += 1) {
+        clock = t;
+        if (repeat && t >= repeat.next) {
+          repeat.next += repeat.ms;
+          repeat.cb();
+        }
+        for (const due of timers.filter((x) => x.at <= t)) {
+          timers.splice(timers.indexOf(due), 1);
+          due.cb();
+        }
+        if (rafAlive && Math.abs((t % step) - 0) < 1) {
+          const pending = raf.splice(0);
+          for (const cb of pending) cb(t);
+        }
+      }
+    };
+    return { loop, drawn, advance, raf };
+  }
+
+  it('keeps drawing from a timer when rAF stops, and hands back to rAF when it returns', () => {
+    const h = harness();
+    h.loop.start();
+    h.advance(1000, true);
+    const live = h.drawn.length;
+    expect(live).toBeGreaterThanOrEqual(28);
+
+    h.drawn.length = 0;
+    h.advance(2000, false);
+    // Lost no more than the stall window, then back to about the idle rate.
+    expect(h.drawn.length).toBeGreaterThanOrEqual(20);
+    expect(h.drawn.length).toBeLessThanOrEqual(32);
+
+    h.drawn.length = 0;
+    h.advance(3000, true);
+    // One chain once rAF is back, not one per timer frame that asked for it.
+    expect(h.raf.length).toBeLessThanOrEqual(1);
+    expect(h.drawn.length).toBeGreaterThanOrEqual(28);
+    expect(h.drawn.length).toBeLessThanOrEqual(32);
+    h.loop.stop();
+  });
+
+  it('draws nothing from the timer after stop()', () => {
+    const h = harness();
+    h.loop.start();
+    h.advance(100, true);
+    h.loop.stop();
+    h.drawn.length = 0;
+    h.advance(2000, false);
+    expect(h.drawn).toEqual([]);
   });
 });

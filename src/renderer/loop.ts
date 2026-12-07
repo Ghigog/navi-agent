@@ -17,6 +17,12 @@ export interface LoopOptions {
   render(t: number, dt: number): void;
   /** Defaults to requestAnimationFrame; injectable for tests. */
   schedule?: (cb: (t: number) => void) => void;
+  /** The watchdog's clock and timers. Default to `performance.now` and the window's own. */
+  now?: () => number;
+  setTimer?: (cb: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+  setRepeat?: (cb: () => void, ms: number) => unknown;
+  clearRepeat?: (handle: unknown) => void;
 }
 
 export interface Loop {
@@ -38,10 +44,31 @@ export interface Loop {
 
 export const DEFAULT_ACTIVE_MS = 2000;
 
+/**
+ * How long rAF may go quiet before the loop draws from a timer instead.
+ *
+ * macOS can stop sending a window its animation frames after a change of desktop and never start
+ * again, even with `backgroundThrottling` off: she froze mid-flap beside the chat pill until the
+ * app was restarted. Timers keep running when rAF does not, so a stalled rAF costs smoothness
+ * rather than her, and the loop goes back to rAF the moment it fires again.
+ */
+export const STALL_MS = 250;
+
 export function createLoop(opts: LoopOptions): Loop {
   const schedule = opts.schedule ?? ((cb) => requestAnimationFrame(cb));
+  const now = opts.now ?? (() => performance.now());
+  const setTimer = opts.setTimer ?? ((cb, ms) => setTimeout(cb, ms));
+  const clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const setRepeat = opts.setRepeat ?? ((cb, ms) => setInterval(cb, ms));
+  const clearRepeat = opts.clearRepeat ?? ((h) => clearInterval(h as ReturnType<typeof setInterval>));
 
   let running = false;
+  // One rAF request at a time: while rAF is stalled the timer draws, and a request per timer
+  // frame would pile up and fire as that many parallel chains once rAF came back.
+  let requested = false;
+  let lastRaf = 0;
+  let watchdog: unknown = null;
+  let fallback: unknown = null;
   let lastDrawn = 0;
   let activeUntil = 0;
   let idleFps = opts.idleFps;
@@ -49,9 +76,8 @@ export function createLoop(opts: LoopOptions): Loop {
 
   const isActive = (t: number): boolean => t < activeUntil;
 
-  const frame = (t: number): void => {
-    if (!running) return;
-
+  /** `timed`: a timer frame, already paced, so drawn whenever it lands rather than skipped for landing early. */
+  const draw = (t: number, timed = false): void => {
     const fps = isActive(t) ? activeFps : idleFps;
     const interval = 1000 / fps;
     const dt = t - lastDrawn;
@@ -59,12 +85,43 @@ export function createLoop(opts: LoopOptions): Loop {
     // `>= interval - 0.5` rather than `>= interval`: rAF timestamps land a hair under the
     // nominal interval often enough that a strict compare drops every other frame and halves
     // the effective rate.
-    if (lastDrawn === 0 || dt >= interval - 0.5) {
+    if (lastDrawn === 0 || timed || dt >= interval - 0.5) {
       opts.render(t, lastDrawn === 0 ? interval : dt);
       lastDrawn = t;
     }
+  };
 
-    schedule(frame);
+  const request = (): void => {
+    if (requested) return;
+    requested = true;
+    schedule(onRaf);
+  };
+
+  const onRaf = (t: number): void => {
+    requested = false;
+    if (!running) return;
+    lastRaf = now();
+    if (fallback !== null) {
+      clearTimer(fallback);
+      fallback = null;
+    }
+    draw(t);
+    request();
+  };
+
+  /** Draws from a timer at the current rate, until rAF fires again. */
+  const fromTimer = (): void => {
+    fallback = null;
+    if (!running) return;
+    const t = now();
+    draw(t, true);
+    request();
+    fallback = setTimer(fromTimer, 1000 / (isActive(t) ? activeFps : idleFps));
+  };
+
+  const check = (): void => {
+    if (!running || fallback !== null) return;
+    if (now() - lastRaf > STALL_MS) fromTimer();
   };
 
   return {
@@ -72,10 +129,16 @@ export function createLoop(opts: LoopOptions): Loop {
       if (running) return;
       running = true;
       lastDrawn = 0;
-      schedule(frame);
+      lastRaf = now();
+      request();
+      watchdog = setRepeat(check, STALL_MS);
     },
     stop() {
       running = false;
+      if (watchdog !== null) clearRepeat(watchdog);
+      if (fallback !== null) clearTimer(fallback);
+      watchdog = null;
+      fallback = null;
     },
     markActive(ms = DEFAULT_ACTIVE_MS) {
       activeUntil = Math.max(activeUntil, performance.now() + ms);

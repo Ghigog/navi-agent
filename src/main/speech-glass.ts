@@ -68,6 +68,8 @@ export function createSpeechPane(): SpeechPane {
       if (bounds === null || glass === null) return hide();
       if (!pane || pane.isDestroyed()) pane = make();
       pane.setBounds(bounds);
+      // Moving can take it off the other desktops (follow.ts, `FollowWindow`).
+      pane.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       pane.setOpacity(Math.min(1, Math.max(0, glass.opacity)));
       if (!pane.isVisible()) {
         pane.showInactive();
