@@ -27,8 +27,6 @@ declare global {
       onBody(fn: (event: WireEvent) => void): void;
       onLook(fn: (relative: { x: number; y: number } | null) => void): void;
       onSpeed?(fn: (pxPerSec: number) => void): void;
-      requestWake(): void;
-      requestMenu(): void;
     };
   }
 }
@@ -129,18 +127,4 @@ window.navi?.onClickThrough((on) => {
   loop.markActive();
 });
 
-// The main process only lets a click reach this window while the cursor is actually over her
-// body, so this cannot fire from a click on the transparent aura around her.
-// Right-click and Ctrl-click both fire contextmenu on macOS, and reach her under the same gate.
-canvas.addEventListener('contextmenu', (event) => {
-  event.preventDefault();
-  window.navi?.requestMenu();
-  loop.markActive();
-});
-
-canvas.addEventListener('click', () => {
-  fairy.stir();
-  // Asleep, a click is a poke, not a request to talk: core makes one wake attempt.
-  if (fairy.body() === 'asleep') window.navi?.requestWake();
-  loop.markActive();
-});
+// No click handlers: she is click-through always, so a click goes to whatever is under her.

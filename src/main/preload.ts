@@ -36,8 +36,4 @@ contextBridge.exposeInMainWorld('navi', {
     ipcRenderer.on('look', (_e, relative) => fn(relative)),
   /** How fast her window is moving, in px/s; 0 once she stops. Her wings beat with it. */
   onSpeed: (fn: (pxPerSec: number) => void) => ipcRenderer.on('speed', (_e, v: number) => fn(v)),
-  /** A click on her while she is asleep: a poke. */
-  requestWake: () => ipcRenderer.send('fairy:wake'),
-  /** Right-click or Ctrl-click on her body: the main process pops up the native menu. */
-  requestMenu: () => ipcRenderer.send('fairy:menu'),
 });

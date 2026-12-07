@@ -14,7 +14,7 @@ export interface QuitApp {
   quit(): void;
 }
 
-/** The right-click menu on the fairy. Labels are plain: mood changes her voice, not her controls. */
+/** Her menu, in the menu bar. Labels are plain: mood changes her voice, not her controls. */
 export function fairyMenuTemplate(actions: {
   openChat: () => void;
   openSettings: () => void;

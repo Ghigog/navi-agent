@@ -13,7 +13,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
-import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, systemPreferences, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
@@ -108,6 +108,7 @@ const askedPieces = new Set<Piece>();
 const shownPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
+let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
@@ -700,21 +701,21 @@ app.whenReady().then(() => {
     if (typeof id === 'string') void askCore('goals:drop', id).catch(() => undefined);
   });
   registerQuit(ipcMain, app);
-  ipcMain.on('fairy:menu', async () => {
-    if (!win) return;
+  // Her menu lives in the menu bar: she takes no clicks herself, so it cannot be on her.
+  tray = new Tray(nativeImage.createEmpty());
+  tray.setTitle('✦');
+  tray.setToolTip('Navi');
+  tray.on('click', async () => {
     const settingsUnseen = await diagnostics?.hasUnseen().catch(() => false);
-    if (!win) return;
-    Menu.buildFromTemplate(
+    tray?.popUpContextMenu(Menu.buildFromTemplate(
       fairyMenuTemplate({
-        openChat: () => chat?.show(win!),
+        openChat: () => { if (win) chat?.show(win); },
         openSettings: () => settings?.show(),
         quit: () => app.quit(),
         settingsUnseen: settingsUnseen === true,
       }),
-    ).popup({ window: win });
+    ));
   });
-  // Clicking her while she is asleep is a poke: core makes one wake attempt at once (NAV-156, 158).
-  ipcMain.on('fairy:wake', () => sendWake('poke'));
   // A reply that was really a JSON object (NAV-157) was not drawn; it is recorded for Settings.
   ipcMain.on('chat:stray', (_e, text: unknown) => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
