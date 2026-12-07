@@ -146,7 +146,14 @@ document.addEventListener('mouseleave', () => setSolid(false));
 // The pill
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The pill grows a line at a time as you type. Where the engine can size the field to its text
+ * itself (`field-sizing: content` in chat.html) nothing here runs: collapsing the field to measure
+ * it on every keystroke was the hitch when a line wrapped.
+ */
+const sizesItself = CSS.supports('field-sizing', 'content');
 function fit(): void {
+  if (sizesItself) return;
   input.style.height = 'auto';
   input.style.height = `${input.scrollHeight}px`;
 }
@@ -180,41 +187,70 @@ function closeAsk(): void {
   }, PILL_GONE_MS);
 }
 
-/** The text lifts off where it was typed, letter by letter, and thins into nothing. */
-function puff(text: string, from: DOMRect, fromField = false): void {
+/**
+ * The text lifts off where it was typed, letter by letter, and thins into nothing.
+ *
+ * The smoke has to start as exactly the text you were looking at: same wrapping, same kerning,
+ * same place, so sending looks like the words themselves leaving rather than a copy swapped in.
+ * So the cloud is first laid out as ordinary inline text in the field's own box and type, each
+ * letter is measured where that layout put it, and only then is every letter pinned there on
+ * its own layer to drift away. Letters scrolled out of sight in the field stay out of sight.
+ */
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+function puff(text: string, field: HTMLElement): void {
+  const look = getComputedStyle(field);
+  const box = field.getBoundingClientRect();
+  const px = (v: string): number => parseFloat(v) || 0;
+  const left = box.left + field.clientLeft + px(look.paddingLeft);
+  const top = box.top + field.clientTop + px(look.paddingTop) - field.scrollTop;
   const cloud = document.createElement('div');
   cloud.className = 'puff';
-  // In the field's own type, and from inside its padding when it came from the field, so sending
-  // does not make the words jump or shrink.
-  const look = getComputedStyle(input);
-  const pad = (v: string): number => (fromField ? parseFloat(v) || 0 : 0);
-  cloud.style.left = `${from.left + pad(look.paddingLeft)}px`;
-  cloud.style.top = `${from.top + pad(look.paddingTop)}px`;
-  cloud.style.width = `${from.width - pad(look.paddingLeft) - pad(look.paddingRight)}px`;
-  cloud.style.font = look.font;
-  cloud.style.letterSpacing = look.letterSpacing;
-  const letters = [...text];
-  const spread = Math.min(4.5, 180 / Math.max(1, letters.length));
-  letters.forEach((ch, i) => {
+  cloud.style.left = `${left}px`;
+  cloud.style.top = `${top}px`;
+  cloud.style.width = `${field.clientWidth - px(look.paddingLeft) - px(look.paddingRight)}px`;
+  for (const prop of ['font', 'letterSpacing', 'wordSpacing', 'fontKerning', 'fontFeatureSettings', 'fontVariationSettings', 'textRendering', 'tabSize', 'color'] as const) {
+    cloud.style[prop] = look[prop];
+  }
+  const spans: HTMLSpanElement[] = [];
+  for (const { segment } of graphemes.segment(text)) {
+    if (/^\s+$/.test(segment)) {
+      cloud.append(segment);
+      continue;
+    }
     const span = document.createElement('span');
-    span.textContent = ch;
+    span.textContent = segment;
+    cloud.append(span);
+    spans.push(span);
+  }
+  smoke.append(cloud);
+
+  // Measured as laid out, then pinned: the same pixels, now free to move one by one.
+  const origin = cloud.getBoundingClientRect();
+  const seen = { top: box.top + field.clientTop, bottom: box.top + field.clientTop + field.clientHeight };
+  const placed = spans.map((span) => ({ span, r: span.getBoundingClientRect() }));
+  const kept = placed.filter(({ r }) => r.bottom > seen.top + 1 && r.top < seen.bottom - 1);
+  const spread = Math.min(4.5, 180 / Math.max(1, kept.length));
+  for (const { span, r } of placed) span.remove();
+  cloud.textContent = '';
+  cloud.classList.add('lifted');
+  kept.forEach(({ span, r }, i) => {
+    span.style.left = `${r.left - origin.left}px`;
+    span.style.top = `${r.top - origin.top}px`;
     span.style.animationDelay = `${Math.round(i * spread)}ms`;
     span.style.setProperty('--dx', `${(Math.random() - 0.4) * 12}px`);
     span.style.setProperty('--dy', `${-10 - Math.random() * 16}px`);
     span.style.setProperty('--rot', `${(Math.random() - 0.5) * 10}deg`);
     cloud.append(span);
   });
-  smoke.append(cloud);
-  setTimeout(() => cloud.remove(), 500 + letters.length * spread);
+  setTimeout(() => cloud.remove(), 500 + kept.length * spread);
 }
 
 function send(): void {
   const text = input.value.trim();
   if (text === '' || busy) return;
-  const from = input.getBoundingClientRect();
+  puff(input.value, input);
   input.value = '';
   fit();
-  puff(text, from, true);
   asking = false;
   ask.classList.remove('shown');
   ask.classList.add('released');
@@ -698,7 +734,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (asking && input.value !== '') {
       // Taken back, not sent: it still goes up as smoke rather than blinking out.
-      puff(input.value, input.getBoundingClientRect(), true);
+      puff(input.value, input);
       input.value = '';
       fit();
       return;
@@ -724,6 +760,22 @@ window.addEventListener('blur', () => {
   // Focus went to one of her panels, opened from the triforce: the pill stays.
   if (panelOpen !== null) return;
   if (asking && input.value.trim() === '') closeAsk();
+  dismiss();
+});
+
+/**
+ * A click anywhere puts her words away once she has finished saying them. Anywhere else on the
+ * screen takes the focus from this window, which is how a click-through window hears of it; a
+ * click on the bubble itself counts too, unless it was the end of selecting some of her words.
+ */
+function dismiss(): void {
+  if (busy || speech.hidden || speech.classList.contains('gone')) return;
+  evaporate();
+}
+speech.addEventListener('click', () => {
+  const picked = window.getSelection();
+  if (picked && !picked.isCollapsed && speech.contains(picked.anchorNode)) return;
+  dismiss();
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -901,10 +953,13 @@ let partialTimer: ReturnType<typeof setInterval> | null = null;
 
 // What she heard drifts off like anything typed: it was said, and it is gone.
 window.naviChat?.onTranscript((text) => {
-  const rect = ask.getBoundingClientRect();
   pending = text;
+  // From the pill, as the pill would have shown it: the final pass replaces the last guess first.
+  input.value = text;
+  fit();
+  puff(text, input);
   closeAskQuietly();
-  puff(text, new DOMRect(rect.left + 36, rect.top + 10, rect.width - 90, rect.height));
+  fit();
   thinkSoon();
 });
 
