@@ -568,6 +568,10 @@ function linger(): void {
 
 function evaporate(): void {
   clearTimers();
+  // Put away on purpose: a voice that starts later has no held words to bring back.
+  awaitingVoice = false;
+  if (voiceGiveUp !== null) clearTimeout(voiceGiveUp);
+  voiceGiveUp = null;
   // Each letter gets its own drift, a little later along the line, like your words when you send them.
   const letters = words.querySelectorAll<HTMLSpanElement>('.g');
   const spread = Math.min(4.5, 190 / Math.max(1, letters.length));
@@ -857,6 +861,8 @@ document.addEventListener('keydown', (e) => {
 function clickedAway(): void {
   // Focus went to one of her panels, opened from the triforce: the pill stays.
   if (panelOpen !== null) return;
+  // Still recording: the talk key ends a take, not a click somewhere else.
+  if (listening) return;
   if (asking) closeAsk();
   dismiss();
 }
@@ -869,6 +875,8 @@ window.addEventListener('blur', clickedAway);
  */
 function dismiss(): void {
   if (busy || speech.hidden || speech.classList.contains('gone')) return;
+  // A reply she has not finished saying aloud stays: its words are still to come.
+  if (awaitingVoice || herVoiceActive) return;
   evaporate();
 }
 
@@ -1077,7 +1085,13 @@ function closeAskQuietly(): void {
   if (!held) input.value = '';
 }
 
+/** Whether this window is recording a take for the talk key right now. */
+let listening = false;
+
 window.naviChat?.onListen((on) => {
+  // A stop for a take that was never started (or already sent) has nothing to send back.
+  if (on === listening) return;
+  listening = on;
   if (on) {
     void recorder.start();
     openAsk();

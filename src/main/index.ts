@@ -569,6 +569,11 @@ app.whenReady().then(() => {
    */
   let listening = false;
   const setListening = (on: boolean): void => {
+    // Stopping what is already stopped does nothing. Without this, `voice:audio` (which stops
+    // listening) told the chat window to stop, which sent its empty take back as `voice:audio`,
+    // forever: every pill that came up was put away again within milliseconds, her reply to a
+    // spoken question included, and both keys looked dead.
+    if (!on && !listening) return;
     listening = on;
     chat?.send('voice:listen', on);
     chat?.send('chat:event', { type: 'listening', on });
