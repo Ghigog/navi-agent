@@ -552,7 +552,8 @@ app.whenReady().then(() => {
         // chat taking focus puts the letter away.
         if (boxed) return;
         win?.webContents.send('summoned');
-        if (win) chat?.summon(win);
+        // Opened where you are looking: under the cursor, with her beside it.
+        if (win) chat?.summon(win, screen.getCursorScreenPoint());
       })();
     });
     if (!ok) console.warn(`could not register hotkey ${accelerator} — another app owns it`);

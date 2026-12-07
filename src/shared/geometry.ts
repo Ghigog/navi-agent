@@ -114,3 +114,38 @@ export function asSpeechGlass(value: unknown): SpeechGlass | null {
   if (!keys.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k]))) return null;
   return { x: v.x as number, y: v.y as number, width: v.width as number, height: v.height as number, opacity: v.opacity as number };
 }
+
+/**
+ * How far the pill's middle sits from the edge of the chat window it is pinned to: the window's
+ * transparent padding, the faint hint line, and half the pill (chat.html's #stage). Close enough
+ * that the pill lands under the cursor when the summon key opens it there.
+ */
+export const PILL_INSET = 96;
+/** The transparent air either side of the glass (chat.html's #stage padding). */
+export const GLASS_INSET = 40;
+
+/**
+ * Where the chat window goes when the summon key opens it at the cursor: the pill under the
+ * pointer. The pill is pinned to the bottom of the window (`below`), so everything stacks up
+ * from it; with no room for that above the cursor, it is pinned to the top (`above`) and
+ * stacks down instead. Always inside the work area.
+ */
+export function chatAtCursor(cursor: Point, size: Size, workArea: Bounds): { x: number; y: number; side: 'above' | 'below' } {
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+  const x = clamp(Math.round(cursor.x - size.width / 2), workArea.x, Math.max(workArea.x, workArea.x + workArea.width - size.width));
+  const ceiling = Math.max(workArea.y, workArea.y + workArea.height - size.height);
+  const below = Math.round(cursor.y - (size.height - PILL_INSET));
+  if (below >= workArea.y) return { x, y: clamp(below, workArea.y, ceiling), side: 'below' };
+  return { x, y: clamp(Math.round(cursor.y - PILL_INSET), workArea.y, ceiling), side: 'above' };
+}
+
+/**
+ * Where her body goes beside an open chat window: level with the pill, just off the glass on
+ * its right, or on its left when the right would put her against the edge of the screen.
+ */
+export function besideChat(window: Bounds, side: 'above' | 'below', workArea: Bounds, radius = INTERACTIVE_RADIUS): Point {
+  const y = side === 'below' ? window.y + window.height - PILL_INSET : window.y + PILL_INSET;
+  const right = window.x + window.width - GLASS_INSET + CHAT_GAP + radius;
+  const fits = right + radius + CHAT_GAP <= workArea.x + workArea.width;
+  return { x: fits ? right : window.x + GLASS_INSET - CHAT_GAP - radius, y };
+}

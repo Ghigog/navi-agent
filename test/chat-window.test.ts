@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSpeechGlass, bubblePlacement, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, speechPaneBounds } from '../src/shared/geometry.js';
+import { asSpeechGlass, besideChat, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, GLASS_INSET, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -86,5 +86,39 @@ describe('asSpeechGlass', () => {
     expect(asSpeechGlass(null)).toBeNull();
     expect(asSpeechGlass({ ...ok, opacity: '1' })).toBeNull();
     expect(asSpeechGlass({ ...ok, x: Number.NaN })).toBeNull();
+  });
+});
+
+describe('chatAtCursor', () => {
+  it('opens with the pill under the cursor, stacking up from it', () => {
+    const at = chatAtCursor({ x: 700, y: 600 }, SIZE, SCREEN);
+    expect(at).toEqual({ x: 700 - SIZE.width / 2, y: 600 - SIZE.height + PILL_INSET, side: 'below' });
+  });
+
+  it('stacks down from the pill when there is no room above the cursor', () => {
+    const at = chatAtCursor({ x: 700, y: 100 }, SIZE, SCREEN);
+    expect(at).toEqual({ x: 700 - SIZE.width / 2, y: 100 - PILL_INSET, side: 'above' });
+  });
+
+  it('stays on the screen at its corners', () => {
+    expect(chatAtCursor({ x: 1430, y: 890 }, SIZE, SCREEN)).toMatchObject({ x: 1440 - SIZE.width, y: 900 - SIZE.height });
+    expect(chatAtCursor({ x: 5, y: 5 }, SIZE, SCREEN)).toMatchObject({ x: 0, y: 0, side: 'above' });
+  });
+});
+
+describe('besideChat', () => {
+  const window = { x: 500, y: 300, ...SIZE };
+
+  it('puts her on the right of the glass, level with the pill', () => {
+    expect(besideChat(window, 'below', SCREEN)).toEqual({
+      x: 500 + SIZE.width - GLASS_INSET + CHAT_GAP + INTERACTIVE_RADIUS,
+      y: 300 + SIZE.height - PILL_INSET,
+    });
+    expect(besideChat(window, 'above', SCREEN).y).toBe(300 + PILL_INSET);
+  });
+
+  it('puts her on the left when the right is against the edge of the screen', () => {
+    const edge = { ...window, x: 1440 - SIZE.width };
+    expect(besideChat(edge, 'below', SCREEN).x).toBe(edge.x + GLASS_INSET - CHAT_GAP - INTERACTIVE_RADIUS);
   });
 });
