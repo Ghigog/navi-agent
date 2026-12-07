@@ -353,6 +353,8 @@
     height: 22px;
     overflow: visible;
     filter: drop-shadow(0 0.5px 0.6px rgba(0, 0, 0, 0.14));
+    /* Its own layer: the pill growing a line moves it, and that should not re-draw its filters. */
+    will-change: transform;
   }
   .triforce .piece {
     --lit: 0.7;
@@ -472,6 +474,7 @@
     box-sizing: border-box;
     min-width: 0;
     max-height: 96px;
+    field-sizing: content;
     resize: none;
     border: 0;
     padding: 4px 0;
@@ -541,21 +544,18 @@
     pointer-events: none;
     z-index: 5;
   }
+  /* Laid out exactly as the field laid it out (chat.ts copies its box and type), then each
+     letter is pinned where it was and lifts off on its own layer. No glow of its own: it is the
+     same text you were looking at, just leaving. */
   .puff {
     position: absolute;
     white-space: pre-wrap;
-    font: 400 var(--t-l) / 1.4 var(--font-round);
-    letter-spacing: -0.01em;
-    color: var(--ink);
-    text-shadow: 0 0 8px rgba(255, 255, 255, 0.95), 0 0 2px rgba(255, 255, 255, 0.9);
+    overflow-wrap: break-word;
   }
-  @media (prefers-color-scheme: dark) {
-    .puff {
-      text-shadow: 0 0 8px rgba(0, 20, 40, 0.9);
-    }
-  }
-  .puff span {
-    display: inline-block;
+  .puff.lifted span {
+    position: absolute;
+    white-space: pre;
+    line-height: normal;
     /* Each letter on its own layer from the first frame, so the smoke runs on the compositor. */
     will-change: transform, opacity, filter;
     animation: smoke 425ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
@@ -733,7 +733,7 @@
         <polyline class="shine" points="15.10,16.11 18.00,11.09 19.60,13.86" />
       </g>
     </svg>
-    <textarea id="input" rows="1" placeholder="" aria-label="Say something to Navi"></textarea>
+    <textarea id="input" rows="1" spellcheck="false" placeholder="" aria-label="Say something to Navi"></textarea>
     <span id="provider" hidden></span>
   </form>
   <div id="hint"><span id="mood"></span><span id="status"></span></div>
