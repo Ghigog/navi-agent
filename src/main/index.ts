@@ -62,6 +62,8 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
+import { createAppTools } from '../agent/apps.js';
+import { createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
@@ -1142,6 +1144,8 @@ app.whenReady().then(() => {
       sendNeeds();
     },
   });
+  // Opening and quitting apps: through the same gate, so the kill switch stops them too.
+  const appTools = createAppTools({ port: createMacApps({ runner: createRunner() }), gate: { attempt: (action) => gate!.attempt(action) } });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
@@ -1149,8 +1153,9 @@ app.whenReady().then(() => {
       ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
       { capability: 'setup', tool: permissionTool },
       { capability: 'setup', tool: settingsHint },
+      ...appTools.map((tool) => ({ capability: 'apps' as const, tool })),
     ],
-    enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup'] : ['pointing', 'ui', 'setup']),
+    enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps'] : ['pointing', 'ui', 'setup', 'apps']),
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),

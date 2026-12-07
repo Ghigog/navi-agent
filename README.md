@@ -96,7 +96,8 @@ offers to fetch what is missing, Ollama and her model, on one press (`src/main/m
 macOS installs the app into Applications, elsewhere the Ollama site opens). Once connected, the
 key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
 her abilities section tells her what she lacks, and `ask_permission` (a desktop tool,
-`src/agent/permission.ts`) shows macOS's prompt once you agree. When she asks you to set something up
+`src/agent/permission.ts`) shows macOS's prompt once you agree. She opens and quits apps when you ask (`open_app`, `quit_app`, `src/agent/apps.ts`): no card, since a
+quit is the app's own ⌘Q and asks about unsaved work itself, but the kill switch stops both. When she asks you to set something up
 in Settings, `show_settings` (`src/agent/settings-hint.ts`) lights that page's piece until you open
 it: asking you to add a connection lights power, the red one.
 
