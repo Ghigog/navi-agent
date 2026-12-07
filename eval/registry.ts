@@ -12,6 +12,7 @@ import { createNoteTools } from '../src/agent/notes.js';
 import { mergeTools } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
+import { APP_TOOLS } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
@@ -147,5 +148,9 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     emit: () => {},
     onToolsChanged: () => {},
   }).register();
+  // Opening and quitting apps sit outside the ten and are registered last, as core does.
+  for (const { schema } of DESKTOP_TOOLS) {
+    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => true });
+  }
   return registry;
 }
