@@ -30,7 +30,7 @@ import { needsFrom, PAGE_PIECE, triforceLevels, type Piece } from '../shared/tri
 import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
-import { mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
+import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
@@ -74,7 +74,8 @@ import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
 import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
-import { ambientEnabled, view, type Settings } from '../shared/settings.js';
+import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
+import { hotkeyProblem } from '../shared/hotkey.js';
 
 /**
  * NAV-108: a Desktop-app OAuth client ID is meant to ship inside the artifact — Google's own docs
@@ -538,27 +539,14 @@ app.whenReady().then(() => {
   /**
    * Shift+Cmd+N by default. The Swift daemon's old default, Shift+Ctrl+Alt+Space, collides
    * with macOS input-source switching and does not reliably register (ADR 0001).
-   *
-   * Returns whether it took, because the settings window says so: an accelerator another app
-   * already owns fails silently otherwise, and the user is left pressing a key that does
-   * nothing with no idea why.
    */
-  const registerHotkey = (accelerator: string): boolean => {
-    // Clears the talk key too, which is why every caller re-registers it afterwards. One
-    // `unregisterAll` is simpler than tracking which accelerator was registered last.
-    globalShortcut.unregisterAll();
-    const ok = globalShortcut.register(accelerator, () => {
-      void (async () => {
-        // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
-        // chat taking focus puts the letter away.
-        if (boxed) return;
-        win?.webContents.send('summoned');
-        // Opened where you are looking: under the cursor, with her beside it.
-        if (win) chat?.summon(win, screen.getCursorScreenPoint());
-      })();
-    });
-    if (!ok) console.warn(`could not register hotkey ${accelerator} — another app owns it`);
-    return ok;
+  const onSummon = (): void => {
+    // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
+    // chat taking focus puts the letter away.
+    if (boxed) return;
+    win?.webContents.send('summoned');
+    // Opened where you are looking: under the cursor, with her beside it.
+    if (win) chat?.summon(win, screen.getCursorScreenPoint());
   };
 
   const sendRates = (s: Settings): void => {
@@ -600,36 +588,62 @@ app.whenReady().then(() => {
    * restart: a user who hit it because something was going wrong should not find her acting
    * again after a relaunch.
    */
-  const registerKillHotkey = (settings: Settings): boolean => {
-    const ok = globalShortcut.register(settings.killHotkey, () => {
-      gate?.halt();
-      save({ halted: true });
-      dismissCursorMarker();
-      // Everything in flight, not only the acting: a turn she is mid-way through is part of
-      // what the user just told her to stop.
-      // `halt` tells core to stop what it is doing for this surface, not only the running turn.
-      link?.cancel(true);
-      guidance?.abort();
-      speaker?.stop();
-      for (const [id, resolve] of pendingConfirmations) {
-        pendingConfirmations.delete(id);
-        resolve(false);
+  const onKill = (): void => {
+    gate?.halt();
+    save({ halted: true });
+    dismissCursorMarker();
+    // Everything in flight, not only the acting: a turn she is mid-way through is part of
+    // what the user just told her to stop.
+    // `halt` tells core to stop what it is doing for this surface, not only the running turn.
+    link?.cancel(true);
+    guidance?.abort();
+    speaker?.stop();
+    for (const [id, resolve] of pendingConfirmations) {
+      pendingConfirmations.delete(id);
+      resolve(false);
+    }
+  };
+
+  /**
+   * All three global keys, registered together because `unregisterAll` is the only clean way to
+   * drop the old ones. A key that fails the checks in shared/hotkey.ts, or that another app owns,
+   * is not left dead: she keeps the last one that worked (`fallback`), then the default, and
+   * says why so the settings window can show it. Whatever was actually registered is saved, so
+   * what the settings show is what works.
+   */
+  const registerKeys = (want: Settings, fallback: Settings): { settings: Settings; problems: string[] } => {
+    globalShortcut.unregisterAll();
+    const taken: string[] = [];
+    const problems: string[] = [];
+    const patch: Partial<Settings> = {};
+    const keys = [
+      { field: 'hotkey', name: 'Summon', run: onSummon, on: true },
+      { field: 'killHotkey', name: 'Stop', run: onKill, on: true },
+      { field: 'voiceHotkey', name: 'Talk', run: () => setListening(!listening), on: want.voiceInput },
+    ] as const;
+    for (const { field, name, run, on } of keys) {
+      if (!on) continue;
+      const wanted = want[field];
+      let used: string | null = null;
+      let why: string | null = null;
+      for (const candidate of [...new Set([wanted, fallback[field], DEFAULTS[field]])]) {
+        const problem = hotkeyProblem(candidate, taken);
+        if (problem === null && globalShortcut.register(candidate, run)) { used = candidate; break; }
+        if (candidate === wanted) why = problem ?? 'Another app already owns it.';
+        console.warn(`could not register ${name} key ${candidate}: ${problem ?? 'another app owns it'}`);
       }
-    });
-    if (!ok) console.warn(`could not register kill switch ${settings.killHotkey} — another app owns it`);
-    return ok;
+      if (used !== null) taken.push(used);
+      if (used === wanted) continue;
+      if (used !== null) patch[field] = used;
+      problems.push(`${name} ${keyLabel(wanted)} didn’t take. ${why ?? ''} `
+        + (used !== null ? `Still using ${keyLabel(used)}.` : 'No key works for it right now.'));
+    }
+    return { settings: Object.keys(patch).length > 0 ? save(patch) : want, problems };
   };
 
-  const registerVoiceHotkey = (settings: Settings): boolean => {
-    if (!settings.voiceInput) return true;
-    const ok = globalShortcut.register(settings.voiceHotkey, () => setListening(!listening));
-    if (!ok) console.warn(`could not register talk key ${settings.voiceHotkey} — another app owns it`);
-    return ok;
-  };
-
-  registerHotkey(current.hotkey);
-  registerVoiceHotkey(current);
-  registerKillHotkey(current);
+  // A saved key that no longer works (or never should have, like "Shift+*") is put right at
+  // launch, not left dead until someone opens settings.
+  registerKeys(current, DEFAULTS);
 
   // She wakes up in the colour she was left in, at the frame rates that were configured, until
   // core's own emotion event says otherwise. Sent once the renderer is listening — before that
@@ -909,11 +923,10 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:get', () => view(load()));
   ipcMain.handle('settings:save', (_e, patch: unknown) => {
     mindKnown = false;
-    const next = save(patch);
+    const before = load();
+    const keys = registerKeys(save(patch), before);
+    const next = keys.settings;
     // Everything that reads a setting once rather than per turn has to be told it changed.
-    const hotkeyRegistered = registerHotkey(next.hotkey);
-    const voiceHotkeyRegistered = registerVoiceHotkey(next);
-    registerKillHotkey(next);
     sendRates(next);
     speaker?.stop();
     speaker = buildSpeaker(next);
@@ -923,7 +936,7 @@ app.whenReady().then(() => {
     sendNeeds();
     // Vision adds or withholds her screen tools; core is told at once, not next connect.
     link?.caps(toolHost.capabilities());
-    return { view: view(next), hotkeyRegistered, voiceHotkeyRegistered };
+    return { view: view(next), keyProblems: keys.problems };
   });
 
   /**

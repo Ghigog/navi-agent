@@ -30,6 +30,7 @@ import type { PromptRecord } from '../prompt/inspector.js';
 import { ollamaModelSuggestion } from '../shared/onboarding.js';
 import type { McpServerView } from '../shared/protocol.js';
 import type { SettingsView } from '../shared/settings.js';
+import { acceleratorFromKey } from '../shared/hotkey.js';
 
 declare global {
   interface Window {
@@ -37,8 +38,7 @@ declare global {
       get(): Promise<SettingsView>;
       save(patch: Record<string, unknown>): Promise<{
         view: SettingsView;
-        hotkeyRegistered: boolean;
-        voiceHotkeyRegistered: boolean;
+        keyProblems: string[];
       }>;
       lastPrompt(): Promise<PromptRecord | null>;
       memory(): Promise<MemoryView>;
@@ -248,16 +248,29 @@ async function save(patch: Record<string, unknown>): Promise<void> {
   const result = await window.naviSettings?.save(patch);
   if (!result) return;
   render(result.view);
-  // The hotkeys are the settings that can be rejected by something outside Navi. An accelerator
-  // another app already owns fails silently, and the user is left pressing a key that does
-  // nothing with no idea why.
-  const s = result.view.settings;
-  warning.textContent = !result.hotkeyRegistered
-    ? `Another app owns ${s.hotkey}. Right-click her and choose Chat to open it.`
-    : !result.voiceHotkeyRegistered
-      ? `Another app owns ${s.voiceHotkey}. Pick a different talk key.`
-      : '';
+  // The keys are the settings that can be rejected: by the checks in shared/hotkey.ts, or by
+  // another app that owns the key. Main keeps the last working one and says why.
+  warning.textContent = result.keyProblems.join(' ');
   flashSaved();
+}
+
+// The key fields record a press instead of taking typed text, so what is saved is the physical
+// key that was pressed, not a character whose meaning depends on the keyboard layout.
+for (const id of ['hotkey', 'killHotkey', 'voiceHotkey']) {
+  const field = document.getElementById(id);
+  if (!(field instanceof HTMLInputElement)) continue;
+  field.readOnly = true;
+  field.placeholder = 'Press a shortcut';
+  field.addEventListener('keydown', (e) => {
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+    if (plain && e.key === 'Tab') return;
+    e.preventDefault();
+    if (plain && e.key === 'Escape') { field.blur(); return; }
+    const accelerator = acceleratorFromKey(e);
+    if (accelerator === null || accelerator === field.value) return;
+    field.value = accelerator;
+    field.dispatchEvent(new Event('change'));
+  });
 }
 
 for (const el of bound) {
