@@ -4,6 +4,18 @@
 PYTHON_BIN=""
 FALLBACK_PYTHON=""
 
+# 0. The python found last time. The search below imports piper (and onnxruntime) once just to
+#    check, before piper itself imports it all again: a second or more added to every sentence
+#    she speaks, which is much of why her voice fell behind her words. Re-checked with find_spec,
+#    which locates the module without importing it.
+CACHE="${TMPDIR:-/tmp}/navi-piper-python"
+if [ -f "$CACHE" ]; then
+    CACHED=$(cat "$CACHE")
+    if [ -x "$CACHED" ] && "$CACHED" -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('piper') is None)" &> /dev/null; then
+        exec "$CACHED" -m piper "$@"
+    fi
+fi
+
 # 1. Search for a python environment that has 'piper' installed
 for cmd in "$HOME/.pyenv/shims/python3" "$HOME/.pyenv/shims/python" python3 python; do
     if command -v "$cmd" &> /dev/null; then
@@ -32,4 +44,5 @@ if [ -z "$PYTHON_BIN" ]; then
 fi
 
 # Execute piper
+echo "$PYTHON_BIN" > "$CACHE" 2>/dev/null
 exec "$PYTHON_BIN" -m piper "$@"

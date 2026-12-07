@@ -76,35 +76,57 @@ export interface SentenceStream {
   clear(): void;
 }
 
+/**
+ * Splits off every finished sentence at the front of `buffer`: what each says aloud, and where in
+ * `buffer` it ends. `rest` is where the unfinished tail starts.
+ */
+function splitSentences(buffer: string): { sentences: { spoken: string; end: number }[]; rest: number } {
+  const sentences: { spoken: string; end: number }[] = [];
+  // Where the sentence being built starts, and where to look for its ending. They differ
+  // whenever a terminator turned out not to be one: the search moves on, the sentence does
+  // not, so "e.g. --force" carries on accumulating instead of being split at the abbreviation.
+  let start = 0;
+  let from = 0;
+
+  for (;;) {
+    TERMINATORS.lastIndex = from;
+    const match = TERMINATORS.exec(buffer);
+    if (!match) break;
+
+    const end = match.index + match[0].length;
+    from = end;
+
+    const candidate = buffer.slice(start, end);
+    if (candidate.trim().length < MIN_SENTENCE || endsInAbbreviation(candidate)) continue;
+
+    const spoken = speakable(candidate);
+    if (spoken !== '') sentences.push({ spoken, end });
+    start = end;
+  }
+
+  return { sentences, rest: start };
+}
+
+/**
+ * Where, in a reply as written, each sentence she says aloud ends: the n-th entry is the end of
+ * the n-th sentence the speaker queues for it, tail included. Lets the screen keep her words in
+ * step with her voice (NAV-182) by splitting exactly the way the speaker does. A sentence with
+ * nothing to say (a code block) is shown with the next one, since it is never spoken.
+ */
+export function sentenceEnds(text: string): number[] {
+  const { sentences, rest } = splitSentences(text);
+  const ends = sentences.map((s) => s.end);
+  if (speakable(text.slice(rest)) !== '') ends.push(text.length);
+  return ends;
+}
+
 export function createSentenceStream(): SentenceStream {
   let buffer = '';
 
   const take = (): string[] => {
-    const out: string[] = [];
-    // Where the sentence being built starts, and where to look for its ending. They differ
-    // whenever a terminator turned out not to be one: the search moves on, the sentence does
-    // not, so "e.g. --force" carries on accumulating instead of being split at the abbreviation.
-    let start = 0;
-    let from = 0;
-
-    for (;;) {
-      TERMINATORS.lastIndex = from;
-      const match = TERMINATORS.exec(buffer);
-      if (!match) break;
-
-      const end = match.index + match[0].length;
-      from = end;
-
-      const candidate = buffer.slice(start, end);
-      if (candidate.trim().length < MIN_SENTENCE || endsInAbbreviation(candidate)) continue;
-
-      const spoken = speakable(candidate);
-      if (spoken !== '') out.push(spoken);
-      start = end;
-    }
-
-    buffer = buffer.slice(start);
-    return out;
+    const { sentences, rest } = splitSentences(buffer);
+    buffer = buffer.slice(rest);
+    return sentences.map((s) => s.spoken);
   };
 
   return {

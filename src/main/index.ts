@@ -15,7 +15,8 @@ import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
 import { app, clipboard, globalShortcut, ipcMain, Menu, powerMonitor, screen, shell, systemPreferences, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
-import { unlink, writeFile } from 'node:fs/promises';
+import { open, unlink, writeFile } from 'node:fs/promises';
+import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
@@ -435,6 +436,17 @@ app.whenReady().then(() => {
       cleanup: (file) => unlink(file).catch(() => undefined),
       onError: (message) => fail('voice_failed', message),
       onSpeaking: (active) => chat?.send('chat:speaking', active),
+      onSentence: (index, ms) => chat?.send('chat:voice', { index, ms }),
+      clipMs: async (file) => {
+        const handle = await open(file, 'r');
+        try {
+          const header = new Uint8Array(WAV_HEADER_BYTES);
+          await handle.read(header, 0, WAV_HEADER_BYTES, 0);
+          return wavDurationMs(header, (await handle.stat()).size);
+        } finally {
+          await handle.close();
+        }
+      },
       speed: s.voiceSpeed,
       ...(systemVoice ? { fallback: systemVoice } : {}),
     });
