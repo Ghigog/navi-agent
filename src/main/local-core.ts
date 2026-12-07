@@ -41,6 +41,8 @@ export interface ResolveCoreOptions {
   entry: string;
   /** Passed as NAVI_DATA_DIR; omit to leave core's own default from src/core/paths.ts. */
   dataDir?: string;
+  /** Passed as NAVI_LOG_DIR, so core's log sits beside this app's. */
+  logDir?: string;
   port: number;
   execPath?: string;
   /** How long to wait for the local core to answer. */
@@ -74,6 +76,7 @@ export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCor
     NAVI_CORE_PARENT: String(process.pid),
   };
   if (opts.dataDir) env.NAVI_DATA_DIR = opts.dataDir;
+  if (opts.logDir) env.NAVI_LOG_DIR = opts.logDir;
 
   // A core from the run before can still hold the port: stopped with Ctrl-C, it spends up to ten
   // seconds saving the session before it lets go. Started straight after, the new one cannot

@@ -64,6 +64,7 @@ declare global {
       emotion(): Promise<string>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
+      openLog(): Promise<string | null>;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
@@ -1051,6 +1052,7 @@ $('copy-diagnostics').addEventListener('click', () => {
   flashSaved();
 });
 $('refresh-diagnostics').addEventListener('click', () => void loadDiagnostics());
+$('open-log').addEventListener('click', () => void window.naviSettings?.openLog());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void loadDiagnostics();
 });

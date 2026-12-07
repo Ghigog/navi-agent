@@ -223,7 +223,17 @@ export interface ConversationDeps {
    * Absent, no search is made and she is told nothing about what she knows.
    */
   lookUp?(message: string): readonly string[];
+  /** Told each step of a turn as it happens, for the log on disk. Absent, nothing is kept. */
+  trace?(entry: TraceEntry): void;
 }
+
+/** One step of a turn, for the log on disk (core/activity-log.ts). */
+export type TraceEntry =
+  | { kind: 'user'; text: string; images: number }
+  | { kind: 'tool'; name: string; args: Record<string, unknown> }
+  | { kind: 'result'; name: string; ok: boolean; content: string }
+  | { kind: 'reply'; text: string; cancelled: boolean }
+  | { kind: 'failed'; failure: FailureKind; error: unknown };
 
 export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
@@ -365,6 +375,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
   /** Reports a failure: the detail to whoever keeps it, and a state with no text to the surfaces. */
   const fail = (kind: FailureKind, error: unknown, refused: { accepted?: false } = {}): void => {
+    deps.trace?.({ kind: 'failed', failure: kind, error });
     deps.onFailure?.(kind, error);
     const event = stateEvent(kind, refused);
     if (event) deps.emit(event);
@@ -469,6 +480,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // Before the provider, before the classifier, before anything that can await: the whole
       // point of the sample is that it is of the moment they asked.
       deps.onSend?.();
+      deps.trace?.({ kind: 'user', text: asked, images: images.length });
       keeping?.abort();
 
       const settings = deps.settings();
@@ -568,7 +580,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
               streamed += delta;
               deps.emit({ type: 'delta', text: delta });
             },
-            onToolStart: (name) => {
+            onToolStart: (name, args) => {
+              deps.trace?.({ kind: 'tool', name, args });
               toolsUsed.push(name);
               deps.emit({ type: 'tool', name, state: 'start' });
             },
@@ -577,7 +590,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
               deps.goals?.toolEnded(name, ok);
               deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
             },
-            onToolResult: (name, ok, content) => { said.push(toolLine(name, ok, content)); },
+            onToolResult: (name, ok, content) => {
+              deps.trace?.({ kind: 'result', name, ok, content });
+              said.push(toolLine(name, ok, content));
+            },
             onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
           },
         });
@@ -624,6 +640,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           lastShape = null;
           fail('out_of_turns', `Stopped after ${DEFAULT_MAX_ITERATIONS} round trips with no reply. Skills tried: ${toolsUsed.join(', ') || 'none'}.`);
         } else {
+          deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
           deps.emit({ type: 'done', text: result.text, cancelled: false });
         }
         replied = true;
@@ -635,6 +652,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           streamed = stripEmoji(streamed);
           if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
           if (streamed !== '') said.push(`Navi: ${streamed}`);
+          deps.trace?.({ kind: 'reply', text: streamed, cancelled: true });
           deps.emit({ type: 'done', text: streamed, cancelled: true });
           replied = true;
         } else {

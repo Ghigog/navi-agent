@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** What she cannot do right now (NAV-167). */
   abilities: () => ipcRenderer.invoke('abilities:list'),
   wake: () => ipcRenderer.invoke('diagnostics:wake'),
+  /** Opens navi.log: what was said, what she said, her tool calls and errors. */
+  openLog: () => ipcRenderer.invoke('diagnostics:open-log'),
   copy: (text: string) => ipcRenderer.invoke('clipboard:write', text),
   /** Reopens the first-run guide. The local-path instructions have to stay findable (NAV-92). */
   openOnboarding: () => ipcRenderer.send('onboarding:open'),

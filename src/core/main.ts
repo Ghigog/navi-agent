@@ -22,7 +22,11 @@ import { FOUND_MAX_CHARS } from '../prompt/behaviour.js';
 import { search } from '../shared/lookup.js';
 import { resolvePort } from './bind.js';
 import { BUILD_STAMP } from './build-stamp.js';
-import { dataDir } from './paths.js';
+import { CORE_LOG, dataDir, logDir } from './paths.js';
+import { createActivityLog, logText, traceLine, type ActivityLog } from './activity-log.js';
+import { join } from 'node:path';
+import { redactText } from '../shared/redact.js';
+import { PROVIDERS, type ProviderEntry } from '../shared/providers.js';
 import { resetOnRedeploy } from './redeploy.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
 import { createMcpManager } from './mcp/index.js';
@@ -49,7 +53,14 @@ export const MCP_WARM_WAIT_MS = 5000;
 
 // Stderr: the desktop starts core with stdout ignored and reads stderr to say why it stopped (an
 // EADDRINUSE there is the one failure it waits out). On stdout every reason was lost.
-const log = (line: string): void => console.error(line);
+// Every line also goes to the log on disk, once it is open.
+let activity: ActivityLog | null = null;
+const log = (line: string): void => {
+  console.error(line);
+  activity?.write('core', line);
+};
+
+
 
 /** Set once the Telegram surface is up; `brain:info` tells surfaces so the statement can say it. */
 let telegramOn = false;
@@ -74,8 +85,25 @@ async function main(): Promise<void> {
   }
 
   const dir = dataDir();
-  log(`navi-core: data directory ${dir}`);
   const settings = createSettingsStore(dir);
+  // Keys to mask in the log, read again at most every few seconds: a key changed in Settings is
+  // masked from then on, and a busy turn does not reload settings once a line.
+  let known: { at: number; keys: string[] } = { at: 0, keys: [] };
+  const secrets = (): string[] => {
+    if (Date.now() - known.at > 5000) {
+      const s = settings.load();
+      known = { at: Date.now(), keys: [...(PROVIDERS as readonly ProviderEntry[]).flatMap((p) => (p.keySetting ? [String(s[p.keySetting])] : [])), s.coreToken, token] };
+    }
+    return known.keys;
+  };
+  activity = createActivityLog({ file: join(logDir(), CORE_LOG), redact: (text) => redactText(text, secrets()) });
+  log(`navi-core: started, build ${BUILD_STAMP}`);
+  log(`navi-core: data directory ${dir}`);
+  log(`navi-core: log ${activity.file}`);
+  process.on('uncaughtException', (err) => {
+    log(`navi-core: crashed: ${logText(err, Infinity)}`);
+    process.exit(1);
+  });
   const emotion = createEmotionStore(dir);
   const memoryStore = createMemoryStore(dir);
   const sessionStore = createSessionStore(dir);
@@ -187,6 +215,7 @@ async function main(): Promise<void> {
     emotion,
     diagnostics,
     onTurn: () => { void mcp.beginTurn(); },
+    trace: (entry) => activity?.write(...traceLine(entry)),
     query: createQueries({ memory: memoryStore, sessions: sessionStore, live: () => runtime.currentSession(), notes: notesStore, emotion, diagnostics,
       mcp: { store: mcpStore, manager: mcp },
       presence: { outcomes: outcomeLogStore, settings, calendar: calendarStore },

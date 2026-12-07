@@ -74,6 +74,7 @@ It is configured by environment variables:
 | `TELEGRAM_ALLOWED_USER_ID` | Optional. The one Telegram user id she answers; everyone else is ignored and logged. |
 | `TELEGRAM_API_URL` | Optional. Bot API base URL override. Default `https://api.telegram.org`. |
 | `NAVI_DATA_DIR` | Optional. Where `emotion.json`, `memory.json`, `notes.json`, `settings.json` and `mcp.json` (the MCP servers, with their env and header secrets) live. Default `~/.local/share/navi-core` (macOS: `~/Library/Application Support/navi-core`). |
+| `NAVI_LOG_DIR` | Optional. Where the logs go: `navi.log` (every message, her replies, each tool call with its arguments and result, core's errors) and `desktop.log` (what the desktop app prints). Each rotates at 5 MB, three old files kept. Default `~/Library/Logs/Navi` on a Mac (the desktop passes it to the core it starts); elsewhere, or beside an explicit `NAVI_DATA_DIR`, `<data dir>/logs`. Settings › Diagnostics › Open log opens `navi.log`. |
 | `OPENAI_API_KEY` | Optional. Overrides the key in `settings.json` and is never written to disk. Every provider with an `envKey` in `src/shared/providers.ts` works the same way. |
 | `ANTHROPIC_API_KEY` | Optional. Same as `OPENAI_API_KEY`, for the Anthropic provider. |
 

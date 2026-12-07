@@ -594,6 +594,7 @@ describe('memory (NAV-93, NAV-171)', () => {
     const registry = new ToolRegistry();
     registry.register(look);
     registry.register(failing);
+    const traced: string[] = [];
     const { provider } = makeProvider({
       turns: [[toolCallEvent('look')], [toolCallEvent('save_note', '{}', 'c2')], [textEvent('It says permission denied.')]],
     });
@@ -605,9 +606,12 @@ describe('memory (NAV-93, NAV-171)', () => {
       memory: memory.store,
       emit: () => {},
       classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      trace: (entry) => traced.push(entry.kind === 'tool' || entry.kind === 'result' ? `${entry.kind}:${entry.name}` : entry.kind),
     });
 
     await conversation.send("what's on my screen?");
+    // The log on disk hears every step, in order.
+    expect(traced).toEqual(['user', 'tool:look', 'result:look', 'tool:save_note', 'result:save_note', 'reply']);
     expect(memory.sessions).toEqual([]);
     await conversation.endSession();
 

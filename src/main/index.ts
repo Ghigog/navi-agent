@@ -76,6 +76,13 @@ import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPat
 import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
+import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
+import { createActivityLog, teeConsole } from '../core/activity-log.js';
+
+/** Where both logs go (~/Library/Logs/Navi on a Mac): navi.log is hers, desktop.log this app's. */
+const LOG_DIR = logDir();
+// Everything this app prints, kept on disk too; the terminal still shows it.
+teeConsole(createActivityLog({ file: join(LOG_DIR, DESKTOP_LOG) }));
 
 /**
  * NAV-108: a Desktop-app OAuth client ID is meant to ship inside the artifact — Google's own docs
@@ -740,6 +747,13 @@ app.whenReady().then(() => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
+  // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
+  ipcMain.handle('diagnostics:open-log', async () => {
+    const file = join(LOG_DIR, CORE_LOG);
+    const problem = await shell.openPath(file);
+    if (problem !== '') shell.showItemInFolder(file);
+    return problem === '' ? null : problem;
+  });
   ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
 
   /**
@@ -1259,6 +1273,7 @@ app.whenReady().then(() => {
     entry: join(__dirname, '../core/main.js'),
     port: LOCAL_CORE_PORT,
     dataDir: join(app.getPath('userData'), 'core'),
+    logDir: LOG_DIR,
   }).then((resolved) => {
     core = resolved;
     if (coreStopped) return resolved.stop();
