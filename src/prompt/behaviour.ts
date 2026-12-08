@@ -10,7 +10,7 @@
  *
  *   Courage Low, an odd message  `ODD_LINE`: it does not follow from the conversation (the read's
  *                              fit word), and she is not sure enough of them to go along with it,
- *                              so she says what she heard and checks. "Hello gentlemen" in the
+ *                              so she checks with them before acting. "Hello gentlemen" in the
  *                              middle of closing windows. Every check they answer "yes, I meant
  *                              that" raises her Courage, so a person who jumps about a lot is soon
  *                              taken at their word, and one who is often misheard keeps being
@@ -40,7 +40,7 @@
 import type { Dimension, Level } from '../shared/emotion.js';
 
 /** Courage Low, and the message does not follow from the conversation. */
-export const ODD_LINE = "That doesn't seem to follow from the conversation. Don't act on it yet: say what you heard and ask if they meant it.";
+export const ODD_LINE = 'Their last words seem out of place here. Before doing anything, check with them that you understood.';
 
 /** Wisdom Low, a question, and the search found nothing. */
 export const DONT_KNOW_LINE = "You don't know this. Say so.";

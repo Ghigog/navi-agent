@@ -300,7 +300,7 @@ rule, because her model follows one short instruction far better than a conditio
 
 | Setting | This turn | What happens |
 |---|---|---|
-| Courage Low | odd (the read's fit word) | She is told: "That doesn't seem to follow from the conversation. Don't act on it yet: say what you heard and ask if they meant it." |
+| Courage Low | odd (the read's fit word) | She is told: "Their last words seem out of place here. Before doing anything, check with them that you understood." (An earlier wording, "say what you heard", was read back to the user as if they had said it.) |
 | Courage Low | fits | Nothing is added. Left alone she already asks when a request is unclear, and her tone shows the doubt. |
 | Courage High | odd | Nothing is added: she trusts them and goes along. |
 | Courage High | a request | Nothing is added. "Go with your best reading. Don't ask." was tested and left out (section 11). |

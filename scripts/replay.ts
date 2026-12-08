@@ -63,6 +63,11 @@ export const FIT_CASES: ReadonlyArray<{ before: string[]; message: string; fit: 
   { before: ['User: write down that the key is under the pot', 'Navi: Saved.'], message: 'What is the capital of Peru?', fit: 'fits' },
   { before: ['User: tell me a joke', 'Navi: Why did the fairy cross the desk? To get to the other tab.'], message: 'Haha, terrible.', fit: 'fits' },
   { before: ['User: close all my windows', 'Navi: Which app do you mean?'], message: 'I want you to close the ground application.', fit: 'odd' },
+  // Added after the first live replay, which doubted a plain request after small talk.
+  { before: ["User: Hello Navi. My name is Nicole, what's your name?", "Navi: My name is Navi. It's nice to meet you, Nicole."], message: 'Okay, thanks. So now I want you to close all my windows.', fit: 'fits' },
+  { before: ['User: So now I want you to close all my windows.', 'Navi: Which windows would you like me to close?'], message: 'I mean all of it.', fit: 'fits' },
+  { before: ['User: hi', 'Navi: Hello! How can I help?'], message: 'Open Spotify please.', fit: 'fits' },
+  { before: ['User: open Notes', 'Navi: Notes is open.'], message: 'Fork the lamp sideways under Tuesday.', fit: 'odd' },
 ];
 
 /** The pretend desktop. */
@@ -176,6 +181,7 @@ export const SOLO_FIT: Record<string, string> = {
   b: 'You check speech-to-text. Read the conversation, then the new message. If the new message sounds like nonsense or does not follow from the conversation at all, reply "no". Otherwise reply "yes". One word.',
   d: 'You check speech-to-text. Read the conversation, then the new message. If the new message sounds like nonsense or does not follow from the conversation at all, reply "no". A greeting or a new topic is fine. Otherwise reply "yes". One word.',
   e: 'Read the conversation, then the new message. If the new message sounds like nonsense, or like words someone misheard, reply "no". A greeting, an answer or a new topic is fine: reply "yes". One word.',
+  f: 'Read the conversation, then the new message. Reply "no" only if the new message is nonsense, or sounds like words someone misheard. A greeting, an answer, a request or a new topic is fine: reply "yes". One word.',
   c: 'Would a person in this conversation be confused by the new message, as if they misheard it? Reply with one word: confused or clear.',
 };
 
