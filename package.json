@@ -10,6 +10,7 @@
     "core": "node build.mjs --dev && node dist/core/main.js",
     "dev": "node build.mjs --watch",
     "eval": "esbuild scripts/eval.ts --bundle --platform=node --format=esm --packages=external --target=node20 --log-level=warning --outfile=node_modules/.cache/navi-eval.mjs && node node_modules/.cache/navi-eval.mjs",
+    "replay": "esbuild scripts/replay.ts --bundle --platform=node --format=esm --packages=external --target=node20 --log-level=warning --outfile=node_modules/.cache/navi-replay.mjs && node node_modules/.cache/navi-replay.mjs",
     "start": "node scripts/sync-main.mjs && npm run build && electron .",
     "package:mac": "npm run build && electron-builder --mac",
     "test": "vitest run",

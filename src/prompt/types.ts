@@ -98,6 +98,6 @@ export interface PromptContext {
   goal?: string;
   /** This turn's behaviour line (emotions.md §7, `behaviourLine`), when her mood and the message call for one. */
   behaviour?: string;
-  /** Their message was spoken and transcribed, so it may have been misheard (`HEARD_LINE`). */
-  heard?: boolean;
+  /** The apps open on their computer as the message was sent, by name. What she can see to act on. */
+  openApps?: readonly string[];
 }

@@ -6,6 +6,7 @@ import { createConversation, type ChatEvent } from '../src/main/conversation.js'
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import { NO_READING } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
+import { ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
@@ -73,7 +74,7 @@ function setup(
     replies?: string[];
     settings?: Partial<Settings>;
     sentiment?: Sentiment;
-    clarity?: 'clear' | 'vague';
+    fit?: 'fits' | 'odd';
     type?: 'chat' | 'question' | 'request';
     fail?: boolean;
     hang?: boolean;
@@ -94,7 +95,7 @@ function setup(
     registry: new ToolRegistry(),
     emotion: emotion.store,
     emit: (e) => events.push(e),
-    classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', clarity: opts.clarity ?? 'clear', type: opts.type ?? 'chat' }),
+    classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
   });
 
   return { conversation, events, bodies, emotion };
@@ -196,7 +197,7 @@ describe('createConversation', () => {
       registry: new ToolRegistry(),
       emotion: fakeStore().store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
     await conversation.send('look', [{ mime: 'image/png', data: 'QUJD' }]);
 
@@ -357,7 +358,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
       registry: new ToolRegistry(),
       emotion: emotion.store,
       emit: () => {},
-      classify: async () => ({ sentiment: tone, clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: tone, fit: 'fits', type: 'chat' }),
     });
     const block = (n: number): string => blockOf((bodies[n]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
 
@@ -396,7 +397,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
   });
 
   it('lets a mean message move the Love Meter and no dimension', async () => {
-    const { conversation, emotion } = setup({ sentiment: 'mean', clarity: 'vague' });
+    const { conversation, emotion } = setup({ sentiment: 'mean', fit: 'fits' });
     await conversation.send('you are useless');
 
     // Mean is Love -5 and nothing else, whatever the read's clarity.
@@ -467,7 +468,7 @@ describe('freezing the turn (NAV-99)', () => {
       onSend: () => order.push('freeze'),
       classify: async () => {
         order.push('classify');
-        return { sentiment: 'neutral', clarity: 'clear', type: 'chat' };
+        return { sentiment: 'neutral', fit: 'fits', type: 'chat' };
       },
     });
 
@@ -486,7 +487,7 @@ describe('freezing the turn (NAV-99)', () => {
       emotion: emotion.store,
       emit: () => {},
       onSend: () => frozen++,
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('   ');
@@ -545,7 +546,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: emotion.store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
     return { conversation, bodies };
   }
@@ -605,7 +606,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
       trace: (entry) => traced.push(entry.kind === 'tool' || entry.kind === 'result' ? `${entry.kind}:${entry.name}` : entry.kind),
     });
 
@@ -636,7 +637,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('anything');
@@ -658,7 +659,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: emotion.store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('My sister is called Hannah.');
@@ -691,7 +692,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('I moved to Bristol last month.');
@@ -733,7 +734,7 @@ describe('memory (NAV-93, NAV-171)', () => {
       emotion: fakeStore().store,
       memory: memory.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('one');
@@ -807,11 +808,11 @@ describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
     expect(offer.emotion.current().courage).toBe(1);
   });
 
-  it('keeps the clarity word and takes nothing from it', async () => {
-    const { conversation, emotion } = setup({ clarity: 'vague', type: 'request' });
+  it('keeps the fit word; an odd message she goes ahead on scores like any other', async () => {
+    const { conversation, emotion } = setup({ fit: 'odd', type: 'request' });
     await conversation.send('sort it out');
 
-    expect(emotion.scored.at(-1)?.clarity).toBe('vague');
+    expect(emotion.scored.at(-1)?.fit).toBe('odd');
     expect(emotion.current().courage).toBe(1);
   });
 
@@ -838,7 +839,7 @@ describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
     });
 
     await conversation.send('anything');
-    expect(emotion.scored.at(-1)?.clarity).toBeUndefined();
+    expect(emotion.scored.at(-1)?.fit).toBeUndefined();
     expect(emotion.scored.at(-1)?.asked).toBeUndefined();
     expect(emotion.scored.at(-1)).toMatchObject({ manner: 'neutral', needsKnowledge: false, needsSkill: false });
     expect(emotion.current()).toEqual(CALM);
@@ -860,7 +861,7 @@ describe('the behaviour line (emotions.md §7)', () => {
       registry: new ToolRegistry(),
       emotion: emotion.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: opts.type }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: opts.type }),
       ...(opts.found === null ? {} : { lookUp: (message: string) => { searched.push(message); return opts.found ?? []; } }),
     });
     return { conversation, bodies, searched };
@@ -941,7 +942,7 @@ describe('a mood reading that fails (NAV-150)', () => {
     await conversation.send('you are wonderful');
     expect(completes).toHaveLength(1);
     expect(emotion.scored.at(-1)?.manner).toBe(NO_READING.sentiment);
-    expect(emotion.scored.at(-1)?.clarity).toBeUndefined();
+    expect(emotion.scored.at(-1)?.fit).toBeUndefined();
     expect(events.find((e) => e.type === 'done')).toMatchObject({ text: 'still here', cancelled: false });
   });
 });
@@ -965,7 +966,7 @@ describe('the approval loop (NAV-101)', () => {
         prefer: (text, liked) => preferences.push([text, liked]),
       },
       emit: (e) => events.push(e),
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     return { conversation, preferences, emotion, events };
@@ -1051,7 +1052,7 @@ describe('the approval loop (NAV-101)', () => {
         prefer: (text, liked) => preferences.push([text, liked]),
       },
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     // A question that does not ask her to look, answered by looking anyway.
@@ -1060,5 +1061,40 @@ describe('the approval loop (NAV-101)', () => {
 
     expect(preferences[0]?.[0]).toContain('look_at_screen');
     expect(preferences[0]?.[0]).toContain('without being asked');
+  });
+});
+
+describe('what she sees and how sure she is (8 December 2026)', () => {
+  it('shows her the open apps in her block, and hands the read the lines before the message', async () => {
+    const { provider, bodies } = fakeProvider(['Which app?', 'Done.']);
+    const reads: Array<readonly string[] | undefined> = [];
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: fakeStore(CALM).store,
+      emit: () => {},
+      classify: async (o) => {
+        reads.push(o.before);
+        return { sentiment: 'neutral', fit: 'fits', type: 'request' };
+      },
+    });
+
+    await conversation.send('close all my windows', [], { openApps: ['Finder', 'Terminal'] });
+    expect(JSON.stringify(bodies.at(-1))).toContain('Open on their computer: Finder, Terminal.');
+    await conversation.send('all of it');
+    expect(reads).toEqual([[], ['User: close all my windows', 'Navi: Which app?']]);
+  });
+
+  it('has her check an odd message when her Courage is Low', async () => {
+    const { conversation, bodies } = setup({ fit: 'odd', state: makeState({ courage: -4 }) });
+    await conversation.send('hello gentlemen');
+    expect(JSON.stringify(bodies.at(-1))).toContain(ODD_LINE);
+  });
+
+  it('goes along with an odd message when her Courage is High', async () => {
+    const { conversation, bodies } = setup({ fit: 'odd', state: makeState({ courage: 4 }) });
+    await conversation.send('hello gentlemen');
+    expect(JSON.stringify(bodies.at(-1))).not.toContain(ODD_LINE);
   });
 });

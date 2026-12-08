@@ -61,6 +61,8 @@ export interface AppPort {
    * `all` takes every one (minimize and close only). `count` in the outcome says how many.
    */
   window(said: string, action: WindowAction, approach?: Approach, title?: string, all?: boolean): Promise<AppOutcome>;
+  /** The apps open now, by name, for her to see before she acts. Empty when that cannot be told. */
+  openApps?(): Promise<string[]>;
 }
 
 /** The part of `main/gate.ts`'s `Gate` these need, duck-typed as in `agent/ui.ts`. */

@@ -63,7 +63,7 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createAppTools } from '../agent/apps.js';
+import { createAppTools, type AppPort } from '../agent/apps.js';
 import { createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
@@ -124,6 +124,25 @@ let speaker: Speaker | null = null;
 let diagnostics: DiagnosticsHub | null = null;
 /** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
 let link: CoreLink | null = null;
+/** Opening, quitting and arranging apps on this Mac; also what tells her which apps are open. */
+let appPort: AppPort | null = null;
+
+/** How long a message waits on the list of open apps before it goes without one. */
+const OPEN_APPS_WAIT_MS = 700;
+
+/**
+ * Sends a message to her with what she needs to see of this moment: where the cursor is (sampled
+ * first, the instant the message is accepted, so a crop is centred where it was when they asked,
+ * NAV-99) and which apps are open, so she can see what she could act on.
+ */
+async function sendToHer(text: string): Promise<void> {
+  const at = cursor?.current() ?? screen.getCursorScreenPoint();
+  const openApps = await Promise.race([
+    appPort?.openApps?.().catch(() => [] as string[]) ?? Promise.resolve([] as string[]),
+    new Promise<string[]>((r) => setTimeout(() => r([]), OPEN_APPS_WAIT_MS)),
+  ]);
+  link?.send(text, { cursor: at, ...(openApps.length > 0 ? { openApps } : {}) });
+}
 let core: ResolvedCore | null = null;
 let coreStopped = false;
 
@@ -703,7 +722,7 @@ app.whenReady().then(() => {
   ipcMain.on('chat:send', (_e, text: unknown) => {
     // The renderer is ours, but the boundary is still a boundary. The cursor is sampled now, the
     // instant the message is accepted, so a crop is centred where it was when they asked (NAV-99).
-    if (typeof text === 'string') link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
+    if (typeof text === 'string') void sendToHer(text);
   });
   ipcMain.on('chat:cancel', () => {
     link?.cancel();
@@ -836,8 +855,7 @@ app.whenReady().then(() => {
       chat?.send('voice:transcript', text);
       if (win) chat?.show(win);
       if (!link) console.error('voice: no link to her mind, so the take was not sent');
-      // Spoken: she is told it was heard through speech recognition, which can mishear.
-      link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint(), spoken: true });
+      await sendToHer(text);
     } finally {
       await unlink(file).catch(() => undefined);
     }
@@ -1226,15 +1244,16 @@ app.whenReady().then(() => {
   // presses it. Bounded, so a flight that never lands cannot hold the action up.
   const approach = (spot: { x: number; y: number }): Promise<void> =>
     Promise.race([follow?.flyTo(spot, { hold: 300 }) ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))]);
+  appPort = createMacApps({
+    runner: createRunner(),
+    desk: {
+      dockItems: () => helper!.dockItems(),
+      appWindows: (pid, reach) => helper!.appWindows(pid, reach),
+      windowAction: (id, action) => helper!.windowAction(id, action),
+    },
+  });
   const appTools = createAppTools({
-    port: createMacApps({
-      runner: createRunner(),
-      desk: {
-        dockItems: () => helper!.dockItems(),
-        appWindows: (pid, reach) => helper!.appWindows(pid, reach),
-        windowAction: (id, action) => helper!.windowAction(id, action),
-      },
-    }),
+    port: appPort,
     gate: { attempt: (action) => gate!.attempt(action) },
     approach,
     // She says what she is about to do first (agent/loop.ts `announce`); with her voice on, the

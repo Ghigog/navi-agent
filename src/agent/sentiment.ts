@@ -25,14 +25,14 @@
  * part. The obvious way to ask a model for two things is structured output, which a local 3B
  * model cannot be relied on to produce. So the answer space is still two bare words from two
  * fixed vocabularies, and each is parsed independently: a model that manages only "kind" gets
- * the default clarity rather than nothing at all. The rule engine stays the primary path and
+ * the default for the rest rather than nothing at all. The rule engine stays the primary path and
  * this remains an enhancement on top of it — a malformed appraisal is indistinguishable, to
  * everything downstream, from a turn where nobody was rude and the request made sense.
  *
- * emotions.md §4.2 widened it again, to three words: tone, clarity and type. Type says what the
- * turn needs (a question needs knowledge, a request needs a skill, chat needs neither). Clarity is
- * parsed and kept, and drives nothing: no wording of the read caught a vague request (§11), so
- * Courage is judged from whether she had to ask (`readOutcome` below).
+ * emotions.md §4.2 widened it again, to three words: tone, fit and type. Type says what the
+ * turn needs (a question needs knowledge, a request needs a skill, chat needs neither). Fit says
+ * whether the message makes sense after the conversation, which is what Courage weighs: it is the
+ * one word read with the last few lines in front of it.
  */
 
 import type { Provider } from './client.js';
@@ -54,16 +54,12 @@ const MAX_TOKENS = 14;
 const LABELS: readonly Sentiment[] = ['kind', 'mean', 'neutral'];
 
 /**
- * How clearly the message said what it wanted.
- *
- * `session.ts` has carried `intentClear: true` hardcoded since the port began, with a comment
- * saying NAV-95's appraisal was the seam that would fill it in. This is that seam. Courage —
- * "how well you feel you understand what they want" — has been scoring a constant ever since,
- * which is why she has never once felt lost.
+ * Whether the message makes sense after the conversation so far (emotions.md §4.2). `odd` is what
+ * a mishearing or a mistype looks like from the inside: words that do not follow from what was
+ * just said. Whether she acts on an odd message anyway is her Courage (`prompt/behaviour.ts`).
  */
-export type Clarity = 'clear' | 'vague';
+export type Fit = 'fits' | 'odd';
 
-const CLARITIES: readonly Clarity[] = ['clear', 'vague'];
 
 /**
  * What the message is (emotions.md §4.2): a question wants information, a request wants something
@@ -73,15 +69,15 @@ export type MessageType = 'chat' | 'question' | 'request';
 
 export interface Appraisal {
   sentiment: Sentiment;
-  /** Kept, and used for nothing (§4.2). */
-  clarity: Clarity;
+  /** Whether it makes sense after the conversation so far. */
+  fit: Fit;
   type: MessageType;
   /** Set when there was no reading at all, so the words here are defaults and earn nothing. */
   unread?: true;
 }
 
 /** What a turn is scored as when there was no reading: neutral chat, and it moves nothing. */
-export const NO_READING: Appraisal = { sentiment: 'neutral', clarity: 'clear', type: 'chat', unread: true };
+export const NO_READING: Appraisal = { sentiment: 'neutral', fit: 'fits', type: 'chat', unread: true };
 
 /**
  * Reads a label out of the model's reply.
@@ -110,21 +106,17 @@ function readSentiment(raw: string): Sentiment | undefined {
 }
 
 /**
- * Reads the clarity word, independently of the tone word.
- *
- * Independently is the point. Requiring both to be present and in order would mean a model that
- * answered "kind" — which a 3B model does, often — threw away a reading that was perfectly good
- * on the axis it did answer. Two labels at once is a model thinking out loud, and that is
- * `clear` like anything else unrecognised: the default that moves nothing.
+ * Reads the fit word, independently of the tone word. Both at once is a model thinking out loud,
+ * and that is `fits` like anything else unrecognised: the default that changes nothing.
  */
-export function parseClarity(raw: string): Clarity {
-  return readClarity(raw) ?? 'clear';
+export function parseFit(raw: string): Fit {
+  return readFit(raw) ?? 'fits';
 }
 
-/** The clarity word, or undefined when the reply did not give one. */
-function readClarity(raw: string): Clarity | undefined {
+/** The fit word, or undefined when the reply did not give one. */
+function readFit(raw: string): Fit | undefined {
   const mentioned = new Set(
-    [...raw.toLowerCase().matchAll(/\b(clear|vague)\b/g)].map((m) => m[1] as Clarity),
+    [...raw.toLowerCase().matchAll(/\b(fits|odd)\b/g)].map((m) => m[1] as Fit),
   );
   const only = [...mentioned];
   return only.length === 1 ? only[0]! : undefined;
@@ -153,10 +145,10 @@ function readType(raw: string): MessageType | undefined {
  */
 export function parseAppraisal(raw: string): Appraisal {
   const sentiment = readSentiment(raw);
-  const clarity = readClarity(raw);
+  const fit = readFit(raw);
   const type = readType(raw);
-  if (sentiment === undefined && clarity === undefined && type === undefined) return NO_READING;
-  return { sentiment: sentiment ?? 'neutral', clarity: clarity ?? 'clear', type: type ?? 'chat' };
+  if (sentiment === undefined && fit === undefined && type === undefined) return NO_READING;
+  return { sentiment: sentiment ?? 'neutral', fit: fit ?? 'fits', type: type ?? 'chat' };
 }
 
 /** What `readOutcome` needs of what the turn visibly did (`session.ts`). */
@@ -174,24 +166,28 @@ export type SeenTurn = Pick<
  *   "What's on my calendar tomorrow?" comes back as a question.
  *   Courage is judged from what she did. She had to ask when her reply asked something
  *   (`asksQuestion`) and no skill of any kind ran. Otherwise she went ahead.
- *   Chat is not judged at all: a greeting, a compliment or an insult gave her nothing to
- *   understand, so replying to it earns no Courage, and a question back at it is conversation.
+ *   Chat is not judged, with two exceptions. An odd message gave her something to understand
+ *   even as chat ("hello gentlemen" in the middle of a task). And a reply to a question she asked
+ *   last turn is the answer that earns her Courage back, however short ("yes, I meant that").
  *
  * With no reading the turn is neutral chat: it needed nothing, and Courage is not judged.
  */
 export function readOutcome(
   appraisal: Appraisal,
   seen: SeenTurn,
-): Pick<TurnOutcome, 'manner' | 'clarity' | 'needsKnowledge' | 'needsSkill' | 'asked'> {
+  /** Her last scored reply asked them something. */
+  afterAsking = false,
+): Pick<TurnOutcome, 'manner' | 'fit' | 'needsKnowledge' | 'needsSkill' | 'asked'> {
   const skillRan = (seen.skillsWorked ?? 0) > 0 || (seen.skillsFailed ?? 0) > 0;
   const anyRan = skillRan || (seen.lookupsFound ?? 0) > 0 || (seen.lookupsEmpty ?? 0) > 0 || seen.savedToMemory === true;
   const needs = { needsKnowledge: appraisal.type === 'question', needsSkill: appraisal.type === 'request' || skillRan };
   if (appraisal.unread) return { manner: 'neutral', ...needs };
+  const judged = appraisal.type !== 'chat' || appraisal.fit === 'odd' || afterAsking;
   return {
     manner: appraisal.sentiment,
-    clarity: appraisal.clarity,
+    fit: appraisal.fit,
     ...needs,
-    ...(appraisal.type === 'chat' ? {} : { asked: seen.askedQuestion === true && !anyRan }),
+    ...(judged ? { asked: seen.askedQuestion === true && !anyRan } : {}),
   };
 }
 
@@ -200,6 +196,8 @@ export interface ClassifyOptions {
   /** Ideally a small fast model. Falls back to the turn's own model when none is configured. */
   model: string;
   message: string;
+  /** The last few lines before it, labelled and oldest first, so fit can be judged. */
+  before?: readonly string[];
   timeoutMs?: number;
   /** The turn's own abort signal, so cancelling a message also cancels its mood reading. */
   signal?: AbortSignal;
@@ -222,7 +220,7 @@ export async function appraise(opts: ClassifyOptions): Promise<Appraisal> {
   try {
     const reply = await opts.provider.complete({
       system: SENTIMENT_INSTRUCTIONS,
-      user: sentimentPrompt(opts.message),
+      user: sentimentPrompt(opts.message, opts.before),
       model: opts.model,
       // A classification wants the same answer every time for the same message.
       temperature: 0,

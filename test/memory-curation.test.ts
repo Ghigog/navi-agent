@@ -96,7 +96,7 @@ describe('the static prefix is byte-identical all session, a write included, and
       emotion: createEmotionStore(dir),
       memory: c.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('hello');
@@ -254,7 +254,7 @@ describe('a session transcript is written on close, found by a later recall, and
       emotion: createEmotionStore(dir),
       memory: c.store,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send("I'm doing the kestrel survey at Ilkley Moor on Saturday");

@@ -263,12 +263,12 @@ suite('events (§4.1, §4.3)', () => {
     it('is not judged when the turn does not say whether she asked', () => {
       // A failed read, and a press of liked / not liked.
       expect(evaluate(well(), { manner: 'neutral' }).state.courage).toBe(0);
-      expect(evaluate(well(), { clarity: 'vague' }).events).toEqual([]);
+      expect(evaluate(well(), { fit: 'odd' }).events).toEqual([]);
     });
 
-    it('takes nothing from the read\'s clarity, which is kept and drives nothing (§4.2)', () => {
-      expect(evaluate(well(), { asked: false, clarity: 'vague' }).state.courage).toBe(1);
-      expect(evaluate(well(), { asked: true, clarity: 'clear' }).state.courage).toBe(-2);
+    it('scores the same whatever the fit word: fit decides whether Courage is judged, not by how much', () => {
+      expect(evaluate(well(), { asked: false, fit: 'odd' }).state.courage).toBe(1);
+      expect(evaluate(well(), { asked: true, fit: 'fits' }).state.courage).toBe(-2);
     });
 
     it('does not take a request with no skill call as a skill she lacks', () => {
@@ -612,7 +612,7 @@ suite('the trace that started the audit, replayed (§12)', () => {
 
   // Both messages are chat, so the read leaves `asked` out and no dimension is judged.
   it('"You\'re pretty cute": nothing moves but Love, +2, and Fear holds', () => {
-    const cute = evaluate(start, readOutcome({ sentiment: 'kind', clarity: 'clear', type: 'chat' }, {}));
+    const cute = evaluate(start, readOutcome({ sentiment: 'kind', fit: 'fits', type: 'chat' }, {}));
     expect(cute.events).toEqual([]);
     expect(cute.state.courage).toBe(-2);
     expect(cute.state.wisdom).toBe(1);
@@ -623,10 +623,10 @@ suite('the trace that started the audit, replayed (§12)', () => {
   });
 
   it('"actually I think you\'re pretty silly": nothing moves but Love, -5, and Fear holds', () => {
-    const cute = evaluate(start, readOutcome({ sentiment: 'kind', clarity: 'clear', type: 'chat' }, {})).state;
+    const cute = evaluate(start, readOutcome({ sentiment: 'kind', fit: 'fits', type: 'chat' }, {})).state;
     // She echoed "Silly?" back, which is not asking, and chat would not be judged if she had asked.
     const seen = { askedQuestion: asksQuestion('Silly? Hmm. I suppose so.', "Hmm. actually i think you're pretty silly") };
-    const silly = evaluate(cute, readOutcome({ sentiment: 'mean', clarity: 'vague', type: 'chat' }, seen));
+    const silly = evaluate(cute, readOutcome({ sentiment: 'mean', fit: 'fits', type: 'chat' }, seen));
     expect(silly.events).toEqual([]);
     expect(silly.state.courage).toBe(-2);
     expect(silly.state.wisdom).toBe(1);

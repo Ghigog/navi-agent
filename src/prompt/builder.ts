@@ -196,12 +196,21 @@ export function stripTurnFence(text: string): string {
 /** The fence before NAV-173, still taken out of what was typed: older history carries it. */
 const LEGACY_FENCE = ['<<<RIGHT_NOW', 'RIGHT_NOW>>>'];
 
+/** At most this many open apps are named, so a busy desktop cannot crowd out the rest of the block. */
+export const OPEN_APPS_MAX = 12;
+
 /**
- * Said aloud and transcribed: the words may not be what they said. A line rather than a rule in
- * the system prompt, so it is there only on the turns it is true, next to the message it is about.
- * Whether the words fit is hers to judge: nothing checks a transcript against the conversation.
+ * What is open on their computer, so she can see what she could act on (8 December 2026). Without
+ * it "close all my windows" had no way in: every window tool takes an app's name, and she could not
+ * know which apps there were. With it, "all" is a plan she makes from what she sees.
  */
-export const HEARD_LINE = "Heard through speech recognition, which mishears: if it doesn't fit the conversation, ask what they meant.";
+export function openAppsLine(apps: readonly string[]): string {
+  const names = [...new Set(apps.map((a) => stripTurnFence(a).replace(/[\s,.]+/g, ' ').trim()).filter((a) => a !== ''))];
+  if (names.length === 0) return '';
+  const shown = names.slice(0, OPEN_APPS_MAX);
+  const more = names.length - shown.length;
+  return `Open on their computer: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
+}
 
 /** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
 export function turnContextBody(ctx: PromptContext): string {
@@ -218,11 +227,14 @@ export function turnContextBody(ctx: PromptContext): string {
   // Her own words for it, which may carry what was typed: the fence markers come out.
   if (ctx.goal) parts.push(stripTurnFence(ctx.goal));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
+  if (ctx.openApps) {
+    const open = openAppsLine(ctx.openApps);
+    if (open !== '') parts.push(open);
+  }
   // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
   // Last, next to their message: the one behaviour line (emotions.md §7). It may carry what a
   // search of her memory found, which came from what was typed, so the fence markers come out.
   if (ctx.behaviour) parts.push(stripTurnFence(ctx.behaviour));
-  if (ctx.heard) parts.push(HEARD_LINE);
   return parts.join(' ');
 }
 

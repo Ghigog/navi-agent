@@ -73,8 +73,8 @@ export interface TurnOptions {
   goal?: string;
   /** This turn's behaviour line (emotions.md §7), chosen by the caller, for the per-turn block. */
   behaviour?: string;
-  /** Their message was spoken and transcribed (`HEARD_LINE`). */
-  heard?: boolean;
+  /** The apps open on their computer as the message was sent. */
+  openApps?: readonly string[];
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -152,7 +152,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
     ...(opts.goal ? { goal: opts.goal } : {}),
     ...(opts.behaviour ? { behaviour: opts.behaviour } : {}),
-    ...(opts.heard ? { heard: true } : {}),
+    ...(opts.openApps && opts.openApps.length > 0 ? { openApps: opts.openApps } : {}),
     now: opts.now ?? new Date(),
   };
 

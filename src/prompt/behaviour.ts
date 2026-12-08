@@ -8,7 +8,15 @@
  * Courage is considered first, then Wisdom, then Power: she has to know what is wanted before
  * anything else matters. On every other turn her tone alone carries her state.
  *
- *   Courage Low                adds nothing. Left alone she already asks when a request is unclear.
+ *   Courage Low, an odd message  `ODD_LINE`: it does not follow from the conversation (the read's
+ *                              fit word), and she is not sure enough of them to go along with it,
+ *                              so she says what she heard and checks. "Hello gentlemen" in the
+ *                              middle of closing windows. Every check they answer "yes, I meant
+ *                              that" raises her Courage, so a person who jumps about a lot is soon
+ *                              taken at their word, and one who is often misheard keeps being
+ *                              checked (emotions.md §7).
+ *   Courage Low, otherwise     adds nothing. Left alone she already asks when a request is unclear.
+ *   Courage High, odd          adds nothing: she trusts them and goes along.
  *   Courage High, a request    adds nothing. "Go with your best reading. Don't ask." was measured
  *                              on `gemma4:e2b` on 1 December 2026 and left out: on 5 vague requests
  *                              x 3 runs she asked 15 of 15 times with the line and 15 of 15
@@ -30,6 +38,9 @@
  */
 
 import type { Dimension, Level } from '../shared/emotion.js';
+
+/** Courage Low, and the message does not follow from the conversation. */
+export const ODD_LINE = "That doesn't seem to follow from the conversation. Don't act on it yet: say what you heard and ask if they meant it.";
 
 /** Wisdom Low, a question, and the search found nothing. */
 export const DONT_KNOW_LINE = "You don't know this. Say so.";
@@ -62,6 +73,8 @@ export interface BehaviourInput {
   levels: Record<Dimension, Level>;
   /** The read's type word (emotions.md §4.2). A failed read is `chat`, which adds nothing. */
   type: 'chat' | 'question' | 'request';
+  /** The read's fit word: whether the message makes sense after the conversation. Absent, it fits. */
+  fit?: 'fits' | 'odd';
   /**
    * What a search of her memory and notes for this message found, best first; empty when it found
    * nothing. Absent when no search was made, and then nothing is said about what she knows.
@@ -98,7 +111,8 @@ export function foundLine(found: readonly string[]): string {
 
 /** The one line for this turn, or '' for none. Courage, then Wisdom, then Power. */
 export function behaviourLine(input: BehaviourInput): string {
-  // Courage. Low adds nothing, and High on a request adds nothing either: see the top of the file.
+  // Courage: an odd message, and not sure enough of them to go along with it.
+  if (input.fit === 'odd' && input.levels.courage === 'low') return ODD_LINE;
 
   // Wisdom: what the search found is handed to her.
   const lookedUp = needsLookup(input) && input.found !== undefined;

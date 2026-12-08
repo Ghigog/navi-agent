@@ -471,10 +471,11 @@ export function drift(state: EmotionState, now: number): EmotionState {
  */
 export interface TurnOutcome {
   /**
-   * How clearly the message said what it wanted, from the read before the reply. Kept for the
-   * record and used for nothing: the read does not catch a vague request (§4.2, §11).
+   * Whether the message made sense after the conversation, from the read before the reply. Moves
+   * nothing itself: what it changes is whether Courage is judged (`readOutcome`) and, before the
+   * reply, whether she checks first (`prompt/behaviour.ts`).
    */
-  clarity?: 'clear' | 'vague';
+  fit?: 'fits' | 'odd';
   /**
    * Whether she had to ask what was meant (§4.3): true when her reply was a question and no skill
    * ran, false when she went ahead. Absent, Courage is not judged on this, which is what a failed

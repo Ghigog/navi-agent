@@ -168,6 +168,11 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
   }
 
   return {
+    async openApps() {
+      if (!mac) return [];
+      return [...new Set((await running()).map((a) => a.name))];
+    },
+
     async open(said, approach) {
       if (!mac) return notMac;
       const apps = await installed();

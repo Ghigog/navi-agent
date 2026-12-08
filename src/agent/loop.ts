@@ -210,8 +210,8 @@ export function announceRequest(calls: ReadonlyArray<{ name: string; args: Recor
 export function saySoRequest(failed: readonly string[]): string {
   return `(Not from them: what you just tried did not work — ${failed.join('; ')}. If you told them ` +
     'you were doing it, that is now untrue. Tell them in one or two short sentences, in your own ' +
-    'voice, that it did not happen and why, and ask what they meant if the reason suggests you ' +
-    'misheard them. Do not say it worked, do not write JSON and do not mention any tool.)';
+    'voice, that you tried and it did not work, and why if you know. Do not say it worked, do not ' +
+    'write JSON and do not mention any tool.)';
 }
 
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */

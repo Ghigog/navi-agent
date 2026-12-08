@@ -7,10 +7,11 @@ import {
   FOUND_MAX_CHARS,
   foundLine,
   needsLookup,
+  ODD_LINE,
   wantsSearch,
   type BehaviourInput,
 } from '../src/prompt/behaviour.js';
-import { HEARD_LINE, turnContext } from '../src/prompt/builder.js';
+import { turnContext } from '../src/prompt/builder.js';
 import { estimateTokens } from '../src/shared/text.js';
 import { emotionPatterns, makeState, type Dimension, type Level } from '../src/shared/emotion.js';
 
@@ -20,8 +21,18 @@ const TYPES = ['chat', 'question', 'request'] as const;
 const EITHER: Level[] = ['high', 'low'];
 
 describe('the behaviour line (emotions.md §7)', () => {
-  it('adds nothing when Courage is Low, whatever the message', () => {
+  it('adds nothing when Courage is Low and the message fits, whatever it is', () => {
     for (const type of TYPES) expect(behaviourLine({ levels: levels({ courage: 'low' }), type })).toBe('');
+    for (const type of TYPES) expect(behaviourLine({ levels: levels({ courage: 'low' }), type, fit: 'fits' })).toBe('');
+  });
+
+  it('has her check an odd message when Courage is Low, and go along with it when High', () => {
+    for (const type of TYPES) {
+      expect(behaviourLine({ levels: levels({ courage: 'low' }), type, fit: 'odd' })).toBe(ODD_LINE);
+      expect(behaviourLine({ levels: levels(), type, fit: 'odd' })).toBe('');
+    }
+    // Courage comes first: checking what was meant goes before anything a search found.
+    expect(behaviourLine({ levels: levels({ courage: 'low', wisdom: 'low' }), type: 'question', fit: 'odd', found: ['x'] })).toBe(ODD_LINE);
   });
 
   it('adds nothing when Courage is High on a request: the go-ahead line was measured and left out', () => {
@@ -126,7 +137,7 @@ describe('the behaviour line in the per-turn block', () => {
   });
 
   it('keeps the block within 60 tokens with either fixed line, whatever the mood', () => {
-    for (const line of [DONT_KNOW_LINE, CANT_LINE]) {
+    for (const line of [DONT_KNOW_LINE, CANT_LINE, ODD_LINE]) {
       for (const { low } of emotionPatterns()) {
         for (const loveScore of [-800, 0, 800]) {
           const emotion = makeState({ ...Object.fromEntries(low.map((d) => [d, -10])), loveScore });
@@ -134,16 +145,6 @@ describe('the behaviour line in the per-turn block', () => {
         }
       }
     }
-  });
-
-  it('says a spoken message may be misheard, only when it was spoken', () => {
-    expect(turnContext({ ...base, emotion: makeState(), now, heard: true })).toContain(HEARD_LINE);
-    expect(turnContext({ ...base, emotion: makeState(), now })).not.toContain(HEARD_LINE);
-  });
-
-  it('keeps a spoken turn near its budget with a behaviour line as well', () => {
-    const block = turnContext({ ...base, emotion: makeState({ wisdom: -3 }), now, behaviour: CANT_LINE, heard: true });
-    expect(estimateTokens(block)).toBeLessThanOrEqual(85);
   });
 
   it('cannot close the fence with what a search found', () => {

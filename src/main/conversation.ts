@@ -29,6 +29,7 @@ import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
 import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
+import { stripTurnFence } from '../prompt/builder.js';
 import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
 import { describeTurn, wordsIn, type TurnShape } from '../shared/approval.js';
@@ -237,7 +238,7 @@ export type TraceEntry =
 
 export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
-  send(text: string, images?: readonly SendImage[], how?: { spoken?: boolean }): Promise<void>;
+  send(text: string, images?: readonly SendImage[], seen?: { openApps?: readonly string[] }): Promise<void>;
   /**
    * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
    * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
@@ -471,7 +472,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async send(text: string, images: readonly SendImage[] = [], how: { spoken?: boolean } = {}) {
+    async send(text: string, images: readonly SendImage[] = [], seen: { openApps?: readonly string[] } = {}) {
       const asked = text.trim();
       // A second message while she is still answering is dropped rather than queued: the chat
       // window disables its input while a turn runs, so reaching here means something odd.
@@ -499,6 +500,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // Only asked when there is a picture to send.
       const canSee = images.length === 0 || (await provider.acceptsImages?.(controller.signal)) !== false;
       const before = messages.length;
+      // The last few lines before this message, for the read to judge whether it fits.
+      const earlier = recentLines(messages);
       forgetImages();
       messages.push({
         role: 'user',
@@ -533,7 +536,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
       try {
         const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
-        const appraisal: Appraisal = await classify({ provider, model: fastModel, message: asked, signal: controller.signal });
+        const appraisal: Appraisal = await classify({ provider, model: fastModel, message: asked, before: earlier, signal: controller.signal });
 
         // How she feels as the reply is written: the saved state brought up to the clock.
         // Nothing is scored yet. Every event of the exchange lands once, after the reply, so a
@@ -548,7 +551,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // Her mood against what this message is: at most one line for the block (emotions.md §7).
         // A question is searched for at any Wisdom: only her core memories are in her prompt, so
         // the rest reaches her by being found (memory.md).
-        const stance = { levels: feeling.levels, type: appraisal.type };
+        const stance = { levels: feeling.levels, type: appraisal.type, fit: appraisal.fit };
         const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
         const behaviour = behaviourLine({
           ...stance,
@@ -571,7 +574,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(deps.memory ? { memory: snapshot() } : {}),
           ...(goal !== '' ? { goal } : {}),
           ...(behaviour !== '' ? { behaviour } : {}),
-          ...(how.spoken === true ? { heard: true } : {}),
+          ...(seen.openApps ? { openApps: seen.openApps } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
@@ -628,7 +631,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(deps.goals?.turnOutcome() ?? {}),
           // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
           // she had to ask. With no reading it is neutral chat and Courage is not judged.
-          ...readOutcome(appraisal, result.outcome),
+          ...readOutcome(appraisal, result.outcome, feeling.lastTurn.askedQuestion),
         });
         emitEmotion(post.state);
         if (result.outcome.savedToMemory !== true && asked !== '') {
@@ -676,4 +679,26 @@ export function createConversation(deps: ConversationDeps): Conversation {
       }
     },
   };
+}
+
+/** How many lines before a message the read sees, to judge whether it fits. */
+export const READ_LINES = 4;
+
+/**
+ * The last few plain lines of the conversation, labelled and oldest first: what was said, not tool
+ * traffic or pictures. Empty at the start of a conversation, when nothing can be out of place.
+ */
+export function recentLines(history: readonly ChatCompletionMessageParam[], count = READ_LINES): string[] {
+  const lines: string[] = [];
+  for (let i = history.length - 1; i >= 0 && lines.length < count; i--) {
+    const m = history[i]!;
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const text = typeof m.content === 'string'
+      ? m.content
+      : Array.isArray(m.content) ? m.content.map((p) => ('text' in p && typeof p.text === 'string' ? p.text : '')).join(' ') : '';
+    const plain = stripTurnFence(text).trim();
+    if (plain === '' || plain.startsWith('Screen capture from')) continue;
+    lines.unshift(`${m.role === 'user' ? 'User' : 'Navi'}: ${plain}`);
+  }
+  return lines;
 }

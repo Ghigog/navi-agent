@@ -462,7 +462,7 @@ describe('a conversation with goals', () => {
       emotion: emotion.store,
       emit: (e) => events.push(e),
       goals: t.k,
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
 
     await conversation.send('give me a summary of all my emails every Friday afternoon');
@@ -508,7 +508,7 @@ describe('a conversation with goals', () => {
       emotion: emotion.store,
       emit: () => {},
       goals: t.k,
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type: 'chat' }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'chat' }),
     });
     await conversation.send('save it');
     expect(t.store.load().goals[0]!.state).toBe('done');

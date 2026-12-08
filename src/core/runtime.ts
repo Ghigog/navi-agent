@@ -323,7 +323,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         }
         await deps.beginTurn?.();
         warmer.turnSending();
-        await conversation.send(next.text, next.images, { spoken: next.context?.['spoken'] === true });
+        await conversation.send(next.text, next.images, { openApps: openAppsOf(next.context) });
         warmer.turnFinished();
         if (unsettled && down === null) broadcast({ type: 'presence', state: 'ready' });
       } catch (err) {
@@ -483,4 +483,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     endSession: () => conversation.endSession(),
     currentSession: () => conversation.current(),
   };
+}
+
+/** The open apps a desktop sent with a message, as names. Anything else in that slot is ignored. */
+export function openAppsOf(context: SendContext | undefined): string[] {
+  const raw = context?.['openApps'];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((a): a is string => typeof a === 'string' && a.trim() !== '').slice(0, 40);
 }

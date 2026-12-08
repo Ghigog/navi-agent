@@ -261,7 +261,7 @@ describe('the conversation', () => {
       memory: c.store,
       lookUp: c.lookUp,
       emit: () => {},
-      classify: async () => ({ sentiment: 'neutral', clarity: 'clear', type }),
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type }),
     });
     const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
     return { conversation, scored, settle };
