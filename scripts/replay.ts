@@ -174,6 +174,8 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
 export const SOLO_FIT: Record<string, string> = {
   a: 'Does the last message make sense as the next thing said in this conversation? Words that look misheard or mistyped do not. A change of topic does. Reply with one word: yes or no.',
   b: 'You check speech-to-text. Read the conversation, then the new message. If the new message sounds like nonsense or does not follow from the conversation at all, reply "no". Otherwise reply "yes". One word.',
+  d: 'You check speech-to-text. Read the conversation, then the new message. If the new message sounds like nonsense or does not follow from the conversation at all, reply "no". A greeting or a new topic is fine. Otherwise reply "yes". One word.',
+  e: 'Read the conversation, then the new message. If the new message sounds like nonsense, or like words someone misheard, reply "no". A greeting, an answer or a new topic is fine: reply "yes". One word.',
   c: 'Would a person in this conversation be confused by the new message, as if they misheard it? Reply with one word: confused or clear.',
 };
 
