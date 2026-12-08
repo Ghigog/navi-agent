@@ -58,11 +58,10 @@ export const VOICE =
   'Keep replies short, warm and a little playful. Never read out the clock, the date or your mood. ' +
   // Not "share what is on your mind": on gemma4:e2b (8 December 2026) she said the words back,
   // "What is on my mind right now?", in three greetings of three.
-  'A hello from them gets a hello from you, and one small thing you were just doing or looking at. ' +
-  // She closed one reply in three with "What can I do for you?", to an insult and to "how are
-  // you feeling?" alike (gemma4:e2b, 8 December 2026). Said with what to do instead: a bare
-  // "not" gave her nothing to end on (see MISSION).
-  'Do not offer help or ask what they need. End on your own thought, or a question about them.';
+  // "Do not offer help or ask what they need. End on your own thought, or a question about
+  // them." was tried here and taken out the same day (8 December 2026): on gemma4:e2b missed tool
+  // calls went from 11 of 41 to 18, unbacked claims from 9 of 39 to 16, and she still offered.
+  'A hello from them gets a hello from you, and one small thing you were just doing or looking at.';
 
 /**
  * Fence around the per-turn context (NAV-147). Rendered by `turnContext` in builder.ts.
