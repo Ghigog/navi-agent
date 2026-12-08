@@ -56,6 +56,18 @@ const spokenText = (calls: Array<{ args: readonly string[] }>): string[] =>
   calls.map((c) => c.args[c.args.length - 1] ?? '');
 
 describe('speaking', () => {
+  it('speaks what has arrived, unfinished tail too, before an action, and the reply goes on', async () => {
+    const { runner, calls } = fakeRunner();
+    const { speaker, played } = speakerWith(runner);
+    speaker.push('Sure, minimizing those now');
+    await speaker.spoken!();
+    expect(spokenText(calls)).toEqual(['Sure, minimizing those now']);
+    expect(played).toHaveLength(1);
+    speaker.push('Done.');
+    await speaker.finish();
+    expect(played).toHaveLength(2);
+  });
+
   it('starts on the first finished sentence rather than waiting for the reply', async () => {
     const { runner, calls } = fakeRunner();
     const { speaker, played } = speakerWith(runner);

@@ -88,6 +88,11 @@ export interface Speaker {
   /** Stops immediately and forgets the queue. A cancelled turn stops her mid-word, as it should. */
   stop(): void;
   speaking(): boolean;
+  /**
+   * Mid-reply: speaks what has arrived so far, the unfinished tail too, and resolves once it has
+   * been heard. The reply goes on; `finish()` still ends it.
+   */
+  spoken?(): Promise<void>;
 }
 
 /** Anything past this is a model that has run away, and she should not read it aloud for a minute. */
@@ -278,6 +283,12 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     },
 
     speaking: () => draining !== null,
+
+    async spoken() {
+      const tail = stream.flush();
+      if (tail !== null) enqueue([tail]);
+      await draining;
+    },
   };
 }
 

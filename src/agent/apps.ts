@@ -73,6 +73,11 @@ export interface AppToolsDeps {
   gate: AppGate;
   /** Flies her to a spot. Without it she acts from wherever she is. */
   approach?: Approach;
+  /**
+   * Awaited once the gate has said yes, before anything happens: what she said she is about to
+   * do is heard before she does it. Never rejects.
+   */
+  before?(): Promise<void>;
 }
 
 /** What she is told after a window action. */
@@ -94,6 +99,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     const gated = await deps.gate.attempt({ name: tool, detail: said, args: { name: said } });
     if (!gated.proceed) return { content: gated.decision.reason, isError: true };
 
+    await deps.before?.().catch(() => undefined);
     try {
       const action = ACTION_OF[tool];
       if (action) {

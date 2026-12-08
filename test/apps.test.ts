@@ -277,6 +277,16 @@ describe('arranging windows', () => {
     expect(got).toBe(true);
   });
 
+  it('waits for what she is saying before it acts', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const order: string[] = [];
+    const port: AppPort = { ...fakePort(), window: async () => { order.push('acted'); return { ok: true, name: 'Terminal', count: 1 }; } };
+    const min = createAppTools({ port, gate, before: async () => { await new Promise((r) => setTimeout(r, 5)); order.push('heard'); } })
+      .find((t) => t.schema.name === 'minimize_window')!;
+    await min.run({ name: 'terminal' });
+    expect(order).toEqual(['heard', 'acted']);
+  });
+
   it('says when the app has no window, or is not open', async () => {
     const { desk } = deskFor([]);
     const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });

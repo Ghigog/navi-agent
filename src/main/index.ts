@@ -1230,6 +1230,11 @@ app.whenReady().then(() => {
     }),
     gate: { attempt: (action) => gate!.attempt(action) },
     approach,
+    // She says what she is about to do first (agent/loop.ts `announce`); with her voice on, it is
+    // heard to the end before the window moves. Bounded, so a stuck voice cannot hold the action.
+    before: () => (load().voiceOutput && speaker
+      ? Promise.race([speaker.spoken?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 8000))])
+      : Promise.resolve()),
   });
   const toolHost = createToolHost({
     tools: [
