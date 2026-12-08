@@ -34,3 +34,4 @@ android/app/src/main/assets/chat/
 
 # electron-builder output
 release/
+navi-main.bundle
