@@ -149,6 +149,25 @@ describe('a state change reaches the prefix and a warm-up', () => {
     expect(onChange).toHaveBeenCalledTimes(3);
   });
 
+  it('starts from the desktop\'s last report, so a start-up warm-up matches the first turn', () => {
+    const registry = new ToolRegistry();
+    const settings = () => ({ ...DEFAULTS, ollamaContext: 32768 });
+    let kept: unknown = null;
+    const remembered = { load: () => kept, save: (r: unknown) => { kept = r; } };
+    const first = createAbilityState({ settings, registry, connectors: () => [], onChange: vi.fn(), remembered });
+    first.setDesktop({ screen: 'granted', voiceInput: true });
+    const reported = abilitiesBody(first.list());
+
+    // A restart: before the desktop says anything, the list is what it last said.
+    const onChange = vi.fn();
+    const next = createAbilityState({ settings, registry, connectors: () => [], onChange, remembered });
+    next.refresh();
+    expect(abilitiesBody(next.list())).toBe(reported);
+    // And the same report again changes nothing, so no second warm-up.
+    next.setDesktop({ screen: 'granted', voiceInput: true });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('a warm-up carries the new prefix', async () => {
     const model = fakeProvider({ stream: () => (async function* () { yield textEvent('x'); })() });
     let list = abilities(all());

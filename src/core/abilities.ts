@@ -32,6 +32,8 @@ export interface AbilityStateDeps {
   connectors(): readonly McpServerStatus[];
   /** The prompt prefix is different now: warm the model on it. */
   onChange(): void;
+  /** The desktop's last report, so a start-up warm-up reads the abilities the first turn will. */
+  remembered?: { load(): unknown; save(report: unknown): void };
 }
 
 const STATES = new Set(['granted', 'denied', 'unknown', 'not-required']);
@@ -42,6 +44,22 @@ export function createAbilityState(deps: AbilityStateDeps): AbilityState {
   let brain: BrainCheckResult | null = null;
   /** Voice is the desktop's setting; core's own copy of settings never hears of it. */
   let voiceInput = false;
+
+  /** Merges a report in; false if it was not one. A field it leaves out keeps what was last said. */
+  const take = (next: unknown): boolean => {
+    if (next === null || typeof next !== 'object') return false;
+    const merged = { ...permissions };
+    for (const key of KEYS) {
+      const value = (next as Record<string, unknown>)[key];
+      if (typeof value === 'string' && STATES.has(value)) merged[key] = value as never;
+    }
+    permissions = merged;
+    const voice = (next as Record<string, unknown>)['voiceInput'];
+    if (typeof voice === 'boolean') voiceInput = voice;
+    return true;
+  };
+  // Until the desktop reports this run, the last run's report stands in for it.
+  take(deps.remembered?.load() ?? null);
 
   const list = (): Ability[] => {
     const s = deps.settings();
@@ -69,15 +87,8 @@ export function createAbilityState(deps: AbilityStateDeps): AbilityState {
     list,
     refresh,
     setDesktop(next) {
-      if (next === null || typeof next !== 'object') return;
-      const merged = { ...permissions };
-      for (const key of KEYS) {
-        const value = (next as Record<string, unknown>)[key];
-        if (typeof value === 'string' && STATES.has(value)) merged[key] = value as never;
-      }
-      permissions = merged;
-      const voice = (next as Record<string, unknown>)['voiceInput'];
-      if (typeof voice === 'boolean') voiceInput = voice;
+      if (!take(next)) return;
+      deps.remembered?.save({ ...permissions, voiceInput });
       refresh();
     },
     setBrain(result) {

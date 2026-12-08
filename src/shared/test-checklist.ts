@@ -56,7 +56,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'Talking to her',
     intro: 'The top priority.',
     steps: [
-      { id: 'talk-hello', do: 'Say hello and ask how she is.', watch: 'How long before her first word. Whether she sounds like Navi or like a helpdesk.' },
+      { id: 'talk-hello', do: 'Restart Navi, let her wake, then say hello and ask how she is.', watch: 'Her first word comes within about two seconds, even on the first message. Whether she sounds like Navi or like a helpdesk.' },
       { id: 'talk-good', do: 'Tell her something good.', watch: 'Her tint warms, and changes before she answers rather than after.' },
       { id: 'talk-rude', do: 'Be rude to her, two or three times.', watch: 'Her tint and reply change. She may get terse or unwilling, but never makes things up.' },
       { id: 'talk-stream', do: 'Ask for something with a longer answer.', watch: 'Her words appear as she says them, not all at once.' },

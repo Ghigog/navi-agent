@@ -44,6 +44,7 @@ import { createCoreServer } from './server.js';
 import {
   createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
+  createDesktopReportStore,
 } from './stores/index.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
@@ -158,6 +159,7 @@ async function main(): Promise<void> {
     settings: settings.load,
     registry,
     connectors: () => mcp.status(),
+    remembered: createDesktopReportStore(dir),
     onChange: () => {
       // A connector connected or a permission was granted: steps waiting on it are ready (NAV-166).
       goals.abilitiesChanged(abilityState.list());

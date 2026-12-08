@@ -9,3 +9,4 @@ export { createOutcomeLogStore, type OutcomeLogStore } from './outcome-log-store
 export { createCalendarCacheStore, type CalendarCacheStore } from './calendar-cache-store.js';
 export { createGoalsStore, type GoalsStore } from './goals-store.js';
 export { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from './diagnostics-store.js';
+export { createDesktopReportStore, type DesktopReportStore } from './desktop-report-store.js';
