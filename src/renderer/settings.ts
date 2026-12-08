@@ -36,6 +36,7 @@ import { ollamaModelSuggestion } from '../shared/onboarding.js';
 import type { McpServerView } from '../shared/protocol.js';
 import type { SettingsView } from '../shared/settings.js';
 import { acceleratorFromKey } from '../shared/hotkey.js';
+import { progress, TEST_CHECKLIST, UPDATED, type TestSection } from '../shared/test-checklist.js';
 
 declare global {
   interface Window {
@@ -1057,6 +1058,86 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void loadDiagnostics();
 });
 void loadDiagnostics();
+// The hands-on test checklist. Ticks are kept in this window's own storage, by step id, so a
+// reworded step keeps its tick and a removed one simply drops out of the count.
+const TICKS_KEY = 'navi.test-checklist.ticks';
+const OPEN_KEY = 'navi.test-checklist.open';
+const readSet = (key: string): Set<string> => {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return new Set(Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []);
+  } catch {
+    return new Set();
+  }
+};
+const writeSet = (key: string, set: Set<string>): void => localStorage.setItem(key, JSON.stringify([...set]));
+const ticks = readSet(TICKS_KEY);
+const openSections = readSet(OPEN_KEY);
+const testSections = $('test-sections');
+
+function renderTestChecklist(): void {
+  const all = progress(TEST_CHECKLIST, ticks);
+  $('test-progress').textContent = `${all.done} of ${all.total} checked · list updated ${UPDATED}`;
+  testSections.replaceChildren(...TEST_CHECKLIST.map(testSection));
+}
+
+function testSection(section: TestSection): HTMLElement {
+  const details = document.createElement('details');
+  details.className = 'more';
+  details.open = openSections.has(section.id);
+  details.addEventListener('toggle', () => {
+    if (details.open) openSections.add(section.id);
+    else openSections.delete(section.id);
+    writeSet(OPEN_KEY, openSections);
+  });
+
+  const summary = document.createElement('summary');
+  const { done, total } = progress([section], ticks);
+  const count = document.createElement('span');
+  count.className = done === total ? 'count done' : 'count';
+  count.textContent = `${done}/${total}`;
+  summary.append(section.title, count);
+  details.append(summary);
+
+  if (section.intro) {
+    const intro = document.createElement('p');
+    intro.className = 'note';
+    intro.textContent = section.intro;
+    details.append(intro);
+  }
+
+  for (const step of section.steps) {
+    const row = document.createElement('label');
+    row.className = 'test-step';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = ticks.has(step.id);
+    box.addEventListener('change', () => {
+      if (box.checked) ticks.add(step.id);
+      else ticks.delete(step.id);
+      writeSet(TICKS_KEY, ticks);
+      renderTestChecklist();
+    });
+    const what = document.createElement('span');
+    what.textContent = step.do;
+    row.append(box, what);
+    if (step.watch) {
+      const watch = document.createElement('span');
+      watch.className = 'watch';
+      watch.textContent = `Watch: ${step.watch}`;
+      row.append(watch);
+    }
+    details.append(row);
+  }
+  return details;
+}
+
+$('test-clear').addEventListener('click', () => {
+  ticks.clear();
+  writeSet(TICKS_KEY, ticks);
+  renderTestChecklist();
+});
+renderTestChecklist();
 
 // Where her brain lives (NAV-165).
 const brainHomeButtons = [...document.querySelectorAll<HTMLButtonElement>('#brain-home button')];

@@ -460,6 +460,35 @@
     color: var(--ink-2);
   }
 
+  /* The hands-on test checklist (src/shared/test-checklist.ts). */
+  #test-sections details.more > summary .count {
+    margin-left: 6px;
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+  #test-sections details.more > summary .count.done {
+    color: var(--aqua-deep);
+  }
+  .test-step {
+    display: grid;
+    grid-template-columns: 18px 1fr;
+    gap: 2px 8px;
+    padding: 5px 0;
+    cursor: default;
+  }
+  .test-step input {
+    margin: 2px 0 0;
+    accent-color: var(--aqua-deep);
+  }
+  .test-step .watch {
+    grid-column: 2;
+    font-size: var(--t-s);
+    color: var(--ink-2);
+  }
+  .test-step:has(input:checked) > span {
+    opacity: 0.55;
+  }
+
   /* Prompt inspector, folded into the chat log it documents. */
   #panel-prompt .when {
     color: var(--ink-3);
@@ -861,6 +890,15 @@
         <button class="btn small" id="open-log" type="button">Open log</button>
       </div>
       <div id="diagnostics-list" style="padding-bottom: 10px"></div>
+    </div>
+
+    <div class="group-title">Test checklist</div>
+    <div class="group glass">
+      <div class="field">
+        <span class="note" id="test-progress"></span>
+        <div><button class="btn small" id="test-clear" type="button">Clear ticks</button></div>
+      </div>
+      <div id="test-sections"></div>
     </div>
 
     <div class="group-title">Memory</div>

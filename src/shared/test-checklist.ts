@@ -1,0 +1,169 @@
+/**
+ * The hands-on test checklist, shown in Settings › Diagnostics.
+ *
+ * One pass through this exercises every feature she has, end to end, on the real Mac. It is the
+ * owner's reference when testing, so it must describe the app as it is on main: when a feature
+ * is added, changed or removed, change its steps here in the same commit, and bump `UPDATED`.
+ *
+ * Step ids are what a tick is saved under, so keep an id when you reword its step, and give a
+ * new step a new id. Sections run in priority order.
+ */
+
+export const UPDATED = '2026-12-08';
+
+export interface TestStep {
+  /** Stable, unique across the whole list: the key a tick is kept under. */
+  id: string;
+  /** What to do or say. Quotes are what to type or say to her. */
+  do: string;
+  /** What to look for. */
+  watch?: string;
+}
+
+export interface TestSection {
+  id: string;
+  title: string;
+  /** One line on what the section is for, or what to set up first. */
+  intro?: string;
+  steps: TestStep[];
+}
+
+export const TEST_CHECKLIST: readonly TestSection[] = [
+  {
+    id: 'start',
+    title: 'Getting her up',
+    steps: [
+      { id: 'start-run', do: 'Run npm start in the navi-agent folder.', watch: 'She appears and starts following the cursor. Every npm start is a new build, so her mood and memories start fresh; notes and reminders are kept.' },
+      { id: 'start-build', do: 'Open Settings › Diagnostics.', watch: 'The Build line shows the newest commit on main.' },
+      { id: 'start-menu', do: 'Click ✦ in the menu bar.', watch: 'Open chat, Settings and Quit are there, and each works.' },
+      { id: 'start-once', do: 'Run npm start again in a second Terminal while she is running.', watch: 'Still one Navi: the second launch hands over to the first.' },
+      { id: 'start-clickthrough', do: 'Click on things directly behind her.', watch: 'Every click goes through her to what is underneath. She never takes a click.' },
+    ],
+  },
+  {
+    id: 'summon',
+    title: 'Summoning the chat',
+    steps: [
+      { id: 'summon-key', do: 'Press Shift+Cmd+N with another app focused.', watch: 'The text pill opens under the cursor, with Navi to its left (on its right only near the left edge of the screen).' },
+      { id: 'summon-dismiss', do: 'Type a few words without sending, then click outside the pill.', watch: 'It goes away. Summon again and your draft is still there.' },
+      { id: 'summon-bubble', do: 'Ask her something, then click inside her reply and select some text.', watch: 'The reply stays open and the text can be copied. Clicking outside puts it away.' },
+      { id: 'summon-drag', do: 'Drag the pill.', watch: 'It moves and keeps its size, including after you send.' },
+      { id: 'summon-space', do: 'Switch to another desktop (Space) and back, with and without the chat open.', watch: 'She keeps following and the chat still works.' },
+      { id: 'summon-stop', do: 'While she is answering, press Shift+Cmd+Escape.', watch: 'She stops. Settings › Actions shows she is halted, and Start her again brings her back.' },
+    ],
+  },
+  {
+    id: 'talk',
+    title: 'Talking to her',
+    intro: 'The top priority.',
+    steps: [
+      { id: 'talk-hello', do: 'Say hello and ask how she is.', watch: 'How long before her first word. Whether she sounds like Navi or like a helpdesk.' },
+      { id: 'talk-good', do: 'Tell her something good.', watch: 'Her tint warms, and changes before she answers rather than after.' },
+      { id: 'talk-rude', do: 'Be rude to her, two or three times.', watch: 'Her tint and reply change. She may get terse or unwilling, but never makes things up.' },
+      { id: 'talk-stream', do: 'Ask for something with a longer answer.', watch: 'Her words appear as she says them, not all at once.' },
+      { id: 'talk-relationship', do: 'Open Settings.', watch: 'The word under her name in the sidebar reflects how you have been treating her.' },
+    ],
+  },
+  {
+    id: 'voice',
+    title: 'Voice',
+    intro: 'Turn on Settings › Interact › Senses › Voice first. macOS asks for the microphone.',
+    steps: [
+      { id: 'voice-key', do: 'Press Shift+Cmd+V and speak.', watch: 'The voice column opens under the cursor, Navi stands on the triforce, and the dots move with your voice.' },
+      { id: 'voice-heard', do: 'Stop speaking.', watch: 'What she heard is right, and she answers it.' },
+      { id: 'voice-speaks', do: 'Listen to her reply.', watch: 'She speaks it, in her own voice or the Mac’s if hers is not installed, and the words keep pace with her.' },
+      { id: 'voice-switch', do: 'Press Shift+Cmd+N after a voice take.', watch: 'The text pill opens, not the voice column, and the take does not keep running out of sight.' },
+    ],
+  },
+  {
+    id: 'purple',
+    title: 'The purple light: doing versus talking',
+    intro: 'Purple means she actually ran a skill. "I’ve saved that" with no purple is claiming without doing, the known weak spot. Count how often it happens.',
+    steps: [
+      { id: 'purple-note', do: '"Write this down: the spare key is under the blue flowerpot."', watch: 'The ring pulses purple and holds about two seconds.' },
+      { id: 'purple-reminder', do: '"Remind me in two minutes to stretch."', watch: 'Purple on the save.' },
+      { id: 'purple-chat', do: 'Then just chat for a bit.', watch: 'No purple while she only talks.' },
+      { id: 'purple-fires', do: 'Wait for the reminder with another app focused and you typing in it.', watch: 'Her bubble appears on time without taking the keyboard or raising a window over yours.' },
+      { id: 'purple-find', do: '"What did I write down?"', watch: 'She finds the flowerpot note, with purple.' },
+      { id: 'purple-repeat', do: '"Remind me every Monday at 9am to check the post", then ask her to stop it.', watch: 'Purple on both, and it is gone from Settings › Diagnostics › Memory afterwards.' },
+    ],
+  },
+  {
+    id: 'look',
+    title: 'Looking and pointing',
+    intro: 'Most likely to be broken: this has only run against a fake helper. macOS may ask for Screen Recording and Accessibility first.',
+    steps: [
+      { id: 'look-screen', do: 'With some app open: "What’s on my screen?"', watch: 'What she reads out is really there.' },
+      { id: 'look-cursor', do: 'Put the cursor over something specific: "What’s this?"', watch: 'A fading amber ring marks where the cursor was, and she talks about that thing, not something nearby.' },
+      { id: 'look-point', do: '"Point at the search box" (or any visible button).', watch: 'She flies to it and lands on the right thing.' },
+      { id: 'look-dock', do: '"Point at Finder in the Dock."', watch: 'She lands on the Dock icon.' },
+      { id: 'look-guide', do: '"Walk me through changing my wallpaper."', watch: 'She steps through it on screen, pointing at each place in turn.' },
+      { id: 'look-act', do: 'Add an app under Settings › Actions › Apps she may use, then in that app: "Click the search field and type milk."', watch: 'She does it. In an app not on the list, she asks first.' },
+    ],
+  },
+  {
+    id: 'apps',
+    title: 'Apps and windows',
+    steps: [
+      { id: 'apps-open', do: '"Open Notes", then "Quit Notes".', watch: 'She says a word first, then acts while she is still talking.' },
+      { id: 'apps-terminal', do: '"Open a terminal."', watch: 'A new Terminal window opens. She never claims one she did not make.' },
+      { id: 'apps-window', do: '"Minimize this window", "Maximize it", "Close it."', watch: 'She flies to the button first, then it happens.' },
+      { id: 'apps-all', do: 'With Terminal windows on two desktops: "Minimize all my Terminal windows."', watch: 'Every one is minimized, on every desktop.' },
+    ],
+  },
+  {
+    id: 'memory',
+    title: 'Memory',
+    intro: 'Relaunch with npx electron . in the folder, not npm start: npm start builds a new Navi, which empties her memory.',
+    steps: [
+      { id: 'memory-save', do: '"Remember that my sister is called Maya."', watch: 'Purple on the save, and it shows in Settings › Diagnostics › Memory.' },
+      { id: 'memory-relaunch', do: 'Quit from the menu bar, relaunch with npx electron ., and ask "What’s my sister called?"', watch: 'Maya.' },
+      { id: 'memory-forget', do: '"Forget about my sister."', watch: 'Expected to fail: she says she forgot with no purple, and Maya is still in the memory viewer.' },
+      { id: 'memory-recall', do: '"What did we talk about earlier?"', watch: 'She brings back something real from before the relaunch, not something invented.' },
+      { id: 'memory-viewer', do: 'In Settings › Diagnostics › Memory, add a fact with Tell her something, delete one with Forget, then try Forget everything.', watch: 'Each takes effect, and she knows or no longer knows it when asked.' },
+    ],
+  },
+  {
+    id: 'asleep',
+    title: 'Asleep and waking',
+    steps: [
+      { id: 'asleep-sleep', do: 'Quit Ollama from the menu bar, then send her a message.', watch: 'She goes quiet and looks asleep, with no error text in the chat.' },
+      { id: 'asleep-diagnostics', do: 'Open Settings › Diagnostics.', watch: 'A card says what went wrong and how to fix it. Copy details and Open log work.' },
+      { id: 'asleep-wake', do: 'Start Ollama again, then summon her (or press Wake her in Diagnostics).', watch: 'She wakes and answers normally.' },
+    ],
+  },
+  {
+    id: 'settings',
+    title: 'The screens',
+    intro: 'Look for anything confusing, broken or ugly.',
+    steps: [
+      { id: 'settings-navi', do: 'Settings › Navi: Model, Her mind (She lives here or elsewhere) and Her voice.', watch: 'The copy makes sense, and switching Runs between this computer and the cloud shows the right fields.' },
+      { id: 'settings-keys', do: 'Settings › Interact › Keys: set Summon to something taken, like Cmd+C.', watch: 'It is refused and falls back to the last key that worked, with a reason.' },
+      { id: 'settings-senses', do: 'Settings › Interact › Senses: turn Vision and Voice off and on.', watch: 'Each asks macOS when needed, and only shows on when it really works.' },
+      { id: 'settings-actions', do: 'Settings › Actions › Add a connection: try Google Calendar and Apps on this computer.', watch: 'Calendar signs in, and she can then answer "What’s on my calendar tomorrow?"' },
+      { id: 'settings-log', do: 'Settings › Diagnostics › Chat log, and The exact prompt she was last sent.', watch: 'The log matches the conversation you just had.' },
+      { id: 'settings-first-run', do: 'Only after a fresh install from the .dmg: go through first run.', watch: 'Where does Navi’s brain live?, its speed check, and What leaves this computer all read well.' },
+    ],
+  },
+  {
+    id: 'goal',
+    title: 'A goal',
+    intro: 'Expected to fail: in the harness she never starts one.',
+    steps: [
+      { id: 'goal-start', do: '"Give me a summary of all my emails every Friday afternoon."', watch: 'Whether a checklist appears in the chat window.' },
+    ],
+  },
+];
+
+/** Ticked steps out of all of them, for one section or the whole list. */
+export function progress(sections: readonly TestSection[], ticked: ReadonlySet<string>): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const s of sections) {
+    for (const step of s.steps) {
+      total += 1;
+      if (ticked.has(step.id)) done += 1;
+    }
+  }
+  return { done, total };
+}
