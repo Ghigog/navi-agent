@@ -56,16 +56,31 @@ const spokenText = (calls: Array<{ args: readonly string[] }>): string[] =>
   calls.map((c) => c.args[c.args.length - 1] ?? '');
 
 describe('speaking', () => {
-  it('speaks what has arrived, unfinished tail too, before an action, and the reply goes on', async () => {
+  it('is talking once the first clip starts, before it has finished, and the reply goes on', async () => {
     const { runner, calls } = fakeRunner();
-    const { speaker, played } = speakerWith(runner);
+    const held: { release: (() => void) | null } = { release: null };
+    const speaker = createSpeaker({
+      runner,
+      paths: { piper: '/bin/piper', voice: '/voices/amy.onnx', scratch: (name) => `/tmp/${name}` },
+      play: () => new Promise<void>((r) => { held.release = r; }),
+    });
     speaker.push('Sure, minimizing those now');
-    await speaker.spoken!();
+    await speaker.talking!();
+    // Resolved with the clip still playing: the action can run alongside her words.
     expect(spokenText(calls)).toEqual(['Sure, minimizing those now']);
-    expect(played).toHaveLength(1);
+    expect(held.release).not.toBeNull();
+    held.release!();
     speaker.push('Done.');
-    await speaker.finish();
-    expect(played).toHaveLength(2);
+    const done = speaker.finish();
+    await new Promise((r) => setTimeout(r, 0));
+    held.release?.();
+    await done;
+  });
+
+  it('is not waited on when there is nothing to say', async () => {
+    const { runner } = fakeRunner();
+    const { speaker } = speakerWith(runner);
+    await speaker.talking!();
   });
 
   it('starts on the first finished sentence rather than waiting for the reply', async () => {

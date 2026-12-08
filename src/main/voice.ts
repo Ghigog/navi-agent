@@ -89,10 +89,11 @@ export interface Speaker {
   stop(): void;
   speaking(): boolean;
   /**
-   * Mid-reply: speaks what has arrived so far, the unfinished tail too, and resolves once it has
-   * been heard. The reply goes on; `finish()` still ends it.
+   * Mid-reply: speaks what has arrived so far, the unfinished tail too, and resolves once she is
+   * audibly saying it (the first of it starts to play), not when she has finished. The reply goes
+   * on; `finish()` still ends it.
    */
-  spoken?(): Promise<void>;
+  talking?(): Promise<void>;
 }
 
 /** Anything past this is a model that has run away, and she should not read it aloud for a minute. */
@@ -121,6 +122,13 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   let reported = false;
   /** Piper failed to run: the fallback speaks from now on. */
   let piperBroken = false;
+  /** Waiting for her to be heard: told when a clip starts, or when there is nothing to hear. */
+  let waiters: Array<() => void> = [];
+  const heard = (): void => {
+    const now = waiters;
+    waiters = [];
+    for (const w of now) w();
+  };
 
   const fail = (message: string): void => {
     if (reported) return;
@@ -187,6 +195,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     if (p.kind === 'failed') return;
     if (p.kind === 'fallback') {
       deps.onSentence?.(index, estimateSpeechMs(p.text, speed));
+      heard();
       await deps.fallback?.(p.text, signal ? { signal, speed } : { speed });
       return;
     }
@@ -196,6 +205,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       return;
     }
     deps.onSentence?.(index, ms);
+    heard();
     await deps.play(p.file, signal ? { signal } : {});
     await deps.cleanup?.(p.file).catch(() => {});
   };
@@ -238,6 +248,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       current = following;
     }
     draining = null;
+    heard();
     deps.onSpeaking?.(false);
   };
 
@@ -273,6 +284,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     },
 
     stop() {
+      heard();
       stream.clear();
       queue.length = 0;
       controller?.abort();
@@ -284,10 +296,11 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
 
     speaking: () => draining !== null,
 
-    async spoken() {
+    talking() {
       const tail = stream.flush();
       if (tail !== null) enqueue([tail]);
-      await draining;
+      if (draining === null) return Promise.resolve();
+      return new Promise<void>((resolve) => waiters.push(resolve));
     },
   };
 }
