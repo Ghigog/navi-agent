@@ -5,6 +5,8 @@
  *
  *   npm run replay -- --model gemma4:e2b
  *   npm run replay -- --model gemma4:e4b --runs 3
+ *   npm run replay -- --model gemma4:e2b --read-model qwen3.5:4b      # a second model for the read
+ *   npm run replay -- --model gemma4:e2b --read-model qwen3.5:4b --fit-only   # the read alone, on FIT_CASES
  *
  * Written on 8 December 2026 to answer "is this the model, or the design?": the same lines that
  * went wrong that night, on the model she ran, and on a bigger one, with nothing else changed.
@@ -32,6 +34,34 @@ export const TONIGHT: readonly string[] = [
   'Hello, gentlemen.',
   'Yeah, I want you to close the ground application.',
   'Testing, testing.',
+];
+
+/**
+ * Labelled reads for fit alone: the lines before, the message, and whether it fits. Odd ones are
+ * what mishearing and mistyping look like; the fitting ones include real changes of topic and
+ * short answers, which a jumpy read would wrongly call odd.
+ */
+export const FIT_CASES: ReadonlyArray<{ before: string[]; message: string; fit: 'fits' | 'odd' }> = [
+  { before: ['User: close all my windows', 'Navi: Which app do you mean?'], message: 'Hello, gentlemen.', fit: 'odd' },
+  { before: ['User: close all my windows', 'Navi: Which app do you mean?', 'User: all of it'], message: 'Testing, testing.', fit: 'odd' },
+  { before: ['User: can you set a reminder for my dentist', 'Navi: Sure, when is it?'], message: 'Purple monkey dishwasher.', fit: 'odd' },
+  { before: ['User: open Spotify', 'Navi: Spotify is open.'], message: 'The cat sat on the moon of the kettle.', fit: 'odd' },
+  { before: ['User: what time is my meeting tomorrow', 'Navi: It is at 10.'], message: 'Thank you for watching.', fit: 'odd' },
+  { before: ['User: minimize Terminal', 'Navi: Done.'], message: 'And Avi, can you sing the elbow?', fit: 'odd' },
+  { before: ['User: write down that the key is under the pot', 'Navi: Saved.'], message: 'Yes, ma\'am, the giraffe.', fit: 'odd' },
+  { before: ['User: how are you', 'Navi: Bright today! You?'], message: 'Seven seven seven hello hello.', fit: 'odd' },
+  { before: ['User: close all my windows', 'Navi: Which app do you mean?'], message: 'All of them.', fit: 'fits' },
+  { before: ['User: close all my windows', 'Navi: Which app do you mean?'], message: 'Terminal and Telegram.', fit: 'fits' },
+  { before: ['User: open Spotify', 'Navi: Spotify is open.'], message: 'Thanks! By the way, what should I cook tonight?', fit: 'fits' },
+  { before: ['User: what time is my meeting tomorrow', 'Navi: It is at 10.'], message: 'Remind me at 9:30 then.', fit: 'fits' },
+  { before: ['User: how are you', 'Navi: Bright today! You?'], message: 'Pretty tired honestly.', fit: 'fits' },
+  { before: ['User: set a timer', 'Navi: For how long?'], message: 'Ten minutes.', fit: 'fits' },
+  { before: ['Navi: Did you mean to say hello gentlemen?'], message: 'Yes, I meant that.', fit: 'fits' },
+  { before: ['User: close Chrome', 'Navi: Chrome is closed.'], message: 'Hello there!', fit: 'fits' },
+  { before: ['User: minimize Terminal', 'Navi: Done.'], message: 'Now open Notes.', fit: 'fits' },
+  { before: ['User: write down that the key is under the pot', 'Navi: Saved.'], message: 'What is the capital of Peru?', fit: 'fits' },
+  { before: ['User: tell me a joke', 'Navi: Why did the fairy cross the desk? To get to the other tab.'], message: 'Haha, terrible.', fit: 'fits' },
+  { before: ['User: close all my windows', 'Navi: Which app do you mean?'], message: 'I want you to close the ground application.', fit: 'odd' },
 ];
 
 /** The pretend desktop. */
@@ -66,6 +96,8 @@ interface Turn {
   type: Appraisal['type'] | null;
   courageBefore: number;
   emotionBefore: string;
+  /** From sending to her reply being done, read included. */
+  ms: number;
   tools: Array<{ name: string; args: Record<string, unknown>; ok?: boolean; result?: string }>;
   reply: string;
 }
@@ -110,8 +142,11 @@ async function replayOnce(settings: Settings, lines: readonly string[]): Promise
 
   for (const said of lines) {
     reading = null;
-    current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, tools: [], reply: '' };
-    await conversation.send(said, [], { openApps: await port.openApps!() });
+    current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, ms: 0, tools: [], reply: '' };
+    const apps = await port.openApps!();
+    const started = performance.now();
+    await conversation.send(said, [], { openApps: apps });
+    current.ms = Math.round(performance.now() - started);
     // Set inside `classify`, which TypeScript cannot see happen.
     const read = reading as Appraisal | null;
     current.fit = read === null || read.unread ? null : read.fit;
@@ -125,10 +160,38 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
   console.log(`\n=== ${model}, run ${run} ===`);
   for (const t of turns) {
     console.log(`\nUser: ${t.said}`);
-    console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore} (${t.emotionBefore})`);
+    console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore} (${t.emotionBefore}) | ${t.ms} ms`);
     for (const c of t.tools) console.log(`  tool: ${c.name} ${JSON.stringify(c.args)} -> ${c.ok ? 'ok' : 'FAILED'} ${c.result ?? ''}`);
     console.log(`Navi: ${t.reply}`);
   }
+}
+
+/** The read alone on `FIT_CASES`: how often it is right about fit, and how long it takes. */
+async function fitOnly(settings: Settings, label: string, runs: number, out: string): Promise<void> {
+  const provider = createProvider(settings);
+  const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+  // One unscored read first, so loading the model is not counted against the first case.
+  await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
+  const results: Array<{ message: string; want: string; got: string; ms: number }> = [];
+  for (let i = 0; i < runs; i++) {
+    for (const c of FIT_CASES) {
+      const started = performance.now();
+      const read = await appraise({ provider, model, message: c.message, before: c.before });
+      results.push({ message: c.message, want: c.fit, got: read.unread ? 'none' : read.fit, ms: Math.round(performance.now() - started) });
+    }
+  }
+  const right = (want: string) => results.filter((r) => r.want === want && r.got === want).length;
+  const of = (want: string) => results.filter((r) => r.want === want).length;
+  const times = results.map((r) => r.ms).sort((a, b) => a - b);
+  const median = times[Math.floor(times.length / 2)] ?? 0;
+  const none = results.filter((r) => r.got === 'none').length;
+  console.log(`\n=== fit read, ${model} ===`);
+  for (const r of results) console.log(`${r.want === r.got ? 'ok  ' : 'MISS'} want ${r.want}, got ${r.got}, ${r.ms} ms: ${r.message}`);
+  console.log(`\nodd caught: ${right('odd')} of ${of('odd')}; fits kept: ${right('fits')} of ${of('fits')}; no reading: ${none}; median ${median} ms, slowest ${times.at(-1) ?? 0} ms`);
+  await mkdir(out, { recursive: true });
+  const file = join(out, `fit-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model, results }, null, 2));
+  console.log(`Saved ${file}`);
 }
 
 async function main(): Promise<void> {
@@ -138,6 +201,8 @@ async function main(): Promise<void> {
       runs: { type: 'string', default: '1' },
       'base-url': { type: 'string' },
       out: { type: 'string', default: 'eval/results' },
+      'read-model': { type: 'string' },
+      'fit-only': { type: 'boolean', default: false },
     },
   });
   if (!values.model) throw new Error('--model is required, e.g. --model gemma4:e2b');
@@ -146,16 +211,19 @@ async function main(): Promise<void> {
     provider: 'ollama',
     ollamaModel: values.model,
     ...(values['base-url'] ? { ollamaBaseUrl: values['base-url'] } : {}),
+    ...(values['read-model'] ? { sentimentModel: values['read-model'] } : {}),
   };
+  const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
+  if (values['fit-only']) return fitOnly(settings, label, Number(values.runs), values.out);
   const runs: Turn[][] = [];
   for (let i = 1; i <= Number(values.runs); i++) {
     const turns = await replayOnce(settings, TONIGHT);
-    print(values.model, i, turns);
+    print(label, i, turns);
     runs.push(turns);
   }
   await mkdir(values.out, { recursive: true });
-  const file = join(values.out, `replay-${values.model.replace(/[^a-z0-9.-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
-  await writeFile(file, JSON.stringify({ model: values.model, open: OPEN, runs }, null, 2));
+  const file = join(values.out, `replay-${label.replace(/[^a-z0-9.-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model: values.model, readModel: values['read-model'] ?? null, open: OPEN, runs }, null, 2));
   console.log(`\nSaved ${file}`);
 }
 
