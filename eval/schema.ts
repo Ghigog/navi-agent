@@ -65,6 +65,8 @@ const evalCase = z.strictObject({
   memory: z.string().min(1).optional(),
   /** Time apart for this case, as `apartBody` renders it: "They were last here 14 hours ago." */
   apart: z.string().min(1).optional(),
+  /** This case's behaviour line, as `behaviourLine` renders it, to measure a candidate wording. */
+  behaviour: z.string().min(1).optional(),
   /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
   results: z.record(z.string(), z.string()).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */

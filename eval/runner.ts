@@ -69,6 +69,8 @@ export interface TurnInput {
   memory?: string;
   /** Time apart, for her per-turn block (`shared/apart.ts`). */
   apart?: string;
+  /** The behaviour line for her per-turn block (`prompt/behaviour.ts`). */
+  behaviour?: string;
   registry?: ToolRegistry;
 }
 
@@ -140,6 +142,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       ...(input.contexts ? { contexts: input.contexts } : {}),
       ...(input.memory ? { memory: input.memory } : {}),
       ...(input.apart ? { apart: input.apart } : {}),
+      ...(input.behaviour ? { behaviour: input.behaviour } : {}),
       ...(harness.abilities ? { abilities: harness.abilities } : {}),
       ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
       events: { onText: (delta) => { streamed += delta; } },
@@ -152,7 +155,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
 
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
-  const memory = { ...(c.memory ? { memory: c.memory } : {}), ...(c.apart ? { apart: c.apart } : {}) };
+  const memory = { ...(c.memory ? { memory: c.memory } : {}), ...(c.apart ? { apart: c.apart } : {}), ...(c.behaviour ? { behaviour: c.behaviour } : {}) };
   if (c.goal === undefined) {
     return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
   }
