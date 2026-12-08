@@ -128,6 +128,11 @@ let goneTimer: ReturnType<typeof setTimeout> | null = null;
 let headerTimer: ReturnType<typeof setTimeout> | null = null;
 /** The text just sent, until core takes it: a refusal puts it back in the pill. */
 let pending: string | null = null;
+/**
+ * A take has ended and is being turned into words. Bounded, so a take main never answers for
+ * cannot hold the window up forever.
+ */
+let hearing: ReturnType<typeof setTimeout> | null = null;
 /** Once core has reported where she is, that owns the provider chip's text. */
 let coreState: CoreState | null = null;
 /** True while a walk-through (NAV-106) is showing a step, so a keypress knows what it means. */
@@ -810,6 +815,10 @@ function settle(): void {
   // A panel beside the pill keeps it up: panels go only when you click away from them.
   if (panelOpen !== null) return;
   if (asking || busy || !speech.hidden || cards.childElementCount > 0) return;
+  // Said but not yet answered (typed and sent, or a take still being heard): her reply is on its
+  // way, so the window stays, and so does she, beside it. Hiding here let her fly back to the
+  // cursor and then return when the reply arrived.
+  if (pending !== null || hearing !== null) return;
   ask.hidden = true;
   setSolid(false);
   window.naviChat?.hide();
@@ -1024,7 +1033,10 @@ window.naviChat?.onEvent((event) => {
         pending = null;
         if (speech.hidden && thinkTimer === null) think();
       }
+      // A turn that failed before it started is still answered: nothing more is on its way.
+      if (event.type === 'error' || event.type === 'done') pending = null;
       run(model.handle(event));
+      if (event.type === 'error' || event.type === 'done') settle();
       break;
 
     case 'reminder':
@@ -1077,7 +1089,13 @@ const recorder = createRecorder((message) => window.naviChat?.voiceError(message
 
 
 // What she heard was said, and it is gone: the voice column thins away and she starts thinking.
+function heard(): void {
+  if (hearing !== null) clearTimeout(hearing);
+  hearing = null;
+}
+
 window.naviChat?.onTranscript((text) => {
+  heard();
   pending = text;
   input.value = '';
   closeAskQuietly();
@@ -1151,6 +1169,7 @@ function dropTake(): void {
 window.naviChat?.onVoiceDrop?.(dropTake);
 
 window.naviChat?.onVoiceEmpty?.(() => {
+  heard();
   closeAskQuietly();
   settle();
 });
@@ -1176,6 +1195,11 @@ window.naviChat?.onListen((on) => {
   }
   stopWave();
   window.naviChat?.perch?.(null);
+  heard();
+  hearing = setTimeout(() => {
+    hearing = null;
+    settle();
+  }, 30_000);
   void recorder.stop().then((wav) => window.naviChat?.audio(wav));
 });
 
