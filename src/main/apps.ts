@@ -231,7 +231,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
           // Minimizing skips what is already down; closing takes those too.
           const targets = windows.filter((w) => action === 'close' || !w.minimized);
           if (targets.length === 0) {
-            return { ok: false, reason: windows.length === 0 ? `${name} is open but has no window to ${action}.` : `Every ${name} window is already minimized.` };
+            return { ok: false, idle: true, reason: windows.length === 0 ? `${name} is open but has no window to ${action}.` : `Every ${name} window is already minimized.` };
           }
           for (const w of targets) await one(desk, w, action, approach, name);
           return { ok: true, name, count: targets.length };

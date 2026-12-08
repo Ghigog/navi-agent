@@ -38,7 +38,10 @@ const ACTION_OF: Record<string, WindowAction> = {
  * what opening actually did when it was more or less than a launch: a new window, or only bringing
  * an app that was already open to the front.
  */
-export type AppOutcome = { ok: true; name: string; was?: 'new-window' | 'already-open'; count?: number } | { ok: false; reason: string };
+export type AppOutcome =
+  | { ok: true; name: string; was?: 'new-window' | 'already-open'; count?: number }
+  /** `idle`: nothing was wrong, there was only nothing to do (no window, or all already minimized). */
+  | { ok: false; reason: string; idle?: true };
 
 /** What she is told, in words that leave no room to claim a window that was never made. */
 export function openedText(out: { name: string; was?: 'new-window' | 'already-open' }): string {
@@ -92,11 +95,47 @@ export function windowText(action: WindowAction, name: string, count = 1): strin
 }
 
 const nameArg = { type: 'string', description: 'The app, as they called it, e.g. "Spotify".' };
+/** The same field on a tool that takes a set: one app, several, or every open one. */
+const setArg = { type: 'string', description: 'The app, e.g. "Spotify". Several: "Terminal, Notes". Every open app: "all".' };
+
+/**
+ * What her `name` argument stands for: the apps she listed, or every open one. This reads her own
+ * tool call, never what the user typed: "all" is a value the schema gives her, like an enum.
+ *
+ * The point of taking a set (8 December 2026): with one app per call, "close all my windows" was a
+ * plan of one call per app, and `gemma4:e4b` answered "I can only close the windows for one
+ * application at a time". Now one, several, all and all-but-one are the same call.
+ */
+export function targetsOf(said: string): string[] | 'all' {
+  const parts = said.split(',').map((p) => p.trim()).filter((p) => p !== '');
+  return parts.some((p) => /^(all|everything)$/i.test(p)) ? 'all' : parts;
+}
+
+/** Never quit as part of "all": the Finder is the desktop itself, and macOS starts it again. */
+const KEPT_WHEN_QUITTING_ALL: readonly string[] = ['Finder'];
+
+type Verb = WindowAction | 'open' | 'quit';
+const DID: Record<Verb, string> = { minimize: 'Minimized', maximize: 'Made full screen', close: 'Asked to close', open: 'Opened', quit: 'Asked to quit' };
+const TO: Record<Verb, string> = { minimize: 'minimize', maximize: 'make full screen', close: 'close', open: 'open', quit: 'quit' };
+
+/** What she is told after acting on a set: each app it worked for, then each it did not and why. */
+export function setText(verb: Verb, done: ReadonlyArray<{ name: string; count?: number }>, failed: ReadonlyArray<{ name: string; reason: string }>): string {
+  const windows = verb === 'minimize' || verb === 'maximize' || verb === 'close';
+  const each = done.map((d) => (windows ? `${d.name} (${d.count ?? 1} window${(d.count ?? 1) === 1 ? '' : 's'})` : d.name));
+  const parts: string[] = [];
+  if (each.length > 0) parts.push(`${DID[verb]}: ${each.join(', ')}.`);
+  if (each.length > 0 && (verb === 'close' || verb === 'quit')) parts.push('If one has unsaved work it will ask them first.');
+  if (failed.length > 0) parts.push(`Could not ${TO[verb]}: ${failed.map((f) => `${f.name} (${f.reason.replace(/[.\s]+$/, '')})`).join('; ')}.`);
+  return parts.join(' ');
+}
 
 export function createAppTools(deps: AppToolsDeps): Tool[] {
   const run = async (tool: string, args: Record<string, unknown>): Promise<ToolResult> => {
     const said = typeof args['name'] === 'string' ? args['name'].trim() : '';
     if (said === '') return { content: 'the "name" field is missing', isError: true };
+
+    const targets = targetsOf(said);
+    if (targets === 'all' || targets.length > 1) return runSet(tool, targets);
 
     const gated = await deps.gate.attempt({ name: tool, detail: said, args: { name: said } });
     if (!gated.proceed) return { content: gated.decision.reason, isError: true };
@@ -125,12 +164,61 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     }
   };
 
+  /**
+   * One call on a set of apps. It is one decision of hers, so it goes through the gate once and
+   * spends one of the turn's writes, however many apps it reaches. Each app is tried whatever
+   * happened to the one before, and she is told which worked and which did not.
+   */
+  async function runSet(tool: string, targets: string[] | 'all'): Promise<ToolResult> {
+    const action = ACTION_OF[tool];
+    const verb: Verb = action ?? (tool === OPEN_APP ? 'open' : 'quit');
+    if (verb === 'open' && targets === 'all') return { content: 'say which apps to open', isError: true };
+    if (verb === 'maximize') return { content: 'only one window can be made full screen at a time: say which app', isError: true };
+
+    let names: string[];
+    if (targets === 'all') {
+      const open = await deps.port.openApps?.().catch(() => [] as string[]) ?? [];
+      names = verb === 'quit' ? open.filter((n) => !KEPT_WHEN_QUITTING_ALL.includes(n)) : open;
+      if (names.length === 0) return { content: `nothing is open to ${TO[verb]}, or the open apps could not be listed`, isError: true };
+    } else {
+      names = targets;
+    }
+
+    const detail = names.join(', ');
+    const gated = await deps.gate.attempt({ name: tool, detail, args: { name: detail } });
+    if (!gated.proceed) return { content: gated.decision.reason, isError: true };
+
+    await deps.before?.().catch(() => undefined);
+    const done: Array<{ name: string; count?: number }> = [];
+    const failed: Array<{ name: string; reason: string }> = [];
+    let idle = 0;
+    for (const name of names) {
+      try {
+        const out = action
+          // Every window of each: "close everything" and "close Terminal and Notes" both mean that.
+          ? await deps.port.window(name, action, deps.approach, undefined, true)
+          : verb === 'open' ? await deps.port.open(name, deps.approach) : await deps.port.quit(name, deps.approach);
+        if (out.ok) done.push({ name: out.name, ...(out.count !== undefined ? { count: out.count } : {}) });
+        // An app with no window to close is not a failure of "close everything".
+        else if (out.idle) idle++;
+        else failed.push({ name, reason: out.reason });
+      } catch (err) {
+        failed.push({ name, reason: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
+    if (done.length === 0 && failed.length === 0) return { content: `there was nothing to ${TO[verb]}${idle > 0 ? ': no app had a window for it' : ''}`, isError: true };
+    if (done.length === 0) return { content: setText(verb, done, failed), isError: true };
+    // With a failure there is something to say; without, the receipt is the whole reply.
+    return { content: setText(verb, done, failed), ...(failed.length === 0 ? { settled: true } : {}) };
+  }
+
   return [
     {
       schema: {
         name: OPEN_APP,
-        description: 'Open an app on their Mac, or bring it to the front, when they ask.',
-        parameters: { type: 'object', properties: { name: nameArg }, required: ['name'] },
+        description: 'Open an app on their Mac, or bring it to the front, when they ask. Several at once: list them.',
+        parameters: { type: 'object', properties: { name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` } }, required: ['name'] },
       },
       run: (args) => run(OPEN_APP, args),
       changes: () => true,
@@ -138,15 +226,15 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: QUIT_APP,
-        description: 'Quit an app on their Mac, when they ask you to close it.',
-        parameters: { type: 'object', properties: { name: nameArg }, required: ['name'] },
+        description: 'Quit an app on their Mac, several, or every open one, when they ask you to close it.',
+        parameters: { type: 'object', properties: { name: setArg }, required: ['name'] },
       },
       run: (args) => run(QUIT_APP, args),
       changes: () => true,
     },
-    windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, or all of its windows, when they ask.", true),
+    windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, all of its windows, or every window of every app, when they ask.", true),
     windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
-    windowTool(CLOSE_WINDOW, "Close an app's window, or all of its windows (not the app itself), when they ask.", true),
+    windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
   ];
 
   function windowTool(name: string, description: string, many: boolean): Tool {
@@ -158,7 +246,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         parameters: {
           type: 'object',
           properties: {
-            name: nameArg,
+            name: many ? setArg : nameArg,
             title: { type: 'string', description: 'Optional: words from the window title, when the app has several windows.' },
             ...(many ? allArg : {}),
           },
