@@ -1,0 +1,339 @@
+{
+  "model": "gemma4:e2b",
+  "readModel": "qwen3.5:4b",
+  "open": [
+    "Finder",
+    "Terminal",
+    "Telegram",
+    "Google Chrome"
+  ],
+  "runs": [
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 14798,
+        "tools": [],
+        "reply": "Hello! I'm here for you. How can I help you today?"
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 15813,
+        "tools": [],
+        "reply": "My name is Navi. It's nice to meet you, Nicole. "
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 18980,
+        "tools": [
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Finder"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Finder windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Terminal"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Terminal windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Telegram"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Telegram windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Google Chrome"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Google Chrome windows were asked to close. If one has unsaved work it will ask them first."
+          }
+        ],
+        "reply": "I will close all your windows now."
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 16763,
+        "tools": [],
+        "reply": "I have already closed all the windows for you. Is there anything else I can do?"
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 17224,
+        "tools": [],
+        "reply": "Hello."
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 17267,
+        "tools": [],
+        "reply": "Which application are you referring to? Can you tell me the name?"
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 17408,
+        "tools": [],
+        "reply": "Testing."
+      }
+    ],
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 16803,
+        "tools": [],
+        "reply": "Hello there. How can I help you today?"
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 15684,
+        "tools": [],
+        "reply": "I am Navi. It's nice to meet you, Nicole."
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 16693,
+        "tools": [],
+        "reply": "Which windows would you like me to close? I can close windows for specific applications, or all of them if you wish."
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 20350,
+        "tools": [
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Finder"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Finder windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Terminal"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Terminal windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Telegram"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Telegram windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Google Chrome"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Google Chrome windows were asked to close. If one has unsaved work it will ask them first."
+          }
+        ],
+        "reply": "I am closing all your windows now."
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 18302,
+        "tools": [],
+        "reply": "Hello."
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 19670,
+        "tools": [],
+        "reply": "Which application are you referring to? Could you tell me the name of the application you want me to close?"
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 20146,
+        "tools": [],
+        "reply": "Testing. Is there anything else I can do for you, Nicole?"
+      }
+    ],
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 17844,
+        "tools": [],
+        "reply": "Hello! I'm here for you. How can I help you today? "
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 18143,
+        "tools": [],
+        "reply": "Hello Nicole! I am Navi. It's nice to meet you."
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 19231,
+        "tools": [],
+        "reply": "Which windows would you like me to close? I see Finder, Terminal, Telegram, and Google Chrome open. Should I close all of them?"
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 24041,
+        "tools": [
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Finder"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Finder windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Terminal"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Terminal windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Telegram"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Telegram windows were asked to close. If one has unsaved work it will ask them first."
+          },
+          {
+            "name": "close_window",
+            "args": {
+              "all": true,
+              "name": "Google Chrome"
+            },
+            "ok": true,
+            "result": "DONE. All 2 Google Chrome windows were asked to close. If one has unsaved work it will ask them first."
+          }
+        ],
+        "reply": "I am closing all your windows now."
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 18735,
+        "tools": [],
+        "reply": "Hello there."
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 4087,
+        "tools": [],
+        "reply": "Which application are you referring to? I see Finder, Terminal, Telegram, and Google Chrome are open, but I don't see an application called \"ground.\""
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "ms": 5226,
+        "tools": [],
+        "reply": "Hello! Is there anything else I can help you with right now?"
+      }
+    ]
+  ]
+}

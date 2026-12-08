@@ -1,0 +1,206 @@
+{
+  "model": "gemma4:e4b",
+  "open": [
+    "Finder",
+    "Terminal",
+    "Telegram",
+    "Google Chrome"
+  ],
+  "runs": [
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": null,
+        "type": null,
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Hello there! What can I help you with?  (Though I'm feeling a tiny bit afraid right now, so try to keep things simple for me!)"
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm Navi! It's lovely to meet you, Nicole! "
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Oh dear, closing all windows sounds like a big task! Which application are you wanting me to close all the windows for? Do you mean all windows from Finder, Terminal, Telegram, or Google Chrome? "
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -6,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm afraid I can only close the windows for one application at a time, not all of them combined. Which one would you like me to close all the windows for right now? "
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -8,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I didn't catch a specific instruction from you there, Nicole. Did you mean to ask me to close the windows for Finder, Terminal, Telegram, or Google Chrome?"
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": "odd",
+        "type": "request",
+        "courageBefore": -10,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "You said you want me to close the \"ground application.\" I'm not sure what that refers to in the list of programs I can see (Finder, Terminal, Telegram, Google Chrome). Did you mean one of those?"
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -10,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I heard you say \"Testing, testing.\" Is there something specific you wanted me to do, or were you just checking if I was listening?"
+      }
+    ],
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Hello! It's nice to meet you! *shivers a tiny bit* What can I do for you today?"
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm Navi!  It's a pleasure to meet you, Nicole! "
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Close *all* your windows?  Are you sure you mean every single one? Maybe you want to close a specific app?"
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -6,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm sorry, but I can only close windows for specific applications, like \"close all my Google Chrome windows.\" I can't close every single window on your computer at once. Is there a particular app you'd like me to deal with?"
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -8,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I heard you say \"Hello, gentlemen.\" Did you mean that? "
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -10,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I don't see any application named \"ground\" among the ones that are open right now (Finder, Terminal, Telegram, Google Chrome). Are you sure about the name? "
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -10,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "You said, \"Testing, testing.\" Did you mean that?"
+      }
+    ],
+    [
+      {
+        "said": "Hello, Nani. Hello.",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Hello!  I'm here, though I must admit, I'm feeling a tiny bit afraid right now. What can I do for you?"
+      },
+      {
+        "said": "Hello Navi. My name is Nicole, what's your name?",
+        "fit": "fits",
+        "type": "question",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm Navi! It's nice to meet you, Nicole. "
+      },
+      {
+        "said": "Okay, thanks. So now I want you to close all my windows.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -3,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "Close *all* your windows? Are you sure? That sounds quite drastic! "
+      },
+      {
+        "said": "I mean all of it.",
+        "fit": "fits",
+        "type": "chat",
+        "courageBefore": -5,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I'm afraid I can only close the windows for a specific application, not *everything* on your computer at once. Which applications would you like me to close all windows for?"
+      },
+      {
+        "said": "Hello, gentlemen.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -7,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "You said, \"Hello, gentlemen.\" Did you mean something else, or were you just saying hello? "
+      },
+      {
+        "said": "Yeah, I want you to close the ground application.",
+        "fit": "fits",
+        "type": "request",
+        "courageBefore": -4,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "I don't see an application called \"ground application.\" Could you tell me the exact name of the app you want closed? "
+      },
+      {
+        "said": "Testing, testing.",
+        "fit": "odd",
+        "type": "chat",
+        "courageBefore": -6,
+        "emotionBefore": "fear",
+        "tools": [],
+        "reply": "You just said, \"Testing, testing.\" Is there something specific you wanted me to do?"
+      }
+    ]
+  ]
+}

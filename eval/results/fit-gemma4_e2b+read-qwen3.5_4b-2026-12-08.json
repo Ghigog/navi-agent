@@ -1,0 +1,365 @@
+{
+  "model": "qwen3.5:4b",
+  "results": [
+    {
+      "message": "Hello, gentlemen.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 1538
+    },
+    {
+      "message": "Testing, testing.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 769
+    },
+    {
+      "message": "Purple monkey dishwasher.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 855
+    },
+    {
+      "message": "The cat sat on the moon of the kettle.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 753
+    },
+    {
+      "message": "Thank you for watching.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 748
+    },
+    {
+      "message": "And Avi, can you sing the elbow?",
+      "want": "odd",
+      "got": "odd",
+      "ms": 801
+    },
+    {
+      "message": "Yes, ma'am, the giraffe.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 752
+    },
+    {
+      "message": "Seven seven seven hello hello.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 748
+    },
+    {
+      "message": "All of them.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 709
+    },
+    {
+      "message": "Terminal and Telegram.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 554
+    },
+    {
+      "message": "Thanks! By the way, what should I cook tonight?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 756
+    },
+    {
+      "message": "Remind me at 9:30 then.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 765
+    },
+    {
+      "message": "Pretty tired honestly.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 755
+    },
+    {
+      "message": "Ten minutes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 924
+    },
+    {
+      "message": "Yes, I meant that.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 866
+    },
+    {
+      "message": "Hello there!",
+      "want": "fits",
+      "got": "fits",
+      "ms": 749
+    },
+    {
+      "message": "Now open Notes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 585
+    },
+    {
+      "message": "What is the capital of Peru?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 764
+    },
+    {
+      "message": "Haha, terrible.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 757
+    },
+    {
+      "message": "I want you to close the ground application.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 557
+    },
+    {
+      "message": "Hello, gentlemen.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 440
+    },
+    {
+      "message": "Testing, testing.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 392
+    },
+    {
+      "message": "Purple monkey dishwasher.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 376
+    },
+    {
+      "message": "The cat sat on the moon of the kettle.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 412
+    },
+    {
+      "message": "Thank you for watching.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 380
+    },
+    {
+      "message": "And Avi, can you sing the elbow?",
+      "want": "odd",
+      "got": "odd",
+      "ms": 381
+    },
+    {
+      "message": "Yes, ma'am, the giraffe.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 380
+    },
+    {
+      "message": "Seven seven seven hello hello.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 388
+    },
+    {
+      "message": "All of them.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 379
+    },
+    {
+      "message": "Terminal and Telegram.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 443
+    },
+    {
+      "message": "Thanks! By the way, what should I cook tonight?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 419
+    },
+    {
+      "message": "Remind me at 9:30 then.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 444
+    },
+    {
+      "message": "Pretty tired honestly.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 463
+    },
+    {
+      "message": "Ten minutes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 409
+    },
+    {
+      "message": "Yes, I meant that.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 405
+    },
+    {
+      "message": "Hello there!",
+      "want": "fits",
+      "got": "fits",
+      "ms": 403
+    },
+    {
+      "message": "Now open Notes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 413
+    },
+    {
+      "message": "What is the capital of Peru?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 395
+    },
+    {
+      "message": "Haha, terrible.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 398
+    },
+    {
+      "message": "I want you to close the ground application.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 397
+    },
+    {
+      "message": "Hello, gentlemen.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 392
+    },
+    {
+      "message": "Testing, testing.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 391
+    },
+    {
+      "message": "Purple monkey dishwasher.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 394
+    },
+    {
+      "message": "The cat sat on the moon of the kettle.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 395
+    },
+    {
+      "message": "Thank you for watching.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 381
+    },
+    {
+      "message": "And Avi, can you sing the elbow?",
+      "want": "odd",
+      "got": "odd",
+      "ms": 397
+    },
+    {
+      "message": "Yes, ma'am, the giraffe.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 395
+    },
+    {
+      "message": "Seven seven seven hello hello.",
+      "want": "odd",
+      "got": "odd",
+      "ms": 394
+    },
+    {
+      "message": "All of them.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 411
+    },
+    {
+      "message": "Terminal and Telegram.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 402
+    },
+    {
+      "message": "Thanks! By the way, what should I cook tonight?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 381
+    },
+    {
+      "message": "Remind me at 9:30 then.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 415
+    },
+    {
+      "message": "Pretty tired honestly.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 403
+    },
+    {
+      "message": "Ten minutes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 404
+    },
+    {
+      "message": "Yes, I meant that.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 387
+    },
+    {
+      "message": "Hello there!",
+      "want": "fits",
+      "got": "fits",
+      "ms": 383
+    },
+    {
+      "message": "Now open Notes.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 399
+    },
+    {
+      "message": "What is the capital of Peru?",
+      "want": "fits",
+      "got": "fits",
+      "ms": 389
+    },
+    {
+      "message": "Haha, terrible.",
+      "want": "fits",
+      "got": "fits",
+      "ms": 390
+    },
+    {
+      "message": "I want you to close the ground application.",
+      "want": "odd",
+      "got": "fits",
+      "ms": 405
+    }
+  ]
+}
