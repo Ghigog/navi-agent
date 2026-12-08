@@ -65,6 +65,15 @@
   body.above #speech {
     transform: translateY(4px) scale(0.98);
   }
+  /* She sits beside the pill: the bubble hugs her side of it, so it comes from her. */
+  body.lean-left #speech {
+    align-self: flex-start;
+    transform-origin: left center;
+  }
+  body.lean-right #speech {
+    align-self: flex-end;
+    transform-origin: right center;
+  }
   #speech.shown {
     opacity: 1;
     transform: none;

@@ -945,6 +945,11 @@ new ResizeObserver(aimTail).observe(speech);
 window.naviChat?.onPlacement?.(({ side, tailX }) => {
   document.body.classList.toggle('above', side === 'above');
   herX = tailX;
+  // Beside the pill (opened at the cursor), her bubble hugs the side she is on, so it reads as
+  // her speech bubble rather than something floating over the pill.
+  // The glass starts 40px in from each side of the window (chat.html's #stage padding).
+  document.body.classList.toggle('lean-left', tailX < 40);
+  document.body.classList.toggle('lean-right', tailX > window.innerWidth - 40);
   aimTail();
 });
 
