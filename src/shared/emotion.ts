@@ -120,15 +120,17 @@ export const EVENTS = {
   wentAhead: { dimension: 'courage', delta: 1 },
   /** She went ahead, and the message answered a question she asked last turn. Replaces `wentAhead`. */
   answered: { dimension: 'courage', delta: 3 },
-  /** She had to ask what was meant: her reply was a question and no skill ran. */
-  hadToAsk: { dimension: 'courage', delta: -2 },
+  /**
+   * She asked, and their answer set her straight. The check caught a real misunderstanding before
+   * she acted on it, which is what a check is for. Replaces `misunderstood`.
+   */
+  caught: { dimension: 'courage', delta: 1 },
   liked: { dimension: 'courage', delta: 3 },
   notLiked: { dimension: 'courage', delta: -4 },
   /** A correction of a turn that was not a knowledge answer. */
   misunderstood: { dimension: 'courage', delta: -4 },
 
   found: { dimension: 'wisdom', delta: 3 },
-  unknown: { dimension: 'wisdom', delta: -2 },
   foundNothing: { dimension: 'wisdom', delta: -2 },
   /** A correction of a turn that was a knowledge answer. */
   factCorrected: { dimension: 'wisdom', delta: -4 },
@@ -139,8 +141,10 @@ export const EVENTS = {
   /** A skill failed, or a goal step was blocked. One event however many did. */
   skillFailed: { dimension: 'power', delta: -3 },
   ceiling: { dimension: 'power', delta: -3 },
-  /** The request needed a skill she lacks, or she said she can't. */
-  cannot: { dimension: 'power', delta: -4 },
+  /** She told them what went wrong or what she needs, about a need not yet spoken (`shared/needs.ts`). */
+  askedForHelp: { dimension: 'power', delta: 1 },
+  /** Something that had failed now worked: the need is met. On top of `skillWorked`. */
+  needMet: { dimension: 'power', delta: 4 },
 } as const satisfies Record<string, { dimension: Dimension; delta: number }>;
 
 export type EventName = keyof typeof EVENTS;
@@ -297,9 +301,12 @@ const has = (text: string, phrases: readonly string[]): boolean => {
 
 /**
  * Phrases that mark her reply as hedged. Used only to describe a reply the owner liked or
- * disliked (`approval.ts`); it scores nothing.
+ * disliked (`approval.ts`); it scores nothing and routes nothing.
  *
- * This reads Navi's own finished output to score how it went. It does not route anything.
+ * It is the last phrase list here. Whether she asked, whether they corrected her and whether she
+ * said what she needs were phrase lists too until 8 December 2026; they are now one-word reads by
+ * her model after the reply (`agent/sentiment.ts`, `afterReply`), and "I can't" and "I don't know"
+ * are no longer scored at all: the failed tool and the empty lookup are the evidence.
  */
 const HEDGING: readonly string[] = [
   "i'm not sure",
@@ -317,120 +324,19 @@ const HEDGING: readonly string[] = [
   'i lack the information',
 ];
 
-/** Phrases in her reply that say she could not do what was asked, costing Power. */
-const CANNOT: readonly string[] = [
-  "i can't do",
-  "i can't help",
-  "i can't access",
-  "i can't see",
-  "i can't open",
-  'i cannot',
-  "i'm not able to",
-  'i am not able to',
-  "i'm unable to",
-  'i am unable to',
-  "i don't have a way",
-  "i don't have the ability",
-  "i don't have a skill",
-  "i don't have access",
-];
-
-/** Phrases in the user's message that correct her last turn (§4.3). */
-const CORRECTION: readonly string[] = [
-  'no, i meant',
-  'no i meant',
-  "that's not what i asked",
-  'that is not what i asked',
-  "that's not what i meant",
-  'that is not what i meant',
-  "that's not what i said",
-  'not what i asked',
-  'not what i meant',
-  "i didn't ask",
-  'i did not ask',
-  'you misunderstood',
-  "that's wrong",
-  'that is wrong',
-  "that's not right",
-  'that is not right',
-  "that's not correct",
-  "that's incorrect",
-  'that is incorrect',
-  "you're wrong",
-  'you are wrong',
-  'you got that wrong',
-  'you got it wrong',
-];
-
 export function containsHedging(text: string): boolean {
   return has(text, HEDGING);
 }
 
-/**
- * "I don't know" about a thing: "I don't know that.", "I don't have that information." Not "I
- * don't know what you mean" or "what to say", which are about the message, not about a fact.
- */
-const DONT_KNOW = /\bi (?:don't|do not) (?:know\b(?! (?:what|how|if|whether) (?:you|to|that)\b)|have that information\b)/;
-
-export function saysDontKnow(text: string): boolean {
-  return DONT_KNOW.test(plain(text));
-}
-
-export function saysCannot(text: string): boolean {
-  return has(text, CANNOT);
-}
-
-export function containsCorrection(text: string): boolean {
-  return has(text, CORRECTION);
-}
-
-/**
- * Questions that are manners, not doubt: the closing offer on a greeting ("How can I help?",
- * "Anything else?") and asking after the user.
- */
-const STOCK_QUESTION: readonly string[] = ['can i help', 'may i help', 'anything else', 'something else', 'what can i do for you', 'how are you'];
-
-/** A request for the missing piece, phrased as an instruction rather than a question. */
-const TELL_ME = /\b(tell me|let me know)\b[^.!?\n]*\b(what|which|who|where|when)\b/;
-
-/** How a yes/no offer to do a named thing begins. She understood; she is proposing, not asking. */
-const OFFER_START = /^(would you like me to|do you want me to|want me to|shall i|should i|can i|may i)\b/;
-
-/**
- * Whether her reply asked the user something (§4.3). The rule:
- *
- *   Any sentence ending in "?" counts, wherever it is in the reply. She often asks and then adds
- *   a sentence ("Fix what? Tell me what needs fixing. 😊"), so the end of the reply is not enough.
- *   A stock closing question does not count ("How can I help you today?", "Is there anything
- *   else?", "How are you?").
- *   A yes/no offer to do a named thing does not count ("Would you like me to write a draft?",
- *   "Shall I save that?"). "What would you like me to fix?" is not an offer and does count.
- *
- *   "Tell me what…" and "Let me know which…" count without a question mark.
- *   An echo does not count: a sentence made only of words the user just said ("Silly?" back at
- *   "I think you're pretty silly") repeats them, it does not ask for anything.
- *
- * A turn where this is true and no skill ran is one where she had to ask; the message after it
- * may be the answer.
- */
-export function asksQuestion(text: string, said = ''): boolean {
-  // Asking without a question mark: "Please tell me what you are referring to."
-  if (TELL_ME.test(plain(text))) return true;
-  const theirs = new Set(plain(said).match(/[a-z0-9']+/g) ?? []);
-  for (const match of plain(text).matchAll(/([^.!?\n]*)\?/g)) {
-    const sentence = (match[1] ?? '').replace(/^[^a-z0-9]+/, '').trim();
-    // A bare "?" or "??" asks nothing.
-    if (sentence === '') continue;
-    const words = sentence.match(/[a-z0-9']+/g) ?? [];
-    if (words.length > 0 && words.every((word) => theirs.has(word))) continue;
-    if (STOCK_QUESTION.some((phrase) => sentence.includes(phrase))) continue;
-    if (OFFER_START.test(sentence)) continue;
-    return true;
-  }
-  return false;
-}
-
 // --- Drift -----------------------------------------------------------------------------------
+
+/**
+ * What time alone may not heal. Power is held while something she failed at is still unspoken
+ * (`shared/needs.ts`): she has to tell them what she needs before it starts coming back.
+ */
+export interface DriftHold {
+  power?: boolean;
+}
 
 /**
  * Brings a state up to `now` (§4.4). Each value closes half its distance to the relationship's
@@ -440,7 +346,7 @@ export function asksQuestion(text: string, said = ''): boolean {
  * call whenever the state is loaded or used. A state with no timestamp is stamped and not moved:
  * nobody knows how long it sat. Drift never touches the Love Meter.
  */
-export function drift(state: EmotionState, now: number): EmotionState {
+export function drift(state: EmotionState, now: number, hold: DriftHold = {}): EmotionState {
   if (state.at === null) return { ...state, at: now };
   const elapsed = now - state.at;
   if (elapsed <= 0) return state;
@@ -454,7 +360,8 @@ export function drift(state: EmotionState, now: number): EmotionState {
 
   const courage = moved(state.courage);
   const wisdom = moved(state.wisdom);
-  const power = moved(state.power);
+  // Held: it may still sink toward a lower resting point, and it does not heal.
+  const power = hold.power === true ? Math.min(state.power, moved(state.power)) : moved(state.power);
   const levels: Record<Dimension, Level> = {
     courage: settle(courage, state.levels.courage),
     wisdom: settle(wisdom, state.levels.wisdom),
@@ -494,7 +401,7 @@ export interface TurnOutcome {
   needsKnowledge?: boolean;
   needsSkill?: boolean;
 
-  /** The user's message corrected her last turn (`containsCorrection`). */
+  /** The user's message corrected her last turn: a one-word read by her model (`afterReply`). */
   corrected?: boolean;
 
   /** Memory or notes lookups this turn that came back with something. */
@@ -512,14 +419,14 @@ export interface TurnOutcome {
   goalBlocked?: boolean;
   /** The turn hit the round-trip ceiling. */
   hitCeiling?: boolean;
-  /** Her reply said she did not know it (`saysDontKnow`). */
-  saidUnknown?: boolean;
-  /** Her reply said she could not do it (`saysCannot`). */
-  saidCannot?: boolean;
+  /** She said what went wrong or what she needs, about a need she had not yet spoken (`shared/needs.ts`). */
+  askedForHelp?: boolean;
+  /** Something that had failed before worked this turn. */
+  needMet?: boolean;
   /** The user added a skill or connector. */
   skillAdded?: boolean;
 
-  /** Her reply asked something (`asksQuestion`). `readOutcome` turns this into `asked`. */
+  /** Her reply asked them what they meant: a one-word read by her model (`afterReply`). `readOutcome` turns this into `asked`. */
   askedQuestion?: boolean;
 
   /**
@@ -555,34 +462,33 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
 
   // Courage.
   if (outcome.asked === false) names.push(last.askedQuestion ? 'answered' : 'wentAhead');
-  if (outcome.asked === true) names.push('hadToAsk');
+  // Having to ask costs nothing. Asking is how she finds out, not a sign she failed: at -2 a time
+  // a shy Navi who asked became shyer and asked again, down to -10 in three turns (8 December
+  // 2026). What the check turns up is what counts: the answer, or the correction below.
   if (outcome.approved === true) names.push('liked');
   if (outcome.approved === false) names.push('notLiked');
-  if (outcome.corrected === true && !last.knowledge) names.push('misunderstood');
+  if (outcome.corrected === true && !last.knowledge) names.push(last.askedQuestion ? 'caught' : 'misunderstood');
 
   // Wisdom is her access to information and her use of it, not a count of what she has been
   // told: a save scores nothing, and pays off when she later needs it and finds it. A lookup and
-  // what it returned, a correction, and her own "I don't know" to a question move it. That last is
-  // her admission, like "I can't" for Power. It is counted on questions only, and not on top of a
-  // lookup that already said the same thing: scored on any reply, "I don't know what you mean"
-  // once drove her to oblivion over "how are you?".
+  // what it returned, and a correction move it. Her own "I don't know" does not: the app searches
+  // on every question, so the empty lookup is the evidence, and scored from her wording "I don't
+  // know what you mean" once drove her to oblivion over "how are you?".
   if (found) names.push('found');
   if (lookedInVain) names.push('foundNothing');
-  if (outcome.saidUnknown === true && outcome.needsKnowledge === true && !found && !lookedInVain) names.push('unknown');
   if (outcome.corrected === true && last.knowledge) names.push('factCorrected');
 
-  // Power.
-  // "Can you open Terminal?" reads as a question, not a request, so her "I can't" counts on either;
-  // only chat is spared, where "I can't" is about nothing she was asked to do.
-  const saidCannot = outcome.saidCannot === true && (outcome.needsSkill !== false || outcome.needsKnowledge === true);
+  // Power moves on what happened: a skill worked, failed or was added. Her saying "I can't" is
+  // not scored. It used to cost 4 on top of the 3 for the failure, which made being honest about
+  // a failure the most expensive thing she could do. Saying what she needs now earns a little
+  // back, and the need being met earns the rest (`shared/needs.ts`).
   if (outcome.skillAdded === true) names.push('skillAdded');
   if (outcome.goalFinished === true) names.push('goalFinished');
   if (worked) names.push('skillWorked');
   if (failed) names.push('skillFailed');
   if (outcome.hitCeiling === true) names.push('ceiling');
-  // Only her own "I can't" counts. A request answered in words alone ("write me a haiku") needed
-  // no skill, and the read cannot tell those from requests that did.
-  if (saidCannot) names.push('cannot');
+  if (outcome.askedForHelp === true) names.push('askedForHelp');
+  if (outcome.needMet === true) names.push('needMet');
 
   return names;
 }
@@ -596,8 +502,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
  * The Love Meter moves by the sum of the events' deltas plus manner, clamped to ±30 (§5). It is
  * the deltas as the tables state them, so help given to a Navi already at +10 still counts.
  */
-export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: number): Evaluation {
-  const base = now === undefined ? prev : drift(prev, now);
+export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: number, hold: DriftHold = {}): Evaluation {
+  const base = now === undefined ? prev : drift(prev, now, hold);
 
   const events: AppliedEvent[] = eventsOf(outcome, base.lastTurn).map((name) => ({ name, ...EVENTS[name] }));
   const values: Record<Dimension, number> = { courage: base.courage, wisdom: base.wisdom, power: base.power };

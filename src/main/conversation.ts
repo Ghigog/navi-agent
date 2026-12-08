@@ -27,7 +27,8 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
+import { afterReply, appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
+import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
 import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
 import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
@@ -135,7 +136,9 @@ export type ChatEvent =
 /** The slice of `main/emotion-store.ts` this needs. Narrowed so tests can stand it up in place. */
 export interface EmotionStore {
   load(): EmotionState;
-  record(outcome: TurnOutcome): Evaluation;
+  record(outcome: TurnOutcome, tools?: TurnTools): Evaluation;
+  /** What she has failed at and not had met (`shared/needs.ts`). Absent, she keeps none. */
+  needs?(): readonly Need[];
   /** The remembered manner (emotions.md §6). Absent, she remembers none. */
   manner?(): MannerRecord;
   /**
@@ -224,6 +227,8 @@ export interface ConversationDeps {
   abilities?(): readonly Ability[];
   /** Injectable so a test can fix the appraisal without also faking a second model call. */
   classify?: typeof appraise;
+  /** The reads after her reply. Defaults to the real ones; tests pass their own. */
+  judge?: typeof afterReply;
   /** Goals (NAV-166). Absent, she keeps none. */
   goals?: GoalHooks;
   /**
@@ -287,6 +292,7 @@ export interface Conversation {
 
 export function createConversation(deps: ConversationDeps): Conversation {
   const classify = deps.classify ?? appraise;
+  const judge = deps.judge ?? afterReply;
   // The transcript: what the user sees, what is summarised, what `history()` returns. Never holds
   // a per-turn context block (NAV-147); those are kept beside it, keyed by message, and joined on
   // only in the copy that goes to the model.
@@ -561,8 +567,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // the rest reaches her by being found (memory.md).
         const stance = { levels: feeling.levels, type: appraisal.type, fit: appraisal.fit };
         const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
+        // What failed before and she has not owned up to yet: said to her until she says it.
+        const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
         const behaviour = behaviourLine({
           ...stance,
+          ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
           ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
           ...(found ? { found } : {}),
         });
@@ -639,15 +648,31 @@ export function createConversation(deps: ConversationDeps): Conversation {
         // of each memory in it.
         const handed = found !== undefined && found.length > 0;
         if (handed) deps.memory?.used?.();
+        // The reads after the reply: whether they corrected her, whether she asked what they
+        // meant, and whether she said what went wrong. Asked only for what there is to ask about.
+        const failedNow = (result.tools.failed ?? []).map((f) => needWords({ tool: f.tool, reason: cleanReason(f.reason) }));
+        const after = await judge({
+          provider,
+          model: fastModel,
+          message: asked,
+          before: earlier,
+          reply: result.text,
+          needs: [...failedNow, ...unsaid],
+          signal: controller.signal,
+        });
+        // Opening the place where it is fixed is telling them, whatever she said beside it.
+        const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
         const post = deps.emotion.record({
           ...result.outcome,
+          corrected: after.corrected,
+          askedQuestion: after.askedQuestion,
           ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
           // A blocked step is a failed action; a goal finished done a success (NAV-166).
           ...(deps.goals?.turnOutcome() ?? {}),
           // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
           // she had to ask. With no reading it is neutral chat and Courage is not judged.
-          ...readOutcome(appraisal, result.outcome, feeling.lastTurn.askedQuestion),
-        });
+          ...readOutcome(appraisal, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
+        }, { ...result.tools, told });
         emitEmotion(post.state);
         if (result.outcome.savedToMemory !== true && asked !== '') {
           keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
@@ -695,6 +720,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
     },
   };
 }
+
+/** Skills that are themselves her saying what she needs: they put the fix in front of the person. */
+const TELLING_TOOLS: ReadonlySet<string> = new Set(['ask_permission', 'show_settings']);
 
 /** How many lines before a message the read sees, to judge whether it fits. */
 export const READ_LINES = 4;

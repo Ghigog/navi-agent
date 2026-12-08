@@ -4,7 +4,8 @@ import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
-import { NO_READING } from '../src/agent/sentiment.js';
+import type { Need, TurnTools } from '../src/shared/needs.js';
+import { NO_READING, NOTHING_AFTERWARDS, type Afterwards } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
 import { ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
@@ -51,15 +52,21 @@ function fakeStore(initial: EmotionState = CALM) {
   let state = initial;
   let manner = '';
   const scored: TurnOutcome[] = [];
+  const tools: Array<TurnTools | undefined> = [];
+  let needs: Need[] = [];
   return {
     scored,
+    tools,
+    setNeeds: (n: Need[]) => void (needs = n),
     current: () => state,
     manner: () => manner,
     store: {
       load: () => state,
       manner: () => manner,
-      record: (outcome: TurnOutcome) => {
+      needs: () => needs,
+      record: (outcome: TurnOutcome, turn?: TurnTools) => {
         scored.push(outcome);
+        tools.push(turn);
         if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
         const result = evaluate(state, outcome);
         state = result.state;
@@ -68,6 +75,9 @@ function fakeStore(initial: EmotionState = CALM) {
     },
   };
 }
+
+/** A stand-in for the asked read: her reply asks them something when it opens with a question word. */
+const ASKS = (reply: string): Partial<Afterwards> => ({ askedQuestion: /^(which|fix what)\b/i.test(reply) });
 
 function setup(
   opts: {
@@ -79,6 +89,8 @@ function setup(
     fail?: boolean;
     hang?: boolean;
     state?: EmotionState;
+    /** What the reads after her reply say, given her reply and their message. Nothing by default. */
+    judge?: (reply: string, message: string) => Partial<Afterwards>;
   } = {},
 ) {
   const { provider, bodies } = fakeProvider(opts.replies ?? ['hello'], {
@@ -96,6 +108,7 @@ function setup(
     emotion: emotion.store,
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
+    judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message) }),
   });
 
   return { conversation, events, bodies, emotion };
@@ -422,16 +435,20 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
   });
 
   it('earns more Courage for a clear answer to a question she asked', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Which file did you mean?', 'Got it.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Which file did you mean?', 'Got it.'], judge: ASKS });
     await conversation.send('open the file');
-    // She had to ask: -2. Then she went ahead on the answer: +3.
-    expect(emotion.current().courage).toBe(-2);
+    // She had to ask, which costs nothing. Then she went ahead on the answer: +3.
+    expect(emotion.current().courage).toBe(0);
     await conversation.send('the budget one');
-    expect(emotion.current().courage).toBe(1);
+    expect(emotion.current().courage).toBe(3);
   });
 
   it('costs Courage when the next message corrects her', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Opening it.', 'Sorry.'] });
+    const { conversation, emotion } = setup({
+      type: 'request',
+      replies: ['Opening it.', 'Sorry.'],
+      judge: (_, message) => ({ corrected: message.startsWith('no,') }),
+    });
     await conversation.send('open the file');
     await conversation.send('no, I meant the other one');
     // +1 for the first, then +1 clear and -4 for the correction.
@@ -777,23 +794,47 @@ describe('memory (NAV-93, NAV-171)', () => {
   });
 });
 
+describe('her needs reach the turn (shared/needs.ts)', () => {
+  const open: Need = { tool: 'close_window', reason: 'Accessibility is not granted', at: 0, told: false };
+
+  it('tells her what failed and is still unsaid, and scores her saying it', async () => {
+    const { conversation, emotion, bodies } = setup({ replies: ['I could not close it. I need Accessibility.'], judge: () => ({ told: true }) });
+    emotion.setNeeds([open]);
+    await conversation.send('hi');
+
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain('close window (Accessibility is not granted)');
+    expect(emotion.tools.at(-1)).toMatchObject({ told: true, failed: [], worked: [] });
+  });
+
+  it('says nothing about a need she has already told them', async () => {
+    const { conversation, emotion, bodies } = setup();
+    emotion.setNeeds([{ ...open, told: true }]);
+    await conversation.send('hi');
+
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).not.toContain('close window');
+    expect(emotion.tools.at(-1)).toMatchObject({ told: false });
+  });
+});
+
 describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
   it('costs Courage when she had to ask: a request, her reply a question, no skill run', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Fix what, dear? Tell me what needs fixing.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Fix what, dear? Tell me what needs fixing.'], judge: ASKS });
     await conversation.send('fix it');
 
     expect(emotion.scored.at(-1)).toMatchObject({ asked: true, needsSkill: true, needsKnowledge: false });
-    // -2 for asking, and no "can't": a request she asked about has not shown a missing skill.
-    expect(emotion.current()).toMatchObject({ courage: -2, power: 0 });
+    // Asking costs nothing, and a request she asked about has not shown a missing skill.
+    expect(emotion.current()).toMatchObject({ courage: 0, power: 0 });
   });
 
   it('earns the answer bonus when the next message lets her go ahead', async () => {
-    const { conversation, emotion } = setup({ type: 'question', replies: ['Which error do you mean?', 'It means the file is missing.'] });
+    const { conversation, emotion } = setup({ type: 'question', replies: ['Which error do you mean?', 'It means the file is missing.'], judge: ASKS });
     await conversation.send('what does this mean?');
     await conversation.send('the red one');
 
-    // -2 for asking, then +3 for going ahead on the answer.
-    expect(emotion.current().courage).toBe(1);
+    // Nothing for asking, then +3 for going ahead on the answer.
+    expect(emotion.current().courage).toBe(3);
   });
 
   it('does not count a question back at a greeting, or a closing offer, as having to ask', async () => {

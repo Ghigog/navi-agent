@@ -81,22 +81,16 @@ event holds. Values are clamped to −10..+10. How the user speaks never moves a
 |---|---|---|
 | She went ahead without having to ask | +1 | the read's type was question or request, and she did not have to ask (below) |
 | She went ahead, and her last reply asked something | +3, replacing the +1 | the same, and her last reply asked a question |
-| She had to ask what was meant | −2 | the read's type was question or request, her reply asked a question, and no skill of any kind ran |
+| She had to ask what was meant | 0 | the read's type was question or request, her reply asked a question, and no skill of any kind ran |
+| Corrected after she asked | +1, replacing the −4 | the corrects read, and her last reply asked a question |
 | Liked | +3 | the 👍 control |
 | Not liked | −4 | the 👎 control |
-| Corrected, and the last turn was not a knowledge answer | −4 | a phrase list on the user's message |
+| Corrected, and the last turn was not a knowledge answer | −4 | the corrects read after her reply (`afterReply` in `src/agent/sentiment.ts`) |
 
-"Her reply asked a question" is `asksQuestion` in `src/shared/emotion.ts`: any sentence of the
-reply ending in "?" counts, wherever it is, because she usually asks and then adds a sentence
-("Fix what, dear? Tell me what needs fixing. 😊"). Two kinds of question do not count: a stock
-closing one ("How can I help you today?", "Is there anything else?", "How are you?"), and a
-yes/no offer to do a named thing ("Would you like me to write a draft?", "Shall I save that?").
-"What would you like me to fix?" is not an offer and counts. On 120 replies from `gemma4:e2b` the
-rule found 41 of 42 replies to vague requests and 1 of 78 others, which was her asking to confirm
-an email before sending it.
-
-"Tell me what…" and "Let me know which…" count without a question mark. A sentence made only of words the user just said ("Silly?" back at "I think you're pretty
-silly") is an echo and does not count either.
+"Her reply asked a question" is a read by her model after the reply (`ASKED_INSTRUCTIONS` in
+`src/prompt/sentiment.ts`), asked only when the reply contains a question mark. The phrase lists
+that used to decide it (`asksQuestion`, stock questions, offers, echoes) are gone. The read has
+not been measured on `gemma4:e2b` yet.
 
 Chat is not judged for Courage at all: replying to a greeting, a compliment or an insult earns
 nothing, and a question back at it costs nothing and leaves nothing for the next message to
@@ -110,8 +104,7 @@ outcome and drives nothing.
 |---|---|---|
 | She looked something up and found it | +3 | `recall` or `find_notes` returned something, or the app's search on a question found something and it was put on her line (`memory.md`) |
 | She looked and found nothing | −2 | `recall` or `find_notes` returned its empty message, and no lookup that turn found anything |
-| She said she doesn't know | −2 | `saysDontKnow` on her reply, only when the read called the message a question and no lookup ran that turn |
-| Corrected, and the last turn was a knowledge answer | −4 | a phrase list on the user's message |
+| Corrected, and the last turn was a knowledge answer | −4 | the corrects read after her reply |
 
 The save after the reply (`keep` in `src/main/conversation.ts`, `nudgeTurn` in
 `src/agent/summary.ts`, wording `TURN_NUDGE_SYSTEM`): on a turn where she saved nothing herself,
@@ -136,7 +129,8 @@ those words are in what was just said it counts as told again, a use of that mem
 | A skill ran and worked | +2 | any skill other than the memory and notes ones; once a turn however many ran |
 | A skill failed, or a goal step was blocked | −3 | once a turn however many did |
 | The turn hit the round-trip ceiling | −3 | the loop |
-| She said she can't | −4 | a phrase list on her reply; not counted when the turn needed no skill |
+| She told them what went wrong or what she needs | +1 | the told read after her reply, or a call to `ask_permission` / `show_settings`, while a need is unspoken (`src/shared/needs.ts`) |
+| Something that had failed now worked | +4 | a skill with an open need ran and worked |
 
 A turn needed a skill when the read's type was request, or when any skill other than the memory
 and notes ones ran or failed, whatever the read said.
@@ -211,7 +205,7 @@ manner record is not yet saved. Then the behaviour line is chosen (below) and th
 written with this state.
 
 **After the reply.** One call scores the whole exchange: what `session.ts` saw (lookups, saves,
-skills, the ceiling, "can't", a correction, whether her reply asked a question), what
+skills, the ceiling), what
 goals changed, and what the read adds: manner from the tone word, what the turn needed from the
 type word, and whether she had to ask. With no reading, manner is neutral, the turn needed
 nothing unless a skill ran, and there is no Courage event. The same call adds the message's tone to the manner record.

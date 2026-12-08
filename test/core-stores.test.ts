@@ -90,7 +90,7 @@ describe('emotion and memory stores', () => {
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000, { core: true }));
 
     // The remembered manner is saved beside the state, in the same file (emotions.md §6).
-    expect(read('emotion.json')).toEqual({ ...state, manner: 'k', spokeAt: T0 });
+    expect(read('emotion.json')).toEqual({ ...state, manner: 'k', spokeAt: T0, needs: [] });
     expect(read('memory.json')).toEqual(saved);
     expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
@@ -145,7 +145,7 @@ describe('emotion and memory stores', () => {
     emotion.record({ manner: 'mean' });
     emotion.reset();
     expect(emotion.manner()).toBe('');
-    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '', spokeAt: null });
+    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '', spokeAt: null, needs: [] });
     expect(createEmotionStore(dir, () => T0).manner()).toBe('');
   });
 

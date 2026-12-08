@@ -155,13 +155,21 @@ meant that" after she checked, which is the answer that earns the +3.
 |---|---|
 | She went ahead without having to ask | +1 |
 | She went ahead, and your message answered a question she asked last turn | +3 (replaces the +1) |
-| She had to ask what you meant (her reply was a question and no skill ran) | −2 |
+| She had to ask what you meant (her reply was a question and no skill ran) | 0 |
+| She asked, and your answer set her straight | +1 (replaces the −4) |
 | You liked a reply | +3 |
 | You corrected her on what you meant, or marked a reply not liked | −4 |
 
-Whether she understood is taken from what she did, not from the read. She reliably asks when a
-request is vague, and the read does not reliably spot one. Repeating your own words back with a
-question mark ("Silly?") is not asking.
+Courage is how sure she is that she heard you right. Asking is how she finds out, so asking costs
+nothing. At −2 a time, a shy Navi who asked became shyer and asked again, down to −10 in three
+turns (replay of 8 December 2026). What the check turns up is what counts: your answer earns the
++3, and a correction that arrives after she asked is the check doing its job, so it earns +1
+where a correction of something she went ahead on costs 4.
+
+Whether she asked is a one-word read of her reply by her own model, made after she has replied
+and only when the reply has a question mark in it: "is she asking them what they meant, or for
+something she needs before she can go on?" A greeting, "how are you?" or an offer to do something
+is "no". No list of phrases decides it.
 
 **Wisdom** is her access to information and her use of it, not a count of what she has been told.
 Any turn can move it, chat included, except where the table says otherwise.
@@ -170,7 +178,6 @@ Any turn can move it, chat included, except where the table says otherwise.
 |---|---|
 | She needed something and found it (memory, notes, a search) | +3 |
 | She looked and found nothing | −2 |
-| She said she doesn't know, in answer to a question | −2 |
 | You corrected a fact she gave | −4 |
 | You told her something and it was saved | 0 |
 
@@ -179,11 +186,9 @@ later: the next time she needs it and finds it, that is the +3, whether she look
 the app's search handed it to her. The same event strengthens the memory (`memory.md`). So the way to heal low Wisdom is to
 give her what she was missing and then let her use it.
 
-**Her own "I don't know".** It counts as her admission, the way "I can't" counts for Power. It is
-counted only on a question, only about a thing ("I don't know that", "I don't have that
-information", never "I don't know what you mean" or "what to say"), and never on top of a lookup
-that already came back empty. Scored on any reply, that wording once drove her to Oblivion over
-"how are you?".
+**Her own "I don't know" is not scored.** The app searches on every question, so a lookup that
+came back empty is the evidence. Scored from her wording, "I don't know what you mean" once drove
+her to Oblivion over "how are you?".
 
 **Who makes the save.** Mostly the app, not her. `gemma4:e2b` did not call `save_memory` in any of
 8 tries ("My name is Dylan. Can you remember that?" gets "Yes, Dylan, I remember." and nothing
@@ -203,13 +208,28 @@ requests, one kept wrongly).
 | A skill ran and worked | +2 |
 | A skill failed, or a goal step was blocked | −3 |
 | The turn hit the round-trip ceiling | −3 |
-| The request needed a skill she does not have, or she said she can't | −4 |
+| She told you what went wrong or what she needs | +1 |
+| Something that had failed now worked | +4 (on top of the +2) |
 
-Her own "I can't" counts on a question as well as a request: "Can you open Terminal?" reads as a
-question, and her refusal is still a thing she could not do. It never counts on chat.
+**Needs.** Power moves on what happened, never on her wording: "I can't" is not scored. It used
+to cost 4 on top of the 3 for the failure, which made being honest about a failure the most
+expensive thing she could do. Now a skill that fails opens a *need*: the skill, and the reason it
+gave ("close window: Accessibility is not granted"). Needs are kept in `emotion.json`, one per
+skill, at most six, for a week.
 
-A correction is detected by a phrase list ("no, I meant", "that's not what I asked") and by the
-not liked control. It counts against Wisdom when the corrected turn was a knowledge answer, and
+- While a need is open and she has not told you, Power does not heal by itself (section 4.4).
+- Until she has told you, her block says so each turn (section 7).
+- When she tells you what went wrong or what she needs, the need is marked told and she earns +1.
+  Whether she did is a one-word read of her reply. Opening the Settings page or a permission
+  request counts as telling you.
+- When the same skill later works, the need is met and closed: +4 on top of the +2.
+
+So a failure costs 3, and telling you and then succeeding earns 7. Power comes back by her
+saying what she needs and then getting it, which is the bargain section 1 describes.
+
+A correction is read, not matched: after her reply her model is asked whether your message told
+her she got it wrong (one word, with the last few lines for context). The not liked control
+counts too. It counts against Wisdom when the corrected turn was a knowledge answer, and
 against Courage otherwise. Corrections cost more than successes earn. That cost is what keeps a
 confident Navi accurate as well as fast.
 
@@ -229,6 +249,10 @@ The resting point comes from the relationship (section 5):
 | Acquaintance | 0 |
 | Friend | +3 |
 | Best Friend | +5 |
+
+**Power is held while a need is unspoken.** If a skill has failed and she has not told you
+(section 4.3), Power does not drift upward. It can still sink toward a lower resting point. Once
+she has said it, drift resumes.
 
 Combined with section 3.1 this gives the behaviour the design wants:
 
@@ -309,6 +333,7 @@ rule, because her model follows one short instruction far better than a conditio
 | Any Wisdom | a question | The app searches memory and notes first and hands her what it finds (`memory.md`: only her core memories are in her prompt, so the rest reaches her this way). |
 | Wisdom Low | a question | If that search found nothing she is told: "You don't know this. Say so." |
 | Wisdom High | a question | If it found nothing, nothing is added. She answers from what she knows. |
+| Any Power | something failed and she has not said so | She is told: "Earlier this did not work: close window (Accessibility is not granted). You have not told them yet. Tell them, and say what you need." On any kind of message, until she says it. |
 | Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
 
 The last row applies at every Power level because of the hard line in section 1. Without it she
