@@ -773,6 +773,7 @@ app.whenReady().then(() => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
+  ipcMain.handle('diagnostics:clear', () => diagnostics?.clear());
   // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
   ipcMain.handle('diagnostics:open-log', async () => {
     const file = join(LOG_DIR, CORE_LOG);

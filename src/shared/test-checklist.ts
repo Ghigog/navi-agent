@@ -129,6 +129,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     steps: [
       { id: 'asleep-sleep', do: 'Quit Ollama from the menu bar, then send her a message.', watch: 'She goes quiet and looks asleep, with no error text in the chat.' },
       { id: 'asleep-diagnostics', do: 'Open Settings › Diagnostics.', watch: 'A card says what went wrong and how to fix it. Copy details and Open log work.' },
+      { id: 'asleep-clear', do: 'Once she is awake again, press Clear in Diagnostics.', watch: 'The cards go and Nothing has gone wrong shows. Cards older than a day are never shown.' },
       { id: 'asleep-wake', do: 'Start Ollama again, then summon her (or press Wake her in Diagnostics).', watch: 'She wakes and answers normally.' },
     ],
   },

@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
   /** Core's failures and this app's, newest first (NAV-157). `seen` marks them looked at. */
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),
+  /** Hides every card listed so far. */
+  clearDiagnostics: () => ipcRenderer.invoke('diagnostics:clear'),
   /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
   brainCheck: () => ipcRenderer.invoke('brain:check'),
   brainFacts: () => ipcRenderer.invoke('brain:facts'),

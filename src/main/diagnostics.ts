@@ -3,7 +3,8 @@
  * this app keeps what went wrong on this machine (the microphone, her voice, a reply that was
  * really JSON, a core it could not start), and Settings shows both as one list, newest first.
  * It also remembers when the owner last looked, so the fairy's menu can show a dot on Settings
- * while something is unseen.
+ * while something is unseen, and when they last cleared the list. Only what is current is shown:
+ * nothing from before the last Clear, and nothing older than a day.
  *
  * No Electron: the core's list and the clock arrive as dependencies, so it runs under test.
  */
@@ -13,6 +14,9 @@ import { join } from 'node:path';
 import { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from '../core/stores/diagnostics-store.js';
 import { classify, coreKind, failureDetail, type FailureKind } from '../shared/failures.js';
 import type { Settings } from '../shared/settings.js';
+
+/** How long an entry stays in the list on its own. */
+export const DIAGNOSTIC_MAX_AGE = 24 * 60 * 60 * 1000;
 
 export interface DiagnosticsHubDeps {
   /** A directory this app owns. */
@@ -32,6 +36,8 @@ export interface DiagnosticsHub {
   list(seen?: boolean): Promise<Diagnostic[]>;
   /** True when an entry is newer than the last time the list was looked at. */
   hasUnseen(): Promise<boolean>;
+  /** Hides everything listed so far. Never throws. */
+  clear(): void;
 }
 
 /**
@@ -50,25 +56,28 @@ export function createDiagnosticsHub(deps: DiagnosticsHubDeps): DiagnosticsHub {
   const store = deps.store ?? createDiagnosticsStore(deps.dir);
   const seenFile = join(deps.dir, 'diagnostics-seen.json');
 
-  const seenAt = (): number => {
+  interface Marks { seenAt: number; clearedAt: number }
+  const marks = (): Marks => {
     try {
-      const n = (JSON.parse(readFileSync(seenFile, 'utf8')) as { seenAt?: unknown }).seenAt;
-      return typeof n === 'number' ? n : 0;
+      const { seenAt, clearedAt } = JSON.parse(readFileSync(seenFile, 'utf8')) as Partial<Record<keyof Marks, unknown>>;
+      return { seenAt: typeof seenAt === 'number' ? seenAt : 0, clearedAt: typeof clearedAt === 'number' ? clearedAt : 0 };
     } catch {
-      return 0;
+      return { seenAt: 0, clearedAt: 0 };
     }
   };
-  const markSeen = (at: number): void => {
+  const seenAt = (): number => marks().seenAt;
+  const saveMarks = (change: Partial<Marks>): void => {
     try {
-      writeFileSync(seenFile, JSON.stringify({ seenAt: at }), 'utf8');
+      writeFileSync(seenFile, JSON.stringify({ ...marks(), ...change }), 'utf8');
     } catch {
-      // Not seen is only a dot that stays.
+      // Not saved is only a dot that stays, or a card that comes back.
     }
   };
 
   const merged = async (): Promise<Diagnostic[]> => {
     const theirs = await deps.fromCore().catch(() => [] as Diagnostic[]);
-    return [...theirs, ...store.list()].sort((a, b) => b.at - a.at);
+    const after = Math.max(marks().clearedAt, now() - DIAGNOSTIC_MAX_AGE);
+    return [...theirs, ...store.list()].filter((d) => d.at > after).sort((a, b) => b.at - a.at);
   };
 
   return {
@@ -81,12 +90,15 @@ export function createDiagnosticsHub(deps: DiagnosticsHubDeps): DiagnosticsHub {
     },
     async list(seen = false) {
       const all = await merged();
-      if (seen && all[0] !== undefined) markSeen(Math.max(all[0].at, seenAt()));
+      if (seen && all[0] !== undefined) saveMarks({ seenAt: Math.max(all[0].at, seenAt()) });
       return all;
     },
     async hasUnseen() {
       const newest = (await merged())[0];
       return newest !== undefined && newest.at > seenAt();
+    },
+    clear() {
+      saveMarks({ clearedAt: now() });
     },
   };
 }

@@ -40,7 +40,7 @@ describe('what Settings renders for a diagnostic', () => {
 
   it('the Diagnostics section has its buttons, and Wake her sends core the `wake` query', () => {
     const html = readFileSync('src/renderer/settings.html', 'utf8');
-    for (const id of ['wake-her', 'copy-diagnostics', 'diagnostics-list']) expect(html).toContain(`id="${id}"`);
+    for (const id of ['wake-her', 'copy-diagnostics', 'clear-diagnostics', 'diagnostics-list']) expect(html).toContain(`id="${id}"`);
     expect(readFileSync('src/main/index.ts', 'utf8')).toMatch(/'diagnostics:wake'.*askCore\('wake', \{ reason: 'user' \}/);
     expect(readFileSync('src/main/settings-preload.ts', 'utf8')).toContain("invoke('diagnostics:wake')");
   });
@@ -77,6 +77,21 @@ describe('the desktop\'s diagnostics', () => {
     now = 200;
     hub.record('voice_failed', 'y');
     expect(await hub.hasUnseen()).toBe(true);
+  });
+
+  it('hides what was cleared, and anything older than a day', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    let now = 10 * day;
+    const core = [entry(8 * day), entry(10 * day - 1000)];
+    const fromCore = async () => core;
+    const hub = createDiagnosticsHub({ dir, settings: () => DEFAULTS, fromCore, now: () => now });
+    expect((await hub.list()).map((d) => d.at)).toEqual([10 * day - 1000]);
+    hub.clear();
+    expect(await hub.list()).toEqual([]);
+    expect(await hub.hasUnseen()).toBe(false);
+    now += 5000;
+    hub.record('voice_failed', 'new');
+    expect((await hub.list()).map((d) => d.detail)).toEqual(['new']);
   });
 
   it('does not blame the model for a failure that is not the model\'s', () => {
