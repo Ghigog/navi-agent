@@ -836,7 +836,8 @@ app.whenReady().then(() => {
       chat?.send('voice:transcript', text);
       if (win) chat?.show(win);
       if (!link) console.error('voice: no link to her mind, so the take was not sent');
-      link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
+      // Spoken: she is told it was heard through speech recognition, which can mishear.
+      link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint(), spoken: true });
     } finally {
       await unlink(file).catch(() => undefined);
     }

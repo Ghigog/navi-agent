@@ -196,6 +196,13 @@ export function stripTurnFence(text: string): string {
 /** The fence before NAV-173, still taken out of what was typed: older history carries it. */
 const LEGACY_FENCE = ['<<<RIGHT_NOW', 'RIGHT_NOW>>>'];
 
+/**
+ * Said aloud and transcribed: the words may not be what they said. A line rather than a rule in
+ * the system prompt, so it is there only on the turns it is true, next to the message it is about.
+ * Whether the words fit is hers to judge: nothing checks a transcript against the conversation.
+ */
+export const HEARD_LINE = "Heard through speech recognition, which mishears: if it doesn't fit the conversation, ask what they meant.";
+
 /** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
 export function turnContextBody(ctx: PromptContext): string {
   // The time, the feeling and the ledger on one line: state to know, not lines to read out.
@@ -215,6 +222,7 @@ export function turnContextBody(ctx: PromptContext): string {
   // Last, next to their message: the one behaviour line (emotions.md §7). It may carry what a
   // search of her memory found, which came from what was typed, so the fence markers come out.
   if (ctx.behaviour) parts.push(stripTurnFence(ctx.behaviour));
+  if (ctx.heard) parts.push(HEARD_LINE);
   return parts.join(' ');
 }
 

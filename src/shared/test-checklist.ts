@@ -75,6 +75,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'voice-heard', do: 'Stop speaking.', watch: 'What she heard is right, and she answers it.' },
       { id: 'voice-missed', do: 'Right after starting Navi, press Shift+Cmd+V, wait a second, and press it again without speaking.', watch: 'The pill says “opening the microphone…” until it is live, then “listening…”. With nothing caught she says she didn’t catch it, instead of vanishing.' },
       { id: 'voice-speaks', do: 'Listen to her reply.', watch: 'She speaks it, in her own voice or the Mac’s if hers is not installed, and the words keep pace with her.' },
+      { id: 'voice-misheard', do: 'Mid-conversation, say something by voice that has nothing to do with it ("hello gentlemen").', watch: 'She asks what you meant rather than carrying on as if it fit.' },
       { id: 'voice-switch', do: 'Press Shift+Cmd+N after a voice take.', watch: 'The text pill opens, not the voice column, and the take does not keep running out of sight.' },
     ],
   },

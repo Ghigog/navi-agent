@@ -323,7 +323,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         }
         await deps.beginTurn?.();
         warmer.turnSending();
-        await conversation.send(next.text, next.images);
+        await conversation.send(next.text, next.images, { spoken: next.context?.['spoken'] === true });
         warmer.turnFinished();
         if (unsettled && down === null) broadcast({ type: 'presence', state: 'ready' });
       } catch (err) {

@@ -237,7 +237,7 @@ export type TraceEntry =
 
 export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
-  send(text: string, images?: readonly SendImage[]): Promise<void>;
+  send(text: string, images?: readonly SendImage[], how?: { spoken?: boolean }): Promise<void>;
   /**
    * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
    * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
@@ -471,7 +471,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async send(text: string, images: readonly SendImage[] = []) {
+    async send(text: string, images: readonly SendImage[] = [], how: { spoken?: boolean } = {}) {
       const asked = text.trim();
       // A second message while she is still answering is dropped rather than queued: the chat
       // window disables its input while a turn runs, so reaching here means something odd.
@@ -571,6 +571,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(deps.memory ? { memory: snapshot() } : {}),
           ...(goal !== '' ? { goal } : {}),
           ...(behaviour !== '' ? { behaviour } : {}),
+          ...(how.spoken === true ? { heard: true } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;

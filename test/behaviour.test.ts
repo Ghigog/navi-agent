@@ -10,7 +10,7 @@ import {
   wantsSearch,
   type BehaviourInput,
 } from '../src/prompt/behaviour.js';
-import { turnContext } from '../src/prompt/builder.js';
+import { HEARD_LINE, turnContext } from '../src/prompt/builder.js';
 import { estimateTokens } from '../src/shared/text.js';
 import { emotionPatterns, makeState, type Dimension, type Level } from '../src/shared/emotion.js';
 
@@ -134,6 +134,16 @@ describe('the behaviour line in the per-turn block', () => {
         }
       }
     }
+  });
+
+  it('says a spoken message may be misheard, only when it was spoken', () => {
+    expect(turnContext({ ...base, emotion: makeState(), now, heard: true })).toContain(HEARD_LINE);
+    expect(turnContext({ ...base, emotion: makeState(), now })).not.toContain(HEARD_LINE);
+  });
+
+  it('keeps a spoken turn near its budget with a behaviour line as well', () => {
+    const block = turnContext({ ...base, emotion: makeState({ wisdom: -3 }), now, behaviour: CANT_LINE, heard: true });
+    expect(estimateTokens(block)).toBeLessThanOrEqual(85);
   });
 
   it('cannot close the fence with what a search found', () => {
