@@ -18,7 +18,8 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
 import { createProvider } from '../src/agent/providers/index.js';
-import { appraise, type Appraisal } from '../src/agent/sentiment.js';
+import { appraise, TIMEOUT_MS, type Appraisal } from '../src/agent/sentiment.js';
+import { sentimentPrompt } from '../src/prompt/sentiment.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { pickApp } from '../src/shared/apps.js';
@@ -166,8 +167,29 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
   }
 }
 
+/**
+ * Fit asked on its own, as one yes-or-no question, instead of as one of three words. Experimental
+ * wordings, to tell a model that cannot judge fit from a prompt that asks too much at once.
+ */
+export const SOLO_FIT: Record<string, string> = {
+  a: 'Does the last message make sense as the next thing said in this conversation? Words that look misheard or mistyped do not. A change of topic does. Reply with one word: yes or no.',
+  b: 'You check speech-to-text. Read the conversation, then the new message. If the new message sounds like nonsense or does not follow from the conversation at all, reply "no". Otherwise reply "yes". One word.',
+  c: 'Would a person in this conversation be confused by the new message, as if they misheard it? Reply with one word: confused or clear.',
+};
+
+async function soloFit(provider: ReturnType<typeof createProvider>, model: string, system: string, before: readonly string[], message: string): Promise<'fits' | 'odd' | 'none'> {
+  try {
+    const reply = (await provider.complete({ system, user: sentimentPrompt(message, before), model, temperature: 0, maxTokens: 6, signal: AbortSignal.timeout(TIMEOUT_MS) })).toLowerCase();
+    if (/\b(no|confused)\b/.test(reply)) return 'odd';
+    if (/\b(yes|clear)\b/.test(reply)) return 'fits';
+    return 'none';
+  } catch {
+    return 'none';
+  }
+}
+
 /** The read alone on `FIT_CASES`: how often it is right about fit, and how long it takes. */
-async function fitOnly(settings: Settings, label: string, runs: number, out: string): Promise<void> {
+async function fitOnly(settings: Settings, label: string, runs: number, out: string, solo?: string): Promise<void> {
   const provider = createProvider(settings);
   const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
   // One unscored read first, so loading the model is not counted against the first case.
@@ -176,8 +198,14 @@ async function fitOnly(settings: Settings, label: string, runs: number, out: str
   for (let i = 0; i < runs; i++) {
     for (const c of FIT_CASES) {
       const started = performance.now();
-      const read = await appraise({ provider, model, message: c.message, before: c.before });
-      results.push({ message: c.message, want: c.fit, got: read.unread ? 'none' : read.fit, ms: Math.round(performance.now() - started) });
+      let got: string;
+      if (solo !== undefined) {
+        got = await soloFit(provider, model, SOLO_FIT[solo]!, c.before, c.message);
+      } else {
+        const read = await appraise({ provider, model, message: c.message, before: c.before });
+        got = read.unread ? 'none' : read.fit;
+      }
+      results.push({ message: c.message, want: c.fit, got, ms: Math.round(performance.now() - started) });
     }
   }
   const right = (want: string) => results.filter((r) => r.want === want && r.got === want).length;
@@ -185,7 +213,7 @@ async function fitOnly(settings: Settings, label: string, runs: number, out: str
   const times = results.map((r) => r.ms).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)] ?? 0;
   const none = results.filter((r) => r.got === 'none').length;
-  console.log(`\n=== fit read, ${model} ===`);
+  console.log(`\n=== fit read, ${model}${solo ? `, solo wording ${solo}` : ''} ===`);
   for (const r of results) console.log(`${r.want === r.got ? 'ok  ' : 'MISS'} want ${r.want}, got ${r.got}, ${r.ms} ms: ${r.message}`);
   console.log(`\nodd caught: ${right('odd')} of ${of('odd')}; fits kept: ${right('fits')} of ${of('fits')}; no reading: ${none}; median ${median} ms, slowest ${times.at(-1) ?? 0} ms`);
   await mkdir(out, { recursive: true });
@@ -203,6 +231,7 @@ async function main(): Promise<void> {
       out: { type: 'string', default: 'eval/results' },
       'read-model': { type: 'string' },
       'fit-only': { type: 'boolean', default: false },
+      solo: { type: 'string' },
     },
   });
   if (!values.model) throw new Error('--model is required, e.g. --model gemma4:e2b');
@@ -214,7 +243,8 @@ async function main(): Promise<void> {
     ...(values['read-model'] ? { sentimentModel: values['read-model'] } : {}),
   };
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
-  if (values['fit-only']) return fitOnly(settings, label, Number(values.runs), values.out);
+  if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
+  if (values['fit-only']) return fitOnly(settings, values.solo ? `${label}-solo-${values.solo}` : label, Number(values.runs), values.out, values.solo);
   const runs: Turn[][] = [];
   for (let i = 1; i <= Number(values.runs); i++) {
     const turns = await replayOnce(settings, TONIGHT);
