@@ -804,6 +804,53 @@ describe('memory (NAV-93, NAV-171)', () => {
   });
 });
 
+describe('a turn she starts herself (emotions.md §13)', () => {
+  const THOUGHT = 'They have not spoken to you for 2 hours. You miss them. Tell them.';
+
+  it('runs on her ordinary prompt with the thought in her block, and lands in history', async () => {
+    const { conversation, events, bodies, emotion } = setup({ replies: ['I missed you.', 'I know!'] });
+    const said = await conversation.think(THOUGHT);
+
+    expect(said).toBe('I missed you.');
+    const sent = (bodies[0]?.['messages'] as Array<{ role: string; content: string }>).at(-1)!;
+    expect(sent.role).toBe('user');
+    expect(sent.content).toContain(THOUGHT);
+    expect(sent.content.endsWith('(They have not said anything.)')).toBe(true);
+    expect(kinds(events)).toContain('done');
+    // Not an exchange: nothing is scored until they answer.
+    expect(emotion.scored).toEqual([]);
+
+    // When they answer, she can see what she said.
+    await conversation.send('aw, I missed you too');
+    const next = bodies[1]?.['messages'] as Array<{ role: string; content: string }>;
+    expect(next.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(next[2]?.content).toBe('I missed you.');
+    expect(emotion.scored).toHaveLength(1);
+  });
+
+  it('keeps nothing when she says nothing, and fails quietly', async () => {
+    const silent = setup({ replies: [''] });
+    expect(await silent.conversation.think(THOUGHT)).toBe('');
+    expect(silent.conversation.history()).toEqual([]);
+
+    const broken = setup({ fail: true });
+    expect(await broken.conversation.think(THOUGHT)).toBe('');
+    expect(broken.conversation.history()).toEqual([]);
+    expect(kinds(broken.events)).not.toContain('state');
+    expect(kinds(broken.events)).not.toContain('error');
+  });
+
+  it('does not start while a turn is in flight, or with nothing to think', async () => {
+    const { conversation } = setup({ hang: true });
+    const turn = conversation.send('hello');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await conversation.think(THOUGHT)).toBe('');
+    conversation.cancel();
+    await turn;
+    expect(await conversation.think('  ')).toBe('');
+  });
+});
+
 describe('coming back after a long gap (shared/longing.ts)', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const lastMessage = (bodies: Array<Record<string, unknown>>): string =>

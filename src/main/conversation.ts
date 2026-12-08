@@ -27,7 +27,7 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { afterReply, appraise, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
+import { afterReply, appraise, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
 import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
@@ -44,6 +44,7 @@ import type { Settings } from '../shared/settings.js';
 import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
+import { SILENCE } from '../prompt/thought.js';
 import {
   containsHedging,
   intensityOf,
@@ -262,6 +263,14 @@ export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
   send(text: string, images?: readonly SendImage[], seen?: { openApps?: readonly string[] }): Promise<void>;
   /**
+   * A turn she starts herself (emotions.md §13). `thought` is what she is handed in her per-turn
+   * block (`prompt/thought.ts`). It runs on her ordinary prompt and lands in the same history, so
+   * when they answer she knows what she said. Nothing is scored: it is not an exchange until they
+   * reply. Resolves with what she said, or '' when she said nothing, was busy, or it failed;
+   * a failure is silent, because nobody was waiting.
+   */
+  think(thought: string): Promise<string>;
+  /**
    * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
    * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
    * (NAV-171). The next session reads her memory afresh.
@@ -419,6 +428,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
    */
   let ledger: SkillUse[] | undefined;
 
+  /** What she said on the last turn she started herself (`think`). */
+  let spokeFirst = '';
+
   /** This session's memory snapshot, once read (NAV-171). Cleared when the session ends. */
   let frozen: string | undefined;
   const snapshot = (): string => (frozen ??= deps.memory?.snapshot() ?? '');
@@ -428,6 +440,275 @@ export function createConversation(deps: ConversationDeps): Conversation {
    * skills ran and how, and what a look read. Not trimmed with history; kept until the session ends.
    */
   const log: string[] = [];
+
+  /** One turn. `thought` is set by `think` alone: the turn is then hers, and answers nobody's message. */
+  const turn = async (text: string, images: readonly SendImage[] = [], seen: { openApps?: readonly string[] } = {}, thought?: string): Promise<void> => {
+    const asked = text.trim();
+    // A second message while she is still answering is dropped rather than queued: the chat
+    // window disables its input while a turn runs, so reaching here means something odd.
+    if ((asked === '' && images.length === 0) || inFlight !== null) return;
+    const own = thought !== undefined;
+
+    // Before the provider, before the classifier, before anything that can await: the whole
+    // point of the sample is that it is of the moment they asked.
+    if (!own) deps.onSend?.();
+    deps.trace?.({ kind: 'user', text: own ? `[nobody spoke] ${thought}` : asked, images: images.length });
+    if (!own) keeping?.abort();
+
+    const settings = deps.settings();
+
+    let provider: Provider;
+    try {
+      provider = deps.createProvider(settings);
+    } catch (err) {
+      // No key on the cloud path, and nothing has been said to her yet. Nothing to unwind.
+      if (!own) fail(classifyFailure(err, settings), err, { accepted: false });
+      return;
+    }
+
+    const controller = new AbortController();
+    inFlight = controller;
+    // Only asked when there is a picture to send.
+    const canSee = images.length === 0 || (await provider.acceptsImages?.(controller.signal)) !== false;
+    const before = messages.length;
+    // The last few lines before this message, for the read to judge whether it fits.
+    const earlier = recentLines(messages);
+    forgetImages();
+    messages.push({
+      role: 'user',
+      content: images.length === 0
+        ? asked
+        : [
+            { type: 'text', text: asked },
+            ...images.map((img) =>
+              canSee
+                ? { type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.data}` } }
+                : { type: 'text' as const, text: "[image — this model can't see images]" },
+            ),
+          ],
+    });
+    deps.emit({ type: 'start' });
+
+    // Accumulated so that a cancelled turn can keep what she had already said. History and
+    // the transcript on screen have to agree; the user does not see two of them.
+    let streamed = '';
+    // Which tools ran, so approving the turn can say what was approved (NAV-101).
+    const toolsUsed: string[] = [];
+    // This turn's ledger, read by the next turn however this one ends: a skill that ran ran.
+    const lastTurn = ledger;
+    const uses: SkillUse[] = [];
+    ledger = uses;
+    // The size of the last prompt this turn sent, where the provider says (NAV-149).
+    let promptTokens: number | undefined;
+    // Set once there is a reply to keep, which is when history may be cut.
+    let replied = false;
+    // This exchange for the session transcript, kept only if it happened (NAV-171).
+    const said: string[] = own ? [] : [`User: ${asked}${images.length > 0 ? ' [image]' : ''}`];
+    // Her side of the exchange in the transcript: marked when she was the one to start.
+    const voice = own ? 'Navi (speaking first)' : 'Navi';
+
+    try {
+      const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+      // Nobody said anything on a turn of her own, so there is nothing to read.
+      const appraisal: Appraisal = own ? NO_READING : await classify({ provider, model: fastModel, message: asked, before: earlier, signal: controller.signal });
+
+      // How she feels as the reply is written: the saved state brought up to the clock.
+      // Nothing is scored yet. Every event of the exchange lands once, after the reply, so a
+      // turn that is cancelled or never reaches the model moves nothing (emotions.md §4.3).
+      const feeling = deps.emotion.load();
+      // How they spoke to her (§6): she reacts now, before the reply, and is told in her block.
+      // The record is saved with the scoring below, so a turn that fails is not counted.
+      const tone = appraisal.sentiment;
+      emitEmotion(feeling, tone === 'neutral' ? undefined : tone);
+      const manner = mannerNow(deps.emotion.manner?.() ?? '', tone);
+
+      // Her mood against what this message is: at most one line for the block (emotions.md §7).
+      // A question is searched for at any Wisdom: only her core memories are in her prompt, so
+      // the rest reaches her by being found (memory.md).
+      const stance = { levels: feeling.levels, type: appraisal.type, fit: appraisal.fit };
+      const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
+      // What failed before and she has not owned up to yet: said to her until she says it.
+      const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
+      const behaviour = own ? thought : behaviourLine({
+        ...stance,
+        ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
+        ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
+        ...(found ? { found } : {}),
+      });
+
+      // How long she has been alone, and how last time ended: read before this exchange is
+      // scored, and said only on the first message after a gap (`shared/apart.ts`).
+      // After a gap longer than she is used to, she is asked once whether they had told her they
+      // would be away, with what she remembers in front of her. Her answer is said to her, and
+      // decides how much of what the time apart did to the Love Meter stays.
+      const absence = own ? null : deps.emotion.absence?.() ?? null;
+      const lastEpisode = deps.memory?.lastEpisode?.() ?? '';
+      const announced = absence !== null && absence.long
+        ? await (deps.announced ?? wasAnnounced)({
+            provider,
+            model: fastModel,
+            span: spanWords(absence.gapMs),
+            remembered: [lastEpisode, deps.memory ? snapshot() : ''],
+            signal: controller.signal,
+          })
+        : undefined;
+      const apart = !own && deps.emotion.spokeAt
+        ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced)
+        : '';
+
+      deps.goals?.turnStarted();
+      const goal = deps.goals?.line() ?? '';
+      const result = await takeTurn({
+        provider,
+        registry: deps.registry,
+        settings,
+        messages,
+        contexts,
+        emotion: feeling,
+        manner,
+        ...(lastTurn ? { lastTurn } : {}),
+        ...(deps.abilities ? { abilities: deps.abilities() } : {}),
+        ...(deps.memory ? { memory: snapshot() } : {}),
+        ...(goal !== '' ? { goal } : {}),
+        ...(behaviour !== '' ? { behaviour } : {}),
+        ...(seen.openApps ? { openApps: seen.openApps } : {}),
+        ...(apart !== '' ? { apart } : {}),
+        ...(deps.now ? { now: new Date(clock()) } : {}),
+        signal: controller.signal,
+        onStats: (stats) => {
+          promptTokens = stats.promptEvalCount;
+        },
+        events: {
+          onText: (delta) => {
+            streamed += delta;
+            deps.emit({ type: 'delta', text: delta });
+          },
+          onToolStart: (name, args) => {
+            deps.trace?.({ kind: 'tool', name, args });
+            toolsUsed.push(name);
+            deps.emit({ type: 'tool', name, state: 'start' });
+          },
+          onToolEnd: (name, ok, reason) => {
+            uses.push({ tool: name, ok, ...(!ok && reason ? { reason } : {}) });
+            deps.goals?.toolEnded(name, ok);
+            deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
+          },
+          onToolResult: (name, ok, content) => {
+            deps.trace?.({ kind: 'result', name, ok, content });
+            said.push(toolLine(name, ok, content));
+          },
+          onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
+        },
+      });
+      // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is
+      // kept in history for her to read back, and what the chat log keeps are all this text.
+      result.text = stripEmoji(result.text);
+
+      if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
+      if (result.text !== '') said.push(`${voice}: ${result.text}`);
+      // Ended on settled actions: nothing was said, so what was done stands as her side of
+      // the exchange in history, where it reads as a short reply. The user sees the receipts.
+      if (result.text === '' && result.settled !== undefined) messages.push({ role: 'assistant', content: result.settled });
+
+      lastShape = {
+        tools: toolsUsed,
+        // Nothing inspects her text to route (NAV-83); this reads the *user's* message only to
+        // record whether looking was their idea, which is a preference she can act on.
+        askedToLook: /\b(look|see|screen|screenshot|this|here|cursor)\b/i.test(asked),
+        hedged: containsHedging(result.text),
+        words: wordsIn(result.text),
+      };
+
+      // What the search handed her counts as needed and found (emotions.md §4.3), and is a use
+      // of each memory in it.
+      const handed = found !== undefined && found.length > 0;
+      if (handed) deps.memory?.used?.();
+      if (own) {
+        // Not an exchange until they answer: nothing is read and nothing is scored. With nothing
+        // said, the silence she was handed does not stay in history either.
+        if (result.text === '') messages.splice(before);
+        lastShape = null;
+        spokeFirst = result.text;
+        deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
+        deps.emit({ type: 'done', text: result.text, cancelled: result.text === '' });
+        replied = result.text !== '';
+        return;
+      }
+
+      // The reads after the reply: whether they corrected her, whether she asked what they
+      // meant, and whether she said what went wrong. Asked only for what there is to ask about.
+      const failedNow = (result.tools.failed ?? []).map((f) => needWords({ tool: f.tool, reason: cleanReason(f.reason) }));
+      const after = await judge({
+        provider,
+        model: fastModel,
+        message: asked,
+        before: earlier,
+        reply: result.text,
+        needs: [...failedNow, ...unsaid],
+        signal: controller.signal,
+      });
+      // Opening the place where it is fixed is telling them, whatever she said beside it.
+      const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
+      const post = deps.emotion.record({
+        ...result.outcome,
+        corrected: after.corrected,
+        askedQuestion: after.askedQuestion,
+        ...(announced === true ? { announcedAbsence: true } : {}),
+        ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
+        // A blocked step is a failed action; a goal finished done a success (NAV-166).
+        ...(deps.goals?.turnOutcome() ?? {}),
+        // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
+        // she had to ask. With no reading it is neutral chat and Courage is not judged.
+        ...readOutcome(appraisal, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
+      }, { ...result.tools, told });
+      emitEmotion(post.state);
+      if (result.outcome.savedToMemory !== true && asked !== '') {
+        keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
+      }
+      if (result.muddled !== undefined) {
+        lastShape = null;
+        fail('muddled', result.muddled);
+      } else if (result.exhausted && result.text === '') {
+        lastShape = null;
+        fail('out_of_turns', `Stopped after ${DEFAULT_MAX_ITERATIONS} round trips with no reply. Skills tried: ${toolsUsed.join(', ') || 'none'}.`);
+      } else {
+        deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
+        deps.emit({ type: 'done', text: result.text, cancelled: false });
+      }
+      replied = true;
+    } catch (err) {
+      if (controller.signal.aborted) {
+        // Cancelled. The message and however far she got stay in history, because that is
+        // what is on screen. The turn is not scored: its outcome would be a reading of an
+        // interruption, not of how she did.
+        streamed = stripEmoji(streamed);
+        if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
+        if (streamed !== '') said.push(`${voice}: ${streamed}`);
+        if (own) spokeFirst = streamed;
+        deps.trace?.({ kind: 'reply', text: streamed, cancelled: true });
+        deps.emit({ type: 'done', text: streamed, cancelled: true });
+        replied = true;
+      } else {
+        // A turn that never reached the model is not a turn. Roll the exchange back so a
+        // retry does not send the message twice.
+        messages.splice(before);
+        // Nobody was waiting on a turn of her own: it ends quietly and is not a failure to show.
+        if (own) deps.emit({ type: 'done', text: '', cancelled: true });
+        // With nothing said and nothing done, the message can simply be sent again.
+        else fail(classifyFailure(err, settings), err, streamed === '' && toolsUsed.length === 0 ? { accepted: false } : {});
+      }
+    } finally {
+      // After the reply, never before the next request: the slow read a cut costs is then paid
+      // while nobody is waiting.
+      const cut = replied && trim(overContext(promptTokens, settings.ollamaContext));
+      if (replied && deps.memory) {
+        log.push(...said);
+        if (log.length > MAX_SESSION_LINES) log.splice(0, log.length - MAX_SESSION_LINES);
+      }
+      inFlight = null;
+      if (cut) deps.onTrim?.();
+    }
+  };
 
   return {
     busy: () => inFlight !== null,
@@ -496,254 +777,14 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async send(text: string, images: readonly SendImage[] = [], seen: { openApps?: readonly string[] } = {}) {
-      const asked = text.trim();
-      // A second message while she is still answering is dropped rather than queued: the chat
-      // window disables its input while a turn runs, so reaching here means something odd.
-      if ((asked === '' && images.length === 0) || inFlight !== null) return;
-
-      // Before the provider, before the classifier, before anything that can await: the whole
-      // point of the sample is that it is of the moment they asked.
-      deps.onSend?.();
-      deps.trace?.({ kind: 'user', text: asked, images: images.length });
-      keeping?.abort();
-
-      const settings = deps.settings();
-
-      let provider: Provider;
-      try {
-        provider = deps.createProvider(settings);
-      } catch (err) {
-        // No key on the cloud path, and nothing has been said to her yet. Nothing to unwind.
-        fail(classifyFailure(err, settings), err, { accepted: false });
-        return;
-      }
-
-      const controller = new AbortController();
-      inFlight = controller;
-      // Only asked when there is a picture to send.
-      const canSee = images.length === 0 || (await provider.acceptsImages?.(controller.signal)) !== false;
-      const before = messages.length;
-      // The last few lines before this message, for the read to judge whether it fits.
-      const earlier = recentLines(messages);
-      forgetImages();
-      messages.push({
-        role: 'user',
-        content: images.length === 0
-          ? asked
-          : [
-              { type: 'text', text: asked },
-              ...images.map((img) =>
-                canSee
-                  ? { type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.data}` } }
-                  : { type: 'text' as const, text: "[image — this model can't see images]" },
-              ),
-            ],
-      });
-      deps.emit({ type: 'start' });
-
-      // Accumulated so that a cancelled turn can keep what she had already said. History and
-      // the transcript on screen have to agree; the user does not see two of them.
-      let streamed = '';
-      // Which tools ran, so approving the turn can say what was approved (NAV-101).
-      const toolsUsed: string[] = [];
-      // This turn's ledger, read by the next turn however this one ends: a skill that ran ran.
-      const lastTurn = ledger;
-      const uses: SkillUse[] = [];
-      ledger = uses;
-      // The size of the last prompt this turn sent, where the provider says (NAV-149).
-      let promptTokens: number | undefined;
-      // Set once there is a reply to keep, which is when history may be cut.
-      let replied = false;
-      // This exchange for the session transcript, kept only if it happened (NAV-171).
-      const said: string[] = [`User: ${asked}${images.length > 0 ? ' [image]' : ''}`];
-
-      try {
-        const fastModel = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
-        const appraisal: Appraisal = await classify({ provider, model: fastModel, message: asked, before: earlier, signal: controller.signal });
-
-        // How she feels as the reply is written: the saved state brought up to the clock.
-        // Nothing is scored yet. Every event of the exchange lands once, after the reply, so a
-        // turn that is cancelled or never reaches the model moves nothing (emotions.md §4.3).
-        const feeling = deps.emotion.load();
-        // How they spoke to her (§6): she reacts now, before the reply, and is told in her block.
-        // The record is saved with the scoring below, so a turn that fails is not counted.
-        const tone = appraisal.sentiment;
-        emitEmotion(feeling, tone === 'neutral' ? undefined : tone);
-        const manner = mannerNow(deps.emotion.manner?.() ?? '', tone);
-
-        // Her mood against what this message is: at most one line for the block (emotions.md §7).
-        // A question is searched for at any Wisdom: only her core memories are in her prompt, so
-        // the rest reaches her by being found (memory.md).
-        const stance = { levels: feeling.levels, type: appraisal.type, fit: appraisal.fit };
-        const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
-        // What failed before and she has not owned up to yet: said to her until she says it.
-        const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
-        const behaviour = behaviourLine({
-          ...stance,
-          ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
-          ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
-          ...(found ? { found } : {}),
-        });
-
-        // How long she has been alone, and how last time ended: read before this exchange is
-        // scored, and said only on the first message after a gap (`shared/apart.ts`).
-        // After a gap longer than she is used to, she is asked once whether they had told her they
-        // would be away, with what she remembers in front of her. Her answer is said to her, and
-        // decides how much of what the time apart did to the Love Meter stays.
-        const absence = deps.emotion.absence?.() ?? null;
-        const lastEpisode = deps.memory?.lastEpisode?.() ?? '';
-        const announced = absence !== null && absence.long
-          ? await (deps.announced ?? wasAnnounced)({
-              provider,
-              model: fastModel,
-              span: spanWords(absence.gapMs),
-              remembered: [lastEpisode, deps.memory ? snapshot() : ''],
-              signal: controller.signal,
-            })
-          : undefined;
-        const apart = deps.emotion.spokeAt
-          ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced)
-          : '';
-
-        deps.goals?.turnStarted();
-        const goal = deps.goals?.line() ?? '';
-        const result = await takeTurn({
-          provider,
-          registry: deps.registry,
-          settings,
-          messages,
-          contexts,
-          emotion: feeling,
-          manner,
-          ...(lastTurn ? { lastTurn } : {}),
-          ...(deps.abilities ? { abilities: deps.abilities() } : {}),
-          ...(deps.memory ? { memory: snapshot() } : {}),
-          ...(goal !== '' ? { goal } : {}),
-          ...(behaviour !== '' ? { behaviour } : {}),
-          ...(seen.openApps ? { openApps: seen.openApps } : {}),
-          ...(apart !== '' ? { apart } : {}),
-          ...(deps.now ? { now: new Date(clock()) } : {}),
-          signal: controller.signal,
-          onStats: (stats) => {
-            promptTokens = stats.promptEvalCount;
-          },
-          events: {
-            onText: (delta) => {
-              streamed += delta;
-              deps.emit({ type: 'delta', text: delta });
-            },
-            onToolStart: (name, args) => {
-              deps.trace?.({ kind: 'tool', name, args });
-              toolsUsed.push(name);
-              deps.emit({ type: 'tool', name, state: 'start' });
-            },
-            onToolEnd: (name, ok, reason) => {
-              uses.push({ tool: name, ok, ...(!ok && reason ? { reason } : {}) });
-              deps.goals?.toolEnded(name, ok);
-              deps.emit({ type: 'tool', name, state: ok ? 'ok' : 'fail' });
-            },
-            onToolResult: (name, ok, content) => {
-              deps.trace?.({ kind: 'result', name, ok, content });
-              said.push(toolLine(name, ok, content));
-            },
-            onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
-          },
-        });
-        // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is
-        // kept in history for her to read back, and what the chat log keeps are all this text.
-        result.text = stripEmoji(result.text);
-
-        if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
-        if (result.text !== '') said.push(`Navi: ${result.text}`);
-        // Ended on settled actions: nothing was said, so what was done stands as her side of
-        // the exchange in history, where it reads as a short reply. The user sees the receipts.
-        if (result.text === '' && result.settled !== undefined) messages.push({ role: 'assistant', content: result.settled });
-
-        lastShape = {
-          tools: toolsUsed,
-          // Nothing inspects her text to route (NAV-83); this reads the *user's* message only to
-          // record whether looking was their idea, which is a preference she can act on.
-          askedToLook: /\b(look|see|screen|screenshot|this|here|cursor)\b/i.test(asked),
-          hedged: containsHedging(result.text),
-          words: wordsIn(result.text),
-        };
-
-        // What the search handed her counts as needed and found (emotions.md §4.3), and is a use
-        // of each memory in it.
-        const handed = found !== undefined && found.length > 0;
-        if (handed) deps.memory?.used?.();
-        // The reads after the reply: whether they corrected her, whether she asked what they
-        // meant, and whether she said what went wrong. Asked only for what there is to ask about.
-        const failedNow = (result.tools.failed ?? []).map((f) => needWords({ tool: f.tool, reason: cleanReason(f.reason) }));
-        const after = await judge({
-          provider,
-          model: fastModel,
-          message: asked,
-          before: earlier,
-          reply: result.text,
-          needs: [...failedNow, ...unsaid],
-          signal: controller.signal,
-        });
-        // Opening the place where it is fixed is telling them, whatever she said beside it.
-        const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
-        const post = deps.emotion.record({
-          ...result.outcome,
-          corrected: after.corrected,
-          askedQuestion: after.askedQuestion,
-          ...(announced === true ? { announcedAbsence: true } : {}),
-          ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
-          // A blocked step is a failed action; a goal finished done a success (NAV-166).
-          ...(deps.goals?.turnOutcome() ?? {}),
-          // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
-          // she had to ask. With no reading it is neutral chat and Courage is not judged.
-          ...readOutcome(appraisal, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
-        }, { ...result.tools, told });
-        emitEmotion(post.state);
-        if (result.outcome.savedToMemory !== true && asked !== '') {
-          keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
-        }
-        if (result.muddled !== undefined) {
-          lastShape = null;
-          fail('muddled', result.muddled);
-        } else if (result.exhausted && result.text === '') {
-          lastShape = null;
-          fail('out_of_turns', `Stopped after ${DEFAULT_MAX_ITERATIONS} round trips with no reply. Skills tried: ${toolsUsed.join(', ') || 'none'}.`);
-        } else {
-          deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
-          deps.emit({ type: 'done', text: result.text, cancelled: false });
-        }
-        replied = true;
-      } catch (err) {
-        if (controller.signal.aborted) {
-          // Cancelled. The message and however far she got stay in history, because that is
-          // what is on screen. The turn is not scored: its outcome would be a reading of an
-          // interruption, not of how she did.
-          streamed = stripEmoji(streamed);
-          if (streamed !== '') messages.push({ role: 'assistant', content: streamed });
-          if (streamed !== '') said.push(`Navi: ${streamed}`);
-          deps.trace?.({ kind: 'reply', text: streamed, cancelled: true });
-          deps.emit({ type: 'done', text: streamed, cancelled: true });
-          replied = true;
-        } else {
-          // A turn that never reached the model is not a turn. Roll the exchange back so a
-          // retry does not send the message twice.
-          messages.splice(before);
-          // With nothing said and nothing done, the message can simply be sent again.
-          fail(classifyFailure(err, settings), err, streamed === '' && toolsUsed.length === 0 ? { accepted: false } : {});
-        }
-      } finally {
-        // After the reply, never before the next request: the slow read a cut costs is then paid
-        // while nobody is waiting.
-        const cut = replied && trim(overContext(promptTokens, settings.ollamaContext));
-        if (replied && deps.memory) {
-          log.push(...said);
-          if (log.length > MAX_SESSION_LINES) log.splice(0, log.length - MAX_SESSION_LINES);
-        }
-        inFlight = null;
-        if (cut) deps.onTrim?.();
-      }
+    async think(thought: string) {
+      if (thought.trim() === '' || inFlight !== null) return '';
+      spokeFirst = '';
+      await turn(SILENCE, [], {}, thought);
+      return spokeFirst;
     },
+
+    send: (text, images, seen) => turn(text, images, seen),
   };
 }
 

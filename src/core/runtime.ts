@@ -63,6 +63,11 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
   drafts?: { answer(frame: DraftAnswerFrame): void };
   /** The presence loop: told who interacted, what the desktop is doing and how a remark was answered. */
   presence?: Pick<Presence, 'attach' | 'interacted' | 'activity' | 'respond' | 'reset'>;
+  /**
+   * Her wish to speak first (`presence/bids.ts`): told what the desktop reports of their attention,
+   * and when they turned to her without words (opened her chat, poked her).
+   */
+  bids?: { attention(report: unknown): void; noticed(): void };
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
@@ -73,7 +78,7 @@ export interface Runtime {
   /** Pass to `createCoreServer` as `onSurface`. */
   onSurface(surface: Surface): Resume;
   /** An event with no turn behind it, such as a reminder coming due. */
-  emit(event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void;
+  emit(event: ChatEvent | Extract<WireEvent, { type: 'mcp' | 'near' }>): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
   /**
@@ -93,6 +98,12 @@ export interface Runtime {
   warmUp(): void;
   /** True while a surface of kind `desktop` is connected. */
   desktopActive(): boolean;
+  /**
+   * A turn she starts herself (emotions.md §13), shown on the desktop only. Resolves with what she
+   * said: '' when she said nothing, a turn or a message was already in hand, she is asleep, or no
+   * desktop is connected.
+   */
+  think(thought: string): Promise<string>;
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
@@ -127,12 +138,18 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   /** A warm-up failed under a waiting turn, so surfaces told `warming` have yet to hear more. */
   let unsettled = false;
 
+  /** Set for a turn she started herself: it is shown where they are, and not sent to a phone. */
+  let desktopOnly = false;
+
   const broadcast = (event: WireEvent): void => {
     const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event };
-    for (const s of surfaces) s.send({ ...frame, event: eventFor(event, s.hello.v) });
+    for (const s of surfaces) {
+      if (desktopOnly && s.hello.surface.kind !== 'desktop') continue;
+      s.send({ ...frame, event: eventFor(event, s.hello.v) });
+    }
   };
 
-  const emit = (event: ChatEvent | Extract<WireEvent, { type: 'mcp' }>): void => {
+  const emit = (event: ChatEvent | Extract<WireEvent, { type: 'mcp' | 'near' }>): void => {
     // `listening` is the desktop's own mic state, never core's (protocol.ts).
     if (event.type !== 'listening') broadcast(event);
   };
@@ -338,6 +355,35 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     warmer.turnsDone();
   }
 
+  async function think(thought: string): Promise<string> {
+    if (running || queue.length > 0 || down !== null || warmer.inFlight() !== null) return '';
+    if (![...surfaces].some((s) => s.hello.surface.kind === 'desktop')) return '';
+    running = true;
+    warmer.turnsStarted();
+    turn++;
+    turnFrom = 'navi';
+    turnContext = {};
+    desktopOnly = true;
+    gate.beginTurn();
+    deps.onTurn?.();
+    try {
+      await deps.beginTurn?.();
+      warmer.turnSending();
+      const said = await conversation.think(thought);
+      warmer.turnFinished();
+      return said;
+    } catch {
+      // Nobody was waiting: a thought that fails is one she did not have.
+      return '';
+    } finally {
+      desktopOnly = false;
+      running = false;
+      warmer.turnsDone();
+      // Anything they sent while she was speaking is answered next.
+      if (queue.length > 0) void drain();
+    }
+  }
+
   function send(text: string, from: string, context?: SendContext, images?: SendImage[]): void {
     if (down !== null) {
       // Not answered and not kept here: the surface holds on to it, and she tries to wake.
@@ -395,6 +441,15 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     try {
       if (name === 'wake') {
         wake(args);
+        // Opening her chat or poking her is turning to her: it answers whatever she said first.
+        const reason = (args as Partial<WakeArgs> | null | undefined)?.reason;
+        if (reason === 'chat' || reason === 'poke') deps.bids?.noticed();
+        surface.send({ t: 'reply', id, ok: true });
+        return;
+      }
+      // What the desktop sees of their attention. A query, like `wake`, so an older core refuses it.
+      if (name === 'attention') {
+        if (surface.hello.surface.kind === 'desktop') deps.bids?.attention(args);
         surface.send({ t: 'reply', id, ok: true });
         return;
       }
@@ -480,6 +535,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     gate,
     warmUp: prime,
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
+    think,
     endSession: () => conversation.endSession(),
     currentSession: () => conversation.current(),
   };

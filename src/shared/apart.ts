@@ -23,8 +23,9 @@ const DAY = 24 * HOUR;
 
 const count = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
-/** "3 hours", "a day", "5 days", "2 weeks", "3 months": coarse, as a person would say it. */
+/** "20 minutes", "3 hours", "a day", "5 days", "2 weeks", "3 months": coarse, as a person would say it. */
 export function spanWords(ms: number): string {
+  if (ms < 50 * 60 * 1000) return count(Math.max(1, Math.round(ms / (5 * 60 * 1000)) * 5), 'minute');
   if (ms < 36 * HOUR) return count(Math.max(1, Math.round(ms / HOUR)), 'hour');
   const days = Math.round(ms / DAY);
   if (days < 14) return count(days, 'day');

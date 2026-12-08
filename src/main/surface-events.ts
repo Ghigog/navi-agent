@@ -112,6 +112,9 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
     const tracked = trackEmoji(emoji, event);
     emoji = tracked.track;
     switch (event.type) {
+      case 'near':
+        if (tracked.char !== null) deps.fairy.send('emoji', tracked.char);
+        break;
       case 'emotion': {
         deps.fairy.send('tint', event.tint);
         // A kind message brightens her briefly and a mean one dims her (§9.1).

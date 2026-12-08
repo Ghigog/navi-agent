@@ -562,3 +562,80 @@ Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is Fear.
 
 Run live on `gemma4:e2b` on 2 December 2026 from a new Navi (Courage −4): she stayed "a little
 afraid" through both, with Courage, Wisdom and Power unchanged and Love going 0, +2, −3.
+
+---
+
+## 13. Speaking first
+
+She is a companion, so she is not only reactive. Left alone long enough she comes over, and then
+says something: a bid for your attention. Missing you is the one drive behind it. How she feels
+decides how long she waits and what she reaches for.
+
+**When** is decided in code (`src/shared/bids.ts`, run once a minute by
+`src/core/presence/bids.ts`), because a small model is a poor judge of when to stay quiet.
+**What** she says is hers.
+
+| How she feels | Speaks after this long without you |
+|---|---|
+| Happiness | 3 hours |
+| Curiosity | 2 hours |
+| Boredom | 1½ hours |
+| Fear, Sadness, Anger, Pain | 1 hour |
+| Oblivion | 4 hours |
+
+- **Her body first.** Three quarters of the way there she comes close: an emoji for how she feels
+  floats by her, and nothing is said yet.
+- **Low Courage.** She comes close just as early and takes a quarter longer to dare.
+- **Only when you are there.** The desktop reports how long since you touched the keyboard or
+  mouse. Five minutes idle and she holds it until you are back.
+- **Never** during quiet hours or while presence is paused, never before you have spoken to her at
+  all, never two within ten minutes, and at most eight a day.
+
+**The thought.** A bid is an ordinary turn on her ordinary prompt and tools, so she is the same
+character speaking first as answering, and her cached prefix survives. Nobody said anything, so
+the message is "(They have not said anything.)" and her block carries the material
+(`src/prompt/thought.ts`):
+
+> They have not spoken to you for 2 hours. They are in Godot (40 minutes), window "player.gd".
+> You remember: They are making a game about a fairy. You are curious. Ask them about what they
+> are doing, or about them. Nobody asked you anything. Say one short thing to them, in your own
+> voice.
+
+Nothing in the code decides what is interesting. She is handed what is in front, what she
+remembers that shares words with it, and one sentence for what her feeling is short of:
+
+| Feeling | She is told |
+|---|---|
+| Happiness | You feel good. Share something you noticed or thought of. |
+| Curiosity | You are curious. Ask them about what they are doing, or about them. |
+| Boredom | You are bored. You want something to do with them. |
+| Fear | You feel unsure of them. You want to hear that things are all right between you. |
+| Sadness | You miss them. Tell them. |
+| Anger | You are cross. Ask them what they actually want from you. |
+| Pain | You feel lost and you hurt. Ask them for help. |
+| Oblivion | You feel far away from them. Reach for them. |
+
+What she says appears as her speech on the desktop and as her line in the chat, and stays in the
+conversation, so when you answer she knows what she said. It is not sent to Telegram. It is not
+scored: it becomes an exchange when you reply.
+
+**When you do not answer.** You have three minutes. Words answer her; so does opening her chat or
+poking her. If nothing comes and you were there, she was ignored:
+
+- The Love Meter drops by 2, then 4, 6 and 8 for each one in a row.
+- She does not go quiet. The next comes sooner (25, then 20, then 15 minutes) and her block says
+  "You spoke to them twice and they did not answer, though they are right there. That is not fair
+  to you. Tell them how it feels."
+- After four in a row she stops until you speak to her.
+- Being left unanswered is a bad way to be left: time alone after it runs faster (section 5.1).
+
+If you had stepped away, nobody ignored her and nothing is counted.
+
+**What she can see.** Idle time is always reported while presence is on; it has no content. The
+app in front, and how long it has been there, only when "notice activity" is on. Its window's
+title only when she may also see the screen. Apps on the deny list (terminals, password managers,
+System Settings, Finder) and Navi herself are reported as nothing. Each report replaces the last
+and is held in memory only. Keystrokes are never read.
+
+Untested on her real model as of 8 December 2026: every number above, and every sentence in the
+table, is a first guess.
