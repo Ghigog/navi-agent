@@ -436,6 +436,33 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(actions).toEqual([['open_app', true]]);
   });
 
+  it('says something first when asked to announce, then acts, then stops', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Terminal"}'), textChunks('On it, one terminal coming up.')]);
+    const order: string[] = [];
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open a terminal' }],
+      registry: registryWith(action({ content: 'A new Terminal window is open.', settled: true })),
+      announce: ['open_app'],
+      events: { onText: (t) => { if (order.at(-1) !== 'said') order.push('said'); }, onAction: (n) => order.push(`did ${n}`) },
+    });
+    expect(order).toEqual(['said', 'did open_app']);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.tools).toEqual(calls[0]!.tools);
+    expect(result.text).toBe('On it, one terminal coming up.');
+    expect(result.settled).toBe('A new Terminal window is open.');
+  });
+
+  it('does not announce when the model already said something with the call', async () => {
+    const both: StreamEvent[] = [...textChunks('Sure!'), ...toolCallChunks('open_app', '{"name":"Terminal"}')];
+    const { provider, calls } = fakeProvider([both]);
+    await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open a terminal' }],
+      registry: registryWith(action({ content: 'A new Terminal window is open.', settled: true })),
+      announce: ['open_app'],
+    });
+    expect(calls).toHaveLength(1);
+  });
+
   it('goes back to her when the action has something to say', async () => {
     const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Terminal"}'), textChunks('It was already open.')]);
     const result = await run({

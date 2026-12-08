@@ -60,6 +60,13 @@ export interface RunOptions {
   /** Handed to the provider with each request, so it is called once per round trip that reports. */
   onStats?: StreamRequest['onStats'];
   signal?: AbortSignal;
+  /**
+   * Tools she says something about before she runs them, when the model called one without a
+   * word. Acting on the desktop in silence and only then showing a receipt read as unresponsive:
+   * she answers first ("Sure, tucking those away"), then does it. Her own words, from the model,
+   * in her mood: the app never writes them for her.
+   */
+  announce?: readonly string[];
 }
 
 export interface RunResult {
@@ -191,6 +198,14 @@ export const ANSWER_IN_WORDS =
   'Your last reply was a tool call written out as text, and the user never saw it. Reply to the ' +
   'user now in plain words, as yourself. Do not write JSON and do not mention any tool.';
 
+/** Asked of the model, with no tools, when it is about to act without a word. */
+export function announceRequest(calls: ReadonlyArray<{ name: string; args: Record<string, unknown> }>): string {
+  const what = calls.map((c) => `${c.name} ${JSON.stringify(c.args)}`).join('; ');
+  return `(Not from them: you are about to do this for them: ${what}. Before it happens, say so to ` +
+    'them in one short sentence, in your own voice and mood. Do not ask anything, do not say it is ' +
+    'done yet, do not write JSON and do not mention any tool.)';
+}
+
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
 export function looksLikeWrittenCall(text: string): boolean {
   try {
@@ -242,14 +257,40 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     opts.events?.onToolResult?.(name, ok, content);
   };
 
+  let offered = tools;
+  /** One short line from her, streamed as it comes, before the calls run. Never throws. */
+  const announceFirst = async (acting: Array<{ name: string; args: Record<string, unknown> }>): Promise<string> => {
+    let said = '';
+    try {
+      for await (const ev of opts.provider.stream({
+        system,
+        messages: [...messages, { role: 'user', content: announceRequest(acting) }],
+        // The same tools as the round before, though none is run: a different list is a different
+        // prompt, which a local model reads again from the top (seconds, twice over).
+        tools: offered,
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      })) {
+        if (ev.type !== 'text') continue;
+        said += ev.text;
+        // A written-out call is not words for them; the receipt will have to do.
+        if (said.trimStart().startsWith('{')) continue;
+        opts.events?.onText?.(ev.text);
+      }
+    } catch {
+      return '';
+    }
+    return said.trimStart().startsWith('{') ? '' : said;
+  };
+
   for (let iteration = 0; iteration < maxIterations; iteration++) {
     let content = '';
     const calls = new Map<number, { id: string; name: string; args: string }>();
 
+    offered = tools.filter((t) => !withdrawn.has(t.name) && (looked || !AFTER_A_LOOK.includes(t.name)));
     const events = opts.provider.stream({
       system,
       messages,
-      tools: tools.filter((t) => !withdrawn.has(t.name) && (looked || !AFTER_A_LOOK.includes(t.name))),
+      tools: offered,
       ...(opts.onStats ? { onStats: opts.onStats } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
@@ -292,6 +333,15 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       return { text, messages, exhausted: false, muddled: held };
     }
     if (holding) opts.events?.onText?.(held);
+
+    // About to act on their desktop without having said a word: she answers first.
+    const acting = text.trim() === '' && content.trim() === '' && opts.announce
+      ? [...calls.values()].flatMap((c) => {
+          const parsed = parseToolArgs(c.args);
+          return parsed.ok && opts.announce!.includes(c.name) ? [{ name: c.name, args: parsed.args }] : [];
+        })
+      : [];
+    if (acting.length > 0) content = await announceFirst(acting);
 
     text += content;
 

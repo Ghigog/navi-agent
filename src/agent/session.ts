@@ -12,6 +12,7 @@
  * a layer there, not to this file.
  */
 
+import { APP_TOOLS } from './apps.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
@@ -202,6 +203,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     messages: modelMessages,
     registry: opts.registry,
     events,
+    announce: APP_TOOLS,
     ...(opts.onStats ? { onStats: opts.onStats } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
