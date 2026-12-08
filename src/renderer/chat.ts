@@ -25,6 +25,7 @@ import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
 import { sentenceEnds } from '../shared/speech.js';
 import { createRecorder } from './mic.js';
 import { waveShape } from '../shared/voice-wave.js';
+import { createFrames } from './frame.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -127,6 +128,8 @@ let target = '';
 let shown = 0;
 /** The turn has ended (or the bubble is a one-off); once typed out, the linger clock may run. */
 let settled = false;
+/** Frames that keep coming after a swipe to another desktop (frame.ts): her words must not wait for you to come back. */
+const frames = createFrames();
 let typing: number | null = null;
 let lingerTimer: ReturnType<typeof setTimeout> | null = null;
 let goneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -362,9 +365,9 @@ function followGlass(): void {
       lastGlass = key;
       window.naviChat?.speechGlass?.(glass);
     }
-    glassFrame = glass === null ? null : requestAnimationFrame(step);
+    glassFrame = glass === null ? null : frames.request(step);
   };
-  glassFrame = requestAnimationFrame(step);
+  glassFrame = frames.request(step);
 }
 
 /** Your words get the air to themselves for a moment before her motes appear. */
@@ -381,7 +384,7 @@ function thinkSoon(): void {
 function think(): void {
   if (thinkTimer !== null) clearTimeout(thinkTimer);
   thinkTimer = null;
-  if (typing !== null) cancelAnimationFrame(typing);
+  if (typing !== null) frames.cancel(typing);
   typing = null;
   last = 0;
   showBubble();
@@ -436,7 +439,7 @@ window.naviChat?.onSpeaking?.((active) => {
   if (!active) {
     // She could not speak, or has finished: whatever is left types out at reading pace.
     if (awaitingVoice) say(target);
-    else if (drawn < glyphs.length && typing === null) typing = requestAnimationFrame(tick);
+    else if (drawn < glyphs.length && typing === null) typing = frames.request(tick);
     // She may have finished talking after the text itself had already caught up and sat waiting.
     linger();
   }
@@ -446,7 +449,7 @@ window.naviChat?.onVoice?.(({ index, ms }) => {
   if (awaitingVoice) say(target);
   else if (typing === null) {
     speech.classList.add('typing');
-    typing = requestAnimationFrame(tick);
+    typing = frames.request(tick);
   }
 });
 
@@ -499,7 +502,7 @@ function say(text: string): void {
   glyphs = next;
   target = text;
   speech.classList.add('typing');
-  if (typing === null) typing = requestAnimationFrame(tick);
+  if (typing === null) typing = frames.request(tick);
 }
 
 function drawGlyph(ch: string): void {
@@ -566,7 +569,7 @@ function tick(now: number): void {
   }
   if (follow) words.scrollTop = words.scrollHeight;
   if (drawn < glyphs.length) {
-    typing = requestAnimationFrame(tick);
+    typing = frames.request(tick);
     return;
   }
   typing = null;

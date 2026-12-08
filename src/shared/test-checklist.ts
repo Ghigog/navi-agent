@@ -60,6 +60,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'talk-good', do: 'Tell her something good.', watch: 'Her tint warms, and changes before she answers rather than after.' },
       { id: 'talk-rude', do: 'Be rude to her, two or three times.', watch: 'Her tint and reply change. She may get terse or unwilling, but never makes things up.' },
       { id: 'talk-stream', do: 'Ask for something with a longer answer.', watch: 'Her words appear as she says them, not all at once.' },
+      { id: 'talk-stream-space', do: 'Ask for a longer answer, and swipe to another desktop while her words are still coming in.', watch: 'Her words keep coming on the new desktop, without waiting for you to swipe back.' },
       { id: 'talk-relationship', do: 'Open Settings.', watch: 'The word under her name in the sidebar reflects how you have been treating her.' },
     ],
   },

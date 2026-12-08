@@ -247,6 +247,12 @@ let surfaceEvents: SurfaceEvents | null = null;
 let lastTurn: number | null = null;
 let coreStatus: { state: 'remote' | 'local' | 'reconnecting' } | null = null;
 
+// macOS marks a window it thinks is covered, or left on another desktop, as hidden, and a hidden
+// page gets no animation frames: her reply stopped typing when you swiped away mid-sentence and
+// only carried on when you swiped back. Her windows float on every desktop, so none is ever
+// really out of sight. Must be set before the app is ready.
+if (process.platform === 'darwin') app.commandLine.appendSwitch('disable-features', 'MacWebContentsOcclusion');
+
 /**
  * One Navi at a time. A second copy (opened from Finder while one is already running, or from a
  * terminal) would lose the summon key to the first and run a second core, so she would answer to

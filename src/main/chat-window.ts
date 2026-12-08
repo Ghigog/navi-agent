@@ -92,6 +92,9 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // Her reply keeps typing while you are on another desktop: a throttled page runs its
+      // timers once a second, which is the fallback her words lean on when frames stop (frame.ts).
+      backgroundThrottling: false,
     },
   });
 
