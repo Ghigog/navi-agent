@@ -375,7 +375,7 @@ rule, because her model follows one short instruction far better than a conditio
 | Wisdom High | a question | If it found nothing, nothing is added. She answers from what she knows. |
 | Any Power | something failed and she has not said so | She is told: "Earlier this did not work: close window (Accessibility is not granted). You have not told them yet. Tell them, and say what you need." On any kind of message, until she says it. |
 | Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
-| Any | only talking, nothing above applies, not a return after a long absence | She is told: "They are just talking with you. End on your own thought, or a question about them." Without it she ended about half her chat replies with "What can I do for you?" (13 of 24 on gemma4:e2b, against 4 to 6 with it). How they just spoke to her is still said beside it. |
+| Any | only talking, nothing above applies, not a return after a long absence | She is told: "They are just talking with you. End on your own thought, or a question about them." Without it she ended about half her chat replies with "What can I do for you?" (23 of 42 on gemma4:e2b, against about 11 of 42 with it). How they just spoke to her is still said beside it. |
 
 The last row applies at every Power level because of the hard line in section 1. Without it she
 called the wrong skill and once claimed to have added a calendar event she had not. Power still
