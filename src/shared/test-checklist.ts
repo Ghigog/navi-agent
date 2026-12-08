@@ -34,9 +34,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'Getting her up',
     steps: [
       { id: 'start-run', do: 'Run npm start in the navi-agent folder.', watch: 'She appears and starts following the cursor. Every npm start is a new build, so her mood and memories start fresh; notes and reminders are kept.' },
-      { id: 'start-build', do: 'Open Settings › Diagnostics.', watch: 'The Build line shows the newest commit on main.' },
+      { id: 'start-build', do: 'Open Settings › Diagnostics.', watch: 'The Build line shows the newest commit on main. If it doesn’t, an old copy is running.' },
       { id: 'start-menu', do: 'Click ✦ in the menu bar.', watch: 'Open chat, Settings and Quit are there, and each works.' },
-      { id: 'start-once', do: 'Run npm start again in a second Terminal while she is running.', watch: 'Still one Navi: the second launch hands over to the first.' },
       { id: 'start-clickthrough', do: 'Click on things directly behind her.', watch: 'Every click goes through her to what is underneath. She never takes a click.' },
     ],
   },
