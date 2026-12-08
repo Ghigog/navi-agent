@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('naviChat', {
   ready: () => ipcRenderer.send('chat:ready'),
   send: (text: string) => ipcRenderer.send('chat:send', text),
   cancel: () => ipcRenderer.send('chat:cancel'),
+  /** Typing over her bubble cut her off: main stops her turn and her voice. */
+  interrupt: () => ipcRenderer.send('chat:interrupt'),
+  /** Main cut her off (the summon or talk key): her words dissolve. */
+  onInterrupt: (fn: () => void) => ipcRenderer.on('chat:interrupt', () => fn()),
   /** "That was good" / "that wasn't" on the last reply (NAV-101). */
   approve: (liked: boolean) => ipcRenderer.send('chat:approve', liked),
   /** The answer to a confirmation card (NAV-91). Answered by id: two can be up at once. */

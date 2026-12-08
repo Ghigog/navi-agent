@@ -49,6 +49,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'summon-bubble', do: 'Ask her something, then click inside her reply and select some text.', watch: 'The reply stays open and the text can be copied. Clicking outside puts it away.' },
       { id: 'summon-drag', do: 'Drag the pill.', watch: 'It moves and keeps its size, including after you send.' },
       { id: 'summon-space', do: 'Switch to another desktop (Space) and back, with and without the chat open.', watch: 'She keeps following and the chat still works.' },
+      { id: 'summon-interrupt', do: 'Ask for something long. While she is still talking, press Shift+Cmd+N. Do it again and press Shift+Cmd+V instead, and once more by just typing a letter over her bubble.', watch: 'Each time she stops talking at once, her words dissolve, and the pill (or voice column) opens. Nothing more from that reply appears, and your next message gets a normal answer.' },
       { id: 'summon-stop', do: 'While she is answering, press Shift+Cmd+Escape.', watch: 'She stops. Settings › Actions shows she is halted, and Start her again brings her back.' },
     ],
   },

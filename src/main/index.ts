@@ -580,6 +580,8 @@ app.whenReady().then(() => {
     if (boxed) return;
     // The summon key is the text pill, always: a take still running is dropped first.
     dropTake();
+    // Opening the pill is interrupting her: she stops, mid-word if need be, and her words go.
+    interrupt();
     win?.webContents.send('summoned');
     // Opened where you are looking: under the cursor. She stays where she is, following it.
     if (win) chat?.summon(win, screen.getCursorScreenPoint());
@@ -626,7 +628,11 @@ app.whenReady().then(() => {
     // forever: every pill that came up was put away again within milliseconds, her reply to a
     // spoken question included, and both keys looked dead.
     if (!on && !listening) return;
-    if (on && !listening) listenedAt = Date.now();
+    if (on && !listening) {
+      listenedAt = Date.now();
+      // Starting to talk is interrupting her, the same as the summon key.
+      interrupt();
+    }
     listening = on;
     chat?.send('voice:listen', on);
     chat?.send('chat:event', { type: 'listening', on });
@@ -641,6 +647,21 @@ app.whenReady().then(() => {
       else chat?.show(win, screen.getCursorScreenPoint());
     }
   };
+
+  /**
+   * Dylan opening an input (the summon key, the talk key, or typing over her bubble) cuts her off:
+   * the turn she is in is cancelled, her voice stops, and her words dissolve. Not a halt: she is
+   * free to answer what comes next. The chat page is told first so the cancelled turn's last
+   * words are not drawn after they have gone.
+   */
+  const interrupt = (fromPage = false): void => {
+    if (!fromPage) chat?.send('chat:interrupt');
+    link?.cancel();
+    guidance?.abort();
+    speaker?.stop();
+    bubble?.dismiss();
+  };
+  ipcMain.on('chat:interrupt', () => interrupt(true));
 
   /**
    * The kill switch (NAV-91).

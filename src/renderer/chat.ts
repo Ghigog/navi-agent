@@ -37,6 +37,10 @@ declare global {
       ready(): void;
       send(text: string): void;
       cancel(): void;
+      /** Cut her off: her turn and her voice stop (desktop only). */
+      interrupt?(): void;
+      /** Main cut her off (the summon or talk key): her words dissolve here (desktop only). */
+      onInterrupt?(fn: () => void): void;
       approve(liked: boolean): void;
       confirm(id: number, said: boolean): void;
       hide(): void;
@@ -148,6 +152,13 @@ let coreState: CoreState | null = null;
 /** True while a walk-through (NAV-106) is showing a step, so a keypress knows what it means. */
 let guiding = false;
 let guideCard: HTMLDivElement | null = null;
+/**
+ * Cut off mid-turn: what is left of that turn (its last words, its "stopped") is not drawn. Ends
+ * when the turn does, or after `QUIET_MS` if core never says so.
+ */
+let quiet = false;
+let quietTimer: ReturnType<typeof setTimeout> | null = null;
+const QUIET_MS = 15_000;
 /** Open confirm cards by id, so a `confirmClosed` from another surface can withdraw one. */
 const openConfirms = new Map<number, HTMLDivElement>();
 
@@ -888,6 +899,8 @@ document.addEventListener('keydown', (e) => {
   // Answering her is just typing: any printable key while her bubble is up brings the pill back.
   if (!asking && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
+    // Opening the pill is interrupting her, here as with the summon and talk keys.
+    if (hush()) window.naviChat?.interrupt?.();
     openAsk(e.key);
   }
 });
@@ -902,6 +915,49 @@ function clickedAway(): void {
   dismiss();
 }
 window.addEventListener('blur', clickedAway);
+
+/**
+ * Opening an input cuts her off: her words dissolve now, and the rest of the turn she was in is
+ * not drawn. Returns whether there was anything to stop, so a page-side opening tells main only
+ * then. Main stops the turn itself and her voice.
+ */
+function hush(): boolean {
+  const inTurn = busy || pending !== null;
+  const showing = !speech.hidden && !speech.classList.contains('gone');
+  const voiced = awaitingVoice || herVoiceActive;
+  if (inTurn) {
+    quiet = true;
+    if (quietTimer !== null) clearTimeout(quietTimer);
+    quietTimer = setTimeout(endQuiet, QUIET_MS);
+  }
+  pending = null;
+  if (thinkTimer !== null) clearTimeout(thinkTimer);
+  thinkTimer = null;
+  if (voiceGiveUp !== null) clearTimeout(voiceGiveUp);
+  voiceGiveUp = null;
+  // Nothing more is typed into words that are leaving.
+  if (typing !== null) frames.cancel(typing);
+  typing = null;
+  glyphs = glyphs.slice(0, drawn);
+  herVoiceActive = false;
+  clip = null;
+  if (busy) {
+    busy = false;
+    dot.classList.remove('busy');
+    status.textContent = '';
+  }
+  settled = true;
+  if (showing) evaporate();
+  return inTurn || showing || voiced;
+}
+function endQuiet(): void {
+  quiet = false;
+  if (quietTimer !== null) clearTimeout(quietTimer);
+  quietTimer = null;
+}
+window.naviChat?.onInterrupt?.(() => {
+  hush();
+});
 
 /**
  * A click anywhere else on the screen puts her words away once she has finished saying them: it
@@ -937,7 +993,7 @@ window.naviChat?.onFocus(() => {
   else if (asking) input.focus();
 });
 
-// The summon key again while the window is up: toggles the pill, never cuts her off.
+// The summon key again while the window is up: toggles the pill. Main has already cut her off.
 window.naviChat?.onSummon?.(() => {
   // Over the voice column (its take just dropped by main): the summon key means type instead.
   if (asking && ask.classList.contains('voice')) {
@@ -1055,6 +1111,16 @@ window.naviChat?.onEvent((event) => {
     case 'presence':
       // Everything about a turn, and about her state, is decided in `chat-model.ts`: no text is
       // ever drawn for a failure, and a stray JSON reply is never drawn at all.
+      if (quiet) {
+        // The turn she was cut off in: kept in step, never drawn. Its end lifts the quiet.
+        model.handle(event);
+        const over = event.type === 'done' || event.type === 'error' || (event.type === 'state' && event.state !== 'busy');
+        if (over) {
+          endQuiet();
+          settle();
+        }
+        break;
+      }
       if (event.type === 'start') {
         pending = null;
         if (speech.hidden && thinkTimer === null) think();
