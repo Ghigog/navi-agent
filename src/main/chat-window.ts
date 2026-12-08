@@ -97,6 +97,12 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   const everywhere = (): void => win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   everywhere();
   win.loadFile(join(here, '../renderer/chat.html'));
+  // Its warnings and errors go to desktop.log with the rest of the app's console: a take that
+  // never arrives (a microphone that would not open) is otherwise invisible.
+  win.webContents.on('console-message', (event) => {
+    const { level, message } = event as unknown as { level: string | number; message: string };
+    if (level === 'warning' || level === 'error' || level === 2 || level === 3) console.error(`chat: ${message}`);
+  });
   const pane = process.platform === 'darwin' ? createSpeechPane() : null;
   win.on('hide', () => pane?.hide());
 

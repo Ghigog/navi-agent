@@ -43,6 +43,9 @@ export interface Recorder {
  */
 const IDLE_RELEASE_MS = 8000;
 
+/** How long the microphone has to open before the take is given up as failed. */
+export const OPEN_TIMEOUT_MS = 5000;
+
 export function createRecorder(onError?: (message: string) => void): Recorder {
   let context: AudioContext | null = null;
   let stream: MediaStream | null = null;
@@ -103,7 +106,12 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
       }
       starting = (async () => {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          // Bounded: a microphone that never opens (a device another app holds, a permission
+          // prompt left unanswered) held the take, and her, waiting with nothing sent.
+          stream = await Promise.race([
+            navigator.mediaDevices.getUserMedia({ audio: true }),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the microphone did not open')), OPEN_TIMEOUT_MS)),
+          ]);
           context = new AudioContext();
           const source = context.createMediaStreamSource(stream);
           // Deprecated, and the replacement (AudioWorklet) needs a separate module file loaded

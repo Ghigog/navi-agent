@@ -772,6 +772,7 @@ app.whenReady().then(() => {
    */
   ipcMain.on('voice:audio', async (_e, wav: unknown) => {
     setListening(false);
+    console.log(`voice: take of ${wav instanceof Uint8Array ? Math.round(wav.byteLength / 1024) : 0} KB`);
     if (!(wav instanceof Uint8Array) || wav.byteLength === 0) {
       // Nothing worth sending, but the pill was opened to listen (NAV-182): without this it sits
       // there with nothing happening and nothing left to close it.
@@ -787,6 +788,7 @@ app.whenReady().then(() => {
       const { text, error } = await transcriber.transcribe(file);
 
       if (error !== undefined) {
+        console.error(`voice: transcription failed: ${error}`);
         fail('voice_failed', error);
         chat?.send('voice:empty');
         return;
@@ -801,6 +803,7 @@ app.whenReady().then(() => {
       // typed messages itself and never sees the ones that arrive this way.
       chat?.send('voice:transcript', text);
       if (win) chat?.show(win);
+      if (!link) console.error('voice: no link to her mind, so the take was not sent');
       link?.send(text, { cursor: cursor?.current() ?? screen.getCursorScreenPoint() });
     } finally {
       await unlink(file).catch(() => undefined);
