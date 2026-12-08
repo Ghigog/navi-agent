@@ -9,7 +9,7 @@
  * It is placed against the fairy the first time it opens, and after that it stays where it is (or
  * wherever it is dragged): the pill never moves by itself. She flies to it instead, so her bubble
  * still grows out of her. The summon key is the exception: it opens the pill under the cursor,
- * and she flies to its side (the right, or the left near the edge of the screen). The placement maths is pure and lives in shared/geometry.ts, where it
+ * and she flies to its side (the left, or the right near the edge of the screen). The placement maths is pure and lives in shared/geometry.ts, where it
  * can be tested without a display.
  */
 

@@ -141,11 +141,11 @@ export function chatAtCursor(cursor: Point, size: Size, workArea: Bounds): { x: 
 
 /**
  * Where her body goes beside an open chat window: level with the pill, just off the glass on
- * its right, or on its left when the right would put her against the edge of the screen.
+ * its left, or on its right when the left would put her against the edge of the screen.
  */
 export function besideChat(window: Bounds, side: 'above' | 'below', workArea: Bounds, radius = INTERACTIVE_RADIUS): Point {
   const y = side === 'below' ? window.y + window.height - PILL_INSET : window.y + PILL_INSET;
-  const right = window.x + window.width - GLASS_INSET + CHAT_GAP + radius;
-  const fits = right + radius + CHAT_GAP <= workArea.x + workArea.width;
-  return { x: fits ? right : window.x + GLASS_INSET - CHAT_GAP - radius, y };
+  const left = window.x + GLASS_INSET - CHAT_GAP - radius;
+  const fits = left - radius - CHAT_GAP >= workArea.x;
+  return { x: fits ? left : window.x + window.width - GLASS_INSET + CHAT_GAP + radius, y };
 }

@@ -109,16 +109,16 @@ describe('chatAtCursor', () => {
 describe('besideChat', () => {
   const window = { x: 500, y: 300, ...SIZE };
 
-  it('puts her on the right of the glass, level with the pill', () => {
+  it('puts her on the left of the glass, level with the pill', () => {
     expect(besideChat(window, 'below', SCREEN)).toEqual({
-      x: 500 + SIZE.width - GLASS_INSET + CHAT_GAP + INTERACTIVE_RADIUS,
+      x: 500 + GLASS_INSET - CHAT_GAP - INTERACTIVE_RADIUS,
       y: 300 + SIZE.height - PILL_INSET,
     });
     expect(besideChat(window, 'above', SCREEN).y).toBe(300 + PILL_INSET);
   });
 
-  it('puts her on the left when the right is against the edge of the screen', () => {
-    const edge = { ...window, x: 1440 - SIZE.width };
-    expect(besideChat(edge, 'below', SCREEN).x).toBe(edge.x + GLASS_INSET - CHAT_GAP - INTERACTIVE_RADIUS);
+  it('puts her on the right when the left is against the edge of the screen', () => {
+    const edge = { ...window, x: 0 };
+    expect(besideChat(edge, 'below', SCREEN).x).toBe(edge.x + SIZE.width - GLASS_INSET + CHAT_GAP + INTERACTIVE_RADIUS);
   });
 });
