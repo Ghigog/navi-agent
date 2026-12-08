@@ -132,6 +132,9 @@ export function setText(verb: Verb, done: ReadonlyArray<{ name: string; count?: 
 export function createAppTools(deps: AppToolsDeps): Tool[] {
   const run = async (tool: string, args: Record<string, unknown>): Promise<ToolResult> => {
     const said = typeof args['name'] === 'string' ? args['name'].trim() : '';
+    // "All" with no app named is every app. On gemma4:e2b (8 December 2026) "close all my windows"
+    // came as {all: true} with no name, every time, and never as name "all": so that is taken too.
+    if (said === '' && args['all'] === true && tool !== OPEN_APP && tool !== MAXIMIZE_WINDOW) return runSet(tool, 'all');
     if (said === '') return { content: 'the "name" field is missing', isError: true };
 
     const targets = targetsOf(said);
@@ -238,7 +241,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
   ];
 
   function windowTool(name: string, description: string, many: boolean): Tool {
-    const allArg = { all: { type: 'boolean', description: 'True for every window of the app ("all my Terminal windows"). Default: one.' } };
+    const allArg = { all: { type: 'boolean', description: 'True for every window of the app ("all my Terminal windows"). With no name: every window of every app. Default: one.' } };
     return {
       schema: {
         name,
@@ -250,7 +253,8 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
             title: { type: 'string', description: 'Optional: words from the window title, when the app has several windows.' },
             ...(many ? allArg : {}),
           },
-          required: ['name'],
+          // With `all`, the name may be left out: every app.
+          required: many ? [] : ['name'],
         },
       },
       run: (args) => run(name, args),

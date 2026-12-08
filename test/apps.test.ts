@@ -227,6 +227,14 @@ describe('a set of apps in one call', () => {
     expect(gate.attempts).toBe(1);
   });
 
+  it('reads "all" with no name as every app, which is how the small model says it', async () => {
+    const port = desk();
+    await stand(port).run('minimize_window', { all: true });
+    expect(port.calls).toEqual(['minimize Finder all', 'minimize Terminal all', 'minimize Telegram all', 'minimize Google Chrome all']);
+    // Without "all", a missing name is still a mistake she is told about.
+    expect(await stand(desk()).run('close_window', {})).toMatchObject({ isError: true });
+  });
+
   it('minimizes the ones she lists, which is how "everything except Chrome" is said', async () => {
     const port = desk();
     const out = await stand(port).run('minimize_window', { name: 'Finder, Terminal, Telegram' });
