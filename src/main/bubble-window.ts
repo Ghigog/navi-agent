@@ -53,6 +53,8 @@ export interface BubbleMessage {
 export interface BubbleWindow {
   /** Shows it against the fairy, full size, and starts its own collapse clock. */
   show(anchor: BrowserWindow, message: BubbleMessage): void;
+  /** She moved: it moves with her. */
+  follow(): void;
   /** Takes it off screen now, wherever it was in its schedule, and cancels the clock. */
   dismiss(): void;
 }
@@ -155,5 +157,14 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
     collapseTimer = setTimeout(collapse, BUBBLE_VISIBLE_MS);
   };
 
-  return { show, dismiss: vanish };
+  // It moves with her, except while the pointer is on it: a button you are reaching for stays put.
+  const follow = (): void => {
+    if (anchor === null || win.isDestroyed() || !win.isVisible()) return;
+    const b = win.getBounds();
+    const c = screen.getCursorScreenPoint();
+    if (c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height) return;
+    place(BUBBLE_SIZE);
+  };
+
+  return { show, dismiss: vanish, follow };
 }

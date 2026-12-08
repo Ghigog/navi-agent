@@ -41,15 +41,15 @@ contextBridge.exposeInMainWorld('naviChat', {
   onVoice: (fn: (clip: { index: number; ms: number }) => void) =>
     ipcRenderer.on('chat:voice', (_e, clip: { index: number; ms: number }) => fn(clip)),
   onSummon: (fn: () => void) => ipcRenderer.on('chat:summon', () => fn()),
-  /** Which side of her the window sits on, so the bubble's tail points at her. */
-  onPlacement: (fn: (p: { side: 'above' | 'below'; tailX: number }) => void) =>
-    ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; tailX: number }) => fn(p)),
+  /** Where the pill's box is in the window, and which edge of it the pill is pinned to. */
+  onPlacement: (fn: (p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => void) =>
+    ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => fn(p)),
+  /** Where she is in the window, on every move: her bubble follows her. */
+  onHer: (fn: (p: { x: number; y: number }) => void) => ipcRenderer.on('chat:her', (_e, p: { x: number; y: number }) => fn(p)),
   /** Holding the pill's glass drags it (and the panel beside it); main reads the cursor. */
   drag: (phase: 'start' | 'move' | 'end') => ipcRenderer.send('chat:drag', phase),
   /** The pointer is over the glass (true) or the empty air around it (false). */
   setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
-  /** The voice column's triforce top centre, in window points, for her to stand on; null when it folds. */
-  perch: (top: { x: number; y: number } | null) => ipcRenderer.send('chat:perch', top),
   /** True where the system draws real glass under her bubble (macOS): the page draws no haze then. */
   nativeGlass: process.platform === 'darwin',
   /** Her bubble's box and opacity, or null when it is gone, for the glass under it. */

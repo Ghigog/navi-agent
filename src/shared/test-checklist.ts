@@ -43,7 +43,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     id: 'summon',
     title: 'Summoning the chat',
     steps: [
-      { id: 'summon-key', do: 'Press Shift+Cmd+N with another app focused.', watch: 'The text pill opens under the cursor, with Navi to its left (on its right only near the left edge of the screen).' },
+      { id: 'summon-key', do: 'Press Shift+Cmd+N with another app focused.', watch: 'The text pill opens under the cursor. Navi does not fly to it: she keeps following the mouse at her usual distance.' },
+      { id: 'summon-follow', do: 'Ask her something, then move the mouse around while she answers.', watch: 'She keeps following the mouse and her speech bubble moves with her, just above her (below her near the top of the screen). The pill stays where it opened.' },
       { id: 'summon-dismiss', do: 'Type a few words without sending, then click outside the pill.', watch: 'It goes away. Summon again and your draft is still there.' },
       { id: 'summon-bubble', do: 'Ask her something, then click inside her reply and select some text.', watch: 'The reply stays open and the text can be copied. Clicking outside puts it away.' },
       { id: 'summon-drag', do: 'Drag the pill.', watch: 'It moves and keeps its size, including after you send.' },
@@ -69,7 +70,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'Voice',
     intro: 'Turn on Settings › Interact › Senses › Voice first. macOS asks for the microphone.',
     steps: [
-      { id: 'voice-key', do: 'Press Shift+Cmd+V and speak.', watch: 'The voice column opens under the cursor, Navi stands on the triforce, and the dots move with your voice.' },
+      { id: 'voice-key', do: 'Press Shift+Cmd+V and speak.', watch: 'The voice column opens under the cursor and the dots move with your voice. Navi keeps following the mouse instead of moving to the column.' },
+      { id: 'voice-click', do: 'While the voice column is up or fading, click on its triforce.', watch: 'Nothing opens. Diagnostics and the other pages only open from the text pill’s triforce.' },
       { id: 'voice-heard', do: 'Stop speaking.', watch: 'What she heard is right, and she answers it.' },
       { id: 'voice-missed', do: 'Right after starting Navi, press Shift+Cmd+V, wait a second, and press it again without speaking.', watch: 'The pill says “opening the microphone…” until it is live, then “listening…”. With nothing caught she says she didn’t catch it, instead of vanishing.' },
       { id: 'voice-speaks', do: 'Listen to her reply.', watch: 'She speaks it, in her own voice or the Mac’s if hers is not installed, and the words keep pace with her.' },

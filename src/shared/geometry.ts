@@ -121,8 +121,6 @@ export function asSpeechGlass(value: unknown): SpeechGlass | null {
  * that the pill lands under the cursor when the summon key opens it there.
  */
 export const PILL_INSET = 96;
-/** The transparent air either side of the glass (chat.html's #stage padding). */
-export const GLASS_INSET = 40;
 
 /**
  * Where the chat window goes when the summon key opens it at the cursor: the pill under the
@@ -140,23 +138,15 @@ export function chatAtCursor(cursor: Point, size: Size, workArea: Bounds): { x: 
 }
 
 /**
- * Where her body goes beside an open chat window: level with the pill, just off the glass on
- * its left, or on its right when the left would put her against the edge of the screen.
+ * Where her speech bubble goes: centred over her body, just above her, or just below when there
+ * is no room above. She follows the mouse while the chat is up, so this is worked out again each
+ * time she moves. `her` is her body's centre and `view` the area the bubble must stay inside,
+ * both in the same coordinates; `margin` keeps its haze off the edge.
  */
-export function besideChat(window: Bounds, side: 'above' | 'below', workArea: Bounds, radius = INTERACTIVE_RADIUS): Point {
-  const y = side === 'below' ? window.y + window.height - PILL_INSET : window.y + PILL_INSET;
-  const left = window.x + GLASS_INSET - CHAT_GAP - radius;
-  const fits = left - radius - CHAT_GAP >= workArea.x;
-  return { x: fits ? left : window.x + window.width - GLASS_INSET + CHAT_GAP + radius, y };
-}
-
-/**
- * Where her body goes while the voice column listens: standing on the triforce at its top, so
- * she reads as the one listening. `top` is the top centre of the triforce, in window points.
- * With no room above it on the screen, she hovers as high as the work area allows.
- */
-export function onTriforce(window: Point, top: Point, workArea: Bounds, radius = INTERACTIVE_RADIUS): Point {
-  const x = window.x + top.x;
-  const y = window.y + top.y - CHAT_GAP - radius;
-  return { x: Math.round(x), y: Math.round(Math.max(y, workArea.y + radius)) };
+export function speechNearHer(her: Point, size: Size, view: Size, margin = 12, radius = INTERACTIVE_RADIUS): Point {
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
+  const x = clamp(Math.round(her.x - size.width / 2), margin, view.width - size.width - margin);
+  const above = Math.round(her.y - radius - CHAT_GAP - size.height);
+  const y = above >= margin ? above : clamp(Math.round(her.y + radius + CHAT_GAP), margin, view.height - size.height - margin);
+  return { x, y };
 }

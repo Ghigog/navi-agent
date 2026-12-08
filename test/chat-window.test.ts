@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSpeechGlass, besideChat, onTriforce, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, GLASS_INSET, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
+import { asSpeechGlass, speechNearHer, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -106,32 +106,23 @@ describe('chatAtCursor', () => {
   });
 });
 
-describe('besideChat', () => {
-  const window = { x: 500, y: 300, ...SIZE };
+describe('speechNearHer', () => {
+  const view = { width: 1440, height: 900 };
+  const bubble = { width: 200, height: 60 };
 
-  it('puts her on the left of the glass, level with the pill', () => {
-    expect(besideChat(window, 'below', SCREEN)).toEqual({
-      x: 500 + GLASS_INSET - CHAT_GAP - INTERACTIVE_RADIUS,
-      y: 300 + SIZE.height - PILL_INSET,
-    });
-    expect(besideChat(window, 'above', SCREEN).y).toBe(300 + PILL_INSET);
-  });
-
-  it('puts her on the right when the left is against the edge of the screen', () => {
-    const edge = { ...window, x: 0 };
-    expect(besideChat(edge, 'below', SCREEN).x).toBe(edge.x + SIZE.width - GLASS_INSET + CHAT_GAP + INTERACTIVE_RADIUS);
-  });
-});
-
-describe('onTriforce', () => {
-  it('stands her on top of the triforce', () => {
-    expect(onTriforce({ x: 500, y: 300 }, { x: 224, y: 200 }, SCREEN)).toEqual({
-      x: 724,
-      y: 300 + 200 - CHAT_GAP - INTERACTIVE_RADIUS,
+  it('sits centred just above her', () => {
+    expect(speechNearHer({ x: 700, y: 400 }, bubble, view)).toEqual({
+      x: 600,
+      y: 400 - INTERACTIVE_RADIUS - CHAT_GAP - 60,
     });
   });
 
-  it('keeps her on the screen when the triforce is near the top', () => {
-    expect(onTriforce({ x: 500, y: 0 }, { x: 224, y: 20 }, SCREEN).y).toBe(INTERACTIVE_RADIUS);
+  it('goes below her when there is no room above', () => {
+    expect(speechNearHer({ x: 700, y: 50 }, bubble, view).y).toBe(50 + INTERACTIVE_RADIUS + CHAT_GAP);
+  });
+
+  it('stays inside the view at the sides', () => {
+    expect(speechNearHer({ x: 10, y: 400 }, bubble, view).x).toBe(12);
+    expect(speechNearHer({ x: 1435, y: 400 }, bubble, view).x).toBe(1440 - 200 - 12);
   });
 });

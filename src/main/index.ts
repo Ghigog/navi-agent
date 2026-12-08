@@ -306,6 +306,11 @@ app.whenReady().then(() => {
       flying = pxPerSec > 0;
       cursor?.setRate(flying ? rates.active : rates.idle);
     },
+    // She keeps following while the chat is up, and her bubbles go with her.
+    onMove: (body) => {
+      chat?.her(body);
+      bubble?.follow();
+    },
     screenCentre: () => {
       const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
       return { x: x + width / 2, y: y + height / 2 };
@@ -313,7 +318,6 @@ app.whenReady().then(() => {
   });
   chat = createChatWindow({
     onVisibility: (open) => {
-      follow?.setPaused('chat', open);
       if (open) sendWake('chat');
       // Each time the pill comes up, the pieces whose pages need something glow.
       if (open) sendNeeds();
@@ -324,8 +328,6 @@ app.whenReady().then(() => {
         shownPieces.clear();
       }
     },
-    // The pill stays put; she flies to it, and stays there while it is up.
-    onSpot: (spot) => void follow?.flyTo(spot, { hold: 0, quiet: true }),
     onMoved: (dx, dy) => panel?.moveBy(dx, dy),
     // Clicking away from the pill, while a panel is open beside it, is clicking away from both.
     onBlur: () => setTimeout(() => {
@@ -560,7 +562,7 @@ app.whenReady().then(() => {
     // The summon key is the text pill, always: a take still running is dropped first.
     dropTake();
     win?.webContents.send('summoned');
-    // Opened where you are looking: under the cursor, with her beside it.
+    // Opened where you are looking: under the cursor. She stays where she is, following it.
     if (win) chat?.summon(win, screen.getCursorScreenPoint());
   };
 
@@ -748,12 +750,6 @@ app.whenReady().then(() => {
   });
   ipcMain.on('panel:drag', (_e, phase: unknown) => {
     if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
-  });
-  // The voice column's triforce: she stands on it while it listens (null: back beside the pill).
-  ipcMain.on('chat:perch', (_e, top: unknown) => {
-    const t = top as { x?: unknown; y?: unknown } | null;
-    if (t && typeof t.x === 'number' && typeof t.y === 'number' && Number.isFinite(t.x) && Number.isFinite(t.y)) chat?.perch({ x: t.x, y: t.y });
-    else chat?.perch(null);
   });
   ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
   ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));

@@ -91,6 +91,8 @@ export interface FollowOptions {
    * she stops. Her wings beat with it.
    */
   onSpeed?: (pxPerSec: number) => void;
+  /** Her window moved: her body's centre on screen. Her speech bubbles follow her with it. */
+  onMove?: (body: Point) => void;
   /** Where she looks when the cursor is unknown. Defaults to her own position, which is no turn. */
   screenCentre?: () => Point;
 }
@@ -211,6 +213,7 @@ export function createFollow(opts: FollowOptions): Follow {
       win.setPosition(x, y);
       win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       applied = { x, y };
+      opts.onMove?.({ x: x + bounds.width / 2, y: y + bounds.height / 2 });
     }
 
     if (flight !== null) {

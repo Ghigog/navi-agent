@@ -37,6 +37,20 @@
     justify-content: flex-end;
     gap: 14px;
   }
+  /* Desktop: the window is the whole screen. The pill and what stacks on it sit in a box that
+     chat.ts places, and her bubble leaves that box to follow her around (chat.ts placeSpeech). */
+  body.roams #stage {
+    position: absolute;
+    width: 448px;
+    height: 440px;
+  }
+  body.roams #speech {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: max-content;
+    max-width: 368px;
+  }
   /* Above her, the order reverses, so the pill is pinned to the top and the bubble still sits closest to her. */
   body.above #stage {
     flex-direction: column-reverse;
@@ -45,7 +59,6 @@
   /* ---------------------------------------------------------------- her speech bubble */
 
   #speech {
-    --tail-x: 50%;
     position: relative;
     box-sizing: border-box;
     max-width: 100%;
@@ -64,15 +77,6 @@
   }
   body.above #speech {
     transform: translateY(4px) scale(0.98);
-  }
-  /* She sits beside the pill: the bubble hugs her side of it, so it comes from her. */
-  body.lean-left #speech {
-    align-self: flex-start;
-    transform-origin: left center;
-  }
-  body.lean-right #speech {
-    align-self: flex-end;
-    transform-origin: right center;
   }
   #speech.shown {
     opacity: 1;
@@ -482,6 +486,10 @@
     gap: 12px;
     padding: 15px 0 17px;
     border-radius: 26px;
+  }
+  /* Listening, the triforce is only a mark: a click meant for her (or the desktop) never opens a page. */
+  #ask.voice #dot {
+    pointer-events: none;
   }
   #ask.voice #input,
   #ask.voice #provider {

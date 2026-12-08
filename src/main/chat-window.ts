@@ -6,37 +6,34 @@
  * keystroke (see click-through.ts and ADR 0001). A text input inside it could never be typed
  * into. So the overlay stays a fairy you can see through, and this is the surface you talk to.
  *
- * It is placed against the fairy the first time it opens, and after that it stays where it is (or
- * wherever it is dragged): the pill never moves by itself. She flies to it instead, so her bubble
- * still grows out of her. The summon key is the exception: it opens the pill under the cursor,
- * and she flies to its side (the left, or the right near the edge of the screen). The placement maths is pure and lives in shared/geometry.ts, where it
- * can be tested without a display.
+ * The window is transparent air over the whole screen it opens on, click-through except over the
+ * glass. The pill (with its cards and checklist) sits in a `CHAT_SIZE` box inside it: under the
+ * cursor when the summon key opens it, against her the first time it opens otherwise, and after
+ * that where it was left or dragged. The pill never moves by itself.
+ *
+ * She is never sent to the pill. She keeps following the mouse at her mood's distance the whole
+ * time it is up, and her speech bubble follows her: main tells the page where she is on every
+ * move (`her`), and the page places the bubble beside her (shared/geometry.ts `speechNearHer`).
+ * That is why the window covers the screen: the bubble has to be able to go wherever she does.
  */
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { besideChat, bubblePlacement, CHAT_GAP, chatAtCursor, chatBounds, INTERACTIVE_RADIUS, onTriforce, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
+import { bubblePlacement, chatAtCursor, chatBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
 import { createSpeechPane } from './speech-glass.js';
 
 declare const __dirname: string;
 const here = __dirname;
 
 /**
- * The patch of air her whisper surface floats in: wide enough for a paragraph in her bubble,
- * tall enough for a bubble, a card and the pill. It is transparent and click-through everywhere
- * except over the glass, so its size costs nothing outside what is drawn.
+ * The box the pill, its cards and its checklist sit in, inside the window: wide enough for a
+ * card, tall enough for a card, the checklist and the pill.
  */
 export const CHAT_SIZE: Size = { width: 448, height: 440 };
 
 export interface ChatWindowOptions {
-  /**
-   * Called whenever the panel opens or closes. Following pauses while it is open (NAV-102):
-   * the panel is placed against her once, on open, so a fairy who kept following would walk
-   * off and leave it behind — or drag it around while you are typing into it.
-   */
+  /** Called whenever the chat opens or closes. She keeps following the mouse either way. */
   onVisibility?: (open: boolean) => void;
-  /** Where her body belongs beside the pill, each time it opens: she flies there. */
-  onSpot?: (spot: Point) => void;
   /** It was dragged by this much: anything beside it (a panel) moves with it. */
   onMoved?: (dx: number, dy: number) => void;
   /** It lost the keyboard. */
@@ -46,11 +43,8 @@ export interface ChatWindowOptions {
 export interface ChatWindow {
   /** Opens it under `at` (the cursor) when given, else where it last was (or against her), and puts the caret in the input. */
   show(anchor: BrowserWindow, at?: Point): void;
-  /**
-   * The voice column is up and its triforce's top centre is at `top` (window points): she stands
-   * on it. Null when it folds back: she returns to her spot beside the pill.
-   */
-  perch(top: Point | null): void;
+  /** She moved: her body's centre on screen. Her bubble follows her. */
+  her(body: Point): void;
   hide(): void;
   toggle(anchor: BrowserWindow): void;
   /**
@@ -65,7 +59,7 @@ export interface ChatWindow {
   /** The desktop changed: put the glass under her bubble back, frost and all. */
   restoreGlass(): void;
   isOpen(): boolean;
-  /** Where the window is on screen, so a panel can sit beside its pill. */
+  /** Where the window is on screen, so a panel can sit beside its pill (the page gives the pill's box in it). */
   bounds(): Electron.Rectangle | null;
   /** Gives the keyboard back to the pill, after a panel beside it closes. */
   refocus(): void;
@@ -100,8 +94,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
 
   win.setAlwaysOnTop(true, 'screen-saver');
   // macOS can clear a window's place on every desktop when it is moved (see `FollowWindow` in
-  // follow.ts), so this runs again after every move. Left on one desktop, the open pill keeps her
-  // paused beside it while she is carried to the next one, where she stands frozen with no pill.
+  // follow.ts), so this runs again after every move. Left on one desktop, the open pill and her
+  // bubble stay behind while she is carried to the next one.
   const everywhere = (): void => win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   everywhere();
   win.loadFile(join(here, '../renderer/chat.html'));
@@ -130,83 +124,70 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   win.on('blur', () => opts.onBlur?.());
 
   /**
-   * Where it is, which edge the pill is pinned to, and whether she sits beside it (opened at the
-   * cursor) or off that edge (opened against her). Set on open, then only by dragging.
+   * The pill's box on screen, and which edge of it the pill is pinned to. Set on open, then only
+   * by dragging.
    */
-  type Placed = { x: number; y: number; side: 'above' | 'below'; beside: boolean };
+  type Placed = { x: number; y: number; side: 'above' | 'below' };
   let placed: Placed | null = null;
 
+  /** Keeps the pill's box inside the window (the screen it opened on). */
   const inside = (x: number, y: number): Point => {
-    const { workArea: a } = screen.getDisplayMatching({ x, y, ...CHAT_SIZE });
+    const a = win.getBounds();
     return {
       x: Math.min(Math.max(x, a.x), a.x + Math.max(0, a.width - CHAT_SIZE.width)),
       y: Math.min(Math.max(y, a.y), a.y + Math.max(0, a.height - CHAT_SIZE.height)),
     };
   };
 
-  /** The triforce's top centre while the voice column listens, in window points; else null. */
-  let perched: Point | null = null;
+  /** Tells the page where the pill's box is, in window points. */
+  const sendPlacement = (): void => {
+    if (placed === null || win.isDestroyed()) return;
+    const a = win.getBounds();
+    win.webContents.send('chat:placement', { side: placed.side, x: placed.x - a.x, y: placed.y - a.y, ...CHAT_SIZE });
+  };
 
-  /** Where her body goes: centred on the window, just off the edge her bubble grows towards. */
-  const spot = (p: Placed): Point => {
-    if (perched) {
-      const { workArea } = screen.getDisplayMatching({ x: p.x, y: p.y, ...CHAT_SIZE });
-      return onTriforce(p, perched, workArea);
-    }
-    if (p.beside) {
-      const { workArea } = screen.getDisplayMatching({ x: p.x, y: p.y, ...CHAT_SIZE });
-      return besideChat({ x: p.x, y: p.y, ...CHAT_SIZE }, p.side, workArea);
-    }
-    const y = p.side === 'below' ? p.y - INTERACTIVE_RADIUS - CHAT_GAP : p.y + CHAT_SIZE.height + INTERACTIVE_RADIUS + CHAT_GAP;
-    const { bounds: d } = screen.getDisplayMatching({ x: p.x, y: p.y, ...CHAT_SIZE });
-    const r = INTERACTIVE_RADIUS;
-    return { x: p.x + CHAT_SIZE.width / 2, y: Math.min(Math.max(y, d.y + r), d.y + d.height - r) };
+  const sendHer = (body: Point): void => {
+    if (win.isDestroyed()) return;
+    const a = win.getBounds();
+    win.webContents.send('chat:her', { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) });
   };
 
   const place = (anchor: BrowserWindow, at?: Point): void => {
-    // A fresh opening is the wide pill until the renderer says the voice column is up.
-    perched = null;
     if (at) {
-      const { workArea } = screen.getDisplayNearestPoint(at);
-      placed = { ...chatAtCursor(at, CHAT_SIZE, workArea), beside: true };
+      placed = chatAtCursor(at, CHAT_SIZE, screen.getDisplayNearestPoint(at).workArea);
     } else if (placed === null) {
       const fairy = anchor.getBounds();
       const bounds = chatBounds(fairy, CHAT_SIZE, screen.getDisplayMatching(fairy).workArea);
-      placed = { x: bounds.x, y: bounds.y, side: bubblePlacement(fairy, bounds).side, beside: false };
-    } else {
-      // A display may have gone since: keep it on one that is there.
-      placed = { ...placed, ...inside(placed.x, placed.y) };
+      placed = { x: bounds.x, y: bounds.y, side: bubblePlacement(fairy, bounds).side };
     }
-    win.setBounds({ x: placed.x, y: placed.y, ...CHAT_SIZE });
+    // The window is the whole work area of the screen the pill is on (one that is still there).
+    const { workArea } = screen.getDisplayMatching({ x: placed.x, y: placed.y, ...CHAT_SIZE });
+    win.setBounds(workArea);
     everywhere();
-    // She is on her way to her spot beside it, so that is where the tail points.
-    const her = spot(placed);
-    win.webContents.send('chat:placement', { side: placed.side, tailX: Math.round(her.x - placed.x) });
-    opts.onSpot?.(her);
+    placed = { ...placed, ...inside(placed.x, placed.y) };
+    sendPlacement();
+    const fairy = anchor.getBounds();
+    sendHer({ x: fairy.x + fairy.width / 2, y: fairy.y + fairy.height / 2 });
   };
 
   let dragging: { cursor: Point; at: Point } | null = null;
   const drag = (phase: 'start' | 'move' | 'end'): void => {
-    if (win.isDestroyed()) return;
+    if (win.isDestroyed() || placed === null) return;
     const cursor = screen.getCursorScreenPoint();
     if (phase === 'start') {
-      const b = win.getBounds();
-      dragging = { cursor, at: { x: b.x, y: b.y } };
+      dragging = { cursor, at: { x: placed.x, y: placed.y } };
       return;
     }
     if (dragging === null) return;
-    const before = win.getBounds();
     const next = inside(dragging.at.x + cursor.x - dragging.cursor.x, dragging.at.y + cursor.y - dragging.cursor.y);
-    if (next.x !== before.x || next.y !== before.y) {
-      win.setPosition(next.x, next.y);
-      everywhere();
-      opts.onMoved?.(next.x - before.x, next.y - before.y);
+    if (next.x !== placed.x || next.y !== placed.y) {
+      const dx = next.x - placed.x;
+      const dy = next.y - placed.y;
+      placed = { ...placed, ...next };
+      sendPlacement();
+      opts.onMoved?.(dx, dy);
     }
-    placed = { x: next.x, y: next.y, side: placed?.side ?? 'below', beside: placed?.beside ?? false };
-    if (phase === 'end') {
-      dragging = null;
-      opts.onSpot?.(spot(placed));
-    }
+    if (phase === 'end') dragging = null;
   };
 
   const isOpen = (): boolean => !win.isDestroyed() && win.isVisible();
@@ -252,9 +233,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     },
     setSpeechGlass: (glass) => pane?.update(win, glass),
     restoreGlass: () => pane?.restore(win),
-    perch: (top) => {
-      perched = top;
-      if (placed && isOpen()) opts.onSpot?.(spot(placed));
+    her: (body) => {
+      if (isOpen()) sendHer(body);
     },
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });

@@ -26,6 +26,7 @@ import { sentenceEnds } from '../shared/speech.js';
 import { createRecorder } from './mic.js';
 import { waveShape } from '../shared/voice-wave.js';
 import { createFrames } from './frame.js';
+import { speechNearHer, type Point } from '../shared/geometry.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -66,12 +67,12 @@ declare global {
       dropGoal?(id: string): void;
       /** The summon key was pressed while the window was already up (desktop only). */
       onSummon?(fn: () => void): void;
-      /** Which side of her the window sits on, and where her body is along its width (desktop only). */
-      onPlacement?(fn: (p: { side: 'above' | 'below'; tailX: number }) => void): void;
+      /** Where the pill's box is in the window, and which edge of it the pill is pinned to (desktop only). */
+      onPlacement?(fn: (p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => void): void;
+      /** Where she is in the window, each time she moves (desktop only). */
+      onHer?(fn: (p: { x: number; y: number }) => void): void;
       /** Whether the window should take the pointer: true only over the glass (desktop only). */
       setSolid?(solid: boolean): void;
-      /** The voice column's triforce top centre (window points), for her to stand on; null when it folds (desktop only). */
-      perch?(top: { x: number; y: number } | null): void;
       drag?(phase: DragPhase): void;
       /** True where the system draws real glass under her bubble (macOS only). */
       nativeGlass?: boolean;
@@ -89,6 +90,7 @@ declare global {
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const speech = $<HTMLDivElement>('speech');
+const stage = $<HTMLDivElement>('stage');
 const words = $<HTMLDivElement>('words');
 const cards = $<HTMLDivElement>('cards');
 const ask = $<HTMLFormElement>('ask');
@@ -331,6 +333,7 @@ function showBubble(): void {
   clearTimers();
   speech.hidden = false;
   speech.classList.remove('gone');
+  placeSpeech();
   requestAnimationFrame(() => speech.classList.add('shown'));
   followGlass();
 }
@@ -824,8 +827,7 @@ function settle(): void {
   if (panelOpen !== null) return;
   if (asking || busy || !speech.hidden || cards.childElementCount > 0) return;
   // Said but not yet answered (typed and sent, or a take still being heard): her reply is on its
-  // way, so the window stays, and so does she, beside it. Hiding here let her fly back to the
-  // cursor and then return when the reply arrived.
+  // way, and her bubble lives in this window, so the window stays up for it.
   if (pending !== null || hearing !== null) return;
   ask.hidden = true;
   setSolid(false);
@@ -950,24 +952,40 @@ window.naviChat?.onSummon?.(() => {
   }
 });
 
-/** Where her body is along the window; the tail is aimed there from wherever the bubble sits. */
-let herX = window.innerWidth / 2;
-function aimTail(): void {
-  if (speech.hidden) return;
-  const x = herX - speech.offsetLeft;
-  speech.style.setProperty('--tail-x', `${Math.max(20, Math.min(speech.offsetWidth - 20, x))}px`);
+/**
+ * Her bubble follows her. She keeps following the mouse while the chat is up, and main says where
+ * she is on every move; the bubble sits just above her (below near the top of the screen). It
+ * holds still while the pointer is on it, so it can be clicked into and copied from, and while it
+ * fades, so the glass under it fades in the same place.
+ */
+let her: Point | null = null;
+let onSpeech = false;
+document.body.classList.toggle('roams', typeof window.naviChat?.onHer === 'function');
+function placeSpeech(): void {
+  if (speech.hidden || her === null || onSpeech || speech.classList.contains('gone')) return;
+  const at = speechNearHer(her, { width: speech.offsetWidth, height: speech.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+  speech.style.left = `${at.x}px`;
+  speech.style.top = `${at.y}px`;
 }
-new ResizeObserver(aimTail).observe(speech);
+new ResizeObserver(placeSpeech).observe(speech);
+document.addEventListener('mousemove', (e) => {
+  onSpeech = (e.target as HTMLElement | null)?.closest('#speech') != null;
+});
+document.addEventListener('mouseleave', () => {
+  onSpeech = false;
+});
 
-window.naviChat?.onPlacement?.(({ side, tailX }) => {
+window.naviChat?.onHer?.((p) => {
+  her = p;
+  placeSpeech();
+});
+
+window.naviChat?.onPlacement?.(({ side, x, y, width, height }) => {
   document.body.classList.toggle('above', side === 'above');
-  herX = tailX;
-  // Beside the pill (opened at the cursor), her bubble hugs the side she is on, so it reads as
-  // her speech bubble rather than something floating over the pill.
-  // The glass starts 40px in from each side of the window (chat.html's #stage padding).
-  document.body.classList.toggle('lean-left', tailX < 40);
-  document.body.classList.toggle('lean-right', tailX > window.innerWidth - 40);
-  aimTail();
+  stage.style.left = `${x}px`;
+  stage.style.top = `${y}px`;
+  stage.style.width = `${width}px`;
+  stage.style.height = `${height}px`;
 });
 
 function run(ops: ChatOp[]): void {
@@ -1133,25 +1151,6 @@ function drawWave(): void {
   waveFrame = requestAnimationFrame(drawWave);
 }
 
-/**
- * Tells main where the column's triforce is, once the column has its shape, so she stands on it.
- * Measured without the pill's opening scale, which is only an animation.
- */
-function perchOnTriforce(): void {
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!listening) return;
-    const pill = ask.getBoundingClientRect();
-    const scale = ask.offsetWidth > 0 ? pill.width / ask.offsetWidth : 1;
-    const at = dot.getBoundingClientRect();
-    const cx = pill.left + pill.width / 2;
-    const cy = pill.top + pill.height / 2;
-    window.naviChat?.perch?.({
-      x: Math.round(cx + (at.left + at.width / 2 - cx) / scale),
-      y: Math.round(cy + (at.top - cy) / scale),
-    });
-  }));
-}
-
 function startWave(): void {
   ask.classList.add('voice');
   waveNow.fill(0);
@@ -1207,11 +1206,9 @@ window.naviChat?.onListen((on) => {
     input.value = '';
     input.blur();
     startWave();
-    perchOnTriforce();
     return;
   }
   stopWave();
-  window.naviChat?.perch?.(null);
   heard();
   hearing = setTimeout(() => {
     hearing = null;
@@ -1244,6 +1241,9 @@ const hollow = dot.querySelector<SVGElement>('.hollow');
 const pageOf = (el: SVGElement): string => (el === hollow ? 'diagnostics' : PIECE_PAGE[pieceOf(el)]);
 
 function pressPiece(el: SVGElement): void {
+  // Only the text pill's triforce opens pages. The voice column's is a mark, and so is one that is
+  // thinning away: a click there was meant for her or for the desktop, and opened Diagnostics.
+  if (!ask.classList.contains('shown') || ask.classList.contains('voice')) return;
   const r = ask.getBoundingClientRect();
   const at = el.getBoundingClientRect();
   const page = pageOf(el);
