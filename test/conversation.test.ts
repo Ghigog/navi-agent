@@ -953,7 +953,7 @@ describe('coming back after a long gap (shared/longing.ts)', () => {
   });
 
   it('tells her how to end a reply when they are only talking, and not on a return or a request', async () => {
-    const END = 'End on your own thought, or a question about them.';
+    const END = 'They are just talking with you. End on your own thought, or a question about them.';
     const chat = setup({});
     await chat.conversation.send('I had a rough day');
     expect(lastMessage(chat.bodies)).toContain(END);

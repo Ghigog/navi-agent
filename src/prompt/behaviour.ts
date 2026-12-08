@@ -61,10 +61,10 @@ export const DONT_KNOW_LINE = "You don't know this. Say so.";
  * where the same idea cost tool calls (`prompt/identity.ts`). On a return it is left out: there
  * the time-apart line asks her to say she missed them, and with both she said neither.
  *
- * The line measured began "They are just talking with you.", and she said those words back
- * ("It's nice just talking with you."), so that half is gone.
+ * Both halves are needed. She sometimes says the first one back ("It's nice just talking with
+ * you."), which is harmless; with it taken out, the second half alone did nothing (10 of 18).
  */
-export const CHAT_LINE = 'End on your own thought, or a question about them.';
+export const CHAT_LINE = 'They are just talking with you. End on your own thought, or a question about them.';
 
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
 export const CANT_LINE = "You can't do this yet. Say what would let you.";
