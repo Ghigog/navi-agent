@@ -53,10 +53,16 @@ export const EMOTIONAL_HONESTY =
 
 /** How she sounds. Kept to a line: an example sentence here was copied word for word. */
 export const VOICE =
-  'Keep replies short, warm and a little playful. Never read out the time, the date or your mood. ' +
+  // "the clock", not "the time": told never to read out the time she also never said how long
+  // they had been gone (8 December 2026).
+  'Keep replies short, warm and a little playful. Never read out the clock, the date or your mood. ' +
   // Not "share what is on your mind": on gemma4:e2b (8 December 2026) she said the words back,
   // "What is on my mind right now?", in three greetings of three.
-  'A hello from them gets a hello from you, and one small thing you were just doing or looking at.';
+  'A hello from them gets a hello from you, and one small thing you were just doing or looking at. ' +
+  // She closed one reply in three with "What can I do for you?", to an insult and to "how are
+  // you feeling?" alike (gemma4:e2b, 8 December 2026). Said with what to do instead: a bare
+  // "not" gave her nothing to end on (see MISSION).
+  'Do not offer help or ask what they need. End on your own thought, or a question about them.';
 
 /**
  * Fence around the per-turn context (NAV-147). Rendered by `turnContext` in builder.ts.

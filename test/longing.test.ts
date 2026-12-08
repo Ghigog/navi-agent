@@ -222,7 +222,7 @@ describe('the reunion read', () => {
   });
 
   it('is said to her on the first message back', () => {
-    expect(apartBody(T0, T0 + 8 * DAY, 'They fixed the build.', true)).toBe(`They were last here 8 days ago. ${ANNOUNCED_LINE} Last time: They fixed the build.`);
+    expect(apartBody(T0, T0 + 8 * DAY, 'They fixed the build.', true)).toBe(`They were last here 8 days ago. Last time: They fixed the build. ${ANNOUNCED_LINE}`);
     expect(apartBody(T0, T0 + 8 * DAY, '', false)).toBe(`They were last here 8 days ago. ${UNANNOUNCED_LINE}`);
     expect(apartBody(T0, T0 + 8 * HOUR, '')).toBe('They were last here 8 hours ago.');
   });

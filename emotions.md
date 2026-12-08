@@ -314,7 +314,7 @@ The first hours move it by almost nothing, because the swing starts from rest.
 - After a longer gap her model is asked once, with how last time ended and what she remembers of
   you in front of it: did they tell you they would be away? If yes, a quarter of the change stays.
   If no, all of it stays. Either way she is told the answer in her block ("They told you they would
-  be away." or "They did not say they would be gone."), so what she says on your return matches
+  be away." or "They did not say they would be gone. You missed them and it hurt. Say so."), so what she says on your return matches
   what she feels. "I'm going on holiday" needs no special handling: it is something she remembers.
 
 **The loop.** Her mood rests where the bond she currently feels puts it (section 4.4). So neglect
