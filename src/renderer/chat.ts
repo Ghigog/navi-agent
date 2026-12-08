@@ -69,6 +69,8 @@ declare global {
       onPlacement?(fn: (p: { side: 'above' | 'below'; tailX: number }) => void): void;
       /** Whether the window should take the pointer: true only over the glass (desktop only). */
       setSolid?(solid: boolean): void;
+      /** The voice column's triforce top centre (window points), for her to stand on; null when it folds (desktop only). */
+      perch?(top: { x: number; y: number } | null): void;
       drag?(phase: DragPhase): void;
       /** True where the system draws real glass under her bubble (macOS only). */
       nativeGlass?: boolean;
@@ -1099,6 +1101,25 @@ function drawWave(): void {
   waveFrame = requestAnimationFrame(drawWave);
 }
 
+/**
+ * Tells main where the column's triforce is, once the column has its shape, so she stands on it.
+ * Measured without the pill's opening scale, which is only an animation.
+ */
+function perchOnTriforce(): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!listening) return;
+    const pill = ask.getBoundingClientRect();
+    const scale = ask.offsetWidth > 0 ? pill.width / ask.offsetWidth : 1;
+    const at = dot.getBoundingClientRect();
+    const cx = pill.left + pill.width / 2;
+    const cy = pill.top + pill.height / 2;
+    window.naviChat?.perch?.({
+      x: Math.round(cx + (at.left + at.width / 2 - cx) / scale),
+      y: Math.round(cy + (at.top - cy) / scale),
+    });
+  }));
+}
+
 function startWave(): void {
   ask.classList.add('voice');
   waveNow.fill(0);
@@ -1145,9 +1166,11 @@ window.naviChat?.onListen((on) => {
     input.value = '';
     input.blur();
     startWave();
+    perchOnTriforce();
     return;
   }
   stopWave();
+  window.naviChat?.perch?.(null);
   void recorder.stop().then((wav) => window.naviChat?.audio(wav));
 });
 

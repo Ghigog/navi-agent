@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSpeechGlass, besideChat, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, GLASS_INSET, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
+import { asSpeechGlass, besideChat, onTriforce, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, GLASS_INSET, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -120,5 +120,18 @@ describe('besideChat', () => {
   it('puts her on the right when the left is against the edge of the screen', () => {
     const edge = { ...window, x: 0 };
     expect(besideChat(edge, 'below', SCREEN).x).toBe(edge.x + SIZE.width - GLASS_INSET + CHAT_GAP + INTERACTIVE_RADIUS);
+  });
+});
+
+describe('onTriforce', () => {
+  it('stands her on top of the triforce', () => {
+    expect(onTriforce({ x: 500, y: 300 }, { x: 224, y: 200 }, SCREEN)).toEqual({
+      x: 724,
+      y: 300 + 200 - CHAT_GAP - INTERACTIVE_RADIUS,
+    });
+  });
+
+  it('keeps her on the screen when the triforce is near the top', () => {
+    expect(onTriforce({ x: 500, y: 0 }, { x: 224, y: 20 }, SCREEN).y).toBe(INTERACTIVE_RADIUS);
   });
 });

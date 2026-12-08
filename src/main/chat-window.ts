@@ -15,7 +15,7 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { besideChat, bubblePlacement, CHAT_GAP, chatAtCursor, chatBounds, INTERACTIVE_RADIUS, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
+import { besideChat, bubblePlacement, CHAT_GAP, chatAtCursor, chatBounds, INTERACTIVE_RADIUS, onTriforce, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
 import { createSpeechPane } from './speech-glass.js';
 
 declare const __dirname: string;
@@ -44,8 +44,13 @@ export interface ChatWindowOptions {
 }
 
 export interface ChatWindow {
-  /** Opens it against the fairy's current position and puts the caret in the input. */
-  show(anchor: BrowserWindow): void;
+  /** Opens it under `at` (the cursor) when given, else where it last was (or against her), and puts the caret in the input. */
+  show(anchor: BrowserWindow, at?: Point): void;
+  /**
+   * The voice column is up and its triforce's top centre is at `top` (window points): she stands
+   * on it. Null when it folds back: she returns to her spot beside the pill.
+   */
+  perch(top: Point | null): void;
   hide(): void;
   toggle(anchor: BrowserWindow): void;
   /**
@@ -136,8 +141,15 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     };
   };
 
+  /** The triforce's top centre while the voice column listens, in window points; else null. */
+  let perched: Point | null = null;
+
   /** Where her body goes: centred on the window, just off the edge her bubble grows towards. */
   const spot = (p: Placed): Point => {
+    if (perched) {
+      const { workArea } = screen.getDisplayMatching({ x: p.x, y: p.y, ...CHAT_SIZE });
+      return onTriforce(p, perched, workArea);
+    }
     if (p.beside) {
       const { workArea } = screen.getDisplayMatching({ x: p.x, y: p.y, ...CHAT_SIZE });
       return besideChat({ x: p.x, y: p.y, ...CHAT_SIZE }, p.side, workArea);
@@ -149,6 +161,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   };
 
   const place = (anchor: BrowserWindow, at?: Point): void => {
+    // A fresh opening is the wide pill until the renderer says the voice column is up.
+    perched = null;
     if (at) {
       const { workArea } = screen.getDisplayNearestPoint(at);
       placed = { ...chatAtCursor(at, CHAT_SIZE, workArea), beside: true };
@@ -235,6 +249,10 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     },
     setSpeechGlass: (glass) => pane?.update(win, glass),
     restoreGlass: () => pane?.restore(win),
+    perch: (top) => {
+      perched = top;
+      if (placed && isOpen()) opts.onSpot?.(spot(placed));
+    },
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
     },

@@ -149,3 +149,14 @@ export function besideChat(window: Bounds, side: 'above' | 'below', workArea: Bo
   const fits = left - radius - CHAT_GAP >= workArea.x;
   return { x: fits ? left : window.x + window.width - GLASS_INSET + CHAT_GAP + radius, y };
 }
+
+/**
+ * Where her body goes while the voice column listens: standing on the triforce at its top, so
+ * she reads as the one listening. `top` is the top centre of the triforce, in window points.
+ * With no room above it on the screen, she hovers as high as the work area allows.
+ */
+export function onTriforce(window: Point, top: Point, workArea: Bounds, radius = INTERACTIVE_RADIUS): Point {
+  const x = window.x + top.x;
+  const y = window.y + top.y - CHAT_GAP - radius;
+  return { x: Math.round(x), y: Math.round(Math.max(y, workArea.y + radius)) };
+}

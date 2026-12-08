@@ -605,7 +605,11 @@ app.whenReady().then(() => {
     // Shown and focused, the same as any other time the chat window opens (NAV-182): a version
     // that merely showed it (`showInactive`) never gave it real OS focus, which meant it could
     // never blur either — "click away and it goes" never fired and the window stayed up forever.
-    if (on && win) chat?.show(win);
+    // Like the summon key, it opens where you are looking: under the cursor. Already up, it stays put.
+    if (on && win) {
+      if (chat?.isOpen()) chat.show(win);
+      else chat?.show(win, screen.getCursorScreenPoint());
+    }
   };
 
   /**
@@ -735,6 +739,12 @@ app.whenReady().then(() => {
   });
   ipcMain.on('panel:drag', (_e, phase: unknown) => {
     if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
+  });
+  // The voice column's triforce: she stands on it while it listens (null: back beside the pill).
+  ipcMain.on('chat:perch', (_e, top: unknown) => {
+    const t = top as { x?: unknown; y?: unknown } | null;
+    if (t && typeof t.x === 'number' && typeof t.y === 'number' && Number.isFinite(t.x) && Number.isFinite(t.y)) chat?.perch({ x: t.x, y: t.y });
+    else chat?.perch(null);
   });
   ipcMain.on('chat:solid', (_e, solid: unknown) => chat?.setSolid(solid === true));
   ipcMain.on('chat:speechGlass', (_e, glass: unknown) => chat?.setSpeechGlass(asSpeechGlass(glass)));

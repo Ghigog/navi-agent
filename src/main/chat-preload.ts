@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('naviChat', {
   drag: (phase: 'start' | 'move' | 'end') => ipcRenderer.send('chat:drag', phase),
   /** The pointer is over the glass (true) or the empty air around it (false). */
   setSolid: (solid: boolean) => ipcRenderer.send('chat:solid', solid),
+  /** The voice column's triforce top centre, in window points, for her to stand on; null when it folds. */
+  perch: (top: { x: number; y: number } | null) => ipcRenderer.send('chat:perch', top),
   /** True where the system draws real glass under her bubble (macOS): the page draws no haze then. */
   nativeGlass: process.platform === 'darwin',
   /** Her bubble's box and opacity, or null when it is gone, for the glass under it. */
