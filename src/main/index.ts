@@ -551,6 +551,8 @@ app.whenReady().then(() => {
     // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
     // chat taking focus puts the letter away.
     if (boxed) return;
+    // The summon key is the text pill, always: a take still running is dropped first.
+    dropTake();
     win?.webContents.send('summoned');
     // Opened where you are looking: under the cursor, with her beside it.
     if (win) chat?.summon(win, screen.getCursorScreenPoint());
@@ -575,6 +577,20 @@ app.whenReady().then(() => {
    * The chat window does the recording and hands back WAV bytes; see `renderer/mic.ts`.
    */
   let listening = false;
+  /**
+   * Ends a take without transcribing it. The summon key asks for the text pill, and Escape puts
+   * the pill away; either one while she is listening used to leave the take running with nothing
+   * on screen, so the next summon came up as the voice column. Listening is main's to own: this
+   * is the only other way it ends, and the window is told to drop what it heard.
+   */
+  const dropTake = (): void => {
+    if (!listening) return;
+    listening = false;
+    chat?.send('voice:drop');
+    chat?.send('chat:event', { type: 'listening', on: false });
+    win?.webContents.send('busy', false);
+  };
+  ipcMain.on('voice:drop', dropTake);
   const setListening = (on: boolean): void => {
     // Stopping what is already stopped does nothing. Without this, `voice:audio` (which stops
     // listening) told the chat window to stop, which sent its empty take back as `voice:audio`,

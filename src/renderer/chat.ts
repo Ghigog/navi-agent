@@ -51,6 +51,8 @@ declare global {
       onTranscript(fn: (text: string) => void): void;
       /** The recording had nothing worth sending (desktop only): the pill it opened can close. */
       onVoiceEmpty?(fn: () => void): void;
+      onVoiceDrop?(fn: () => void): void;
+      dropVoice?(): void;
       /** A guess at what she's hearing, while she's still hearing it (desktop only). */
       onPartialTranscript?(fn: (text: string) => void): void;
       audio(wav: Uint8Array | null): void;
@@ -835,6 +837,13 @@ document.addEventListener('keydown', (e) => {
   }
   // Escape: stop her mid-reply; otherwise clear the air.
   if (e.key === 'Escape') {
+    if (listening) {
+      // Put away mid-take: main ends it unsent, rather than leaving it running out of sight.
+      dropTake();
+      window.naviChat?.dropVoice?.();
+      closeAsk();
+      return;
+    }
     if (busy) {
       window.naviChat?.cancel();
       return;
@@ -909,6 +918,11 @@ window.naviChat?.onFocus(() => {
 
 // The summon key again while the window is up: toggles the pill, never cuts her off.
 window.naviChat?.onSummon?.(() => {
+  // Over the voice column (its take just dropped by main): the summon key means type instead.
+  if (asking && ask.classList.contains('voice')) {
+    openAsk();
+    return;
+  }
   if (asking) {
     if (input.value.trim() === '') closeAsk();
     else input.focus();
@@ -1098,6 +1112,18 @@ function stopWave(): void {
 }
 
 // Nothing worth sending: the pill opened to listen just folds back up, as if it were never asked.
+/** The take ends unsent: nothing goes to main, and the pill is the text pill again. */
+function dropTake(): void {
+  if (!listening) return;
+  listening = false;
+  stopWave();
+  void recorder.stop();
+  // The column stays until `openAsk` widens it, so the summon key can tell it was just listening.
+  status.textContent = '';
+  dot.classList.remove('listening');
+}
+window.naviChat?.onVoiceDrop?.(dropTake);
+
 window.naviChat?.onVoiceEmpty?.(() => {
   closeAskQuietly();
   settle();

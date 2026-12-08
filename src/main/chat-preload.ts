@@ -74,6 +74,10 @@ contextBridge.exposeInMainWorld('naviChat', {
     ipcRenderer.on('voice:transcript', (_e, text: string) => fn(text)),
   /** The recording had nothing worth sending: the pill it opened to listen can close again. */
   onVoiceEmpty: (fn: () => void) => ipcRenderer.on('voice:empty', () => fn()),
+  /** The take is dropped, not sent: the summon key wants the text pill (main/index.ts `dropTake`). */
+  onVoiceDrop: (fn: () => void) => ipcRenderer.on('voice:drop', () => fn()),
+  /** Put away from here (Escape) while she was listening: main stops the take without sending it. */
+  dropVoice: () => ipcRenderer.send('voice:drop'),
   /** A guess at what she is hearing, while she is still hearing it. Replaced by `onTranscript`. */
   onPartialTranscript: (fn: (text: string) => void) =>
     ipcRenderer.on('voice:partialText', (_e, text: string) => fn(text)),
