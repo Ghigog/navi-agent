@@ -29,6 +29,13 @@
  *   Wisdom Low, a question     and only if it finds nothing is she told `DONT_KNOW_LINE`
  *                              (`needsLookup`). Told that without a search, she denied a fact that
  *                              was in her memory (§11).
+ *   Something failed, unsaid   `needLine`: a skill failed and she has not told them yet
+ *                              (`shared/needs.ts`). At any Power and on any kind of message: it
+ *                              is one thing that happened, not a standing list, and it stops the
+ *                              turn she says it. Until she does, her Power does not heal.
+ *   A request she has done     the trick: what they asked then and what she called (`shared/
+ *                              tricks.ts`). Only for a request that shares most of its words with
+ *                              that one, and the line quotes it so she can tell them apart.
  *   Power Low, not chat        `missingLine`: what she cannot do right now and what would change
  *                              it, from the same list as the static prompt. The static section
  *                              alone did not reach her: asked "how do we give you that power?"
@@ -69,6 +76,16 @@ export function missingLine(missing: readonly string[]): string {
   return some.length === 0 ? '' : `${MISSING_LEAD} ${some.join('; ')}. ${MISSING_TAIL}`;
 }
 
+/** What introduces what failed and is still unsaid. */
+export const NEED_LEAD = 'Earlier this did not work:';
+export const NEED_TAIL = 'You have not told them yet. Tell them, and say what you need.';
+
+/** The newest thing that failed and that she has not told them about. Empty when there is none. */
+export function needLine(unspoken: readonly string[]): string {
+  const first = unspoken[0];
+  return first === undefined || first === '' ? '' : `${NEED_LEAD} ${first}. ${NEED_TAIL}`;
+}
+
 export interface BehaviourInput {
   levels: Record<Dimension, Level>;
   /** The read's type word (emotions.md §4.2). A failed read is `chat`, which adds nothing. */
@@ -80,6 +97,10 @@ export interface BehaviourInput {
    * nothing. Absent when no search was made, and then nothing is said about what she knows.
    */
   found?: readonly string[];
+  /** What failed and she has not told them, in words, newest first (`needWords`). */
+  unspoken?: readonly string[];
+  /** Something that worked for a request like this one, as she is shown it (`trickLine`). */
+  trick?: string;
   /** What she cannot do right now and why, as the static prompt lists it (`abilityLines`). */
   missing?: readonly string[];
   /**
@@ -123,6 +144,10 @@ export function behaviourLine(input: BehaviourInput): string {
   // access?" while both were Low, she was told she did not know and answered wrongly. Never on
   // chat, where she worked the list into replies it had nothing to do with.
   if (input.lacksSkill === true) return CANT_LINE;
+  const need = needLine(input.unspoken ?? []);
+  if (need !== '') return need;
+  // What worked before for a request like this one (`shared/tricks.ts`).
+  if (input.trick !== undefined && input.trick !== '' && input.type === 'request') return input.trick;
   if (input.levels.power === 'low' && input.type !== 'chat' && input.missing !== undefined) {
     const missing = missingLine(input.missing);
     if (missing !== '') return missing;

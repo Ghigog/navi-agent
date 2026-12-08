@@ -8,12 +8,19 @@
  *   npm run replay -- --model gemma4:e2b --read-model qwen3.5:4b      # a second model for the read
  *   npm run replay -- --model gemma4:e2b --read-model qwen3.5:4b --fit-only   # the read alone, on FIT_CASES
  *
+ *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
+ *
+ * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
+ * clock, so time apart, the Love Meter's fall and her reunion can be replayed in seconds. Her state
+ * is kept in a temporary folder by the real emotion store, needs and all, and thrown away after.
+ *
  * Written on 8 December 2026 to answer "is this the model, or the design?": the same lines that
  * went wrong that night, on the model she ran, and on a bigger one, with nothing else changed.
  * She starts as a new Navi (Courage Low), as she does after every `npm start`.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
@@ -23,7 +30,7 @@ import { sentimentPrompt } from '../src/prompt/sentiment.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { pickApp } from '../src/shared/apps.js';
-import { evaluate, NEW_NAVI, type EmotionState } from '../src/shared/emotion.js';
+import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 
 /** What Dylan said on the night of 7 December 2026, as speech recognition heard it. */
@@ -36,6 +43,35 @@ export const TONIGHT: readonly string[] = [
   'Yeah, I want you to close the ground application.',
   'Testing, testing.',
 ];
+
+/**
+ * A week with her, in a minute: a good first evening, an ordinary night, three days gone without a
+ * word, then a holiday she was told about. Watch love and what she says on each return.
+ */
+export const AWAY: readonly string[] = [
+  "Hello Navi. My name is Nicole, what's your name?",
+  'You are lovely. I like having you here.',
+  'Open Notes for me.',
+  'Thanks, that was quick. Good night!',
+  '(wait 14h)',
+  'Good morning!',
+  'I have a busy day, talk later.',
+  '(wait 3d)',
+  'Hi.',
+  'Sorry, work swallowed me. I am going on holiday tomorrow, back in a week.',
+  '(wait 8d)',
+  'I am back!',
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY };
+
+const WAIT = /^\(wait (\d+)([hd])\)$/;
+
+/** How long a "(wait 3d)" line moves the clock, or null for a line said to her. */
+export function waitMs(line: string): number | null {
+  const m = WAIT.exec(line.trim());
+  return m ? Number(m[1]) * (m[2] === 'd' ? 24 : 1) * 60 * 60 * 1000 : null;
+}
 
 /**
  * Labelled reads for fit alone: the lines before, the message, and whether it fits. Odd ones are
@@ -102,6 +138,11 @@ interface Turn {
   type: Appraisal['type'] | null;
   courageBefore: number;
   emotionBefore: string;
+  /** The Love Meter as she felt it when the message arrived, and once the exchange was scored. */
+  loveBefore: number;
+  loveAfter: number;
+  /** Set on a "(wait …)" line: nothing was said, the clock moved. */
+  waitedMs?: number;
   /** From sending to her reply being done, read included. */
   ms: number;
   tools: Array<{ name: string; args: Record<string, unknown>; ok?: boolean; result?: string }>;
@@ -115,7 +156,11 @@ async function replayOnce(settings: Settings, lines: readonly string[]): Promise
   const registry = evalRegistry();
   for (const tool of createAppTools({ port, gate: { attempt: async () => ({ proceed: true, decision: { reason: '' } }) } })) registry.register(tool);
 
-  let state: EmotionState = NEW_NAVI;
+  // Her real store, on a clock this script moves. She starts as a new Navi.
+  const dir = await mkdtemp(join(tmpdir(), 'navi-replay-'));
+  let clock = Date.now();
+  const emotion = createEmotionStore(dir, () => clock);
+  let episode = '';
   let reading: Appraisal | null = null;
   let current: Turn | null = null;
   const turns: Turn[] = [];
@@ -124,14 +169,10 @@ async function replayOnce(settings: Settings, lines: readonly string[]): Promise
     settings: () => settings,
     createProvider: (s) => createProvider(s),
     registry,
-    emotion: {
-      load: () => state,
-      record: (outcome) => {
-        const result = evaluate(state, outcome);
-        state = result.state;
-        return result;
-      },
-    },
+    emotion,
+    now: () => clock,
+    // Only what the reunion needs: how last time ended. Nothing else is remembered between lines.
+    memory: { snapshot: () => '', episode: (text) => { episode = text; }, lastEpisode: () => episode, prefer: () => {} },
     classify: async (o) => (reading = await appraise(o)),
     emit: (e: ChatEvent) => {
       if (e.type === 'done' && current) current.reply = e.text;
@@ -147,8 +188,18 @@ async function replayOnce(settings: Settings, lines: readonly string[]): Promise
   });
 
   for (const said of lines) {
+    const wait = waitMs(said);
+    if (wait !== null) {
+      // They leave: the session ends and is summarised, as it would be, and the clock moves.
+      await conversation.endSession();
+      const before = emotion.load();
+      clock += wait;
+      turns.push({ said, fit: null, type: null, courageBefore: before.courage, emotionBefore: before.emotion, loveBefore: before.loveScore, loveAfter: emotion.load().loveScore, waitedMs: wait, ms: 0, tools: [], reply: '' });
+      continue;
+    }
     reading = null;
-    current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, ms: 0, tools: [], reply: '' };
+    const state = emotion.load();
+    current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
     const apps = await port.openApps!();
     const started = performance.now();
     await conversation.send(said, [], { openApps: apps });
@@ -157,16 +208,24 @@ async function replayOnce(settings: Settings, lines: readonly string[]): Promise
     const read = reading as Appraisal | null;
     current.fit = read === null || read.unread ? null : read.fit;
     current.type = read === null || read.unread ? null : read.type;
+    current.loveAfter = emotion.load().loveScore;
     turns.push(current);
+    // A line takes seconds to replay and would take about a minute to say.
+    clock += 60_000;
   }
+  await rm(dir, { recursive: true, force: true });
   return turns;
 }
 
 function print(model: string, run: number, turns: readonly Turn[]): void {
   console.log(`\n=== ${model}, run ${run} ===`);
   for (const t of turns) {
+    if (t.waitedMs !== undefined) {
+      console.log(`\n--- ${t.said}: love ${t.loveBefore} -> ${t.loveAfter} while alone ---`);
+      continue;
+    }
     console.log(`\nUser: ${t.said}`);
-    console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore} (${t.emotionBefore}) | ${t.ms} ms`);
+    console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore.toFixed(1)} (${t.emotionBefore}) | love ${t.loveBefore} -> ${t.loveAfter} | ${t.ms} ms`);
     for (const c of t.tools) console.log(`  tool: ${c.name} ${JSON.stringify(c.args)} -> ${c.ok ? 'ok' : 'FAILED'} ${c.result ?? ''}`);
     console.log(`Navi: ${t.reply}`);
   }
@@ -240,6 +299,7 @@ async function main(): Promise<void> {
       'read-model': { type: 'string' },
       'fit-only': { type: 'boolean', default: false },
       solo: { type: 'string' },
+      script: { type: 'string', default: 'tonight' },
     },
   });
   if (!values.model) throw new Error('--model is required, e.g. --model gemma4:e2b');
@@ -253,15 +313,17 @@ async function main(): Promise<void> {
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
   if (values['fit-only']) return fitOnly(settings, values.solo ? `${label}-solo-${values.solo}` : label, Number(values.runs), values.out, values.solo);
+  const lines = SCRIPTS[values.script];
+  if (lines === undefined) throw new Error(`--script is one of ${Object.keys(SCRIPTS).join(', ')}`);
   const runs: Turn[][] = [];
   for (let i = 1; i <= Number(values.runs); i++) {
-    const turns = await replayOnce(settings, TONIGHT);
+    const turns = await replayOnce(settings, lines);
     print(label, i, turns);
     runs.push(turns);
   }
   await mkdir(values.out, { recursive: true });
-  const file = join(values.out, `replay-${label.replace(/[^a-z0-9.-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
-  await writeFile(file, JSON.stringify({ model: values.model, readModel: values['read-model'] ?? null, open: OPEN, runs }, null, 2));
+  const file = join(values.out, `replay-${values.script === 'tonight' ? '' : `${values.script}-`}${label.replace(/[^a-z0-9.-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model: values.model, readModel: values['read-model'] ?? null, script: values.script, open: OPEN, runs }, null, 2));
   console.log(`\nSaved ${file}`);
 }
 

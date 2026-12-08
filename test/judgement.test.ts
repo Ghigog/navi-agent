@@ -286,8 +286,9 @@ describe('JUDGEMENT_INSTRUCTIONS', () => {
     expect(JUDGEMENT_INSTRUCTIONS).toContain('SPEAK:');
   });
 
-  it('tells it silence is the usual answer', () => {
-    expect(JUDGEMENT_INSTRUCTIONS).toMatch(/silence is the correct answer most of the time/i);
+  it('lets her speak first as a companion, and says silence is fine', () => {
+    expect(JUDGEMENT_INSTRUCTIONS).toMatch(/you may speak first/i);
+    expect(JUDGEMENT_INSTRUCTIONS).toMatch(/silence is fine/i);
   });
 });
 

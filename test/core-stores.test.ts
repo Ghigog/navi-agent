@@ -90,7 +90,7 @@ describe('emotion and memory stores', () => {
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000, { core: true }));
 
     // The remembered manner is saved beside the state, in the same file (emotions.md §6).
-    expect(read('emotion.json')).toEqual({ ...state, manner: 'k' });
+    expect(read('emotion.json')).toEqual({ ...state, manner: 'k', spokeAt: T0, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 2, bids: { lastAt: null, unanswered: 0, day: '', today: 0 } });
     expect(read('memory.json')).toEqual(saved);
     expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
@@ -126,12 +126,26 @@ describe('emotion and memory stores', () => {
     expect(createEmotionStore(dir, () => T0).manner()).toBe('knm');
   });
 
+  it('remember when they last spoke, across a restart, and not for a press of liked', () => {
+    let t = T0;
+    const emotion = createEmotionStore(dir, () => t);
+    expect(emotion.spokeAt()).toBeNull();
+    emotion.record({ asked: false, manner: 'neutral' });
+    t = T0 + 5000;
+    emotion.record({ approved: true });
+    emotion.record({ skillAdded: true });
+    expect(emotion.spokeAt()).toBe(T0);
+    expect(createEmotionStore(dir, () => t).spokeAt()).toBe(T0);
+    emotion.reset();
+    expect(emotion.spokeAt()).toBeNull();
+  });
+
   it('wipe the remembered manner on reset', () => {
     const emotion = createEmotionStore(dir, () => T0);
     emotion.record({ manner: 'mean' });
     emotion.reset();
     expect(emotion.manner()).toBe('');
-    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '' });
+    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '', spokeAt: null, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 1, bids: { lastAt: null, unanswered: 0, day: '', today: 0 } });
     expect(createEmotionStore(dir, () => T0).manner()).toBe('');
   });
 

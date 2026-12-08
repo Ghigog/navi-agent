@@ -5,6 +5,7 @@ export { createNotesStore, type NotesStore } from './notes-store.js';
 export { createSessionStore, type SessionStore } from './session-store.js';
 export { createSettingsStore, type SettingsStore } from './settings-store.js';
 export { createInterruptionStore, type InterruptionStore } from './interruption-store.js';
+export { createTricksStore, type TricksStore } from './tricks-store.js';
 export { createOutcomeLogStore, type OutcomeLogStore } from './outcome-log-store.js';
 export { createCalendarCacheStore, type CalendarCacheStore } from './calendar-cache-store.js';
 export { createGoalsStore, type GoalsStore } from './goals-store.js';

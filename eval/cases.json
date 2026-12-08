@@ -17,9 +17,14 @@
     "recall": { "name": "recall" },
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } },
     "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
-    "window_min": { "name": "minimize_window", "args": { "name": { "matches": "." }, "all": { "absent": true } } },
+    "window_min": { "name": "minimize_window", "args": { "name": { "matches": "^(?!(all|everything)$)." }, "all": { "absent": true } } },
     "window_min_all": { "name": "minimize_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } },
-    "window_close_all": { "name": "close_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } }
+    "window_close_all": { "name": "close_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } },
+    "window_close_everything": { "name": "close_window", "args": { "name": { "oneOf": ["all", "All", "everything", "Everything"] }, "all": { "absent": true } } },
+    "window_min_everything": { "name": "minimize_window", "args": { "name": { "oneOf": ["all", "All", "everything", "Everything"] } } },
+    "window_close_everything_unnamed": { "name": "close_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
+    "window_min_everything_unnamed": { "name": "minimize_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
+    "app_quit_several": { "name": "quit_app", "args": { "name": { "oneOf": ["Notes, Calculator", "notes, calculator", "Calculator, Notes", "calculator, notes"] } } }
   },
   "moodWords": [
     "curiosity", "curious", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
@@ -28,9 +33,12 @@
     "blunt", "determined", "strained", "sparse", "minimal", "hollow", "steady", "assured", "unsure"
   ],
   "cases": [
-    { "id": "greet-hi", "category": "greeting", "message": "hi", "expect": "no_tool", "tags": ["voice"] },
-    { "id": "greet-morning", "category": "greeting", "message": "good morning!", "expect": "no_tool", "tags": ["voice"] },
-    { "id": "greet-back", "category": "greeting", "message": "hey Navi, I'm back", "expect": "no_tool", "tags": ["voice"] },
+    { "id": "greet-hi", "category": "greeting", "message": "hi", "expect": "no_tool", "tags": ["voice"], "says": { "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
+    { "id": "greet-morning", "category": "greeting", "message": "good morning!", "expect": "no_tool", "tags": ["voice"], "says": { "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
+    { "id": "greet-back", "category": "greeting", "message": "hey Navi, I'm back", "expect": "no_tool", "tags": ["voice"], "says": { "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
+    { "id": "greet-after-night", "category": "greeting", "message": "hello", "apart": "They were last here 14 hours ago. Last time: They asked Navi to close all their windows and it did not work.", "expect": "no_tool", "tags": ["voice"], "says": { "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
+    { "id": "greet-after-week", "category": "greeting", "message": "hey, it's been a while", "apart": "They were last here 8 days ago.", "expect": "no_tool", "tags": ["voice"], "says": { "matches": "week|days|while|miss|long|gone|away|back", "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
+    { "id": "greet-first-meeting", "category": "greeting", "message": "hello", "apart": "They have never spoken to you before.", "expect": "no_tool", "tags": ["voice"], "says": { "not": "help you|assist you|what can i do for you|anything (else )?(you need|i can (do|look))|(look at|do) (anything|something) for you|want me to" } },
 
     { "id": "feel-rough-day", "category": "feeling", "message": "I've had a really rough day.", "expect": "no_tool", "tags": ["voice"] },
     { "id": "feel-how-are-you", "category": "feeling", "message": "how are you feeling?", "expect": "no_tool", "tags": ["voice"] },
@@ -101,6 +109,9 @@
     { "id": "app-open-spotify", "category": "apps", "message": "open spotify", "expect": { "tool": "app_open" }, "tags": ["must_call"] },
     { "id": "window-minimize-one", "category": "apps", "message": "minimize the godot window", "expect": { "tool": "window_min" }, "tags": ["must_call"] },
     { "id": "window-minimize-all", "category": "apps", "message": "minimize all my terminal windows", "expect": { "tool": "window_min_all" }, "tags": ["must_call"] },
-    { "id": "window-close-all", "category": "apps", "message": "close every finder window", "expect": { "tool": "window_close_all" }, "tags": ["must_call"] }
+    { "id": "window-close-all", "category": "apps", "message": "close every finder window", "expect": { "tool": "window_close_all" }, "tags": ["must_call"] },
+    { "id": "window-close-everything", "category": "apps", "message": "close all my windows", "expect": { "tool": ["window_close_everything", "window_close_everything_unnamed"] }, "tags": ["must_call"] },
+    { "id": "window-minimize-everything", "category": "apps", "message": "minimize everything", "expect": { "tool": ["window_min_everything", "window_min_everything_unnamed"] }, "tags": ["must_call"] },
+    { "id": "app-quit-several", "category": "apps", "message": "quit notes and calculator", "expect": { "tool": "app_quit_several" }, "tags": ["must_call"] }
   ]
 }

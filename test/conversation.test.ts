@@ -4,7 +4,8 @@ import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
-import { NO_READING } from '../src/agent/sentiment.js';
+import type { Need, TurnTools } from '../src/shared/needs.js';
+import { NO_READING, NOTHING_AFTERWARDS, type Afterwards } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
 import { ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
@@ -51,15 +52,25 @@ function fakeStore(initial: EmotionState = CALM) {
   let state = initial;
   let manner = '';
   const scored: TurnOutcome[] = [];
+  const tools: Array<TurnTools | undefined> = [];
+  let needs: Need[] = [];
+  let absence: { gapMs: number; long: boolean } | null = null;
   return {
     scored,
+    tools,
+    setNeeds: (n: Need[]) => void (needs = n),
+    setAbsence: (a: { gapMs: number; long: boolean } | null) => void (absence = a),
     current: () => state,
     manner: () => manner,
     store: {
       load: () => state,
       manner: () => manner,
-      record: (outcome: TurnOutcome) => {
+      needs: () => needs,
+      absence: () => absence,
+      spokeAt: () => (absence === null ? null : Date.now() - absence.gapMs),
+      record: (outcome: TurnOutcome, turn?: TurnTools) => {
         scored.push(outcome);
+        tools.push(turn);
         if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
         const result = evaluate(state, outcome);
         state = result.state;
@@ -68,6 +79,9 @@ function fakeStore(initial: EmotionState = CALM) {
     },
   };
 }
+
+/** A stand-in for the asked read: her reply asks them something when it opens with a question word. */
+const ASKS = (reply: string): Partial<Afterwards> => ({ askedQuestion: /^(which|fix what)\b/i.test(reply) });
 
 function setup(
   opts: {
@@ -79,12 +93,26 @@ function setup(
     fail?: boolean;
     hang?: boolean;
     state?: EmotionState;
+    /** What the reads after her reply say, given her reply and their message. Nothing by default. */
+    judge?: (reply: string, message: string) => Partial<Afterwards>;
+    /** What the read on their return says. Absent, a test that reaches it fails. */
+    announced?: boolean;
+    /** Each element is one model call's events, in place of `replies`. */
+    turns?: StreamEvent[][];
+    tools?: Tool[];
+    tricks?: { find(asked: string): string | undefined; learn(text: string): void; forget(text: string): void };
+    moments?: () => string;
   } = {},
 ) {
-  const { provider, bodies } = fakeProvider(opts.replies ?? ['hello'], {
-    ...(opts.fail === undefined ? {} : { fail: opts.fail }),
-    ...(opts.hang === undefined ? {} : { hang: opts.hang }),
-  });
+  const scripted = opts.turns ? makeProvider({ turns: opts.turns }) : null;
+  const { provider, bodies } = scripted
+    ? { provider: scripted.provider, bodies: scripted.streams.map((x) => x.body) as unknown as Array<{ messages: unknown }> }
+    : fakeProvider(opts.replies ?? ['hello'], {
+        ...(opts.fail === undefined ? {} : { fail: opts.fail }),
+        ...(opts.hang === undefined ? {} : { hang: opts.hang }),
+      });
+  const registry = new ToolRegistry();
+  for (const tool of opts.tools ?? []) registry.register(tool);
   const emotion = fakeStore(opts.state ?? CALM);
   const events: ChatEvent[] = [];
   const settings: Settings = { ...DEFAULTS, ...opts.settings };
@@ -92,10 +120,17 @@ function setup(
   const conversation = createConversation({
     settings: () => settings,
     createProvider: () => provider,
-    registry: new ToolRegistry(),
+    registry,
     emotion: emotion.store,
+    ...(opts.tricks ? { tricks: opts.tricks } : {}),
+    ...(opts.moments ? { moments: opts.moments } : {}),
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
+    judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message) }),
+    announced: async () => {
+      if (opts.announced === undefined) throw new Error('the reunion read was asked on an ordinary turn');
+      return opts.announced;
+    },
   });
 
   return { conversation, events, bodies, emotion };
@@ -422,16 +457,20 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
   });
 
   it('earns more Courage for a clear answer to a question she asked', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Which file did you mean?', 'Got it.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Which file did you mean?', 'Got it.'], judge: ASKS });
     await conversation.send('open the file');
-    // She had to ask: -2. Then she went ahead on the answer: +3.
-    expect(emotion.current().courage).toBe(-2);
+    // She had to ask, which costs nothing. Then she went ahead on the answer: +3.
+    expect(emotion.current().courage).toBe(0);
     await conversation.send('the budget one');
-    expect(emotion.current().courage).toBe(1);
+    expect(emotion.current().courage).toBe(3);
   });
 
   it('costs Courage when the next message corrects her', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Opening it.', 'Sorry.'] });
+    const { conversation, emotion } = setup({
+      type: 'request',
+      replies: ['Opening it.', 'Sorry.'],
+      judge: (_, message) => ({ corrected: message.startsWith('no,') }),
+    });
     await conversation.send('open the file');
     await conversation.send('no, I meant the other one');
     // +1 for the first, then +1 clear and -4 for the correction.
@@ -777,23 +816,202 @@ describe('memory (NAV-93, NAV-171)', () => {
   });
 });
 
+describe('a turn she starts herself (emotions.md §13)', () => {
+  const THOUGHT = 'They have not spoken to you for 2 hours. You miss them. Tell them.';
+
+  it('runs on her ordinary prompt with the thought in her block, and lands in history', async () => {
+    const { conversation, events, bodies, emotion } = setup({ replies: ['I missed you.', 'I know!'] });
+    const said = await conversation.think(THOUGHT);
+
+    expect(said).toBe('I missed you.');
+    const sent = (bodies[0]?.['messages'] as Array<{ role: string; content: string }>).at(-1)!;
+    expect(sent.role).toBe('user');
+    expect(sent.content).toContain(THOUGHT);
+    expect(sent.content.endsWith('(They have not said anything.)')).toBe(true);
+    expect(kinds(events)).toContain('done');
+    // Not an exchange: nothing is scored until they answer.
+    expect(emotion.scored).toEqual([]);
+
+    // When they answer, she can see what she said.
+    await conversation.send('aw, I missed you too');
+    const next = bodies[1]?.['messages'] as Array<{ role: string; content: string }>;
+    expect(next.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(next[2]?.content).toBe('I missed you.');
+    expect(emotion.scored).toHaveLength(1);
+  });
+
+  it('keeps nothing when she says nothing, and fails quietly', async () => {
+    const silent = setup({ replies: [''] });
+    expect(await silent.conversation.think(THOUGHT)).toBe('');
+    expect(silent.conversation.history()).toEqual([]);
+
+    const broken = setup({ fail: true });
+    expect(await broken.conversation.think(THOUGHT)).toBe('');
+    expect(broken.conversation.history()).toEqual([]);
+    expect(kinds(broken.events)).not.toContain('state');
+    expect(kinds(broken.events)).not.toContain('error');
+  });
+
+  it('does not start while a turn is in flight, or with nothing to think', async () => {
+    const { conversation } = setup({ hang: true });
+    const turn = conversation.send('hello');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await conversation.think(THOUGHT)).toBe('');
+    conversation.cancel();
+    await turn;
+    expect(await conversation.think('  ')).toBe('');
+  });
+});
+
+describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () => {
+  const quit: Tool = {
+    schema: { name: 'quit_app', description: 'quit', parameters: { type: 'object', properties: { name: { type: 'string', description: 'which' } }, required: [] } },
+    run: async () => ({ content: 'Quit everything.' }),
+  };
+  const TRICK = 'For "close all my windows" this worked: quit_app(name: all).';
+  function book(found?: string) {
+    const learned: string[] = [];
+    const forgotten: string[] = [];
+    const asked: string[] = [];
+    return { learned, forgotten, asked, tricks: { find: (a: string) => { asked.push(a); return found; }, learn: (t: string) => { learned.push(t); }, forget: (t: string) => { forgotten.push(t); } } };
+  }
+
+  it('learns from a request her tools carried out', async () => {
+    const b = book();
+    const { conversation } = setup({ type: 'request', tools: [quit], tricks: b.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')]] });
+    await conversation.send('close all my windows');
+    expect(b.learned).toEqual([TRICK]);
+  });
+
+  it('learns nothing from chat, a failed skill, or a reply that had to ask', async () => {
+    const chat = book();
+    await setup({ type: 'chat', tools: [quit], tricks: chat.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')]] }).conversation.send('hi');
+    expect(chat.learned).toEqual([]);
+    expect(chat.asked).toEqual([]);
+
+    const failed = book();
+    const broken: Tool = { ...quit, run: async () => ({ content: 'no access', isError: true }) };
+    await setup({ type: 'request', tools: [broken], tricks: failed.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('I could not.')]] }).conversation.send('close all my windows');
+    expect(failed.learned).toEqual([]);
+
+    const words = book();
+    await setup({ type: 'request', tricks: words.tricks, replies: ['Here is a haiku.'] }).conversation.send('write me a haiku');
+    expect(words.learned).toEqual([]);
+  });
+
+  it('hands a trick back on a request like it, as something she found', async () => {
+    const b = book(TRICK);
+    const { conversation, bodies, emotion } = setup({ type: 'request', tricks: b.tricks, replies: ['On it.'] });
+    await conversation.send('close all my windows please');
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain(`You have done this before. ${TRICK}`);
+    expect(emotion.scored.at(-1)?.lookupsFound).toBe(1);
+  });
+
+  it('takes a trick back when the next message corrects it', async () => {
+    const b = book();
+    const { conversation } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks,
+      turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')], [textEvent('Sorry.')]],
+      judge: (_, message) => ({ corrected: message.startsWith('no') }),
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('no! not everything');
+    expect(b.forgotten).toEqual([TRICK]);
+  });
+});
+
+describe('moments: what she saw while they were quiet (shared/moments.ts)', () => {
+  it('is said on the first message after a gap, and not asked for otherwise', async () => {
+    let asked = 0;
+    const moments = (): string => { asked++; return 'While they were quiet you saw them in Godot for 2 hours.'; };
+    const back = setup({ moments });
+    back.emotion.setAbsence({ gapMs: 3 * 60 * 60 * 1000, long: false });
+    await back.conversation.send('hi');
+    const sent = (back.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain('They were last here 3 hours ago. While they were quiet you saw them in Godot for 2 hours.');
+
+    const during = setup({ moments });
+    during.emotion.setAbsence({ gapMs: 60_000, long: false });
+    await during.conversation.send('hi');
+    expect(asked).toBe(1);
+  });
+});
+
+describe('coming back after a long gap (shared/longing.ts)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const lastMessage = (bodies: Array<Record<string, unknown>>): string =>
+    (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+
+  it('asks once whether they had said so, tells her, and scores it', async () => {
+    const { conversation, emotion, bodies } = setup({ announced: true });
+    emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They told you they would be away.');
+    expect(emotion.scored.at(-1)).toMatchObject({ announcedAbsence: true });
+  });
+
+  it('tells her when they had not', async () => {
+    const { conversation, emotion, bodies } = setup({ announced: false });
+    emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They did not say they would be gone.');
+    expect(emotion.scored.at(-1)).not.toHaveProperty('announcedAbsence');
+  });
+
+  it('asks nothing after an ordinary gap', async () => {
+    const { conversation, emotion, bodies } = setup();
+    emotion.setAbsence({ gapMs: DAY / 2, long: false });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They were last here 12 hours ago.');
+    expect(lastMessage(bodies)).not.toContain('They did not say');
+  });
+});
+
+describe('her needs reach the turn (shared/needs.ts)', () => {
+  const open: Need = { tool: 'close_window', reason: 'Accessibility is not granted', at: 0, told: false };
+
+  it('tells her what failed and is still unsaid, and scores her saying it', async () => {
+    const { conversation, emotion, bodies } = setup({ replies: ['I could not close it. I need Accessibility.'], judge: () => ({ told: true }) });
+    emotion.setNeeds([open]);
+    await conversation.send('hi');
+
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain('close window (Accessibility is not granted)');
+    expect(emotion.tools.at(-1)).toMatchObject({ told: true, failed: [], worked: [] });
+  });
+
+  it('says nothing about a need she has already told them', async () => {
+    const { conversation, emotion, bodies } = setup();
+    emotion.setNeeds([{ ...open, told: true }]);
+    await conversation.send('hi');
+
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).not.toContain('close window');
+    expect(emotion.tools.at(-1)).toMatchObject({ told: false });
+  });
+});
+
 describe('the read reaches the turn (emotions.md §4.2, §4.3)', () => {
   it('costs Courage when she had to ask: a request, her reply a question, no skill run', async () => {
-    const { conversation, emotion } = setup({ type: 'request', replies: ['Fix what, dear? Tell me what needs fixing.'] });
+    const { conversation, emotion } = setup({ type: 'request', replies: ['Fix what, dear? Tell me what needs fixing.'], judge: ASKS });
     await conversation.send('fix it');
 
     expect(emotion.scored.at(-1)).toMatchObject({ asked: true, needsSkill: true, needsKnowledge: false });
-    // -2 for asking, and no "can't": a request she asked about has not shown a missing skill.
-    expect(emotion.current()).toMatchObject({ courage: -2, power: 0 });
+    // Asking costs nothing, and a request she asked about has not shown a missing skill.
+    expect(emotion.current()).toMatchObject({ courage: 0, power: 0 });
   });
 
   it('earns the answer bonus when the next message lets her go ahead', async () => {
-    const { conversation, emotion } = setup({ type: 'question', replies: ['Which error do you mean?', 'It means the file is missing.'] });
+    const { conversation, emotion } = setup({ type: 'question', replies: ['Which error do you mean?', 'It means the file is missing.'], judge: ASKS });
     await conversation.send('what does this mean?');
     await conversation.send('the red one');
 
-    // -2 for asking, then +3 for going ahead on the answer.
-    expect(emotion.current().courage).toBe(1);
+    // Nothing for asking, then +3 for going ahead on the answer.
+    expect(emotion.current().courage).toBe(3);
   });
 
   it('does not count a question back at a greeting, or a closing offer, as having to ask', async () => {

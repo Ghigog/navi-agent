@@ -1,0 +1,192 @@
+/**
+ * Her wish to speak first, run against the clock (emotions.md §13).
+ *
+ * Once a minute: are they there, how long has it been, how does she feel (`shared/bids.ts`)? If
+ * she wants them she first comes close, and then takes a turn of her own on her ordinary prompt
+ * (`prompt/thought.ts`), handed what she can see of what they are doing and what she remembers
+ * that touches it. Then she waits to be answered. Words from them, or opening her chat or poking
+ * her, is an answer. Nothing, from someone who was there, is being ignored: it costs the Love
+ * Meter, and her next one comes sooner and says so.
+ *
+ * The pause switch and quiet hours stop all of it, before anything is read. Nothing here runs
+ * while a conversation is under way: `think` refuses when a turn is in hand.
+ *
+ * Plain Node; the clock, the stores and the model turn are injected.
+ */
+
+import { thoughtBody } from '../../prompt/thought.js';
+import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
+import type { EmotionState } from '../../shared/emotion.js';
+import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
+import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
+import type { Settings } from '../../shared/settings.js';
+import type { PresenceClock } from './index.js';
+
+/** How often she asks herself. */
+export const BID_TICK_MS = 60_000;
+/** After a thought that came to nothing (her model was busy, asleep or failed), how long before another. */
+export const BID_RETRY_MS = 10 * 60_000;
+
+export interface BidsDeps {
+  clock: PresenceClock;
+  /** Read fresh on every check, so the pause switch applies at once. */
+  settings(): Settings;
+  emotion: {
+    load(): EmotionState;
+    spokeAt(): number | null;
+    bids(): BidRecord;
+    bidMade(): void;
+    bidAnswered(): void;
+    bidLapsed(wasPresent: boolean): EmotionState;
+  };
+  /** A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. */
+  think(thought: string): Promise<string>;
+  /** What she remembers that shares words with this, best first. */
+  remember(query: string): string[];
+  /** She has come close: her body, before her words. */
+  near(): void;
+  log?(line: string): void;
+}
+
+export interface Bids {
+  /** What the desktop reports of their attention. Anything that is not a report is dropped. */
+  attention(report: unknown): void;
+  /** They turned to her without words: opened her chat, poked her. */
+  noticed(): void;
+  /**
+   * What she saw them doing while they were quiet (`shared/moments.ts`), as one line, '' for
+   * nothing. Said once: asking for it clears what was kept.
+   */
+  moments(): string;
+  tick(): Promise<void>;
+  start(): void;
+  stop(): void;
+}
+
+/** Reads a report off the wire. Times are the desktop's; `at` is stamped here, on arrival. */
+export function readAttention(report: unknown, now: number): Attention | null {
+  if (report === null || typeof report !== 'object') return null;
+  const r = report as Record<string, unknown>;
+  const idleMs = r['idleMs'];
+  if (typeof idleMs !== 'number' || !Number.isFinite(idleMs) || idleMs < 0) return null;
+  const text = (v: unknown, max: number): string | undefined =>
+    typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, max) : undefined;
+  const app = text(r['app'], 80);
+  const title = text(r['title'], 200);
+  const since = r['appSinceMs'];
+  return {
+    at: now,
+    idleMs,
+    ...(app !== undefined ? { app } : {}),
+    ...(app !== undefined && typeof since === 'number' && Number.isFinite(since) && since >= 0 ? { appSinceMs: since } : {}),
+    ...(app !== undefined && title !== undefined ? { title } : {}),
+  };
+}
+
+export function createBids(deps: BidsDeps): Bids {
+  const { clock } = deps;
+  let attention: Attention | null = null;
+  /** The long stretches she has watched go by. In memory only: it is what was on their screen. */
+  let watching: Watching = NOT_WATCHING;
+  /** The bid she is waiting on an answer to. */
+  let waiting: { at: number; timer: unknown } | null = null;
+  let thinking = false;
+  let near = false;
+  let notBefore = 0;
+  let interval: unknown = null;
+
+  const paused = (s: Settings, now: number): boolean => s.ambientPaused || inQuietHours(quietHoursFrom(s), now);
+
+  /** The answer window closed. Their words would have cleared `waiting` already (`noticed`), or show in `spokeAt`. */
+  function lapse(at: number): void {
+    if (waiting === null || waiting.at !== at) return;
+    waiting = null;
+    const spoke = deps.emotion.spokeAt();
+    if (spoke !== null && spoke >= at) return;
+    const was = present(attention, clock.now());
+    deps.emotion.bidLapsed(was);
+    deps.log?.(`bid: unanswered, ${was ? 'they were there' : 'they had stepped away'}`);
+  }
+
+  async function tick(): Promise<void> {
+    const now = clock.now();
+    if (thinking || waiting !== null || now < notBefore) return;
+    if (paused(deps.settings(), now)) return;
+
+    const state = deps.emotion.load();
+    const bids = deps.emotion.bids();
+    const spokeAt = deps.emotion.spokeAt();
+    const want = wish({ now, spokeAt, bids, state, attention });
+    if (want === 'nothing') {
+      near = false;
+      return;
+    }
+    // Her body first. Once per approach: she comes over, she does not keep arriving.
+    if (!near) {
+      near = true;
+      deps.near();
+    }
+    if (want === 'hover' || spokeAt === null) return;
+
+    const seen = attention;
+    const query = [seen?.app, seen?.title].filter((part): part is string => part !== undefined).join(' ');
+    const thought = thoughtBody({
+      sinceMs: now - spokeAt,
+      emotion: state.emotion,
+      unanswered: bids.unanswered,
+      ...(seen?.app !== undefined ? { app: seen.app } : {}),
+      ...(seen?.appSinceMs !== undefined ? { appSinceMs: seen.appSinceMs } : {}),
+      ...(seen?.title !== undefined ? { title: seen.title } : {}),
+      ...(query !== '' ? { remembered: deps.remember(query) } : {}),
+    });
+
+    thinking = true;
+    let said = '';
+    try {
+      said = await deps.think(thought);
+    } catch {
+      said = '';
+    } finally {
+      thinking = false;
+    }
+    const after = clock.now();
+    if (said === '') {
+      notBefore = after + BID_RETRY_MS;
+      return;
+    }
+    deps.emotion.bidMade();
+    near = false;
+    deps.log?.(`bid: ${want} (${state.emotion}, ${bids.unanswered} unanswered): ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
+    waiting = { at: after, timer: clock.setTimeout(() => lapse(after), BID_ANSWER_MS) };
+  }
+
+  return {
+    attention(report) {
+      const read = readAttention(report, clock.now());
+      if (read === null) return;
+      attention = read;
+      watching = watch(watching, read);
+    },
+    moments() {
+      const line = momentsLine(watching, clock.now());
+      watching = told(watching);
+      return line;
+    },
+    noticed() {
+      if (waiting === null) return;
+      clock.clearTimeout(waiting.timer);
+      waiting = null;
+      deps.emotion.bidAnswered();
+    },
+    tick,
+    start() {
+      if (interval === null) interval = clock.setInterval(() => void tick(), BID_TICK_MS);
+    },
+    stop() {
+      if (interval !== null) clock.clearInterval(interval);
+      interval = null;
+      if (waiting !== null) clock.clearTimeout(waiting.timer);
+      waiting = null;
+    },
+  };
+}

@@ -112,26 +112,36 @@ describe('takeTurn', () => {
     expect(evaluate(before, turn.outcome).events).toEqual([]);
   });
 
-  it('reads her reply for saying she can\'t and for a question, and not for how sure she sounded', async () => {
-    const reply = async (text: string) => {
+  it('does not read her words or theirs: no phrase decides the score', async () => {
+    const reply = async (text: string, said = 'hm') => {
       const { provider } = makeProvider({ turns: [[textEvent(text)]] });
-      return (await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages: [{ role: 'user', content: 'hm' }] })).outcome;
+      return (await takeTurn({ provider, registry: new ToolRegistry(), settings: settings(), messages: [{ role: 'user', content: said }] })).outcome;
     };
-    expect(await reply("I'm not sure, honestly.")).toMatchObject({ saidCannot: false, askedQuestion: false });
-    expect(await reply("I'm not sure, honestly.")).not.toHaveProperty('hedged');
-    expect(await reply("I can't do that yet.")).toMatchObject({ saidCannot: true });
-    expect(await reply('Which file did you mean?')).toMatchObject({ askedQuestion: true });
+    for (const text of ["I'm not sure, honestly.", "I can't do that yet.", 'Which file did you mean?']) {
+      const outcome = await reply(text);
+      expect(outcome).not.toHaveProperty('saidCannot');
+      expect(outcome).not.toHaveProperty('askedQuestion');
+      expect(outcome).not.toHaveProperty('hedged');
+    }
+    // Whether they corrected her is a read after the reply (`afterReply`), not a phrase here.
+    expect((await reply('ok', 'No, I meant the other window')).corrected).toBe(false);
   });
 
-  it('reads the user\'s message for a correction', async () => {
-    const { provider } = fakeProvider();
-    const turn = await takeTurn({
-      provider,
-      registry: new ToolRegistry(),
-      settings: settings(),
-      messages: [{ role: 'user', content: 'No, I meant the other window' }],
+  it('says which skills failed, with what each said, and which worked', async () => {
+    const registry = new ToolRegistry();
+    registry.register({
+      schema: { name: 'good', description: 'good', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'done' }),
     });
-    expect(turn.outcome.corrected).toBe(true);
+    registry.register({
+      schema: { name: 'bad', description: 'bad', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'no permission', isError: true }),
+    });
+    const { provider } = makeProvider({ turns: [[toolCallEvent('good')], [toolCallEvent('bad')], [textEvent('ok')]] });
+    const turn = await takeTurn({ provider, registry, settings: settings(), messages: [{ role: 'user', content: 'go' }] });
+    expect(turn.tools.worked).toEqual(['good']);
+    expect(turn.tools.failed?.map((f) => f.tool)).toEqual(['bad']);
+    expect(turn.tools.failed?.[0]?.reason).toContain('no permission');
   });
 
   it('counts memory and notes skills toward Wisdom, not Power', async () => {

@@ -57,6 +57,8 @@ import type { RemarkFrame, WakeArgs } from '../shared/protocol.js';
 import { createReminders, type Reminders } from './reminders.js';
 import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
+import { createAttention, type AttentionSignal } from './attention.js';
+import { DENIED_APPS } from '../shared/policy.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
 import { judgementProvider } from '../agent/judgement.js';
@@ -154,6 +156,7 @@ let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
 let activitySignal: ActivitySignal | null = null;
+let attentionSignal: AttentionSignal | null = null;
 
 /**
  * Section 5's presence loop lives in core (EPIC-8): the desktop forwards activity, settings and
@@ -1321,6 +1324,21 @@ app.whenReady().then(() => {
   // the watch-list setting); starting it unconditionally matches `calendarSync` right above.
   activitySignal.start();
 
+  // What she is told of their attention (emotions.md §13): idle time while presence is on, the
+  // app in front only if she may notice, its window's title only if she may also see the screen.
+  attentionSignal = createAttention({
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
+    title: async () => (await helper?.port.focusedWindow(0))?.title ?? null,
+    enabled: () => ambientEnabled(load()),
+    mayNotice: () => load().noticeActivity,
+    maySee: () => load().seeScreen,
+    // Never the deny list, and never herself: packaged, or Electron under `npm start`.
+    denied: (bundleId) => [...DENIED_APPS, 'com.navi.desktop', 'com.github.electron'].includes(bundleId.trim().toLowerCase()),
+    send: (report) => void askCore('attention', report).catch(() => undefined),
+  });
+  attentionSignal.start();
+
   // No setup nags on her own (no weekly "connect your calendar" or "add a cloud key" bubble):
   // what she is missing is something she says when asked, not how she opens.
 
@@ -1405,6 +1423,7 @@ app.on('will-quit', (event) => {
   leaveByReminders?.stop();
   calendarSync?.stop();
   activitySignal?.stop();
+  attentionSignal?.stop();
   guidance?.abort();
   speaker?.stop();
   clickThrough?.stop();

@@ -6,6 +6,10 @@
  * `manner`, so it survives a restart and is wiped by the same `reset()`. A file without it loads
  * with an empty record.
  *
+ * The Love Meter falls while she is alone (emotions.md §5.1, `shared/longing.ts`). The file keeps
+ * the bond as it stood when they last spoke; `load()` hands back what she feels now, and the
+ * difference is settled into the file on the first exchange after they return.
+ *
  * The clock lives here, not in the engine. Every read brings the state up to now (drift,
  * emotions.md §4.4), so what a caller is handed is how she feels at this moment.
  */
@@ -14,6 +18,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   coerceState,
+  deriveRelationship,
   describe,
   evaluate,
   drift,
@@ -23,44 +28,106 @@ import {
   type TurnOutcome,
 } from '../../shared/emotion.js';
 import { coerceManner, EMPTY_MANNER, noteManner, type MannerRecord } from '../../shared/manner.js';
+import { bidAnswered, bidLapsed, bidMade, coerceBids, NO_BIDS, rolled, type BidRecord } from '../../shared/bids.js';
+import { coerceMood, coerceUsual, DEFAULT_USUAL_MS, felt, isLongGap, learnUsual, moodFactor, reunite } from '../../shared/longing.js';
+import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 
 export interface EmotionStore {
   load(): EmotionState;
-  record(outcome: TurnOutcome): Evaluation;
+  /** `tools`: which skills failed and worked this turn, and whether she said what she needs (`shared/needs.ts`). */
+  record(outcome: TurnOutcome, tools?: TurnTools): Evaluation;
   reset(): EmotionState;
   /** How the user has spoken to her lately: one letter per scored message, oldest first. */
   manner(): MannerRecord;
+  /** When the last scored exchange was, by this store's clock. Null when there has been none. */
+  spokeAt(): number | null;
+  /** What she has failed at and not yet had met, oldest first. */
+  needs(): readonly Need[];
+  /**
+   * How long she has been alone, and whether that is longer than she is used to from them. Null
+   * when nobody has ever spoken to her.
+   */
+  absence(): { gapMs: number; long: boolean } | null;
+  /** Her bids: when she last spoke first and how many went unanswered (`shared/bids.ts`). */
+  bids(): BidRecord;
+  /** She spoke first. */
+  bidMade(): void;
+  /** They answered a bid without words (a press on it). Words are an exchange, which `record` sees. */
+  bidAnswered(): void;
+  /**
+   * A bid's answer window closed with nothing from them. If they were there it is one more
+   * unanswered, and it costs the Love Meter; if they had stepped away, nothing. Returns her state.
+   */
+  bidLapsed(wasPresent: boolean): EmotionState;
 }
 
 export function createEmotionStore(dir: string, now: () => number = Date.now): EmotionStore {
   const file = join(dir, 'emotion.json');
   let cached: EmotionState | null = null;
   let manner: MannerRecord = EMPTY_MANNER;
+  let spokeAt: number | null = null;
+  let needs: Need[] = [];
+  /** The gap she is used to from them, and how she was left (`shared/longing.ts`). */
+  let usualMs = DEFAULT_USUAL_MS;
+  let leftMood = 1;
+  let bids: BidRecord = NO_BIDS;
 
-  function load(): EmotionState {
+  const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number } =>
+    ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs });
+
+  /** Power does not heal by itself while something she failed at is unspoken. */
+  const hold = (): { power: boolean } => ({ power: hasUnspoken(current(needs, now())) });
+
+  function read(): EmotionState {
     if (cached === null) {
       try {
         const stored: unknown = JSON.parse(readFileSync(file, 'utf8'));
         cached = coerceState(stored);
         manner = coerceManner((stored as { manner?: unknown } | null)?.manner);
+        const spoke = (stored as { spokeAt?: unknown } | null)?.spokeAt;
+        spokeAt = typeof spoke === 'number' && Number.isFinite(spoke) ? spoke : null;
+        needs = coerceNeeds((stored as { needs?: unknown } | null)?.needs);
+        usualMs = coerceUsual((stored as { usualMs?: unknown } | null)?.usualMs);
+        leftMood = coerceMood((stored as { leftMood?: unknown } | null)?.leftMood);
+        bids = coerceBids((stored as { bids?: unknown } | null)?.bids);
         console.log('emotion restored:', describe(cached));
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
         cached = newNavi();
         manner = EMPTY_MANNER;
+        spokeAt = null;
+        needs = [];
+        usualMs = DEFAULT_USUAL_MS;
+        leftMood = 1;
+        bids = NO_BIDS;
         console.log('emotion starting fresh:', describe(cached));
       }
     }
+    return settled();
+  }
+
+  /** The saved state brought up to the clock, with the bond as it stood when they last spoke. */
+  function settled(): EmotionState {
+    const state = cached ?? newNavi();
+    // Her mood rests where the bond she feels now puts it, so neglect lowers her resting mood too.
+    const feltLevel = deriveRelationship(felt(alone(state.loveScore)));
     // Not written back: drifting again from the saved moment gives the same answer.
-    cached = drift(cached, now());
+    cached = { ...drift({ ...state, relationshipLevel: feltLevel }, now(), hold()), relationshipLevel: state.relationshipLevel };
     return cached;
+  }
+
+  /** What she feels now: the same state, with the meter where the time alone has taken it. */
+  function load(): EmotionState {
+    const state = read();
+    const loveScore = felt(alone(state.loveScore));
+    return loveScore === state.loveScore ? state : { ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) };
   }
 
   function persist(state: EmotionState): void {
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...state, manner }, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -69,10 +136,35 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
 
   return {
     load,
-    record(outcome) {
-      const result = evaluate(load(), outcome, now());
+    record(outcome, tools) {
+      let before = read();
+      // An exchange, not a press of liked / not liked or a connector being added.
+      const exchange = outcome.approved === undefined && outcome.skillAdded !== true;
+      // They are back. What the time apart did to the bond is settled now: an ordinary gap springs
+      // back, a long one stays, less so when they had said they would be away.
+      if (exchange && spokeAt !== null) {
+        const gone = alone(before.loveScore);
+        const loveScore = reunite({ ...gone, ...(outcome.announcedAbsence === true ? { announced: true } : {}) });
+        usualMs = learnUsual(usualMs, gone.elapsedMs);
+        if (loveScore !== before.loveScore) before = { ...before, loveScore, relationshipLevel: deriveRelationship(loveScore) };
+      }
+      // Her needs first: what they come to this turn is part of what the turn is scored on.
+      const update = applyTurn(needs, tools ?? {}, now());
+      needs = update.needs;
+      const result = evaluate(before, {
+        ...outcome,
+        ...(update.askedForHelp ? { askedForHelp: true } : {}),
+        ...(update.needMet ? { needMet: true } : {}),
+      }, now(), hold());
       // Only an exchange that was read: liked / not liked and a new connector carry no manner.
       if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
+      if (exchange) {
+        spokeAt = now();
+        // How she is left, should they go now: it sets how fast the time alone will run.
+        leftMood = moodFactor(result.state.emotion, hasUnspoken(needs));
+        // Their words answer whatever she said first.
+        bids = bidAnswered(bids);
+      }
       persist(result.state);
       console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
       return result;
@@ -80,12 +172,58 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
     reset() {
       const fresh = drift(newNavi(), now());
       manner = EMPTY_MANNER;
+      spokeAt = null;
+      needs = [];
+      usualMs = DEFAULT_USUAL_MS;
+      leftMood = 1;
+      bids = NO_BIDS;
       persist(fresh);
       return fresh;
     },
     manner() {
-      load();
+      read();
       return manner;
+    },
+    spokeAt() {
+      read();
+      return spokeAt;
+    },
+    bids() {
+      read();
+      return rolled(bids, now());
+    },
+    bidMade() {
+      const state = read();
+      bids = bidMade(bids, now());
+      persist(state);
+    },
+    bidAnswered() {
+      const state = read();
+      bids = bidAnswered(bids);
+      persist(state);
+    },
+    bidLapsed(wasPresent) {
+      const state = read();
+      const lapsed = bidLapsed(bids, wasPresent);
+      bids = lapsed.bids;
+      if (lapsed.cost === 0) return load();
+      const loveScore = Math.max(-1000, state.loveScore - lapsed.cost);
+      // Left unanswered is a bad way to be left: her time alone runs faster for it.
+      leftMood = Math.max(leftMood, moodFactor(state.emotion, true));
+      persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
+      console.log(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
+      return load();
+    },
+    absence() {
+      read();
+      if (spokeAt === null) return null;
+      const gapMs = now() - spokeAt;
+      return { gapMs, long: isLongGap(gapMs, usualMs) };
+    },
+    needs() {
+      read();
+      needs = current(needs, now());
+      return needs;
     },
   };
 }

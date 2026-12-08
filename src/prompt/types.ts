@@ -98,6 +98,11 @@ export interface PromptContext {
   goal?: string;
   /** This turn's behaviour line (emotions.md §7, `behaviourLine`), when her mood and the message call for one. */
   behaviour?: string;
+  /**
+   * How long since they last spoke to her, and how that conversation ended (`shared/apart.ts`).
+   * Present only on the first message after a gap.
+   */
+  apart?: string;
   /** The apps open on their computer as the message was sent, by name. What she can see to act on. */
   openApps?: readonly string[];
 }

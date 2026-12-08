@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAppTools, openedText, type AppPort } from '../src/agent/apps.js';
+import { createAppTools, openedText, setText, targetsOf, type AppOutcome, type AppPort } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { buttonSpot, chooseWindow, createMacApps, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
@@ -179,6 +179,108 @@ describe('the Mac half', () => {
   it('only works on a Mac', async () => {
     const port = createMacApps({ runner: { run: async () => ok() }, platform: 'linux' });
     expect((await port.open('Notes')).ok).toBe(false);
+  });
+});
+
+describe('a set of apps in one call', () => {
+  const OPEN = ['Finder', 'Terminal', 'Telegram', 'Google Chrome'];
+  function desk(results: Record<string, AppOutcome> = {}): AppPort & { calls: string[] } {
+    const calls: string[] = [];
+    const answer = (verb: string, said: string, extra = ''): AppOutcome => {
+      calls.push(`${verb} ${said}${extra}`);
+      return results[said] ?? { ok: true, name: said, count: 2 };
+    };
+    return {
+      calls,
+      open: async (said) => answer('open', said),
+      quit: async (said) => answer('quit', said),
+      window: async (said, action, _approach, _title, all) => answer(action, said, all ? ' all' : ''),
+      openApps: async () => [...OPEN],
+    };
+  }
+  const stand = (port: AppPort) => {
+    const real = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const gate = { attempts: 0, attempt(action: Parameters<typeof real.attempt>[0]) { this.attempts++; return real.attempt(action); } };
+    const tools = createAppTools({ port, gate });
+    return { gate, run: (name: string, args: Record<string, unknown>) => tools.find((t) => t.schema.name === name)!.run(args) };
+  };
+
+  it('reads her argument as one app, several, or every open one', () => {
+    expect(targetsOf('Spotify')).toEqual(['Spotify']);
+    expect(targetsOf('Terminal, Notes')).toEqual(['Terminal', 'Notes']);
+    expect(targetsOf('all')).toBe('all');
+    expect(targetsOf(' Everything ')).toBe('all');
+    // An app with "all" in its name is an app.
+    expect(targetsOf('All-in-One Messenger')).toEqual(['All-in-One Messenger']);
+  });
+
+  it('closes every window of every open app for "all", as one write of the turn', async () => {
+    const port = desk();
+    const { gate, run } = stand(port);
+    const out = await run('close_window', { name: 'all' });
+    expect(port.calls).toEqual(['close Finder all', 'close Terminal all', 'close Telegram all', 'close Google Chrome all']);
+    expect(out).toEqual({
+      content: 'Asked to close: Finder (2 windows), Terminal (2 windows), Telegram (2 windows), Google Chrome (2 windows). If one has unsaved work it will ask them first.',
+      settled: true,
+    });
+    // Four apps, one decision: the budget of five writes a turn is not spent on a single request.
+    expect(gate.attempts).toBe(1);
+  });
+
+  it('reads "all" with no name as every app, which is how the small model says it', async () => {
+    const port = desk();
+    await stand(port).run('minimize_window', { all: true });
+    expect(port.calls).toEqual(['minimize Finder all', 'minimize Terminal all', 'minimize Telegram all', 'minimize Google Chrome all']);
+    // Without "all", a missing name is still a mistake she is told about.
+    expect(await stand(desk()).run('close_window', {})).toMatchObject({ isError: true });
+  });
+
+  it('minimizes the ones she lists, which is how "everything except Chrome" is said', async () => {
+    const port = desk();
+    const out = await stand(port).run('minimize_window', { name: 'Finder, Terminal, Telegram' });
+    expect(port.calls).toEqual(['minimize Finder all', 'minimize Terminal all', 'minimize Telegram all']);
+    expect(out.content).toBe('Minimized: Finder (2 windows), Terminal (2 windows), Telegram (2 windows).');
+  });
+
+  it('tells her which worked and which did not, and leaves that for her to say', async () => {
+    const port = desk({ Telegram: { ok: false, reason: 'The Telegram window would not close: it is busy.' } });
+    const out = await stand(port).run('close_window', { name: 'Terminal, Telegram' });
+    expect(out.content).toBe('Asked to close: Terminal (2 windows). If one has unsaved work it will ask them first. Could not close: Telegram (The Telegram window would not close: it is busy).');
+    expect(out.isError).toBeUndefined();
+    expect(out.settled).toBeUndefined();
+  });
+
+  it('does not count an app with no window as a failure of "all"', async () => {
+    const port = desk({ Finder: { ok: false, idle: true, reason: 'Finder is open but has no window to close.' } });
+    const out = await stand(port).run('close_window', { name: 'all' });
+    expect(out.content).not.toMatch(/Could not/);
+    expect(out.settled).toBe(true);
+  });
+
+  it('fails when nothing in the set worked, or there was nothing to do', async () => {
+    const none = desk(Object.fromEntries(OPEN.map((n) => [n, { ok: false, idle: true, reason: 'no window' } as AppOutcome])));
+    expect(await stand(none).run('minimize_window', { name: 'all' })).toEqual({ content: 'there was nothing to minimize: no app had a window for it', isError: true });
+    const broken = desk({ Terminal: { ok: false, reason: 'no helper' }, Notes: { ok: false, reason: 'Nothing called "Notes" is open.' } });
+    expect(await stand(broken).run('close_window', { name: 'Terminal, Notes' })).toMatchObject({ isError: true });
+  });
+
+  it('quits all but the Finder, opens several, and never opens "all"', async () => {
+    const port = desk();
+    const { run } = stand(port);
+    expect((await run('quit_app', { name: 'all' })).content).toBe('Asked to quit: Terminal, Telegram, Google Chrome. If one has unsaved work it will ask them first.');
+    expect((await run('open_app', { name: 'Notes, Spotify' })).content).toBe('Opened: Notes, Spotify.');
+    expect(await run('open_app', { name: 'all' })).toEqual({ content: 'say which apps to open', isError: true });
+    expect(await run('maximize_window', { name: 'Terminal, Notes' })).toMatchObject({ isError: true });
+  });
+
+  it('says so when the open apps cannot be listed', async () => {
+    const port: AppPort = { ...desk(), openApps: async () => [] };
+    expect(await stand(port).run('close_window', { name: 'all' })).toMatchObject({ isError: true });
+  });
+
+  it('words a set result by what was done', () => {
+    expect(setText('minimize', [{ name: 'Notes', count: 1 }], [])).toBe('Minimized: Notes (1 window).');
+    expect(setText('quit', [], [{ name: 'Notes', reason: 'Notes would not quit.' }])).toBe('Could not quit: Notes (Notes would not quit).');
   });
 });
 

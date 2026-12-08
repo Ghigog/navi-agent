@@ -21,6 +21,14 @@ function setup(voiceOn = false) {
 }
 
 describe('surface events', () => {
+  it('shows how she feels when she comes close, before she says anything', () => {
+    const { events, fairy } = setup();
+    events.handle(frame(emotion('sadness')));
+    fairy.send.mockClear();
+    events.handle(frame({ type: 'near' }));
+    expect(fairy.send.mock.calls.map((c) => c[0])).toEqual(['emoji']);
+  });
+
   it('streams a reply to the chat window and toggles busy on the fairy', () => {
     const { events, chat, fairy } = setup();
     for (const e of [{ type: 'start' }, { type: 'delta', text: 'Hi' }, { type: 'done', text: 'Hi', cancelled: false }] as WireEvent[]) {

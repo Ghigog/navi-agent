@@ -36,13 +36,14 @@ import { readTelegramSettings } from '../telegram/settings.js';
 import { createTelegramSurface } from '../telegram/surface.js';
 import { judgementProvider } from '../agent/judgement.js';
 import { createPresence } from './presence/index.js';
+import { createBids } from './presence/bids.js';
 import { createAbilityState } from './abilities.js';
 import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
-  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createMcpStore,
+  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createTricksStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
   createDesktopReportStore,
 } from './stores/index.js';
@@ -111,6 +112,7 @@ async function main(): Promise<void> {
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
   const interruptionStore = createInterruptionStore(dir);
+  const tricksStore = createTricksStore(dir);
   const outcomeLogStore = createOutcomeLogStore(dir);
   const calendarStore = createCalendarCacheStore(dir);
   const diagnostics = createDiagnosticsStore(dir);
@@ -202,11 +204,32 @@ async function main(): Promise<void> {
     model: judgementProvider,
   });
 
+  // Her wish to speak first. `runtime` exists by the time anything here is called.
+  const bids = createBids({
+    clock: {
+      now: Date.now,
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    },
+    settings: settings.load,
+    emotion,
+    think: (thought) => runtime.think(thought),
+    remember: (query) => recall(memoryStore.load(), query).lines,
+    near: () => runtime.emit({ type: 'near' }),
+    log,
+  });
+
   /** The facts and preferences the last search put in front of her, until that turn is scored. */
   let handed: Entry[] = [];
 
   runtime = createRuntime({
     presence,
+    bids,
+    // What she watched go by, said once on their return, and what has worked for her before.
+    moments: () => bids.moments(),
+    tricks: tricksStore,
     log,
     onClearLogs: () => { calendarStore.clear(); },
     settings: settings.load,
@@ -240,6 +263,7 @@ async function main(): Promise<void> {
       snapshot: () => snapshotBody(memoryStore.load()),
       known: () => knownBody(memoryStore.load()),
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },
+      lastEpisode: () => memoryStore.load().episodes.reduce<{ text: string; at: number } | null>((last, e) => (last === null || e.at >= last.at ? e : last), null)?.text ?? '',
       // Their own press of liked or not liked is core at once: it is not something to fade.
       prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked, Date.now(), { core: true })); },
       session: (lines) => { sessionStore.add(lines); },
@@ -283,6 +307,7 @@ async function main(): Promise<void> {
   });
   reminders.start();
   presence.start();
+  bids.start();
 
   const telegramSettings = readTelegramSettings();
   const telegram = telegramSettings
@@ -318,6 +343,7 @@ async function main(): Promise<void> {
     log(`navi-core: ${signal}, shutting down`);
     reminders?.stop();
     presence.stop();
+    bids.stop();
     await telegram?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
     await mcp.close();

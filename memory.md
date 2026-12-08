@@ -92,6 +92,36 @@ the sentence. Told again in other words, it gains those words too.
 
 ---
 
+### Tricks: what worked
+
+She is not given a skill for every phrasing of every wish. When a request ends with her tools
+having worked, nothing failed and she did not have to ask, what you asked and what she called is
+kept (`src/shared/tricks.ts`):
+
+> For "close all my windows" this worked: quit_app(name: all).
+
+The next request that shares most of its words with that one (six tenths of the words either
+has) is handed the trick before she replies: "You have done this before. For "close all my
+windows" this worked: quit_app(name: all). If they are asking for the same thing, do that." The
+line quotes the request it came from, so she can tell "close Safari" from "close all my windows",
+and a request that shares only a verb is not handed it at all. Being handed a trick counts as
+needing something and finding it (Wisdom +3).
+
+If your next message corrects her, the trick is forgotten at once. Tricks live in a list of their
+own (`tricks.json`, the forty most recently learned or used), so they never crowd what she knows
+about you out of her memory. Up to three calls make a trick; a longer run is a task.
+
+Untested on her real model as of 8 December 2026.
+
+### Moments: what she saw
+
+While you are quiet she watches which app you are in, when she may notice activity
+(`src/shared/moments.ts`). A stretch of ten minutes or more in one app becomes a moment. On your
+first message after an hour or more away from her, her block says what she saw: "While they were
+quiet you saw them in Godot for 2 hours (window "player.gd"), then Safari for 20 minutes." It is
+said once. At most four are held, for at most a day, in memory only: nothing about what was on
+your screen is written to disk.
+
 ## 3. The numbers
 
 | Number | Value | Constant |

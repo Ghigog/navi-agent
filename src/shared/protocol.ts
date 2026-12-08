@@ -56,6 +56,8 @@ export type WireEvent =
   | { type: 'draft'; id: number; text: string; to?: string }
   /** An unprompted remark. */
   | { type: 'remark'; text: string }
+  /** She has come close and wants their attention, before she says anything (emotions.md §13). */
+  | { type: 'near' }
   /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */
   | { type: 'presence'; state: 'warming' | 'ready' };
 

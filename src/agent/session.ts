@@ -17,7 +17,8 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import { anchoringContext, assembleStatic, sections, stripTurnFence, turnContext } from '../prompt/builder.js';
 import { record } from '../prompt/inspector.js';
 import { Layer, type EmotionSnapshot, type SkillUse } from '../prompt/types.js';
-import { asksQuestion, containsCorrection, containsHedging, saysCannot, saysDontKnow, type TurnOutcome } from '../shared/emotion.js';
+import type { TurnOutcome } from '../shared/emotion.js';
+import type { TurnTools } from '../shared/needs.js';
 import { NOTES_EMPTY } from './notes.js';
 import { RECALL_EMPTY } from './recall.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
@@ -75,6 +76,8 @@ export interface TurnOptions {
   behaviour?: string;
   /** The apps open on their computer as the message was sent. */
   openApps?: readonly string[];
+  /** Time apart and how last time ended (`shared/apart.ts`), for the per-turn block. */
+  apart?: string;
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -90,6 +93,11 @@ export interface TurnResult extends RunResult {
    * owns the persisted state.
    */
   outcome: TurnOutcome;
+  /**
+   * Which skills failed, with what each said, and which worked: what her needs are kept from
+   * (`shared/needs.ts`). Whether she told them is read after the reply, by the caller.
+   */
+  tools: TurnTools;
 }
 
 /**
@@ -153,6 +161,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.goal ? { goal: opts.goal } : {}),
     ...(opts.behaviour ? { behaviour: opts.behaviour } : {}),
     ...(opts.openApps && opts.openApps.length > 0 ? { openApps: opts.openApps } : {}),
+    ...(opts.apart ? { apart: opts.apart } : {}),
     now: opts.now ?? new Date(),
   };
 
@@ -185,9 +194,13 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
   let lookupsFound = 0;
   let lookupsEmpty = 0;
   let savedToMemory = false;
+  const failed: Array<{ tool: string; reason: string }> = [];
+  const worked: string[] = [];
   const events: AgentEvents = {
     ...opts.events,
     onToolResult(name, ok, content) {
+      if (ok) worked.push(name);
+      else failed.push({ tool: name, reason: content });
       if (!ok) skillsFailed++;
       else if (LOOKUP_SKILLS.has(name)) {
         if (content.includes(RECALL_EMPTY) || content.includes(NOTES_EMPTY)) lookupsEmpty++;
@@ -211,12 +224,10 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
 
-  const prompt = userText(opts.messages[lastUserIndex(opts.messages)]);
-
-  // Manner, what the turn needed, and whether she had to ask come from the read before the reply,
-  // which the caller has and this does not (`readOutcome` in sentiment.ts).
+  // Manner, what the turn needed, whether they corrected her and whether she asked come from the
+  // reads around the reply, which the caller has and this does not (`sentiment.ts`).
   const outcome: TurnOutcome = {
-    corrected: containsCorrection(prompt),
+    corrected: false,
     lookupsFound,
     lookupsEmpty,
     savedToMemory,
@@ -224,10 +235,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     skillsFailed,
     // Hitting the iteration ceiling is a turn that did not finish, not a turn that went well.
     hitCeiling: result.exhausted,
-    saidCannot: saysCannot(result.text),
-    saidUnknown: saysDontKnow(result.text),
-    askedQuestion: asksQuestion(result.text, prompt),
   };
 
-  return { ...result, outcome };
+  return { ...result, outcome, tools: { failed, worked } };
 }

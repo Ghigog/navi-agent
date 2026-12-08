@@ -195,10 +195,13 @@ export const NOTHING_READABLE = 'Nothing readable was found there.';
  */
 export const SIGHT_TOOLS: readonly string[] = [];
 
-/** Appended to every sight tool: looking is for when she is asked about the screen, not a reflex. */
+/**
+ * Appended to every sight tool. It used to forbid looking unless asked ("never to greet them or
+ * make small talk"), which is the opposite of a companion who notices what her person is doing.
+ * The name is kept for its importers.
+ */
 export const ONLY_WHEN_ASKED =
-  ' Only call it when the user is asking about something on their screen, never to greet them ' +
-  'or make small talk.';
+  ' Call it when they ask about something on their screen, or when you want to see what they are doing.';
 
 /** What she says when she was asked to look before she was asked anything at all. */
 export const NO_ANCHOR =

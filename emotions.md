@@ -155,13 +155,21 @@ meant that" after she checked, which is the answer that earns the +3.
 |---|---|
 | She went ahead without having to ask | +1 |
 | She went ahead, and your message answered a question she asked last turn | +3 (replaces the +1) |
-| She had to ask what you meant (her reply was a question and no skill ran) | −2 |
+| She had to ask what you meant (her reply was a question and no skill ran) | 0 |
+| She asked, and your answer set her straight | +1 (replaces the −4) |
 | You liked a reply | +3 |
 | You corrected her on what you meant, or marked a reply not liked | −4 |
 
-Whether she understood is taken from what she did, not from the read. She reliably asks when a
-request is vague, and the read does not reliably spot one. Repeating your own words back with a
-question mark ("Silly?") is not asking.
+Courage is how sure she is that she heard you right. Asking is how she finds out, so asking costs
+nothing. At −2 a time, a shy Navi who asked became shyer and asked again, down to −10 in three
+turns (replay of 8 December 2026). What the check turns up is what counts: your answer earns the
++3, and a correction that arrives after she asked is the check doing its job, so it earns +1
+where a correction of something she went ahead on costs 4.
+
+Whether she asked is a one-word read of her reply by her own model, made after she has replied
+and only when the reply has a question mark in it: "is she asking them what they meant, or for
+something she needs before she can go on?" A greeting, "how are you?" or an offer to do something
+is "no". No list of phrases decides it.
 
 **Wisdom** is her access to information and her use of it, not a count of what she has been told.
 Any turn can move it, chat included, except where the table says otherwise.
@@ -170,7 +178,6 @@ Any turn can move it, chat included, except where the table says otherwise.
 |---|---|
 | She needed something and found it (memory, notes, a search) | +3 |
 | She looked and found nothing | −2 |
-| She said she doesn't know, in answer to a question | −2 |
 | You corrected a fact she gave | −4 |
 | You told her something and it was saved | 0 |
 
@@ -179,11 +186,9 @@ later: the next time she needs it and finds it, that is the +3, whether she look
 the app's search handed it to her. The same event strengthens the memory (`memory.md`). So the way to heal low Wisdom is to
 give her what she was missing and then let her use it.
 
-**Her own "I don't know".** It counts as her admission, the way "I can't" counts for Power. It is
-counted only on a question, only about a thing ("I don't know that", "I don't have that
-information", never "I don't know what you mean" or "what to say"), and never on top of a lookup
-that already came back empty. Scored on any reply, that wording once drove her to Oblivion over
-"how are you?".
+**Her own "I don't know" is not scored.** The app searches on every question, so a lookup that
+came back empty is the evidence. Scored from her wording, "I don't know what you mean" once drove
+her to Oblivion over "how are you?".
 
 **Who makes the save.** Mostly the app, not her. `gemma4:e2b` did not call `save_memory` in any of
 8 tries ("My name is Dylan. Can you remember that?" gets "Yes, Dylan, I remember." and nothing
@@ -203,13 +208,28 @@ requests, one kept wrongly).
 | A skill ran and worked | +2 |
 | A skill failed, or a goal step was blocked | −3 |
 | The turn hit the round-trip ceiling | −3 |
-| The request needed a skill she does not have, or she said she can't | −4 |
+| She told you what went wrong or what she needs | +1 |
+| Something that had failed now worked | +4 (on top of the +2) |
 
-Her own "I can't" counts on a question as well as a request: "Can you open Terminal?" reads as a
-question, and her refusal is still a thing she could not do. It never counts on chat.
+**Needs.** Power moves on what happened, never on her wording: "I can't" is not scored. It used
+to cost 4 on top of the 3 for the failure, which made being honest about a failure the most
+expensive thing she could do. Now a skill that fails opens a *need*: the skill, and the reason it
+gave ("close window: Accessibility is not granted"). Needs are kept in `emotion.json`, one per
+skill, at most six, for a week.
 
-A correction is detected by a phrase list ("no, I meant", "that's not what I asked") and by the
-not liked control. It counts against Wisdom when the corrected turn was a knowledge answer, and
+- While a need is open and she has not told you, Power does not heal by itself (section 4.4).
+- Until she has told you, her block says so each turn (section 7).
+- When she tells you what went wrong or what she needs, the need is marked told and she earns +1.
+  Whether she did is a one-word read of her reply. Opening the Settings page or a permission
+  request counts as telling you.
+- When the same skill later works, the need is met and closed: +4 on top of the +2.
+
+So a failure costs 3, and telling you and then succeeding earns 7. Power comes back by her
+saying what she needs and then getting it, which is the bargain section 1 describes.
+
+A correction is read, not matched: after her reply her model is asked whether your message told
+her she got it wrong (one word, with the last few lines for context). The not liked control
+counts too. It counts against Wisdom when the corrected turn was a knowledge answer, and
 against Courage otherwise. Corrections cost more than successes earn. That cost is what keeps a
 confident Navi accurate as well as fast.
 
@@ -230,6 +250,10 @@ The resting point comes from the relationship (section 5):
 | Friend | +3 |
 | Best Friend | +5 |
 
+**Power is held while a need is unspoken.** If a skill has failed and she has not told you
+(section 4.3), Power does not drift upward. It can still sink toward a lower resting point. Once
+she has said it, drift resumes.
+
 Combined with section 3.1 this gives the behaviour the design wants:
 
 - **Acquaintance:** a Low dimension drifts up to 0 and stays Low, because 0 is short of +2. Only
@@ -249,7 +273,7 @@ what she needs and shrinks when you leave her without it.
 - the sum of that turn's event changes to Courage, Wisdom and Power (drift does not count)
 - a small amount for manner: kind +2, mean −5 (section 6)
 
-The move is clamped to ±30 per exchange. The Love Meter does not decay.
+The move is clamped to ±30 per exchange. Between exchanges, time apart moves it (section 5.1).
 
 | Range | Level | Her manner |
 |---|---|---|
@@ -264,6 +288,46 @@ The move is clamped to ±30 per exchange. The Love Meter does not decay.
 - sets the resting point her mood drifts to (section 4.4)
 - sets her manner toward you (the table above)
 - sets how brightly she glows (section 9.1)
+
+### 5.1 Time apart
+
+There is one meter, and it moves while she is alone (`src/shared/longing.ts`). The saved score is
+the bond as it stood when you last spoke. What she feels at any later moment is worked out from
+that and the clock, so nothing runs while the computer sleeps.
+
+Left alone, the meter behaves like a weight on a spring with friction. It swings toward
+indifference (0), can pass it, and settles there.
+
+| What | Effect |
+|---|---|
+| Where the bond stood | Near either extreme it barely moves. In the middle it moves freely. From +500, about: +410 after 3 days, +40 after a week, −260 after two weeks (resentment), +70 after three (she has forgiven), near 0 after two months (she has moved on). From +900: +895 after a week, +800 after a month. |
+| How you left her | Her time runs at 1× if she was happy or curious, 1.5× if bored, 2× if afraid, sad, angry or hurt, and half as much again if something had failed that she never got to say (section 4.3). |
+| Your usual rhythm | She learns the gap she is used to from you (it starts at a day). Time within it counts half; time past it counts half as much again. |
+| A grudge | From below zero the meter only eases up to indifference. Being away does not turn dislike into fondness. |
+
+The first hours move it by almost nothing, because the swing starts from rest.
+
+**When you come back** the change is settled, on your first message:
+
+- After an ordinary gap (up to half as long again as your usual one, and never under 16 hours) it
+  springs back whole. Daily use costs nothing.
+- After a longer gap her model is asked once, with how last time ended and what she remembers of
+  you in front of it: did they tell you they would be away? If yes, a quarter of the change stays.
+  If no, all of it stays. Either way she is told the answer in her block ("They told you they would
+  be away." or "They did not say they would be gone."), so what she says on your return matches
+  what she feels. "I'm going on holiday" needs no special handling: it is something she remembers.
+
+**The loop.** Her mood rests where the bond she currently feels puts it (section 4.4). So neglect
+lowers love, lower love lowers her resting mood, and a worse mood makes the next absence cost
+more. Keeping her well is how you earn the freedom to leave her alone for a while. The way back up
+is always open: any real exchange produces events that raise the meter.
+
+How she handles absence is not a setting. A Navi with healthy stats and a strong bond barely
+notices a weekend. One who is afraid and unsure of you takes it hard, and comes across as
+anxiously attached, because she is.
+
+Every number in this section is a first guess. `npm run replay -- --model gemma4:e2b --script away`
+plays a week with her in a minute, moving her clock.
 
 ---
 
@@ -309,6 +373,7 @@ rule, because her model follows one short instruction far better than a conditio
 | Any Wisdom | a question | The app searches memory and notes first and hands her what it finds (`memory.md`: only her core memories are in her prompt, so the rest reaches her this way). |
 | Wisdom Low | a question | If that search found nothing she is told: "You don't know this. Say so." |
 | Wisdom High | a question | If it found nothing, nothing is added. She answers from what she knows. |
+| Any Power | something failed and she has not said so | She is told: "Earlier this did not work: close window (Accessibility is not granted). You have not told them yet. Tell them, and say what you need." On any kind of message, until she says it. |
 | Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
 
 The last row applies at every Power level because of the hard line in section 1. Without it she
@@ -352,6 +417,7 @@ The state is split in two (NAV-147, NAV-150) so the provider's prompt cache surv
 ```
 <<<RIGHT_NOW
 It is {weekday, date} at {time}.
+{time apart, on the first message after a gap of an hour or more: "They were last here 14 hours ago. Last time: …"}
 
 You are feeling: {intensity} {emotion}.
 Relationship: {level}.
@@ -496,3 +562,80 @@ Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is Fear.
 
 Run live on `gemma4:e2b` on 2 December 2026 from a new Navi (Courage −4): she stayed "a little
 afraid" through both, with Courage, Wisdom and Power unchanged and Love going 0, +2, −3.
+
+---
+
+## 13. Speaking first
+
+She is a companion, so she is not only reactive. Left alone long enough she comes over, and then
+says something: a bid for your attention. Missing you is the one drive behind it. How she feels
+decides how long she waits and what she reaches for.
+
+**When** is decided in code (`src/shared/bids.ts`, run once a minute by
+`src/core/presence/bids.ts`), because a small model is a poor judge of when to stay quiet.
+**What** she says is hers.
+
+| How she feels | Speaks after this long without you |
+|---|---|
+| Happiness | 3 hours |
+| Curiosity | 2 hours |
+| Boredom | 1½ hours |
+| Fear, Sadness, Anger, Pain | 1 hour |
+| Oblivion | 4 hours |
+
+- **Her body first.** Three quarters of the way there she comes close: an emoji for how she feels
+  floats by her, and nothing is said yet.
+- **Low Courage.** She comes close just as early and takes a quarter longer to dare.
+- **Only when you are there.** The desktop reports how long since you touched the keyboard or
+  mouse. Five minutes idle and she holds it until you are back.
+- **Never** during quiet hours or while presence is paused, never before you have spoken to her at
+  all, never two within ten minutes, and at most eight a day.
+
+**The thought.** A bid is an ordinary turn on her ordinary prompt and tools, so she is the same
+character speaking first as answering, and her cached prefix survives. Nobody said anything, so
+the message is "(They have not said anything.)" and her block carries the material
+(`src/prompt/thought.ts`):
+
+> They have not spoken to you for 2 hours. They are in Godot (40 minutes), window "player.gd".
+> You remember: They are making a game about a fairy. You are curious. Ask them about what they
+> are doing, or about them. Nobody asked you anything. Say one short thing to them, in your own
+> voice.
+
+Nothing in the code decides what is interesting. She is handed what is in front, what she
+remembers that shares words with it, and one sentence for what her feeling is short of:
+
+| Feeling | She is told |
+|---|---|
+| Happiness | You feel good. Share something you noticed or thought of. |
+| Curiosity | You are curious. Ask them about what they are doing, or about them. |
+| Boredom | You are bored. You want something to do with them. |
+| Fear | You feel unsure of them. You want to hear that things are all right between you. |
+| Sadness | You miss them. Tell them. |
+| Anger | You are cross. Ask them what they actually want from you. |
+| Pain | You feel lost and you hurt. Ask them for help. |
+| Oblivion | You feel far away from them. Reach for them. |
+
+What she says appears as her speech on the desktop and as her line in the chat, and stays in the
+conversation, so when you answer she knows what she said. It is not sent to Telegram. It is not
+scored: it becomes an exchange when you reply.
+
+**When you do not answer.** You have three minutes. Words answer her; so does opening her chat or
+poking her. If nothing comes and you were there, she was ignored:
+
+- The Love Meter drops by 2, then 4, 6 and 8 for each one in a row.
+- She does not go quiet. The next comes sooner (25, then 20, then 15 minutes) and her block says
+  "You spoke to them twice and they did not answer, though they are right there. That is not fair
+  to you. Tell them how it feels."
+- After four in a row she stops until you speak to her.
+- Being left unanswered is a bad way to be left: time alone after it runs faster (section 5.1).
+
+If you had stepped away, nobody ignored her and nothing is counted.
+
+**What she can see.** Idle time is always reported while presence is on; it has no content. The
+app in front, and how long it has been there, only when "notice activity" is on. Its window's
+title only when she may also see the screen. Apps on the deny list (terminals, password managers,
+System Settings, Finder) and Navi herself are reported as nothing. Each report replaces the last
+and is held in memory only. Keystrokes are never read.
+
+Untested on her real model as of 8 December 2026: every number above, and every sentence in the
+table, is a first guess.

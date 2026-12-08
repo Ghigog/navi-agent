@@ -8,9 +8,7 @@
 import { describe as suite, expect, it } from 'vitest';
 import { readOutcome } from '../src/agent/sentiment.js';
 import {
-  asksQuestion,
   coerceState,
-  containsCorrection,
   containsHedging,
   deriveRelationship,
   describe,
@@ -29,8 +27,6 @@ import {
   NEW_NAVI,
   newNavi,
   RESTING_POINT,
-  saysCannot,
-  saysDontKnow,
   settle,
   settleRadius,
   type Emotion,
@@ -101,23 +97,20 @@ suite('High and Low (§3.1)', () => {
   });
 
   it('does not flip her emotion on wobbles around zero', () => {
-    // Went ahead, asked, went ahead on the answer: Courage goes 0, 1, -1, 2 and never flips.
+    // A skill worked, one failed, one worked: Power goes 0, 2, -1, 1 and never flips.
     let state = well();
     const seen: Emotion[] = [];
-    for (const asked of [false, true, false]) {
-      state = evaluate(state, { asked }).state;
+    for (const outcome of [{ skillsWorked: 1 }, { skillsFailed: 1 }, { skillsWorked: 1 }]) {
+      state = evaluate(state, outcome).state;
       seen.push(state.emotion);
     }
-    expect(state.courage).toBe(2);
+    expect(state.power).toBe(1);
     expect(seen).toEqual(['happiness', 'happiness', 'happiness']);
 
-    // Asking twice more takes her to 0, which holds, and then to -2, which is the flip.
-    state = evaluate(state, { asked: true }).state;
-    expect(state.courage).toBe(0);
-    expect(state.emotion).toBe('happiness');
-    state = evaluate(state, { asked: true }).state;
-    expect(state.courage).toBe(-2);
-    expect(state.emotion).toBe('fear');
+    // Another failure takes her to -2, which is the flip.
+    state = evaluate(state, { skillsFailed: 1 }).state;
+    expect(state.power).toBe(-2);
+    expect(state.emotion).toBe('boredom');
   });
 
   it('stays Low on the way back up until it is above 0', () => {
@@ -220,7 +213,7 @@ suite('events (§4.1, §4.3)', () => {
 
   it('clamps to -10..+10', () => {
     expect(evaluate(makeState({ power: 9 }), { skillAdded: true }).state.power).toBe(10);
-    expect(evaluate(makeState({ power: -9 }), { saidCannot: true }).state.power).toBe(-10);
+    expect(evaluate(makeState({ power: -9 }), { skillsFailed: 1 }).state.power).toBe(-10);
   });
 
   it('gives every event exactly one dimension', () => {
@@ -230,7 +223,8 @@ suite('events (§4.1, §4.3)', () => {
   suite('Courage', () => {
     it.each([
       ['going ahead without having to ask', { asked: false }, 1],
-      ['having to ask what was meant', { asked: true }, -2],
+      // Asking is how she finds out, not a failure: it costs nothing.
+      ['having to ask what was meant', { asked: true }, 0],
       ['a liked reply', { approved: true }, 3],
       ['a reply marked not liked', { approved: false }, -4],
       ['a correction of what was meant', { corrected: true }, -4],
@@ -245,19 +239,26 @@ suite('events (§4.1, §4.3)', () => {
       const asked = evaluate(well(), { asked: true }).state;
       const result = evaluate(asked, { asked: false });
       expect(result.events.map((e) => e.name)).toEqual(['answered']);
-      expect(result.state.courage).toBe(1);
+      expect(result.state.courage).toBe(3);
       // A question she put back at small talk leaves nothing to answer.
       const chatted = evaluate(well(), { askedQuestion: true }).state;
       expect(evaluate(chatted, { asked: false }).events.map((e) => e.name)).toEqual(['wentAhead']);
       // The question is used up: the turn after is an ordinary one.
-      expect(evaluate(result.state, { asked: false }).state.courage).toBe(2);
+      expect(evaluate(result.state, { asked: false }).state.courage).toBe(4);
     });
 
     it('gives no bonus when she has to ask again', () => {
       const asked = evaluate(well(), { askedQuestion: true }).state;
       const again = evaluate(asked, { asked: true });
-      expect(again.events.map((e) => e.name)).toEqual(['hadToAsk']);
-      expect(again.state.courage).toBe(-2);
+      expect(again.events).toEqual([]);
+      expect(again.state.courage).toBe(0);
+    });
+
+    it('earns a little when the answer to her question sets her straight: the check caught it', () => {
+      const asked = evaluate(well(), { asked: true }).state;
+      const result = evaluate(asked, { corrected: true });
+      expect(result.events.map((e) => e.name)).toEqual(['caught']);
+      expect(result.state.courage).toBe(1);
     });
 
     it('is not judged when the turn does not say whether she asked', () => {
@@ -268,14 +269,13 @@ suite('events (§4.1, §4.3)', () => {
 
     it('scores the same whatever the fit word: fit decides whether Courage is judged, not by how much', () => {
       expect(evaluate(well(), { asked: false, fit: 'odd' }).state.courage).toBe(1);
-      expect(evaluate(well(), { asked: true, fit: 'fits' }).state.courage).toBe(-2);
+      expect(evaluate(well(), { asked: true, fit: 'fits' }).state.courage).toBe(0);
     });
 
     it('does not take a request with no skill call as a skill she lacks', () => {
-      expect(evaluate(well(), { asked: true, needsSkill: true }).events.map((e) => e.name)).toEqual(['hadToAsk']);
-      // "Write me a haiku" is a request she answers in words. Only her own "I can't" costs Power.
+      expect(evaluate(well(), { asked: true, needsSkill: true }).events).toEqual([]);
+      // "Write me a haiku" is a request she answers in words. Only a skill that failed costs Power.
       expect(evaluate(well(), { asked: false, needsSkill: true }).events.map((e) => e.name)).toEqual(['wentAhead']);
-      expect(evaluate(well(), { asked: false, needsSkill: true, saidCannot: true }).events.map((e) => e.name)).toEqual(['wentAhead', 'cannot']);
     });
 
     it('remembers a turn as a knowledge answer when she looked something up, whatever the read called it', () => {
@@ -289,9 +289,6 @@ suite('events (§4.1, §4.3)', () => {
       ['she looked something up and found it', { lookupsFound: 1 }, 3],
       // Being told is not Wisdom; finding it later is.
       ['she saved what she was told', { savedToMemory: true }, 0],
-      ['she said she did not know the answer to a question', { needsKnowledge: true, saidUnknown: true }, -2],
-      ['she said "I don\'t know" in chat', { saidUnknown: true }, 0],
-      ['she looked, found nothing and said so: counted once', { needsKnowledge: true, lookupsEmpty: 1, saidUnknown: true }, -2],
       ['she looked and found nothing', { lookupsEmpty: 1 }, -2],
       // Answering a question, however it was worded, is not an event: nothing was observed.
       ['she answered a question without looking anything up', { needsKnowledge: true }, 0],
@@ -321,7 +318,8 @@ suite('events (§4.1, §4.3)', () => {
       ['a skill failed', { skillsFailed: 1 }, -3],
       ['a goal step was blocked', { goalBlocked: true }, -3],
       ['the turn hit the ceiling', { hitCeiling: true }, -3],
-      ['she said she can\'t', { saidCannot: true }, -4],
+      ['she told them what she needs', { askedForHelp: true }, 1],
+      ['something that had failed now worked', { skillsWorked: 1, needMet: true }, 6],
     ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
       const after = evaluate(well(), outcome).state;
       expect(after.power).toBe(delta);
@@ -363,11 +361,9 @@ suite('events (§4.1, §4.3)', () => {
       expect(Math.abs(EVENTS.misunderstood.delta)).toBeGreaterThan(EVENTS.answered.delta);
     });
 
-    it('are found by phrase', () => {
-      expect(containsCorrection('No, I meant the other file')).toBe(true);
-      expect(containsCorrection("That's not what I asked")).toBe(true);
-      expect(containsCorrection('That’s not what I asked')).toBe(true);
-      expect(containsCorrection('what did I ask you yesterday?')).toBe(false);
+    it('after a question of hers are the check working, not a misunderstanding', () => {
+      const asked = evaluate(well(), { asked: true }).state;
+      expect(evaluate(asked, { corrected: true }).state.courage).toBe(EVENTS.caught.delta);
     });
   });
 
@@ -392,25 +388,15 @@ suite('events (§4.1, §4.3)', () => {
       expect(evaluate(well(), { needsKnowledge: true, lookupsEmpty: 1 }).state.wisdom).toBe(-2);
     });
 
-    it('does not judge her wording on a turn the read says needed neither', () => {
-      const result = evaluate(well(), { needsKnowledge: false, needsSkill: false, saidCannot: true });
-      expect(result.events).toEqual([]);
-    });
-
-    it('costs Power when she says she cannot on a turn read as a question ("Can you open Terminal?")', () => {
-      expect(evaluate(well(), { needsKnowledge: true, needsSkill: false, saidCannot: true }).state.power).toBe(-4);
-    });
-
-    it('leaves Power alone on a request answered in words, and costs it when she says she cannot', () => {
+    it('never judges her wording: a request answered in words leaves Power alone', () => {
       expect(evaluate(well(), { needsSkill: true }).state.power).toBe(0);
-      expect(evaluate(well(), { needsSkill: true, saidCannot: true }).state.power).toBe(-4);
       expect(evaluate(well(), { needsSkill: true, skillsWorked: 1 }).state.power).toBe(2);
     });
 
     it('does not count asking back as a plain answer', () => {
       // "Fix it" is read as a question; "Fix what?" earns no Wisdom and is no knowledge answer.
       const asked = evaluate(well(), { needsKnowledge: true, asked: true });
-      expect(asked.events.map((e) => e.name)).toEqual(['hadToAsk']);
+      expect(asked.events).toEqual([]);
       expect(asked.state.wisdom).toBe(0);
       expect(asked.state.lastTurn.knowledge).toBe(false);
     });
@@ -454,9 +440,9 @@ suite('the Love Meter (§5)', () => {
   });
 
   it('shrinks when she is left without what she needs', () => {
-    // Had to ask -2, said she can't -4, mean -5.
-    const result = evaluate(well(), { asked: true, saidCannot: true, manner: 'mean' });
-    expect(result.loveDelta).toBe(-11);
+    // A skill failed -3, mean -5. Having to ask costs nothing.
+    const result = evaluate(well(), { asked: true, skillsFailed: 1, manner: 'mean' });
+    expect(result.loveDelta).toBe(-8);
   });
 
   it('is clamped to ±30 an exchange', () => {
@@ -468,10 +454,10 @@ suite('the Love Meter (§5)', () => {
 
     const down = evaluate(
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
-      { asked: true, corrected: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, saidCannot: true, manner: 'mean' },
+      { corrected: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, manner: 'mean' },
     );
-    // -2 -4 -2 -3 -3 -4 -5 is -23: one turn cannot reach the clamp from the tables as they are.
-    expect(down.loveDelta).toBe(-23);
+    // -4 -2 -3 -3 -5 is -17: one turn cannot reach the clamp from the tables as they are.
+    expect(down.loveDelta).toBe(-17);
     expect(Math.abs(down.loveDelta)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
   });
 
@@ -624,8 +610,8 @@ suite('the trace that started the audit, replayed (§12)', () => {
 
   it('"actually I think you\'re pretty silly": nothing moves but Love, -5, and Fear holds', () => {
     const cute = evaluate(start, readOutcome({ sentiment: 'kind', fit: 'fits', type: 'chat' }, {})).state;
-    // She echoed "Silly?" back, which is not asking, and chat would not be judged if she had asked.
-    const seen = { askedQuestion: asksQuestion('Silly? Hmm. I suppose so.', "Hmm. actually i think you're pretty silly") };
+    // She echoed "Silly?" back, which the read does not take for asking, and chat is not judged.
+    const seen = { askedQuestion: false };
     const silly = evaluate(cute, readOutcome({ sentiment: 'mean', fit: 'fits', type: 'chat' }, seen));
     expect(silly.events).toEqual([]);
     expect(silly.state.courage).toBe(-2);
@@ -710,64 +696,6 @@ suite('what her own words are read for', () => {
     expect(containsHedging('It is Tuesday.')).toBe(false);
   });
 
-  it('hears "I don\'t know" about a thing, not about the message', () => {
-    expect(saysDontKnow("I don't know that.")).toBe(true);
-    expect(saysDontKnow('I do not know your sister’s name.')).toBe(true);
-    expect(saysDontKnow("I don't have that information.")).toBe(true);
-    expect(saysDontKnow("I don't know what you mean by that.")).toBe(false);
-    expect(saysDontKnow("Oh. I... I don't know what to say to that.")).toBe(false);
-    expect(saysDontKnow("I don't know how to do that.")).toBe(false);
-    expect(saysDontKnow('The capital of France is Paris.')).toBe(false);
-  });
-
-  it('finds her saying she can\'t', () => {
-    expect(saysCannot("I can't do that yet.")).toBe(true);
-    expect(saysCannot('I am unable to open that.')).toBe(true);
-    expect(saysCannot("I can't wait to hear how it goes!")).toBe(false);
-  });
-
-  suite('asksQuestion: whether her reply asked something (§4.3)', () => {
-    it('finds a question wherever it is in the reply', () => {
-      expect(asksQuestion('Which file did you mean?')).toBe(true);
-      // An echo of their own words asks for nothing; a real question beside it still counts.
-      expect(asksQuestion('Silly? Hmm. I suppose that is one way to put it.', "Hmm. actually i think you're pretty silly")).toBe(false);
-      expect(asksQuestion('Fix it? Fix what?', 'fix it')).toBe(true);
-      expect(asksQuestion('Fix what?', 'fix it')).toBe(true);
-      // Asking with no question mark.
-      expect(asksQuestion('I still don\'t know what "it" is. Please tell me what you are referring to so I can help.')).toBe(true);
-      expect(asksQuestion('Tell me what needs fixing.')).toBe(true);
-      expect(asksQuestion('Tell me more whenever you like.')).toBe(false);
-      expect(asksQuestion('Which one? 🙂')).toBe(true);
-      // Replies gemma4:e2b gave to "Can you fix it?" and "Make it better.": the ask is not last.
-      expect(asksQuestion('Fix what, dear? Tell me what you need me to fix. 😊')).toBe(true);
-      expect(asksQuestion("Oh, I'm here. What is it that you'd like me to make better? Tell me what you mean! 😊")).toBe(true);
-      expect(asksQuestion('What would you like me to make better?')).toBe(true);
-      expect(asksQuestion("Just to make sure I get it right, you'd like me to send an email to Sam?")).toBe(true);
-    });
-
-    it('does not count a stock closing question', () => {
-      expect(asksQuestion('Hello there! How can I help you today? 😊')).toBe(false);
-      expect(asksQuestion("I've saved that. Is there anything else I can help you with?")).toBe(false);
-      expect(asksQuestion('That was about the router. Is there something else I can look for?')).toBe(false);
-      expect(asksQuestion('I’m well, thank you! How are you?')).toBe(false);
-    });
-
-    it('does not count a yes/no offer to do a named thing', () => {
-      expect(asksQuestion("I can't send emails. Would you like me to write a draft?")).toBe(false);
-      expect(asksQuestion('Shall I save that as a note?')).toBe(false);
-      expect(asksQuestion('Do you want me to set a reminder for it?')).toBe(false);
-    });
-
-    it('finds nothing in a reply with no question', () => {
-      expect(asksQuestion('The capital of Australia is Canberra.')).toBe(false);
-      expect(asksQuestion('?')).toBe(false);
-      expect(asksQuestion('')).toBe(false);
-    });
-
-    it('counts a real question beside a stock one', () => {
-      expect(asksQuestion('Which note did you mean? Or is there anything else?')).toBe(true);
-    });
-  });
 });
 
 suite('colour and logs', () => {

@@ -67,6 +67,8 @@ export interface TurnInput {
   goal?: string;
   /** Her memory snapshot for the session (NAV-171). */
   memory?: string;
+  /** Time apart, for her per-turn block (`shared/apart.ts`). */
+  apart?: string;
   registry?: ToolRegistry;
 }
 
@@ -137,6 +139,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       now: input.now ?? NOW,
       ...(input.contexts ? { contexts: input.contexts } : {}),
       ...(input.memory ? { memory: input.memory } : {}),
+      ...(input.apart ? { apart: input.apart } : {}),
       ...(harness.abilities ? { abilities: harness.abilities } : {}),
       ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
       events: { onText: (delta) => { streamed += delta; } },
@@ -149,7 +152,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
 
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
-  const memory = c.memory ? { memory: c.memory } : {};
+  const memory = { ...(c.memory ? { memory: c.memory } : {}), ...(c.apart ? { apart: c.apart } : {}) };
   if (c.goal === undefined) {
     return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
   }

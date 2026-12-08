@@ -36,7 +36,7 @@
  */
 
 import type { Provider } from './client.js';
-import { FIT_INSTRUCTIONS, SENTIMENT_INSTRUCTIONS, sentimentPrompt } from '../prompt/sentiment.js';
+import { announcedInstructions, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
 /**
@@ -165,7 +165,7 @@ export type SeenTurn = Pick<
  *   other than memory and notes ran, whatever the read said: one word cannot say "both", and
  *   "What's on my calendar tomorrow?" comes back as a question.
  *   Courage is judged from what she did. She had to ask when her reply asked something
- *   (`asksQuestion`) and no skill of any kind ran. Otherwise she went ahead.
+ *   (the read after the reply, `afterReply`) and no skill of any kind ran. Otherwise she went ahead.
  *   Chat is not judged, with two exceptions. An odd message gave her something to understand
  *   even as chat ("hello gentlemen" in the middle of a task). And a reply to a question she asked
  *   last turn is the answer that earns her Courage back, however short ("yes, I meant that").
@@ -263,4 +263,70 @@ async function ask(opts: ClassifyOptions, system: string, user: string, maxToken
 
 export async function classifySentiment(opts: ClassifyOptions): Promise<Sentiment> {
   return (await appraise(opts)).sentiment;
+}
+
+export interface AnnouncedOptions extends Omit<ClassifyOptions, 'message' | 'before'> {
+  /** The gap in words: "8 days". */
+  span: string;
+  /** What she remembers from before they left: how last time ended, what she holds of them. */
+  remembered: readonly string[];
+}
+
+/**
+ * The read on their return after a long gap: had they told her they would be away? With nothing
+ * remembered, or a read that failed, they had not. Never throws.
+ */
+export async function wasAnnounced(opts: AnnouncedOptions): Promise<boolean> {
+  const text = opts.remembered.map((r) => r.replace(/\s+/g, ' ').trim()).filter((r) => r !== '').join('\n').slice(0, REMEMBERED_MAX_CHARS);
+  if (text === '') return false;
+  return parseYes(await ask({ ...opts, message: text }, announcedInstructions(opts.span), sentimentPrompt(text), FIT_MAX_TOKENS));
+}
+
+/** What the reads after her reply found. Each is false when its read failed, timed out or was not asked. */
+export interface Afterwards {
+  /** Their message corrected her last turn. */
+  corrected: boolean;
+  /** Her reply asked them what they meant. */
+  askedQuestion: boolean;
+  /** Her reply said what went wrong or what she needs. */
+  told: boolean;
+}
+
+export const NOTHING_AFTERWARDS: Afterwards = { corrected: false, askedQuestion: false, told: false };
+
+export interface AfterReplyOptions extends Omit<ClassifyOptions, 'before'> {
+  /** The last few lines before their message. With none, nothing can have been corrected. */
+  before?: readonly string[];
+  /** What she said. Empty (a turn that ended on settled actions), she asked nothing. */
+  reply: string;
+  /** Her unspoken needs in words, this turn's failures included. Empty, the told read is not asked. */
+  needs?: readonly string[];
+}
+
+/** "yes" and not "no": the default is the answer that changes nothing. */
+export function parseYes(raw: string | null): boolean {
+  if (raw === null) return false;
+  return /\byes\b/i.test(raw) && !/\bno\b/i.test(raw);
+}
+
+/**
+ * The reads after her reply (`prompt/sentiment.ts`): whether they corrected her, whether she asked
+ * what they meant, and whether she said what she needs. Side by side, each only when there is
+ * something for it to be about, so most turns ask one or none. Never throws.
+ */
+export async function afterReply(opts: AfterReplyOptions): Promise<Afterwards> {
+  const before = opts.before ?? [];
+  const reply = opts.reply.trim();
+  const needs = opts.needs ?? [];
+  const [corrects, asked, told] = await Promise.all([
+    before.length === 0 || opts.message.trim() === ''
+      ? Promise.resolve(null)
+      : ask(opts, CORRECTS_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS),
+    // No question mark, no question: punctuation, not a phrase. The read decides what kind it is.
+    !reply.includes('?') ? Promise.resolve(null) : ask(opts, ASKED_INSTRUCTIONS, sentimentPrompt(reply), FIT_MAX_TOKENS),
+    needs.length === 0 || reply === ''
+      ? Promise.resolve(null)
+      : ask(opts, toldInstructions(needs.join('; ')), sentimentPrompt(reply), FIT_MAX_TOKENS),
+  ]);
+  return { corrected: parseYes(corrects), askedQuestion: parseYes(asked), told: parseYes(told) };
 }

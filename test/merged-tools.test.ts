@@ -257,9 +257,9 @@ describe('the merged schemas', () => {
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
 
-  it('keep the guard that looking is only for when the user asks about their screen', () => {
+  it('let her look when asked, or when she wants to see what they are doing', () => {
     expect(stand().merged.find((t) => t.schema.name === 'look')!.schema.description)
-      .toMatch(/Only call it when the user is asking about something on their screen/);
+      .toMatch(/or when you want to see what they are doing/);
   });
 
   it('never mention a tool name the model is not given', () => {

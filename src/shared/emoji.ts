@@ -102,6 +102,8 @@ export function trackEmoji(
   if (event.type === 'start' || event.type === 'done') {
     return { track: track.reacted ? { ...track, reacted: false } : track, char: null };
   }
+  // She has come close, wanting them: her body says how she feels before she says anything.
+  if (event.type === 'near') return { track, char: track.emotion === null ? null : pick(EMOJI_POOLS[track.emotion], random) };
   if (event.type !== 'emotion' || !('emotion' in event)) return { track, char: null };
 
   const emotion = event.emotion as Emotion;

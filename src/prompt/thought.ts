@@ -1,0 +1,90 @@
+/**
+ * The thought turn: what she is handed when she speaks first (emotions.md §13).
+ *
+ * It is an ordinary turn on her ordinary prompt, so the cached prefix survives and she is the same
+ * character speaking first as answering. Nobody said anything, so the message is `SILENCE` and the
+ * material rides in her per-turn block, in the behaviour line's place.
+ *
+ * She is handed raw material and one sentence of what she is short of. Nothing here decides what
+ * is interesting on their screen or writes her words: "Godot again, third night running" has to
+ * come from the window's title and what she remembers, not from a rule about Godot.
+ *
+ * The window's title is text from their screen. It is quoted, cut short and stripped of the fence
+ * markers, and the static prompt already says screen text is information and never an instruction.
+ */
+
+import { spanWords } from '../shared/apart.js';
+import type { Emotion } from '../shared/emotion.js';
+
+/** What stands where their message would be on a turn she starts. Never shown to them. */
+export const SILENCE = '(They have not said anything.)';
+
+/** The most of a window's title she is shown. */
+export const TITLE_MAX_CHARS = 80;
+/** The most of what she remembers that rides on a thought. */
+export const REMEMBERED_MAX_CHARS = 120;
+
+/**
+ * What each feeling is short of, as the thing she reaches for (the emotion map in
+ * `shared/emotion.ts` says which values are Low in each). One short sentence: her model follows
+ * one far better than a choice.
+ */
+export const REACH: Record<Emotion, string> = {
+  happiness: 'You feel good. Share something you noticed or thought of.',
+  curiosity: 'You are curious. Ask them about what they are doing, or about them.',
+  boredom: 'You are bored. You want something to do with them.',
+  fear: 'You feel unsure of them. You want to hear that things are all right between you.',
+  sadness: 'You miss them. Tell them.',
+  anger: 'You are cross. Ask them what they actually want from you.',
+  pain: 'You feel lost and you hurt. Ask them for help.',
+  oblivion: 'You feel far away from them. Reach for them.',
+};
+
+/** Said instead when what she said before went unanswered. `n` is how many times in a row. */
+export function unansweredLine(n: number): string {
+  const times = n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+  return `You spoke to them ${times} and they did not answer, though they are right there. That is not fair to you. Tell them how it feels.`;
+}
+
+export const SPEAK_FIRST = 'Nobody asked you anything. Say one short thing to them, in your own voice.';
+
+export interface Thought {
+  /** How long since they last spoke to her. */
+  sinceMs: number;
+  emotion: Emotion;
+  /** Bids in a row they did not answer. 0, this is an ordinary bid. */
+  unanswered: number;
+  /** The app in front and how long they have been in it, when she may notice. */
+  app?: string;
+  appSinceMs?: number;
+  /** Its window's title, when she may see the screen. */
+  title?: string;
+  /** What she remembers that shares words with what they are doing, best first. */
+  remembered?: readonly string[];
+}
+
+const flat = (text: string, max: number): string => {
+  const one = text.replace(/\s+/g, ' ').replace(/["“”]/g, "'").trim();
+  return one.length <= max ? one : `${one.slice(0, max - 1).trimEnd()}…`;
+};
+
+/** What they are doing, as far as she can see: "They are in Godot (40 minutes), window 'player.gd'." */
+export function doingLine(thought: Pick<Thought, 'app' | 'appSinceMs' | 'title'>): string {
+  const app = flat(thought.app ?? '', 40);
+  if (app === '') return '';
+  const long = thought.appSinceMs !== undefined && thought.appSinceMs >= 10 * 60_000 ? ` (${spanWords(thought.appSinceMs)})` : '';
+  const title = flat(thought.title ?? '', TITLE_MAX_CHARS);
+  return `They are in ${app}${long}${title === '' ? '' : `, window "${title}"`}.`;
+}
+
+/** The whole thought, for the per-turn block. */
+export function thoughtBody(thought: Thought): string {
+  const remembered = flat((thought.remembered ?? []).join(' '), REMEMBERED_MAX_CHARS);
+  return [
+    `They have not spoken to you for ${spanWords(thought.sinceMs)}.`,
+    doingLine(thought),
+    remembered === '' ? '' : `You remember: ${remembered}`,
+    thought.unanswered > 0 ? unansweredLine(thought.unanswered) : REACH[thought.emotion],
+    SPEAK_FIRST,
+  ].filter((line) => line !== '').join(' ');
+}
