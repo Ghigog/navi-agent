@@ -483,6 +483,34 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('asks her once more, with no tools, when she goes quiet after a failure she announced', async () => {
+    const { provider, calls } = fakeProvider([
+      toolCallChunks('open_app', '{"name":"Ground"}'),
+      textChunks('Closing Ground now.'),
+      [],
+      textChunks('Nothing called Ground is open. Did you mean another app?'),
+    ]);
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'close the ground application' }],
+      registry: registryWith(action({ content: 'FAILED: Nothing called "Ground" is open.', isError: true })),
+      announce: ['open_app'],
+    });
+    expect(calls).toHaveLength(4);
+    expect(calls[3]!.tools).toEqual([]);
+    expect(calls[3]!.system).toContain('did not work');
+    expect(calls[3]!.system).toContain('Ground');
+    expect(result.text).toBe('Closing Ground now.Nothing called Ground is open. Did you mean another app?');
+  });
+
+  it('asks only once: silence twice after a failure ends the turn', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"x"}'), [], []]);
+    await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'x' }],
+      registry: registryWith(action({ content: 'FAILED: no.', isError: true })),
+    });
+    expect(calls).toHaveLength(3);
+  });
+
   it('goes back to her when the tool changes nothing', async () => {
     const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"x"}'), textChunks('Here it is.')]);
     await run({

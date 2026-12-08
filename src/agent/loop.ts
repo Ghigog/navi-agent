@@ -206,6 +206,14 @@ export function announceRequest(calls: ReadonlyArray<{ name: string; args: Recor
     'done yet, do not write JSON and do not mention any tool.)';
 }
 
+/** Asked of the model, with no tools, when it fell silent after something it tried failed. */
+export function saySoRequest(failed: readonly string[]): string {
+  return `(Not from them: what you just tried did not work — ${failed.join('; ')}. If you told them ` +
+    'you were doing it, that is now untrue. Tell them in one or two short sentences, in your own ' +
+    'voice, that it did not happen and why, and ask what they meant if the reason suggests you ' +
+    'misheard them. Do not say it worked, do not write JSON and do not mention any tool.)';
+}
+
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
 export function looksLikeWrittenCall(text: string): boolean {
   try {
@@ -256,6 +264,14 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     else opts.events?.onToolEnd?.(name, false, shortReason(content));
     opts.events?.onToolResult?.(name, ok, content);
   };
+
+  /**
+   * The last round's calls that failed, with why. A small model often says nothing at all after a
+   * failed action, which leaves her "I'm closing it now" standing as if it worked. Silence after a
+   * failure gets one more round, with no tools, to tell them.
+   */
+  let failedLastRound: string[] = [];
+  let toldOfFailure = false;
 
   let offered = tools;
   /** One short line from her, streamed as it comes, before the calls run. Never throws. */
@@ -345,9 +361,17 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
     text += content;
 
+    if (calls.size === 0 && content.trim() === '' && failedLastRound.length > 0 && !toldOfFailure) {
+      toldOfFailure = true;
+      tools = [];
+      system = `${opts.systemPrompt}\n\n${saySoRequest(failedLastRound)}`;
+      continue;
+    }
+
     if (calls.size === 0) {
       return { text, messages, exhausted: false };
     }
+    failedLastRound = [];
 
     const ordered = [...calls.entries()].sort(([a], [b]) => a - b).map(([, v]) => v);
 
@@ -409,6 +433,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         continue;
       }
       ended(call.name, result.isError !== true, result.content);
+      if (result.isError === true) failedLastRound.push(result.content.replace(/^(FAILED:\s*)+/, '').trim().slice(0, 240));
       if (changed) opts.events?.onAction?.(call.name, result.isError !== true);
       if (changed && result.isError !== true && result.settled === true && !hasImage) {
         settledSaid.push((result.content.startsWith(DONE) ? result.content.slice(DONE.length) : result.content).trim());
