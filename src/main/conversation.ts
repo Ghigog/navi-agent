@@ -45,6 +45,7 @@ import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
 import { SILENCE } from '../prompt/thought.js';
+import { trickLine, trickText, type Call } from '../shared/tricks.js';
 import {
   containsHedging,
   intensityOf,
@@ -247,6 +248,17 @@ export interface ConversationDeps {
    * Absent, no search is made and she is told nothing about what she knows.
    */
   lookUp?(message: string): readonly string[];
+  /**
+   * What she saw them doing while they were quiet (`shared/moments.ts`), as one line, '' for
+   * nothing. Asked on the first message after a gap, and said once.
+   */
+  moments?(): string;
+  /**
+   * Her tricks (`shared/tricks.ts`): what worked for a request, kept in her memory. `find` is
+   * asked before she replies to a request, `learn` after one her tools carried out, and `forget`
+   * when they correct what a trick just did.
+   */
+  tricks?: { find(asked: string): string | undefined; learn(text: string): void; forget(text: string): void };
   /** Told each step of a turn as it happens, for the log on disk. Absent, nothing is kept. */
   trace?(entry: TraceEntry): void;
 }
@@ -428,6 +440,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
    */
   let ledger: SkillUse[] | undefined;
 
+  /** The trick the last turn left behind, so a correction of it can take it back. */
+  let lastTrick = '';
+
   /** What she said on the last turn she started herself (`think`). */
   let spokeFirst = '';
 
@@ -494,6 +509,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
     let streamed = '';
     // Which tools ran, so approving the turn can say what was approved (NAV-101).
     const toolsUsed: string[] = [];
+    // And with what, so a request they carried out can be kept as a trick.
+    const calls: Call[] = [];
     // This turn's ledger, read by the next turn however this one ends: a skill that ran ran.
     const lastTurn = ledger;
     const uses: SkillUse[] = [];
@@ -529,8 +546,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const found = deps.lookUp && wantsSearch(stance) ? deps.lookUp(asked) : undefined;
       // What failed before and she has not owned up to yet: said to her until she says it.
       const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
+      // What worked before for a request like this one, if she has done it.
+      const trick = !own && appraisal.type === 'request' ? deps.tricks?.find(asked) : undefined;
       const behaviour = own ? thought : behaviourLine({
         ...stance,
+        ...(trick !== undefined ? { trick: trickLine(trick) } : {}),
         ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
         ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
         ...(found ? { found } : {}),
@@ -552,9 +572,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
             signal: controller.signal,
           })
         : undefined;
-      const apart = !own && deps.emotion.spokeAt
+      const gap = !own && deps.emotion.spokeAt
         ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced)
         : '';
+      // On a return, what she watched go by while they were quiet: hers to bring up.
+      const moments = gap === '' ? '' : deps.moments?.() ?? '';
+      const apart = [gap, moments].filter((part) => part !== '').join(' ');
 
       deps.goals?.turnStarted();
       const goal = deps.goals?.line() ?? '';
@@ -586,6 +609,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           onToolStart: (name, args) => {
             deps.trace?.({ kind: 'tool', name, args });
             toolsUsed.push(name);
+            calls.push({ name, args });
             deps.emit({ type: 'tool', name, state: 'start' });
           },
           onToolEnd: (name, ok, reason) => {
@@ -654,7 +678,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
         corrected: after.corrected,
         askedQuestion: after.askedQuestion,
         ...(announced === true ? { announcedAbsence: true } : {}),
-        ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
+        // A trick handed to her is something she needed and found, like any other memory.
+        ...(handed || trick !== undefined ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
         // A blocked step is a failed action; a goal finished done a success (NAV-166).
         ...(deps.goals?.turnOutcome() ?? {}),
         // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
@@ -662,6 +687,16 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...readOutcome(appraisal, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
       }, { ...result.tools, told });
       emitEmotion(post.state);
+      // Tricks. A correction right after one takes it back; a request her tools carried out,
+      // with nothing failing and nothing left to ask, is kept for next time.
+      if (after.corrected && lastTrick !== '') deps.tricks?.forget(lastTrick);
+      lastTrick = '';
+      const carried = appraisal.type === 'request' && (result.outcome.skillsWorked ?? 0) > 0
+        && (result.outcome.skillsFailed ?? 0) === 0 && !after.askedQuestion && !result.exhausted;
+      if (carried && deps.tricks) {
+        lastTrick = trickText(asked, calls);
+        if (lastTrick !== '') deps.tricks.learn(lastTrick);
+      }
       if (result.outcome.savedToMemory !== true && asked !== '') {
         keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
       }

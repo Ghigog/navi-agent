@@ -97,12 +97,22 @@ function setup(
     judge?: (reply: string, message: string) => Partial<Afterwards>;
     /** What the read on their return says. Absent, a test that reaches it fails. */
     announced?: boolean;
+    /** Each element is one model call's events, in place of `replies`. */
+    turns?: StreamEvent[][];
+    tools?: Tool[];
+    tricks?: { find(asked: string): string | undefined; learn(text: string): void; forget(text: string): void };
+    moments?: () => string;
   } = {},
 ) {
-  const { provider, bodies } = fakeProvider(opts.replies ?? ['hello'], {
-    ...(opts.fail === undefined ? {} : { fail: opts.fail }),
-    ...(opts.hang === undefined ? {} : { hang: opts.hang }),
-  });
+  const scripted = opts.turns ? makeProvider({ turns: opts.turns }) : null;
+  const { provider, bodies } = scripted
+    ? { provider: scripted.provider, bodies: scripted.streams.map((x) => x.body) as unknown as Array<{ messages: unknown }> }
+    : fakeProvider(opts.replies ?? ['hello'], {
+        ...(opts.fail === undefined ? {} : { fail: opts.fail }),
+        ...(opts.hang === undefined ? {} : { hang: opts.hang }),
+      });
+  const registry = new ToolRegistry();
+  for (const tool of opts.tools ?? []) registry.register(tool);
   const emotion = fakeStore(opts.state ?? CALM);
   const events: ChatEvent[] = [];
   const settings: Settings = { ...DEFAULTS, ...opts.settings };
@@ -110,8 +120,10 @@ function setup(
   const conversation = createConversation({
     settings: () => settings,
     createProvider: () => provider,
-    registry: new ToolRegistry(),
+    registry,
     emotion: emotion.store,
+    ...(opts.tricks ? { tricks: opts.tricks } : {}),
+    ...(opts.moments ? { moments: opts.moments } : {}),
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
     judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message) }),
@@ -848,6 +860,81 @@ describe('a turn she starts herself (emotions.md §13)', () => {
     conversation.cancel();
     await turn;
     expect(await conversation.think('  ')).toBe('');
+  });
+});
+
+describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () => {
+  const quit: Tool = {
+    schema: { name: 'quit_app', description: 'quit', parameters: { type: 'object', properties: { name: { type: 'string', description: 'which' } }, required: [] } },
+    run: async () => ({ content: 'Quit everything.' }),
+  };
+  const TRICK = 'For "close all my windows" this worked: quit_app(name: all).';
+  function book(found?: string) {
+    const learned: string[] = [];
+    const forgotten: string[] = [];
+    const asked: string[] = [];
+    return { learned, forgotten, asked, tricks: { find: (a: string) => { asked.push(a); return found; }, learn: (t: string) => { learned.push(t); }, forget: (t: string) => { forgotten.push(t); } } };
+  }
+
+  it('learns from a request her tools carried out', async () => {
+    const b = book();
+    const { conversation } = setup({ type: 'request', tools: [quit], tricks: b.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')]] });
+    await conversation.send('close all my windows');
+    expect(b.learned).toEqual([TRICK]);
+  });
+
+  it('learns nothing from chat, a failed skill, or a reply that had to ask', async () => {
+    const chat = book();
+    await setup({ type: 'chat', tools: [quit], tricks: chat.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')]] }).conversation.send('hi');
+    expect(chat.learned).toEqual([]);
+    expect(chat.asked).toEqual([]);
+
+    const failed = book();
+    const broken: Tool = { ...quit, run: async () => ({ content: 'no access', isError: true }) };
+    await setup({ type: 'request', tools: [broken], tricks: failed.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('I could not.')]] }).conversation.send('close all my windows');
+    expect(failed.learned).toEqual([]);
+
+    const words = book();
+    await setup({ type: 'request', tricks: words.tricks, replies: ['Here is a haiku.'] }).conversation.send('write me a haiku');
+    expect(words.learned).toEqual([]);
+  });
+
+  it('hands a trick back on a request like it, as something she found', async () => {
+    const b = book(TRICK);
+    const { conversation, bodies, emotion } = setup({ type: 'request', tricks: b.tricks, replies: ['On it.'] });
+    await conversation.send('close all my windows please');
+    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain(`You have done this before. ${TRICK}`);
+    expect(emotion.scored.at(-1)?.lookupsFound).toBe(1);
+  });
+
+  it('takes a trick back when the next message corrects it', async () => {
+    const b = book();
+    const { conversation } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks,
+      turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')], [textEvent('Sorry.')]],
+      judge: (_, message) => ({ corrected: message.startsWith('no') }),
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('no! not everything');
+    expect(b.forgotten).toEqual([TRICK]);
+  });
+});
+
+describe('moments: what she saw while they were quiet (shared/moments.ts)', () => {
+  it('is said on the first message after a gap, and not asked for otherwise', async () => {
+    let asked = 0;
+    const moments = (): string => { asked++; return 'While they were quiet you saw them in Godot for 2 hours.'; };
+    const back = setup({ moments });
+    back.emotion.setAbsence({ gapMs: 3 * 60 * 60 * 1000, long: false });
+    await back.conversation.send('hi');
+    const sent = (back.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    expect(sent).toContain('They were last here 3 hours ago. While they were quiet you saw them in Godot for 2 hours.');
+
+    const during = setup({ moments });
+    during.emotion.setAbsence({ gapMs: 60_000, long: false });
+    await during.conversation.send('hi');
+    expect(asked).toBe(1);
   });
 });
 

@@ -18,6 +18,7 @@ import { thoughtBody } from '../../prompt/thought.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
 import type { EmotionState } from '../../shared/emotion.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
+import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
 import type { Settings } from '../../shared/settings.js';
 import type { PresenceClock } from './index.js';
 
@@ -52,6 +53,11 @@ export interface Bids {
   attention(report: unknown): void;
   /** They turned to her without words: opened her chat, poked her. */
   noticed(): void;
+  /**
+   * What she saw them doing while they were quiet (`shared/moments.ts`), as one line, '' for
+   * nothing. Said once: asking for it clears what was kept.
+   */
+  moments(): string;
   tick(): Promise<void>;
   start(): void;
   stop(): void;
@@ -80,6 +86,8 @@ export function readAttention(report: unknown, now: number): Attention | null {
 export function createBids(deps: BidsDeps): Bids {
   const { clock } = deps;
   let attention: Attention | null = null;
+  /** The long stretches she has watched go by. In memory only: it is what was on their screen. */
+  let watching: Watching = NOT_WATCHING;
   /** The bid she is waiting on an answer to. */
   let waiting: { at: number; timer: unknown } | null = null;
   let thinking = false;
@@ -155,7 +163,14 @@ export function createBids(deps: BidsDeps): Bids {
   return {
     attention(report) {
       const read = readAttention(report, clock.now());
-      if (read !== null) attention = read;
+      if (read === null) return;
+      attention = read;
+      watching = watch(watching, read);
+    },
+    moments() {
+      const line = momentsLine(watching, clock.now());
+      watching = told(watching);
+      return line;
     },
     noticed() {
       if (waiting === null) return;

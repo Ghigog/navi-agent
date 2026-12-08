@@ -43,7 +43,7 @@ import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
-  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createMcpStore,
+  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createTricksStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
   createDesktopReportStore,
 } from './stores/index.js';
@@ -112,6 +112,7 @@ async function main(): Promise<void> {
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
   const interruptionStore = createInterruptionStore(dir);
+  const tricksStore = createTricksStore(dir);
   const outcomeLogStore = createOutcomeLogStore(dir);
   const calendarStore = createCalendarCacheStore(dir);
   const diagnostics = createDiagnosticsStore(dir);
@@ -226,6 +227,9 @@ async function main(): Promise<void> {
   runtime = createRuntime({
     presence,
     bids,
+    // What she watched go by, said once on their return, and what has worked for her before.
+    moments: () => bids.moments(),
+    tricks: tricksStore,
     log,
     onClearLogs: () => { calendarStore.clear(); },
     settings: settings.load,
