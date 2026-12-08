@@ -109,11 +109,8 @@ public final class WindowList {
     guard let pid = pidOf(element), let running = NSRunningApplication(processIdentifier: pid) else {
       throw HelperError.windowGone
     }
-    if #available(macOS 14.0, *) {
-      running.activate()
-    } else {
-      running.activate(options: [.activateIgnoringOtherApps])
-    }
+    // The older form: macOS 14's plain activate() is ignored from a background process (WindowControl).
+    running.activate(options: [.activateIgnoringOtherApps])
     AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
     AXUIElementPerformAction(element, kAXRaiseAction as CFString)
   }

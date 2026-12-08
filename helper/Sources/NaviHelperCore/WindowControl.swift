@@ -34,7 +34,7 @@ public final class WindowControl {
     guard here.isEmpty, reach, hasWindowElsewhere(pid: pid),
       let running = NSRunningApplication(processIdentifier: pid)
     else { return here }
-    if #available(macOS 14.0, *) { running.activate() } else { running.activate(options: [.activateIgnoringOtherApps]) }
+    bringForward(running)
     let deadline = Date().addingTimeInterval(2.0)
     while Date() < deadline {
       RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -156,6 +156,14 @@ public final class WindowControl {
     }
   }
 
+  /// Brings an app forward from the helper, which is a background process. The plain `activate()`
+  /// of macOS 14 is cooperative and is ignored when the caller is not the active app, which the
+  /// helper never is: asked to close a Notes window on another desktop, she found none (8 December
+  /// 2026). The older form still works from the background, so it is used on every version.
+  private func bringForward(_ running: NSRunningApplication) {
+    running.activate(options: [.activateIgnoringOtherApps])
+  }
+
   private func set(_ window: AXUIElement, _ attribute: String, _ on: Bool) throws {
     let err = AXUIElementSetAttributeValue(window, attribute as CFString, (on ? kCFBooleanTrue : kCFBooleanFalse)!)
     if err != .success { throw HelperError.actionFailed("macOS refused (\(err.rawValue))") }
@@ -167,9 +175,7 @@ public final class WindowControl {
   }
 
   private func raise(_ window: AXUIElement) {
-    if let pid = pidOf(window), let running = NSRunningApplication(processIdentifier: pid) {
-      if #available(macOS 14.0, *) { running.activate() } else { running.activate(options: [.activateIgnoringOtherApps]) }
-    }
+    if let pid = pidOf(window), let running = NSRunningApplication(processIdentifier: pid) { bringForward(running) }
     AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
     AXUIElementPerformAction(window, kAXRaiseAction as CFString)
   }

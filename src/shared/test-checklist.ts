@@ -114,6 +114,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'apps-window', do: '"Minimize this window", "Maximize it", "Close it."', watch: 'She flies to the button first, then it happens.' },
       { id: 'apps-all', do: 'With Terminal windows on two desktops: "Minimize all my Terminal windows."', watch: 'Every one is minimized, on every desktop.' },
       { id: 'apps-everything', do: 'With a few apps open, and without naming any: "Close all my windows."', watch: 'She works out what is open herself and closes their windows, or says plainly which she could not. She never names an app that is not open.' },
+      { id: 'apps-other-desktop', do: 'Open Notes on one desktop, swipe to another, and say "close the Notes window".', watch: 'She brings you to Notes and closes its window, instead of saying it has none.' },
       { id: 'apps-missing', do: '"Close Pages" (or any app that is not open).', watch: 'In the same reply she says she tried and it is not open. No "closing it now" left standing.' },
     ],
   },
