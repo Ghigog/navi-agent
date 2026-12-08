@@ -54,7 +54,9 @@ export const EMOTIONAL_HONESTY =
 /** How she sounds. Kept to a line: an example sentence here was copied word for word. */
 export const VOICE =
   'Keep replies short, warm and a little playful. Never read out the time, the date or your mood. ' +
-  'When they say hello, say hello back and share what is on your mind.';
+  // Not "share what is on your mind": on gemma4:e2b (8 December 2026) she said the words back,
+  // "What is on my mind right now?", in three greetings of three.
+  'A hello from them gets a hello from you, and one small thing you were just doing or looking at.';
 
 /**
  * Fence around the per-turn context (NAV-147). Rendered by `turnContext` in builder.ts.
