@@ -52,6 +52,20 @@ export const ODD_LINE = 'Their last words seem out of place here. Before doing a
 /** Wisdom Low, a question, and the search found nothing. */
 export const DONT_KNOW_LINE = "You don't know this. Say so.";
 
+/**
+ * Said on a turn where they are only talking, nothing else is being said to her, and it is not a
+ * return after time apart (`main/conversation.ts`). Without it she ended about half her chat
+ * replies with an offer of service, "What can I do for you?", to an insult and to "I feel lonely"
+ * alike. Measured on gemma4:e2b on 8 December 2026, 8 chat messages x 3 runs: 13 offers of 24
+ * without a line like this, 4 to 6 with one. It rides on the turn and not in the static prompt,
+ * where the same idea cost tool calls (`prompt/identity.ts`). On a return it is left out: there
+ * the time-apart line asks her to say she missed them, and with both she said neither.
+ *
+ * The line measured began "They are just talking with you.", and she said those words back
+ * ("It's nice just talking with you."), so that half is gone.
+ */
+export const CHAT_LINE = 'End on your own thought, or a question about them.';
+
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
 export const CANT_LINE = "You can't do this yet. Say what would let you.";
 

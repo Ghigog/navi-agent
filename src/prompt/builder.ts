@@ -9,6 +9,7 @@
 
 import { ABILITIES_TITLE, abilitiesBody } from './abilities.js';
 import { GOAL_TITLE, goalRuleBody } from './goals.js';
+import { CHAT_LINE } from './behaviour.js';
 import { mannerLine } from './manner.js';
 import { identityBody, TURN_FENCE_CLOSE, TURN_FENCE_OPEN } from './identity.js';
 import {
@@ -221,7 +222,9 @@ export function turnContextBody(ctx: PromptContext): string {
     ctx.apart ? stripTurnFence(ctx.apart) : '',
     ctx.emotion ? emotionNow(ctx.emotion) : '',
     // A behaviour line takes the turn: both together would push the block past its 60 tokens.
-    ctx.manner && !ctx.behaviour ? mannerLine(ctx.manner) : '',
+    // The chat line is the exception: it is short, and how they just spoke to her is what she
+    // is answering.
+    ctx.manner && (!ctx.behaviour || ctx.behaviour === CHAT_LINE) ? mannerLine(ctx.manner) : '',
     ctx.lastTurn ? ledgerLine(ctx.lastTurn) : '',
   ].filter((p) => p !== '').join(' ');
   const parts: string[] = now === '' ? [] : [now];

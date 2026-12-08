@@ -952,6 +952,23 @@ describe('coming back after a long gap (shared/longing.ts)', () => {
     expect(emotion.scored.at(-1)).toMatchObject({ announcedAbsence: true });
   });
 
+  it('tells her how to end a reply when they are only talking, and not on a return or a request', async () => {
+    const END = 'End on your own thought, or a question about them.';
+    const chat = setup({});
+    await chat.conversation.send('I had a rough day');
+    expect(lastMessage(chat.bodies)).toContain(END);
+
+    const request = setup({ type: 'request' });
+    await request.conversation.send('open Notes');
+    expect(lastMessage(request.bodies)).not.toContain(END);
+
+    // On a return the time-apart line asks her to say she missed them; with both she said neither.
+    const back = setup({ announced: false });
+    back.emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await back.conversation.send('hi');
+    expect(lastMessage(back.bodies)).not.toContain(END);
+  });
+
   it('tells her when they had not', async () => {
     const { conversation, emotion, bodies } = setup({ announced: false });
     emotion.setAbsence({ gapMs: 8 * DAY, long: true });
