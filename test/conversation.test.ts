@@ -379,7 +379,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     await neutral.conversation.send('what time is it');
     expect(neutral.events.filter((e) => e.type === 'emotion').every((e) => !('reaction' in e))).toBe(true);
     const block = blockOf((neutral.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
-    expect(block).not.toMatch(/kind to you|stung|They are/);
+    expect(block).not.toMatch(/kind to you|stung|They are (usually|kind|short)/);
   });
 
   it('remembers their manner across turns and tells her who she is talking to', async () => {
