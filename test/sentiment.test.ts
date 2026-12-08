@@ -7,6 +7,7 @@ import {
   NO_READING,
   parseAppraisal,
   parseFit,
+  parseFitAnswer,
   parseSentiment,
   parseType,
   readOutcome,
@@ -16,6 +17,7 @@ import { evaluate, makeState } from '../src/shared/emotion.js';
 import {
   MESSAGE_FENCE_CLOSE,
   MESSAGE_FENCE_OPEN,
+  FIT_INSTRUCTIONS,
   SENTIMENT_INSTRUCTIONS,
   sentimentPrompt,
 } from '../src/prompt/sentiment.js';
@@ -200,12 +202,14 @@ describe('the three-word read (emotions.md §4.2)', () => {
   });
 
   it('appraises through the model and never throws', async () => {
-    const { client } = fakeClient('mean odd request');
+    const { client, bodies } = fakeClient('mean request');
     await expect(appraise({ provider: client, model: 'm', message: 'fix it' })).resolves.toEqual({
       sentiment: 'mean',
-      fit: 'odd',
+      fit: 'fits',
       type: 'request',
     });
+    // With nothing before it, fit is not asked.
+    expect(bodies).toHaveLength(1);
 
     const broken = fakeClient(null, { fail: true });
     await expect(appraise({ provider: broken.client, model: 'm', message: 'x' })).resolves.toEqual(NO_READING);
@@ -214,6 +218,33 @@ describe('the three-word read (emotions.md §4.2)', () => {
   it('is no reading on a timeout', async () => {
     const { client } = fakeClient(null, { hang: true });
     await expect(appraise({ provider: client, model: 'm', message: 'hello', timeoutMs: 5 })).resolves.toEqual(NO_READING);
+  });
+
+  it('asks fit on its own, with the conversation, when there is one', async () => {
+    const bodies: CompleteRequest[] = [];
+    const provider: Provider = {
+      id: 'fake', model: 'main', remote: false,
+      async *stream() { throw new Error('not used'); },
+      complete: async (req) => {
+        bodies.push(req);
+        return req.system === FIT_INSTRUCTIONS ? 'No.' : 'neutral chat';
+      },
+    };
+    const read = await appraise({ provider, model: 'm', message: 'hello gentlemen', before: ['User: close all my windows', 'Navi: Which app?'] });
+    expect(read).toEqual({ sentiment: 'neutral', fit: 'odd', type: 'chat' });
+    const fit = bodies.find((b) => b.system === FIT_INSTRUCTIONS)!;
+    expect(fit.user).toContain('User: close all my windows');
+    // The tone-and-type read sees the message alone, as it was measured.
+    expect(bodies.find((b) => b.system === SENTIMENT_INSTRUCTIONS)!.user).not.toContain('close all');
+  });
+
+  it('reads the fit answer as odd only on a plain no', () => {
+    expect(parseFitAnswer('no')).toBe('odd');
+    expect(parseFitAnswer('"No."')).toBe('odd');
+    expect(parseFitAnswer('yes')).toBe('fits');
+    expect(parseFitAnswer('yes or no')).toBe('fits');
+    expect(parseFitAnswer('hmm')).toBe('fits');
+    expect(parseFitAnswer('nothing')).toBe('fits');
   });
 
   it('has nothing to appraise in an empty message', async () => {
@@ -286,14 +317,14 @@ describe('the appraisal prompt', () => {
     expect(SENTIMENT_INSTRUCTIONS).toMatch(/thanks for nothing/i);
   });
 
-  it('tells it that blunt is not mean, and that a change of topic is not odd', () => {
+  it('tells it that blunt is not mean', () => {
     expect(SENTIMENT_INSTRUCTIONS).toMatch(/blunt is neutral/i);
-    expect(SENTIMENT_INSTRUCTIONS).toMatch(/change of topic fits/i);
   });
 
   it('is the wording emotions.md §4.2 gives, word for word', () => {
     const design = readFileSync(new URL('../emotions.md', import.meta.url), 'utf8');
     expect(design).toContain(`\`\`\`\n${SENTIMENT_INSTRUCTIONS}\n\`\`\``);
+    expect(design).toContain(FIT_INSTRUCTIONS);
   });
 
   it('still fences the message as data', () => {
@@ -312,8 +343,8 @@ describe('the appraisal prompt is short (NAV-150)', () => {
     expect(estimateTokens(SENTIMENT_INSTRUCTIONS)).toBeLessThanOrEqual(110);
   });
 
-  it('names all three words and their labels', () => {
-    for (const label of ['kind', 'mean', 'neutral', 'fits', 'odd', 'chat', 'question', 'request']) {
+  it('names both words and their labels', () => {
+    for (const label of ['kind', 'mean', 'neutral', 'chat', 'question', 'request']) {
       expect(SENTIMENT_INSTRUCTIONS).toMatch(new RegExp(`\\b${label}\\b`));
     }
   });

@@ -36,7 +36,7 @@
  */
 
 import type { Provider } from './client.js';
-import { SENTIMENT_INSTRUCTIONS, sentimentPrompt } from '../prompt/sentiment.js';
+import { FIT_INSTRUCTIONS, SENTIMENT_INSTRUCTIONS, sentimentPrompt } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
 /**
@@ -211,28 +211,50 @@ export interface ClassifyOptions {
  */
 export async function appraise(opts: ClassifyOptions): Promise<Appraisal> {
   if (opts.message.trim() === '') return NO_READING;
+  const before = opts.before ?? [];
+  // Both at once: neither waits on the other, and a failure of one leaves the other standing.
+  const [read, fit] = await Promise.all([
+    ask(opts, SENTIMENT_INSTRUCTIONS, sentimentPrompt(opts.message), MAX_TOKENS),
+    // With nothing before it, nothing can be out of place.
+    before.length === 0 ? Promise.resolve(null) : ask(opts, FIT_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS),
+  ]);
+  const appraisal = read === null ? NO_READING : parseAppraisal(read);
+  return { ...appraisal, fit: fit === null ? 'fits' : parseFitAnswer(fit) };
+}
 
+/** Enough for "yes" or "no" and whatever a small model wraps it in. */
+const FIT_MAX_TOKENS = 6;
+
+/**
+ * The fit question's answer: "no" is odd, anything else fits. Fits is the default that changes
+ * nothing, so an answer that is neither, or both, is no reason for her to doubt them.
+ */
+export function parseFitAnswer(raw: string): Fit {
+  const no = /\bno\b/i.test(raw);
+  const yes = /\byes\b/i.test(raw);
+  return no && !yes ? 'odd' : 'fits';
+}
+
+/** One short completion, bounded in time; null when it failed, timed out or was cancelled. */
+async function ask(opts: ClassifyOptions, system: string, user: string, maxTokens: number): Promise<string | null> {
   const timer = new AbortController();
   const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
   const onOuterAbort = (): void => timer.abort();
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
-
   try {
-    const reply = await opts.provider.complete({
-      system: SENTIMENT_INSTRUCTIONS,
-      user: sentimentPrompt(opts.message, opts.before),
+    return await opts.provider.complete({
+      system,
+      user,
       model: opts.model,
       // A classification wants the same answer every time for the same message.
       temperature: 0,
-      maxTokens: MAX_TOKENS,
+      maxTokens,
       signal: timer.signal,
     });
-
-    return parseAppraisal(reply);
   } catch {
     // Unreachable, timed out, cancelled, or shaped unlike any completion this understands.
     // All of them mean the same thing here: no reading, so no change.
-    return NO_READING;
+    return null;
   } finally {
     clearTimeout(timeout);
     opts.signal?.removeEventListener('abort', onOuterAbort);
