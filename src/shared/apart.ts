@@ -55,9 +55,16 @@ export function lastTimeLine(summary: string | undefined): string {
   return `Last time: ${cut}.`;
 }
 
-/** After a gap longer than she is used to: whether they had told her (`shared/longing.ts`). */
-export const ANNOUNCED_LINE = 'They told you they would be away.';
-export const UNANNOUNCED_LINE = 'They did not say they would be gone.';
+/**
+ * After a gap longer than she is used to: whether they had told her (`shared/longing.ts`), and
+ * what that was like for her, ending on two words that ask her to say it.
+ *
+ * The bare fact was not enough. On gemma4:e2b (8 December 2026), told "They were last here 3 days
+ * ago. They did not say they would be gone." with her Love Meter fallen from 8 to -2, she said
+ * "Hi! It's nice to see you again." and never mentioned the days.
+ */
+export const ANNOUNCED_LINE = 'They told you they would be away. You missed them. Say so.';
+export const UNANNOUNCED_LINE = 'They did not say they would be gone. You missed them and it hurt. Say so.';
 
 /**
  * All of it, for the block: the gap, on a long one whether they had said they would be away, and
@@ -67,5 +74,6 @@ export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?:
   const gap = apartLine(lastSpokeAt, now);
   if (gap === '' || lastSpokeAt === null) return gap;
   const said = announced === undefined ? '' : announced ? ANNOUNCED_LINE : UNANNOUNCED_LINE;
-  return [gap, said, lastTimeLine(lastSummary)].filter((part) => part !== '').join(' ');
+  // What she is asked to say comes last, nearest their message.
+  return [gap, lastTimeLine(lastSummary), said].filter((part) => part !== '').join(' ');
 }

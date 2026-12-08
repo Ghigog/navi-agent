@@ -201,10 +201,11 @@ export const ANSWER_IN_WORDS =
 /** Asked of the model, with no tools, when it is about to act without a word. */
 export function announceRequest(calls: ReadonlyArray<{ name: string; args: Record<string, unknown> }>): string {
   const what = calls.map((c) => `${c.name} ${JSON.stringify(c.args)}`).join('; ');
+  // No example sentence: given ("let me try…") she said exactly that, nearly every time.
   return `(Not from them: you are about to try this for them: ${what}. It may not work. Before ` +
-    'you try, tell them in one short sentence, in your own voice and mood, that you are trying ' +
-    '("let me try…"). Do not ask anything, do not say it is happening or done, do not write JSON ' +
-    'and do not mention any tool.)';
+    'you try, tell them in one short sentence, in your own voice and mood, what you are about to ' +
+    'try. Do not ask anything, do not say it is happening or done, do not write JSON and do not ' +
+    'mention any tool.)';
 }
 
 /** Asked of the model, with no tools, when it fell silent after something it tried failed. */
