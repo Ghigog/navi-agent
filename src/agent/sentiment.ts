@@ -36,7 +36,7 @@
  */
 
 import type { Provider } from './client.js';
-import { ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
+import { announcedInstructions, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
 /**
@@ -263,6 +263,23 @@ async function ask(opts: ClassifyOptions, system: string, user: string, maxToken
 
 export async function classifySentiment(opts: ClassifyOptions): Promise<Sentiment> {
   return (await appraise(opts)).sentiment;
+}
+
+export interface AnnouncedOptions extends Omit<ClassifyOptions, 'message' | 'before'> {
+  /** The gap in words: "8 days". */
+  span: string;
+  /** What she remembers from before they left: how last time ended, what she holds of them. */
+  remembered: readonly string[];
+}
+
+/**
+ * The read on their return after a long gap: had they told her they would be away? With nothing
+ * remembered, or a read that failed, they had not. Never throws.
+ */
+export async function wasAnnounced(opts: AnnouncedOptions): Promise<boolean> {
+  const text = opts.remembered.map((r) => r.replace(/\s+/g, ' ').trim()).filter((r) => r !== '').join('\n').slice(0, REMEMBERED_MAX_CHARS);
+  if (text === '') return false;
+  return parseYes(await ask({ ...opts, message: text }, announcedInstructions(opts.span), sentimentPrompt(text), FIT_MAX_TOKENS));
 }
 
 /** What the reads after her reply found. Each is false when its read failed, timed out or was not asked. */

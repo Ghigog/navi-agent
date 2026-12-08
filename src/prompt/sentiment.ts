@@ -79,6 +79,17 @@ export function toldInstructions(what: string): string {
   return `Navi tried this and it did not work: ${what}. Read her reply. Reply "yes" if she told them it did not work, or what she needs. Reply "no" if she said nothing about it, or said it worked. One word.`;
 }
 
+/**
+ * On their return after a long gap: had they told her they would be away? `span` is the gap in
+ * words. The text read is what she remembers: how last time ended, and what she holds of them.
+ */
+export function announcedInstructions(span: string): string {
+  return `Navi's person has been away for ${span}. Read what Navi remembers from before they left. Reply "yes" if they told her they would be away, busy or gone for about that long. Reply "no" if they did not. One word.`;
+}
+
+/** The most of what she remembers that the announced read is shown. */
+export const REMEMBERED_MAX_CHARS = 1200;
+
 /** At most this many characters of each earlier line reach the read. */
 export const BEFORE_CHARS = 160;
 

@@ -423,6 +423,12 @@ export interface TurnOutcome {
   askedForHelp?: boolean;
   /** Something that had failed before worked this turn. */
   needMet?: boolean;
+  /**
+   * On a return after a long gap: they had told her they would be away, as her model judged from
+   * what she remembers. Moves nothing here; the store uses it to settle what the time apart did to
+   * the Love Meter (`shared/longing.ts`).
+   */
+  announcedAbsence?: boolean;
   /** The user added a skill or connector. */
   skillAdded?: boolean;
 

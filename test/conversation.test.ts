@@ -54,16 +54,20 @@ function fakeStore(initial: EmotionState = CALM) {
   const scored: TurnOutcome[] = [];
   const tools: Array<TurnTools | undefined> = [];
   let needs: Need[] = [];
+  let absence: { gapMs: number; long: boolean } | null = null;
   return {
     scored,
     tools,
     setNeeds: (n: Need[]) => void (needs = n),
+    setAbsence: (a: { gapMs: number; long: boolean } | null) => void (absence = a),
     current: () => state,
     manner: () => manner,
     store: {
       load: () => state,
       manner: () => manner,
       needs: () => needs,
+      absence: () => absence,
+      spokeAt: () => (absence === null ? null : Date.now() - absence.gapMs),
       record: (outcome: TurnOutcome, turn?: TurnTools) => {
         scored.push(outcome);
         tools.push(turn);
@@ -91,6 +95,8 @@ function setup(
     state?: EmotionState;
     /** What the reads after her reply say, given her reply and their message. Nothing by default. */
     judge?: (reply: string, message: string) => Partial<Afterwards>;
+    /** What the read on their return says. Absent, a test that reaches it fails. */
+    announced?: boolean;
   } = {},
 ) {
   const { provider, bodies } = fakeProvider(opts.replies ?? ['hello'], {
@@ -109,6 +115,10 @@ function setup(
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
     judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message) }),
+    announced: async () => {
+      if (opts.announced === undefined) throw new Error('the reunion read was asked on an ordinary turn');
+      return opts.announced;
+    },
   });
 
   return { conversation, events, bodies, emotion };
@@ -791,6 +801,39 @@ describe('memory (NAV-93, NAV-171)', () => {
     await conversation.send('hi');
     await expect(conversation.endSession()).resolves.toBeUndefined();
     expect(kinds(events)).toContain('done');
+  });
+});
+
+describe('coming back after a long gap (shared/longing.ts)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const lastMessage = (bodies: Array<Record<string, unknown>>): string =>
+    (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+
+  it('asks once whether they had said so, tells her, and scores it', async () => {
+    const { conversation, emotion, bodies } = setup({ announced: true });
+    emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They told you they would be away.');
+    expect(emotion.scored.at(-1)).toMatchObject({ announcedAbsence: true });
+  });
+
+  it('tells her when they had not', async () => {
+    const { conversation, emotion, bodies } = setup({ announced: false });
+    emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They did not say they would be gone.');
+    expect(emotion.scored.at(-1)).not.toHaveProperty('announcedAbsence');
+  });
+
+  it('asks nothing after an ordinary gap', async () => {
+    const { conversation, emotion, bodies } = setup();
+    emotion.setAbsence({ gapMs: DAY / 2, long: false });
+    await conversation.send('hi');
+
+    expect(lastMessage(bodies)).toContain('They were last here 12 hours ago.');
+    expect(lastMessage(bodies)).not.toContain('They did not say');
   });
 });
 

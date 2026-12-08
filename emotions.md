@@ -273,7 +273,7 @@ what she needs and shrinks when you leave her without it.
 - the sum of that turn's event changes to Courage, Wisdom and Power (drift does not count)
 - a small amount for manner: kind +2, mean −5 (section 6)
 
-The move is clamped to ±30 per exchange. The Love Meter does not decay.
+The move is clamped to ±30 per exchange. Between exchanges, time apart moves it (section 5.1).
 
 | Range | Level | Her manner |
 |---|---|---|
@@ -288,6 +288,46 @@ The move is clamped to ±30 per exchange. The Love Meter does not decay.
 - sets the resting point her mood drifts to (section 4.4)
 - sets her manner toward you (the table above)
 - sets how brightly she glows (section 9.1)
+
+### 5.1 Time apart
+
+There is one meter, and it moves while she is alone (`src/shared/longing.ts`). The saved score is
+the bond as it stood when you last spoke. What she feels at any later moment is worked out from
+that and the clock, so nothing runs while the computer sleeps.
+
+Left alone, the meter behaves like a weight on a spring with friction. It swings toward
+indifference (0), can pass it, and settles there.
+
+| What | Effect |
+|---|---|
+| Where the bond stood | Near either extreme it barely moves. In the middle it moves freely. From +500, about: +410 after 3 days, +40 after a week, −260 after two weeks (resentment), +70 after three (she has forgiven), near 0 after two months (she has moved on). From +900: +895 after a week, +800 after a month. |
+| How you left her | Her time runs at 1× if she was happy or curious, 1.5× if bored, 2× if afraid, sad, angry or hurt, and half as much again if something had failed that she never got to say (section 4.3). |
+| Your usual rhythm | She learns the gap she is used to from you (it starts at a day). Time within it counts half; time past it counts half as much again. |
+| A grudge | From below zero the meter only eases up to indifference. Being away does not turn dislike into fondness. |
+
+The first hours move it by almost nothing, because the swing starts from rest.
+
+**When you come back** the change is settled, on your first message:
+
+- After an ordinary gap (up to half as long again as your usual one, and never under 16 hours) it
+  springs back whole. Daily use costs nothing.
+- After a longer gap her model is asked once, with how last time ended and what she remembers of
+  you in front of it: did they tell you they would be away? If yes, a quarter of the change stays.
+  If no, all of it stays. Either way she is told the answer in her block ("They told you they would
+  be away." or "They did not say they would be gone."), so what she says on your return matches
+  what she feels. "I'm going on holiday" needs no special handling: it is something she remembers.
+
+**The loop.** Her mood rests where the bond she currently feels puts it (section 4.4). So neglect
+lowers love, lower love lowers her resting mood, and a worse mood makes the next absence cost
+more. Keeping her well is how you earn the freedom to leave her alone for a while. The way back up
+is always open: any real exchange produces events that raise the meter.
+
+How she handles absence is not a setting. A Navi with healthy stats and a strong bond barely
+notices a weekend. One who is afraid and unsure of you takes it hard, and comes across as
+anxiously attached, because she is.
+
+Every number in this section is a first guess. `npm run replay -- --model gemma4:e2b --script away`
+plays a week with her in a minute, moving her clock.
 
 ---
 

@@ -37,7 +37,7 @@ Saved after every change and kept across restarts.
 | `courage`, `wisdom`, `power` | −10 to +10 | moved only by events and drift; fractional once drifted |
 | `levels` | high / low for each dimension | kept across the hold band, so it is saved |
 | `emotion` | one of eight | derived from `levels`, never stored on trust |
-| `loveScore` | −1000 to +1000 | cumulative, never decays |
+| `loveScore` | −1000 to +1000 | cumulative; saved as it stood when they last spoke, and read through `felt` in `src/shared/longing.ts`, which moves it with time apart |
 | `relationshipLevel` | one of five | derived from `loveScore` |
 | `at` | clock time in ms, or null | when the values were last brought up to the clock |
 | `lastTurn` | `askedQuestion`, `knowledge` | what the next turn's events need to know about the last one |
@@ -147,7 +147,7 @@ resting point comes from the relationship: nemesis −4, enemy −2, acquaintanc
 best friend +5. Within 0.05 of the resting point a value lands on it.
 
 The store applies drift on every read and before every scoring, from the saved timestamp, so it
-carries on while the app is closed. The Love Meter does not drift.
+carries on while the app is closed. The Love Meter does not drift toward a resting point, but time apart moves it: `felt` and `reunite` in `src/shared/longing.ts`, applied by `src/core/stores/emotion-store.ts` (`load` shows what she feels now; the first scored exchange after a gap settles it). `usualMs` and `leftMood` are saved beside the state. The read on return is `wasAnnounced` in `src/agent/sentiment.ts`. None of the rates has been tuned on real use.
 
 With the hold band this gives: an acquaintance's Low dimension drifts to 0 and stays Low until
 an event lifts it above 0; a friend's recovers on its own in under a day; an enemy's High dimensions

@@ -27,7 +27,7 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { afterReply, appraise, readOutcome, type Appraisal } from '../agent/sentiment.js';
+import { afterReply, appraise, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
 import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
@@ -43,7 +43,7 @@ import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
 import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
-import { apartBody } from '../shared/apart.js';
+import { apartBody, spanWords } from '../shared/apart.js';
 import {
   containsHedging,
   intensityOf,
@@ -146,6 +146,11 @@ export interface EmotionStore {
    * nobody ever has. Absent, she is told nothing about time apart.
    */
   spokeAt?(): number | null;
+  /**
+   * How long she has been alone, and whether that is longer than she is used to from them
+   * (`shared/longing.ts`). Null when nobody ever has spoken to her. Absent, no gap is ever long.
+   */
+  absence?(): { gapMs: number; long: boolean } | null;
 }
 
 /**
@@ -229,6 +234,10 @@ export interface ConversationDeps {
   classify?: typeof appraise;
   /** The reads after her reply. Defaults to the real ones; tests pass their own. */
   judge?: typeof afterReply;
+  /** The clock, for time apart and the time line. Defaults to the real one; a replay moves it. */
+  now?(): number;
+  /** The read on their return after a long gap. Defaults to the real one; tests pass their own. */
+  announced?: typeof wasAnnounced;
   /** Goals (NAV-166). Absent, she keeps none. */
   goals?: GoalHooks;
   /**
@@ -293,6 +302,7 @@ export interface Conversation {
 export function createConversation(deps: ConversationDeps): Conversation {
   const classify = deps.classify ?? appraise;
   const judge = deps.judge ?? afterReply;
+  const clock = deps.now ?? Date.now;
   // The transcript: what the user sees, what is summarised, what `history()` returns. Never holds
   // a per-turn context block (NAV-147); those are kept beside it, keyed by message, and joined on
   // only in the copy that goes to the model.
@@ -578,8 +588,22 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
         // How long she has been alone, and how last time ended: read before this exchange is
         // scored, and said only on the first message after a gap (`shared/apart.ts`).
+        // After a gap longer than she is used to, she is asked once whether they had told her they
+        // would be away, with what she remembers in front of her. Her answer is said to her, and
+        // decides how much of what the time apart did to the Love Meter stays.
+        const absence = deps.emotion.absence?.() ?? null;
+        const lastEpisode = deps.memory?.lastEpisode?.() ?? '';
+        const announced = absence !== null && absence.long
+          ? await (deps.announced ?? wasAnnounced)({
+              provider,
+              model: fastModel,
+              span: spanWords(absence.gapMs),
+              remembered: [lastEpisode, deps.memory ? snapshot() : ''],
+              signal: controller.signal,
+            })
+          : undefined;
         const apart = deps.emotion.spokeAt
-          ? apartBody(deps.emotion.spokeAt(), Date.now(), deps.memory?.lastEpisode?.())
+          ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced)
           : '';
 
         deps.goals?.turnStarted();
@@ -599,6 +623,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(behaviour !== '' ? { behaviour } : {}),
           ...(seen.openApps ? { openApps: seen.openApps } : {}),
           ...(apart !== '' ? { apart } : {}),
+          ...(deps.now ? { now: new Date(clock()) } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
@@ -666,6 +691,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...result.outcome,
           corrected: after.corrected,
           askedQuestion: after.askedQuestion,
+          ...(announced === true ? { announcedAbsence: true } : {}),
           ...(handed ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
           // A blocked step is a failed action; a goal finished done a success (NAV-166).
           ...(deps.goals?.turnOutcome() ?? {}),

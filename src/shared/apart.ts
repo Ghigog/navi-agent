@@ -54,10 +54,17 @@ export function lastTimeLine(summary: string | undefined): string {
   return `Last time: ${cut}.`;
 }
 
-/** Both, for the block: the gap, and on a real return how last time ended. */
-export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?: string): string {
+/** After a gap longer than she is used to: whether they had told her (`shared/longing.ts`). */
+export const ANNOUNCED_LINE = 'They told you they would be away.';
+export const UNANNOUNCED_LINE = 'They did not say they would be gone.';
+
+/**
+ * All of it, for the block: the gap, on a long one whether they had said they would be away, and
+ * on a real return how last time ended. `announced` absent, the gap was an ordinary one.
+ */
+export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?: string, announced?: boolean): string {
   const gap = apartLine(lastSpokeAt, now);
   if (gap === '' || lastSpokeAt === null) return gap;
-  const last = lastTimeLine(lastSummary);
-  return last === '' ? gap : `${gap} ${last}`;
+  const said = announced === undefined ? '' : announced ? ANNOUNCED_LINE : UNANNOUNCED_LINE;
+  return [gap, said, lastTimeLine(lastSummary)].filter((part) => part !== '').join(' ');
 }
