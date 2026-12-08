@@ -1276,6 +1276,10 @@ window.naviChat?.onListen((on) => {
   }
   stopWave();
   heard();
+  // The talk key pressed again is the column put away, now: left up with its dots frozen while the
+  // take was transcribed, it looked as if the key had not worked, and pressing it again started a
+  // new take. The window stays for her answer (`hearing` holds it).
+  closeAskQuietly();
   hearing = setTimeout(() => {
     hearing = null;
     settle();

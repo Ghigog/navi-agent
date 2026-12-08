@@ -702,7 +702,16 @@ app.whenReady().then(() => {
     const keys = [
       { field: 'hotkey', name: 'Summon', run: onSummon, on: true },
       { field: 'killHotkey', name: 'Stop', run: onKill, on: true },
-      { field: 'voiceHotkey', name: 'Talk', run: () => setListening(!listening), on: want.voiceInput },
+      {
+        field: 'voiceHotkey',
+        name: 'Talk',
+        run: () => {
+          // Logged, so a take nobody remembers starting can be traced to the key.
+          console.log(`voice: talk key, ${listening ? 'stop' : 'start'}`);
+          setListening(!listening);
+        },
+        on: want.voiceInput,
+      },
     ] as const;
     for (const { field, name, run, on } of keys) {
       if (!on) continue;
@@ -874,7 +883,10 @@ app.whenReady().then(() => {
       // Shown as the user's own message, because that is what it is — the chat window renders
       // typed messages itself and never sees the ones that arrive this way.
       chat?.send('voice:transcript', text);
-      if (win) chat?.show(win);
+      // Only if it went: the window stays up while a take is being heard, so showing it again here
+      // only stole the focus, and on macOS that dragged him back to her desktop from wherever he
+      // had gone while it was transcribed (2026-12-08).
+      if (win && !chat?.isOpen()) chat?.show(win);
       if (!link) console.error('voice: no link to her mind, so the take was not sent');
       await sendToHer(text);
     } finally {

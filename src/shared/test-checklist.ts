@@ -74,7 +74,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     steps: [
       { id: 'voice-key', do: 'Press Shift+Cmd+V and speak.', watch: 'The voice column opens under the cursor and the dots move with your voice. Navi keeps following the mouse instead of moving to the column.' },
       { id: 'voice-click', do: 'While the voice column is up or fading, click on its triforce.', watch: 'Nothing opens. Diagnostics and the other pages only open from the text pill’s triforce.' },
-      { id: 'voice-heard', do: 'Stop speaking.', watch: 'What she heard is right, and she answers it.' },
+      { id: 'voice-heard', do: 'Stop speaking and press Shift+Cmd+V again.', watch: 'The voice column goes away at once, what she heard is right, and she answers it.' },
+      { id: 'voice-away', do: 'Press Shift+Cmd+V, say something, press it again, and switch to another desktop straight away.', watch: 'You stay on the desktop you switched to. She does not pull you back, and no pill opens by itself.' },
       { id: 'voice-missed', do: 'Right after starting Navi, press Shift+Cmd+V, wait a second, and press it again without speaking.', watch: 'The pill says “opening the microphone…” until it is live, then “listening…”. With nothing caught she says she didn’t catch it, instead of vanishing.' },
       { id: 'voice-speaks', do: 'Listen to her reply.', watch: 'She speaks it, in her own voice or the Mac’s if hers is not installed, and the words keep pace with her.' },
       { id: 'voice-switch', do: 'Press Shift+Cmd+N after a voice take.', watch: 'The text pill opens, not the voice column, and the take does not keep running out of sight.' },
