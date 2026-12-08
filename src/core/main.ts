@@ -240,6 +240,7 @@ async function main(): Promise<void> {
       snapshot: () => snapshotBody(memoryStore.load()),
       known: () => knownBody(memoryStore.load()),
       episode: (text) => { memoryStore.save(recordEpisode(memoryStore.load(), text)); },
+      lastEpisode: () => memoryStore.load().episodes.reduce<{ text: string; at: number } | null>((last, e) => (last === null || e.at >= last.at ? e : last), null)?.text ?? '',
       // Their own press of liked or not liked is core at once: it is not something to fade.
       prefer: (text, liked) => { memoryStore.save(prefer(memoryStore.load(), text, liked, Date.now(), { core: true })); },
       session: (lines) => { sessionStore.add(lines); },

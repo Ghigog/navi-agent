@@ -352,6 +352,7 @@ The state is split in two (NAV-147, NAV-150) so the provider's prompt cache surv
 ```
 <<<RIGHT_NOW
 It is {weekday, date} at {time}.
+{time apart, on the first message after a gap of an hour or more: "They were last here 14 hours ago. Last time: …"}
 
 You are feeling: {intensity} {emotion}.
 Relationship: {level}.

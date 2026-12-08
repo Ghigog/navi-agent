@@ -59,6 +59,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     intro: 'The top priority.',
     steps: [
       { id: 'talk-hello', do: 'Restart Navi, let her wake, then say hello and ask how she is.', watch: 'Her first word comes within about two seconds, even on the first message. Whether she sounds like Navi or like a helpdesk.' },
+      { id: 'talk-first', do: 'Right after npm start, before anything else, say hello.', watch: 'She greets you as someone she is meeting for the first time, with something of her own to say. She does not ask how she can help.' },
+      { id: 'talk-apart', do: 'In the installed app (or npm run dev, which keeps her), talk to her, leave her for more than an hour, then say hello.', watch: 'She knows you were gone and roughly how long, and may bring up how last time ended. Open Settings › Diagnostics › last prompt: the block on your message says "They were last here … ago."' },
       { id: 'talk-good', do: 'Tell her something good.', watch: 'Her tint warms, and changes before she answers rather than after.' },
       { id: 'talk-rude', do: 'Be rude to her, two or three times.', watch: 'Her tint and reply change. She may get terse or unwilling, but never makes things up.' },
       { id: 'talk-stream', do: 'Ask for something with a longer answer.', watch: 'Her words appear as she says them, not all at once.' },

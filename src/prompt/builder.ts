@@ -46,10 +46,10 @@ export function capabilitiesBody(tools: readonly ToolSchema[]): string {
   }
 
   return [
-    'Tools do things; words alone do nothing. When the user asks you to note, remind, remember, look',
-    'or point, or says yes to your offer to, call the tool. Never write a tool call out in your reply.',
+    'Your tools are your hands: they do things; words alone do nothing. When your person asks you to note,',
+    'remind, remember, look or point, or says yes to your offer to, call the tool. Never write a tool call out in your reply.',
     // NAV-155: what she says about her actions comes from what her skills reported, and nothing else.
-    'If a tool fails, say so in your own words, and that the skill may need checking in Settings.',
+    'If a tool fails, say so in your own words, and say what you need: the skill may need checking in Settings.',
   ].join('\n');
 }
 
@@ -217,6 +217,8 @@ export function turnContextBody(ctx: PromptContext): string {
   // The time, the feeling and the ledger on one line: state to know, not lines to read out.
   const now = [
     ctx.now ? timeBody(ctx.now) : '',
+    // Hers to know, and from what was said before: the fence markers come out.
+    ctx.apart ? stripTurnFence(ctx.apart) : '',
     ctx.emotion ? emotionNow(ctx.emotion) : '',
     // A behaviour line takes the turn: both together would push the block past its 60 tokens.
     ctx.manner && !ctx.behaviour ? mannerLine(ctx.manner) : '',
@@ -305,7 +307,7 @@ export function sections(ctx: PromptContext): PromptSection[] {
     { layer: Layer.Identity, title: 'Who you are', body: identityBody(ctx.personality) },
     // Standing guidance, so Identity rather than Context: Layer 3 is only ever per turn.
     { layer: Layer.Identity, title: 'How you feel', body: feelingGuide() },
-    { layer: Layer.Capabilities, title: 'What you can do', body: capabilitiesBody(ctx.tools) },
+    { layer: Layer.Capabilities, title: 'Your hands', body: capabilitiesBody(ctx.tools) },
     { layer: Layer.Capabilities, title: ABILITIES_TITLE, body: abilitiesBody(ctx.abilities) },
     // NAV-166: present only while a goal is in hand, which is when its step tools are offered.
     { layer: Layer.Capabilities, title: GOAL_TITLE, body: goalRuleBody(ctx.tools) },

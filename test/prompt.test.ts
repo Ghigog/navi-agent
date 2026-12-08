@@ -236,7 +236,7 @@ describe('capabilities', () => {
 
   it('keeps the behaviour sentences', () => {
     const body = capabilitiesBody(TOOLS);
-    expect(body).toContain('Tools do things; words alone do nothing.');
+    expect(body).toContain('they do things; words alone do nothing.');
     expect(body).toContain('Never write a tool call out in your reply.');
     expect(body).toContain('If a tool fails, say so in your own words');
   });

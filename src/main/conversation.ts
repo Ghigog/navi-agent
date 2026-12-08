@@ -42,6 +42,7 @@ import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
 import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
+import { apartBody } from '../shared/apart.js';
 import {
   containsHedging,
   intensityOf,
@@ -137,6 +138,11 @@ export interface EmotionStore {
   record(outcome: TurnOutcome): Evaluation;
   /** The remembered manner (emotions.md §6). Absent, she remembers none. */
   manner?(): MannerRecord;
+  /**
+   * When they last spoke to her, in clock milliseconds: the last scored exchange. Null when
+   * nobody ever has. Absent, she is told nothing about time apart.
+   */
+  spokeAt?(): number | null;
 }
 
 /**
@@ -151,6 +157,8 @@ export interface MemoryStore {
   snapshot(): string;
   /** Stores a session summary as an episode. Called when a conversation ends. */
   episode(text: string): void;
+  /** The newest session summary, for "last time" on the first message after a gap. Absent or '', none. */
+  lastEpisode?(): string;
   /** Records something the user approved or pushed back on (NAV-101). */
   prefer(text: string, liked: boolean): void;
   /** Keeps a finished session's transcript, where `recall` can find it (NAV-171). */
@@ -559,6 +567,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(found ? { found } : {}),
         });
 
+        // How long she has been alone, and how last time ended: read before this exchange is
+        // scored, and said only on the first message after a gap (`shared/apart.ts`).
+        const apart = deps.emotion.spokeAt
+          ? apartBody(deps.emotion.spokeAt(), Date.now(), deps.memory?.lastEpisode?.())
+          : '';
+
         deps.goals?.turnStarted();
         const goal = deps.goals?.line() ?? '';
         const result = await takeTurn({
@@ -575,6 +589,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
           ...(goal !== '' ? { goal } : {}),
           ...(behaviour !== '' ? { behaviour } : {}),
           ...(seen.openApps ? { openApps: seen.openApps } : {}),
+          ...(apart !== '' ? { apart } : {}),
           signal: controller.signal,
           onStats: (stats) => {
             promptTokens = stats.promptEvalCount;
