@@ -117,6 +117,11 @@ let busy = false;
 let asking = false;
 /** Whether this window is recording a take for the talk key right now. */
 let listening = false;
+/** When the current take was asked for, and whether the last one was meant but caught nothing. */
+let listenedAt = 0;
+let missedTake = false;
+/** Held at least this long, a take was meant: one that comes back empty is said to have failed. */
+const MEANT_TAKE_MS = 1000;
 /** What she has said this turn, in full, and how much of it is on screen. */
 let target = '';
 let shown = 0;
@@ -1062,7 +1067,8 @@ window.naviChat?.onEvent((event) => {
 
     case 'listening':
       // Shown rather than assumed: a recording nobody can see running is one nobody can stop.
-      status.textContent = event.on ? 'listening…' : '';
+      // Not "listening" until it is: the first take after launch can wait seconds on the device.
+      status.textContent = event.on ? (recorder.recording() ? 'listening…' : 'opening the microphone…') : '';
       dot.classList.toggle('listening', event.on);
       break;
 
@@ -1170,6 +1176,10 @@ window.naviChat?.onVoiceDrop?.(dropTake);
 
 window.naviChat?.onVoiceEmpty?.(() => {
   heard();
+  // A take held long enough to have been meant, that still caught nothing: say so, rather than
+  // fold away as if she never heard you ask. A quick accidental press still folds quietly.
+  if (missedTake) notice('I didn’t catch that. Try again?', 3000);
+  missedTake = false;
   closeAskQuietly();
   settle();
 });
@@ -1185,7 +1195,11 @@ window.naviChat?.onListen((on) => {
   if (on === listening) return;
   listening = on;
   if (on) {
-    void recorder.start();
+    listenedAt = Date.now();
+    missedTake = false;
+    void recorder.start().then(() => {
+      if (listening && recorder.recording()) status.textContent = 'listening…';
+    });
     openAsk();
     input.value = '';
     input.blur();
@@ -1200,7 +1214,10 @@ window.naviChat?.onListen((on) => {
     hearing = null;
     settle();
   }, 30_000);
-  void recorder.stop().then((wav) => window.naviChat?.audio(wav));
+  void recorder.stop().then((wav) => {
+    missedTake = wav === null && Date.now() - listenedAt >= MEANT_TAKE_MS;
+    window.naviChat?.audio(wav);
+  });
 });
 
 ask.hidden = true;

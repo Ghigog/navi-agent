@@ -591,12 +591,15 @@ app.whenReady().then(() => {
     win?.webContents.send('busy', false);
   };
   ipcMain.on('voice:drop', dropTake);
+  /** When the take was asked for, so the log says how long it was held. */
+  let listenedAt = 0;
   const setListening = (on: boolean): void => {
     // Stopping what is already stopped does nothing. Without this, `voice:audio` (which stops
     // listening) told the chat window to stop, which sent its empty take back as `voice:audio`,
     // forever: every pill that came up was put away again within milliseconds, her reply to a
     // spoken question included, and both keys looked dead.
     if (!on && !listening) return;
+    if (on && !listening) listenedAt = Date.now();
     listening = on;
     chat?.send('voice:listen', on);
     chat?.send('chat:event', { type: 'listening', on });
@@ -799,7 +802,7 @@ app.whenReady().then(() => {
    */
   ipcMain.on('voice:audio', async (_e, wav: unknown) => {
     setListening(false);
-    console.log(`voice: take of ${wav instanceof Uint8Array ? Math.round(wav.byteLength / 1024) : 0} KB`);
+    console.log(`voice: take of ${wav instanceof Uint8Array ? Math.round(wav.byteLength / 1024) : 0} KB, held ${((Date.now() - listenedAt) / 1000).toFixed(1)} s`);
     if (!(wav instanceof Uint8Array) || wav.byteLength === 0) {
       // Nothing worth sending, but the pill was opened to listen (NAV-182): without this it sits
       // there with nothing happening and nothing left to close it.
