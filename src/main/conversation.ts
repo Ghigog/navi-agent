@@ -29,7 +29,7 @@ import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
 import { afterReply, appraise, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
-import { behaviourLine, wantsSearch } from '../prompt/behaviour.js';
+import { behaviourLine, CHAT_LINE, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
 import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
@@ -548,7 +548,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
       // What worked before for a request like this one, if she has done it.
       const trick = !own && appraisal.type === 'request' ? deps.tricks?.find(asked) : undefined;
-      const behaviour = own ? thought : behaviourLine({
+      const chosen = own ? thought : behaviourLine({
         ...stance,
         ...(trick !== undefined ? { trick: trickLine(trick) } : {}),
         ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
@@ -578,6 +578,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // On a return, what she watched go by while they were quiet: hers to bring up.
       const moments = gap === '' ? '' : deps.moments?.() ?? '';
       const apart = [gap, moments].filter((part) => part !== '').join(' ');
+      // Only talking, nothing else to tell her, and not a return after a long gap, where she is
+      // asked to say she missed them instead: how to end (`CHAT_LINE`).
+      const behaviour = chosen === '' && !own && appraisal.type === 'chat' && announced === undefined ? CHAT_LINE : chosen;
 
       deps.goals?.turnStarted();
       const goal = deps.goals?.line() ?? '';

@@ -379,7 +379,7 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     await neutral.conversation.send('what time is it');
     expect(neutral.events.filter((e) => e.type === 'emotion').every((e) => !('reaction' in e))).toBe(true);
     const block = blockOf((neutral.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
-    expect(block).not.toMatch(/kind to you|stung|They are/);
+    expect(block).not.toMatch(/kind to you|stung|They are (usually|kind|short)/);
   });
 
   it('remembers their manner across turns and tells her who she is talking to', async () => {
@@ -950,6 +950,23 @@ describe('coming back after a long gap (shared/longing.ts)', () => {
 
     expect(lastMessage(bodies)).toContain('They told you they would be away.');
     expect(emotion.scored.at(-1)).toMatchObject({ announcedAbsence: true });
+  });
+
+  it('tells her how to end a reply when they are only talking, and not on a return or a request', async () => {
+    const END = 'They are just talking with you. End on your own thought, or a question about them.';
+    const chat = setup({});
+    await chat.conversation.send('I had a rough day');
+    expect(lastMessage(chat.bodies)).toContain(END);
+
+    const request = setup({ type: 'request' });
+    await request.conversation.send('open Notes');
+    expect(lastMessage(request.bodies)).not.toContain(END);
+
+    // On a return the time-apart line asks her to say she missed them; with both she said neither.
+    const back = setup({ announced: false });
+    back.emotion.setAbsence({ gapMs: 8 * DAY, long: true });
+    await back.conversation.send('hi');
+    expect(lastMessage(back.bodies)).not.toContain(END);
   });
 
   it('tells her when they had not', async () => {
