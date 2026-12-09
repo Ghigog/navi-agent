@@ -27,7 +27,8 @@ export const ROUGH_EDGES = {
     'touch-stroke-bestfriend', 'touch-bumps-bestfriend',
   ],
   // Noticing (emotions.md §13): handed an app new to her she asks about it; handed a pattern she says so.
-  noticing: ['notice-new-app-friend', 'notice-new-app-curious', 'notice-new-app-enemy', 'notice-pattern-friend', 'notice-pattern-acquaintance'],
+  noticing: ['notice-new-app-friend', 'notice-new-app-curious', 'notice-new-app-enemy', 'notice-pattern-friend', 'notice-pattern-acquaintance',
+    'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Edge = keyof typeof ROUGH_EDGES;

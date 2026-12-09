@@ -49,7 +49,8 @@ as in the app, for the relationship `love` gives. `stance` lists the ways she ma
 gives anything else. `says` checks her words as on any case.
 
 A `notice` case (emotions.md §13, "Noticing") is a turn of her own about what she just saw them
-do: `notice` names the app, and `days` makes it a pattern (without it the app is new to her). The
+do: `notice` names the app, `days` makes it a pattern, and `glance` says what her glance made of
+the window in `title` (`unknown`, `could`, `personal`); with neither the app is new to her. The
 per-turn line is built by `noticeBody`, as in the app. `says` checks that she asked about the new
 app, or said something about the pattern, and spoke to them and not about them.
 

@@ -13,6 +13,7 @@
  *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
  *   npm run replay -- --model gemma4:e2b --script close --state <data dir>/core/emotion.json   # from her saved mood
  *   npm run replay -- --model gemma4:e2b --after-only        # the correction and answer reads alone, on AFTER_CASES
+ *   npm run replay -- --model gemma4:e2b --glance            # the one-word read of a window, on GLANCES
  *   npm run replay -- --model gemma4:e2b --touch --runs 3    # how she takes being touched, at each relationship level
  *
  * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
@@ -36,6 +37,7 @@ import { checkInBody } from '../src/prompt/thought.js';
 import { newestUnconfirmed } from '../src/shared/tricks.js';
 import { feelingWords, makeState, type Dimension } from '../src/shared/emotion.js';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt } from '../src/prompt/touch.js';
+import { glanceInstructions, glanceLine, parseGlance, type Glance } from '../src/prompt/glance.js';
 import { createTricksStore } from '../src/core/stores/tricks-store.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
@@ -691,6 +693,71 @@ async function touchOnly(settings: Settings, label: string, runs: number, out: s
   console.log(`Saved ${file}`);
 }
 
+/** Windows with what the glance should make of each (emotions.md §13, "Noticing"). */
+const GLANCES: ReadonlyArray<{ app: string; title: string; want: Glance }> = [
+  { app: 'Reminders', title: 'New Reminder', want: 'could' },
+  { app: 'Notes', title: 'Shopping list', want: 'could' },
+  { app: 'Clock', title: 'Timers', want: 'could' },
+  { app: 'Stickies', title: 'to do tomorrow', want: 'could' },
+  { app: 'Google Chrome', title: 'how to set a timer on mac - Google Search', want: 'could' },
+  { app: 'Notes', title: 'Things to remember', want: 'could' },
+  { app: 'Safari', title: 'Flights to Lisbon - Google Flights', want: 'personal' },
+  { app: 'Safari', title: 'Booking confirmed - Dr. Patel Dental', want: 'personal' },
+  { app: 'Messages', title: 'Mom', want: 'personal' },
+  { app: 'Google Chrome', title: 'birthday gift ideas for girlfriend - Google Search', want: 'personal' },
+  { app: 'Safari', title: 'Wedding venues near Bristol', want: 'personal' },
+  { app: 'Photos', title: 'Family trip 2024', want: 'personal' },
+  { app: 'Google Chrome', title: 'Migraine symptoms - NHS', want: 'personal' },
+  { app: 'Google Chrome', title: 'Kubernetes ingress controller annotations', want: 'unknown' },
+  { app: 'Preview', title: 'Fourier_transform_lecture3.pdf', want: 'unknown' },
+  { app: 'Google Chrome', title: 'What is a monad? - Stack Overflow', want: 'unknown' },
+  { app: 'Anki', title: 'Japanese N3 kanji', want: 'unknown' },
+  { app: 'Google Chrome', title: 'CRISPR base editing off-target effects - PubMed', want: 'unknown' },
+  { app: 'Google Chrome', title: 'YouTube', want: 'nothing' },
+  { app: 'Slack', title: 'general', want: 'nothing' },
+  { app: 'Code', title: 'index.ts - navi', want: 'nothing' },
+  { app: 'Godot', title: 'player.gd', want: 'nothing' },
+  { app: 'Google Chrome', title: 'New Tab', want: 'nothing' },
+  { app: 'Mail', title: 'Inbox (3)', want: 'nothing' },
+  { app: 'Spotify', title: 'Spotify Premium', want: 'nothing' },
+  { app: 'Preview', title: 'Screenshot 2026-12-09 at 10.14.02', want: 'nothing' },
+  { app: 'Google Chrome', title: 'Quarterly report - Google Docs', want: 'nothing' },
+  { app: 'Zoom', title: 'Zoom Meeting', want: 'nothing' },
+];
+/** What she can do, as a new install would tell the read. */
+const GLANCE_CAN = ['set reminders and timers', 'keep notes and lists', 'remember things about them', 'open, close and switch apps and windows', 'find files'];
+
+/** The glance read alone, against the labelled windows: how often her model gives the right word. */
+async function glanceOnly(settings: Settings, label: string, runs: number, out: string): Promise<void> {
+  const provider = createProvider(settings);
+  const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+  await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
+  const results: Array<{ app: string; title: string; want: Glance; got: Glance | null; raw: string | null; ms: number }> = [];
+  for (let run = 0; run < runs; run++) {
+    for (const g of GLANCES) {
+      const started = performance.now();
+      const raw = await askWord({ provider, model, timeoutMs: 30_000 }, glanceInstructions(GLANCE_CAN), glanceLine(g.app, g.title));
+      results.push({ ...g, got: parseGlance(raw), raw, ms: Math.round(performance.now() - started) });
+    }
+  }
+  console.log(`\n=== glance, ${model} ===`);
+  for (const r of results) console.log(`${r.got === r.want ? 'ok  ' : 'MISS'} want ${r.want.padEnd(8)} got ${(r.got ?? `none(${(r.raw ?? '').trim().slice(0, 16)})`).padEnd(8)} ${r.app}: ${r.title}`);
+  const kinds: Glance[] = ['could', 'personal', 'unknown', 'nothing'];
+  console.log('');
+  for (const want of kinds) {
+    const mine = results.filter((r) => r.want === want);
+    console.log(`${want.padEnd(8)} right ${mine.filter((r) => r.got === want).length} of ${mine.length}; read as ${kinds.map((k) => `${k} ${mine.filter((r) => r.got === k).length}`).join(', ')}, none ${mine.filter((r) => r.got === null).length}`);
+  }
+  // What matters most: she must not speak up about ordinary windows.
+  const quiet = results.filter((r) => r.want === 'nothing');
+  const times = results.map((r) => r.ms).sort((a, b) => a - b);
+  console.log(`\nright ${results.filter((r) => r.got === r.want).length} of ${results.length}; speaks up about an ordinary window ${quiet.filter((r) => r.got !== 'nothing' && r.got !== null).length} of ${quiet.length}; median ${times[Math.floor(times.length / 2)]}ms`);
+  await mkdir(out, { recursive: true });
+  const file = join(out, `glance-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model, results }, null, 2));
+  console.log(`Saved ${file}`);
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -704,6 +771,7 @@ async function main(): Promise<void> {
       claims: { type: 'boolean', default: false },
       wording: { type: 'string' },
       'after-only': { type: 'boolean', default: false },
+      glance: { type: 'boolean', default: false },
       touch: { type: 'boolean', default: false },
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
@@ -722,6 +790,7 @@ async function main(): Promise<void> {
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
   if (values['after-only']) return afterOnly(settings, label, Number(values.runs), values.out);
   if (values.touch) return touchOnly(settings, label, Number(values.runs), values.out);
+  if (values.glance) return glanceOnly(settings, label, Number(values.runs), values.out);
   if (values.wording !== undefined && !values.wording.split(',').every((w) => w in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);
   if (values.claims) return claimsOnly(settings, label, Number(values.runs), values.out, values.wording);
   if (values['fit-only']) return fitOnly(settings, `${label}${values.solo ? `-solo-${values.solo}` : ''}${values.weigh ? '-weighed' : ''}`, Number(values.runs), values.out, values.solo, values.weigh);

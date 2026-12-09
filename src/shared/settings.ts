@@ -136,6 +136,13 @@ export interface Settings {
   noticeActivity: boolean;
 
   /**
+   * Whether she may speak up about things of their own life that she sees in a window's title (a
+   * trip, a doctor, a birthday): emotions.md §13, "Noticing". Its own switch, off by default,
+   * because being asked about those unprompted is not something everyone wants.
+   */
+  noticePersonal: boolean;
+
+  /**
    * "Vision", the one switch Settings shows for her eyes. Off withholds the screen tools
    * from her entirely; on lets her look when asked, once macOS allows it. On by default: macOS's
    * own permission is the real gate, and she asks for it in conversation.
@@ -195,6 +202,7 @@ export const DEFAULTS: Settings = {
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
   noticeActivity: false,
+  noticePersonal: false,
   seeScreen: true,
   quietHoursStart: 0,
   quietHoursEnd: 0,

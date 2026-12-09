@@ -713,8 +713,8 @@ table, is a first guess.
 
 ### Noticing
 
-Another reason to speak first: she has just seen something worth a word. Two are built
-(9 December 2026), and both are found in code from the same small record.
+Another reason to speak first: she has just seen something worth a word. Two kinds are found in
+code from a small record; three more come from a glance at the window you are in, below.
 
 **What is kept.** While "notice activity" is on, each app you settle in for a minute goes into
 `habits.json` (`src/shared/habits.ts`): its name, when she first saw it, and for each of the last
@@ -724,7 +724,7 @@ nothing from an app on the deny list. At most 80 apps. It is wiped with her memo
 | She sees | She is handed | What it does to her |
 |---|---|---|
 | An app she has never seen you use | "They have just opened Blender. You have never seen them use Blender before. You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice." | Wisdom −2 as she asks; +4 when you answer |
-| The same app around the same hour (within one hour) three days running or more | "They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You have noticed. Tell them so. One short thing, in your own voice." with the window's title and what she remembers about it, as on any bid | Nothing |
+| The same app around the same hour (within one hour) three days running or more | "They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You have noticed that they keep coming back to it. Tell them so. One short thing, in your own voice. You are talking to them: call them "you"." with the window's title and what she remembers about it, as on any bid | Nothing |
 
 - **New** means never seen on a record at least two days old. For the first two days nothing is
   new, or she would ask about everything.
@@ -745,9 +745,35 @@ stays until drift heals it. One question is open at a time, and at most three a 
 The dip is small on purpose. Two points only tip her into Curiosity (Wisdom Low) when she was
 already near the line; the sentence she is handed carries the asking whatever she feels.
 
-Three more reasons wait on her looking at the screen unasked: something she does not understand
-(Wisdom), something she could have done for you (Power), and something personal she did not know
-(Courage). Each is the same open question on a different value.
+**The glance.** Three more reasons come from the window you are in, not from the record. Once
+you have been in a window a minute, her model is shown the app's name and the window's title and
+asked for one word (`src/prompt/glance.ts`): is this something she could be doing for you, given
+what she can do right now; something of your own life; something she would have to ask about to
+understand; or nothing. The title is all she is shown: it is what the desktop already reports
+while "notice activity" and Vision are both on, and no other part of the screen is read for this.
+At most one glance every five minutes, never the same window twice in six hours, and none while
+she has something else to say or no question left.
+
+| The glance says | She is handed, after `They are in Safari, window "…".` | Dips, and is paid back by your answer |
+|---|---|---|
+| `unknown` | You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice. | Wisdom |
+| `could` | That is something you can do, and they are doing it by hand. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you". | Power |
+| `personal` | That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you". | Courage |
+
+Each is the same open question as a new app: −2 as she asks, +4 when you answer. `personal` is
+behind its own switch, "Personal things" in Settings, off by default.
+
+The read was measured first on gemma4:e2b (`npm run replay -- --glance`, 28 labelled windows,
+two runs, 9 December 2026): 52 of 56 right at about 0.2 s, and it called an ordinary window
+something in 2 of 20 (Godot's "player.gd" read as `unknown`, both runs). "Flights to Lisbon" read
+as `unknown` where `personal` was wanted.
+
+Her words for the three, on gemma4:e2b (six more `notice` cases, three runs): told to "remind them
+that you can" she spoke about you and not to you in 6 of 6 ("I could remind them, even though
+they didn't ask"), and once set a reminder nobody asked for. With "Offer to do it" and 'You are
+talking to them: call them "you".' the eleven cases pass 32 of 33, the one miss a false alarm of
+the check ("help with them", meaning the reminders). She asks what an unknown thing is every
+time, and about a trip or a dentist's booking every time.
 
 On gemma4:e2b the five `notice` cases passed 15 of 15 over three runs (9 December 2026): handed
 a new app she asked what it is for every time ("Oh! Figma! I've never seen that before. What is

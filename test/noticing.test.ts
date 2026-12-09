@@ -5,9 +5,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createBids, NOTICE_FRESH_MS } from '../src/core/presence/bids.js';
+import { createBids, GLANCE_GAP_MS, NOTICE_FRESH_MS } from '../src/core/presence/bids.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createHabitsStore } from '../src/core/stores/habits-store.js';
+import { canDo, glanceInstructions, glanceLine, parseGlance } from '../src/prompt/glance.js';
 import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED } from '../src/prompt/thought.js';
 import { bidMade, NO_BIDS, wish, type BidRecord } from '../src/shared/bids.js';
 import { makeState } from '../src/shared/emotion.js';
@@ -150,14 +151,15 @@ describe('wish', () => {
 });
 
 describe('the loop', () => {
-  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean } = {}) {
+  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean; glance?: 'unknown' | 'could' | 'personal' | 'nothing'; personal?: boolean } = {}) {
+    let glances = 0;
     let now = T0;
     let bids: BidRecord = NO_BIDS;
     const thoughts: string[] = [];
     const calls: string[] = [];
     const loop = createBids({
       clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} },
-      settings: () => DEFAULTS,
+      settings: () => ({ ...DEFAULTS, noticePersonal: opts.personal === true }),
       emotion: {
         load: () => makeState({ courage: 5, wisdom: 5, power: 5 }),
         spokeAt: () => T0 - 10 * MIN,
@@ -172,9 +174,10 @@ describe('the loop', () => {
       think: async (thought) => { thoughts.push(thought); return opts.said ?? 'What is that?'; },
       remember: () => [],
       habits: { seen: (app) => notices[app] ?? null, saidPattern: (app) => { calls.push(`said ${app}`); } },
+      ...(opts.glance !== undefined ? { glance: async () => { glances++; return opts.glance ?? null; } } : {}),
       near: () => {},
     });
-    return { loop, thoughts, calls, advance: (ms: number) => { now += ms; }, see: (app: string, appSinceMs: number) => loop.attention({ idleMs: 1000, app, appSinceMs }) };
+    return { loop, thoughts, calls, glances: () => glances, advance: (ms: number) => { now += ms; }, see: (app: string, appSinceMs: number) => loop.attention({ idleMs: 1000, app, appSinceMs }) };
   }
 
   it('asks about a new app once they have settled in it, and wonders', async () => {
@@ -209,6 +212,39 @@ describe('the loop', () => {
     expect(stale.thoughts).toEqual([]);
   });
 
+  it('glances at the window they settle in, and what it finds picks the value that dips', async () => {
+    const run = async (kind: 'unknown' | 'could' | 'personal' | 'nothing', personal = true) => {
+      const t = setup({}, { glance: kind, personal });
+      t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 90_000, title: 'Flights to Lisbon' });
+      await Promise.resolve();
+      await Promise.resolve();
+      await t.loop.tick();
+      return t;
+    };
+    const unknown = await run('unknown');
+    expect(unknown.thoughts[0]).toContain('window "Flights to Lisbon". You do not understand what that is');
+    expect(unknown.calls).toEqual(['wonder wisdom']);
+    expect((await run('could')).calls).toEqual(['wonder power']);
+    expect((await run('personal')).calls).toEqual(['wonder courage']);
+    // Their own life is behind its own switch, and an ordinary window is nothing.
+    expect((await run('personal', false)).thoughts).toEqual([]);
+    expect((await run('nothing')).thoughts).toEqual([]);
+  });
+
+  it('does not glance at the same window twice in a sitting, or without a title', async () => {
+    const t = setup({}, { glance: 'nothing' });
+    t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 90_000 });
+    expect(t.glances()).toBe(0);
+    t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 90_000, title: 'A' });
+    await Promise.resolve();
+    await Promise.resolve();
+    t.advance(GLANCE_GAP_MS + MIN);
+    t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 500_000, title: 'A' });
+    expect(t.glances()).toBe(1);
+    t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 500_000, title: 'B' });
+    expect(t.glances()).toBe(2);
+  });
+
   it('says a pattern once, without a dip, and takes the dip back when nothing came out', async () => {
     const t = setup({ Godot: { kind: 'pattern', app: 'Godot', days: 3 } });
     t.see('Godot', 90_000);
@@ -236,5 +272,17 @@ describe('the habits store', () => {
     expect(createHabitsStore(dir, () => clock).seen('Blender')).toEqual({ kind: 'newApp', app: 'Blender' });
     store.reset();
     expect(createHabitsStore(dir, () => clock).seen('Blender')).toBeNull();
+  });
+});
+
+describe('the glance read', () => {
+  it('tells the read what she can do, and takes only one of its four words', () => {
+    expect(glanceInstructions(['set reminders and timers'])).toContain('Navi can: set reminders and timers.');
+    expect(glanceLine('Safari', 'Flights  to "Lisbon"')).toBe(`App: Safari. Window: "Flights to 'Lisbon'".`);
+    expect(parseGlance(' Could.')).toBe('could');
+    expect(parseGlance('"personal"')).toBe('personal');
+    expect(parseGlance('maybe')).toBeNull();
+    expect(parseGlance(null)).toBeNull();
+    expect(canDo([{ id: 'reminders', status: 'can' }, { id: 'notes', status: 'not_built' }])).toEqual(['set reminders and timers', 'remember things about them']);
   });
 });

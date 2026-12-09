@@ -58,7 +58,12 @@ export const PATTERN_REST_MS = 14 * DAY;
 /** What she noticed, for a turn of her own. */
 export type Noticing =
   | { kind: 'newApp'; app: string }
-  | { kind: 'pattern'; app: string; days: number };
+  | { kind: 'pattern'; app: string; days: number }
+  /**
+   * What her glance at the window they are in made of it (`prompt/glance.ts`): something she does
+   * not understand, something she could be doing for them, or something of their own life.
+   */
+  | { kind: 'unknown' | 'could' | 'personal'; app: string; title: string };
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 /** The local day, sortable: "2026-12-09". */

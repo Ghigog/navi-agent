@@ -120,13 +120,23 @@ export function checkInBody(dimension: Dimension, skill?: string): string {
  * a word. The code says only what she saw, new or again; the question or the remark is hers.
  */
 export const ASK_ABOUT_NEW = 'You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice.';
-export const SAY_YOU_NOTICED = 'You have noticed. Tell them so. One short thing, in your own voice.';
+export const SAY_YOU_NOTICED = 'You have noticed that they keep coming back to it. Tell them so. One short thing, in your own voice. You are talking to them: call them "you".';
 
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+
+/** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
+export const GLANCED: Record<'unknown' | 'could' | 'personal', string> = {
+  unknown: 'You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice.',
+  could: 'That is something you can do, and they are doing it by hand. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you".',
+  personal: 'That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you".',
+};
 
 /** The thought for something she noticed. `title`: the window's title, when she may see the screen. */
 export function noticeBody(noticing: Noticing, seen: { title?: string; remembered?: readonly string[] } = {}): string {
   const app = flat(noticing.app, 40);
+  if ('title' in noticing) {
+    return `They are in ${app}, window "${flat(noticing.title, TITLE_MAX_CHARS)}". ${GLANCED[noticing.kind]}`;
+  }
   const title = flat(seen.title ?? '', TITLE_MAX_CHARS);
   const window = title === '' ? '' : `, window "${title}"`;
   if (noticing.kind === 'newApp') {

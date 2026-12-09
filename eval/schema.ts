@@ -83,10 +83,10 @@ const evalCase = z.strictObject({
   stance: z.array(z.enum(['away', 'still', 'closer'])).min(1).optional(),
   /**
    * What she has just noticed them doing (emotions.md §13, "Noticing"). The case is then a turn of
-   * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern;
-   * without it the app is new to her.
+   * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern,
+   * `glance` what her glance made of the window (it needs `title`); with neither the app is new to her.
    */
-  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional() }).optional(),
+  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional() }).optional(),
   /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
   results: z.record(z.string(), z.string()).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */
@@ -119,6 +119,7 @@ export const casesFile = z
       if (c.touch !== undefined && (c.touch.hit ?? 0) + (c.touch.bump ?? 0) + (c.touch.pat ?? 0) + (c.touch.stroke ?? 0) === 0) bad('`touch` has no touch in it');
       if (c.touch !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a touch case expects no tool and takes its line from `touch`');
       if ((c.category === 'notice') !== (c.notice !== undefined)) bad('a notice case has `notice`, and only a notice case does');
+      if (c.notice?.glance !== undefined && (c.notice.title === undefined || c.notice.days !== undefined)) bad('a glance has a `title` and no `days`');
       if (c.notice !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a notice case expects no tool and takes its line from `notice`');
       if (c.stance !== undefined && c.touch === undefined) bad('`stance` is for a touch case');
       if (typeof c.expect === 'object') {
