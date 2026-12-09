@@ -38,7 +38,7 @@ import type { FollowStance } from './follow.js';
 import { knockSpeed, type TouchSignal } from '../shared/touch.js';
 import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
-import { createFollow, type Follow } from './follow.js';
+import { createFollow, whole, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
 import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from './core-link.js';
 import { resolveCore, type ResolvedCore } from './local-core.js';
@@ -446,7 +446,7 @@ app.whenReady().then(() => {
     boxed = false;
     if (at) {
       const b = win.getBounds();
-      win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
+      win.setPosition(whole(at.x - b.width / 2), whole(at.y - b.height / 2));
     }
     // Made hidden, so macOS may hold its first frame back until something else redraws it (a
     // change of desktop did): put her back on every desktop, on top, and ask for a frame now.
