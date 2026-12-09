@@ -65,6 +65,16 @@ describe('the file tools', () => {
     expect(port.calls).toEqual(['paste']);
   });
 
+  it('copies and pastes into another app in one call', async () => {
+    const port = fakeFiles();
+    const fronted: string[] = [];
+    const [, , copy] = createFileTools({ port, gate: gate(), front: async (name: string) => { fronted.push(name); return { ok: true as const, name }; } } as never);
+    const out = await copy!.run({ text: 'Are we still on for Friday?', paste_into: 'Claude' });
+    expect(out.isError).toBeUndefined();
+    expect(fronted).toEqual(['Claude']);
+    expect(port.calls).toEqual(['copy "Are we still on for Friday?"', 'paste']);
+  });
+
   it('never pastes into a password manager or a password field', async () => {
     for (const focus of [{ app: TERMINAL, secure: false }, { app: NOTES, secure: true }]) {
       const port = fakeFiles(focus);
