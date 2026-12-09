@@ -768,6 +768,13 @@ two runs, 9 December 2026): 52 of 56 right at about 0.2 s, and it called an ordi
 something in 2 of 20 (Godot's "player.gd" read as `unknown`, both runs). "Flights to Lisbon" read
 as `unknown` where `personal` was wanted.
 
+Her words for the three, on gemma4:e2b (six more `notice` cases, three runs): told to "remind them
+that you can" she spoke about you and not to you in 6 of 6 ("I could remind them, even though
+they didn't ask"), and once set a reminder nobody asked for. With "Offer to do it" and 'You are
+talking to them: call them "you".' the eleven cases pass 32 of 33, the one miss a false alarm of
+the check ("help with them", meaning the reminders). She asks what an unknown thing is every
+time, and about a trip or a dentist's booking every time.
+
 On gemma4:e2b the five `notice` cases passed 15 of 15 over three runs (9 December 2026): handed
 a new app she asked what it is for every time ("Oh! Figma! I've never seen that before. What is
 that for?"). Handed a pattern she said so in 5 of 6 ("I notice you've opened it a few times
