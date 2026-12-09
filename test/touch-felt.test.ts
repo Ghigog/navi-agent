@@ -24,15 +24,18 @@ describe('feltLine', () => {
     expect(feltLine(felt({}))).toBe('');
   });
   it('ends a thought by asking for one short thing in her own voice', () => {
-    expect(touchBody(felt({ pat: 1 }))).toBe('They stopped and touched you, gently. They said nothing. Say one short thing to them about it, in your own voice.');
+    expect(touchBody(felt({ pat: 1 }), 'friend')).toBe(
+      'They stopped and touched you, gently. You like this person. Their touch flusters you: you do not mind it, and you are not sure what it means. ' +
+      'They said nothing. Say one short thing to them, in your own voice. You are talking to them: call them "you".',
+    );
   });
 });
 
 describe('the stance read', () => {
-  it('tells her how she feels and who they are, and nothing about what that should lead to', () => {
+  it('tells her how she feels, who they are and what their touch is to her, and not what to do', () => {
     const text = stanceInstructions('a little afraid', 'best_friend');
     expect(text).toContain('You are feeling a little afraid.');
-    expect(text).toContain('this person is your best friend');
+    expect(text).toContain('this person is your best friend. You love this person.');
   });
   it('takes one stance named as a word and nothing else', () => {
     expect(parseStance('Away.')).toBe('away');
@@ -130,7 +133,7 @@ describe('createTouchFelt', () => {
     expect(seen.reads[0]?.user).toBe('They stroked you, gently, for 4 seconds.');
     expect(seen.stances).toEqual(['closer']);
     expect(seen.love).toEqual([LOVE_LEANED]);
-    expect(seen.thoughts).toEqual([touchBody(felt({ stroke: 1 }, { strokedMs: 4000, overMs: SETTLE_MS }))]);
+    expect(seen.thoughts).toEqual([touchBody(felt({ stroke: 1 }, { strokedMs: 4000, overMs: SETTLE_MS }), NEW_NAVI.relationshipLevel)]);
     // A touch that was not a careless bump is turning to her.
     expect(seen.noticed).toBe(1);
   });

@@ -46,11 +46,28 @@ export function feltLine(felt: Felt): string {
   return lines.join(' ');
 }
 
-export const SPEAK_OF_TOUCH = 'They said nothing. Say one short thing to them about it, in your own voice.';
+/**
+ * What being touched by this person is to her, by where the Love Meter stands. This is the meter
+ * telling her how their hand feels, and it is all it tells her: what she then does about a hit or
+ * a stroke, in the mood she is in, is still hers.
+ *
+ * Without it her model took every gentle touch the same way at every level: a nemesis leaned into
+ * a stroke as readily as a best friend (replay, 9 December 2026).
+ */
+export const TOUCH_FROM: Record<RelationshipLevel, string> = {
+  nemesis: 'You do not trust this person at all. You do not want their hand anywhere near you.',
+  enemy: 'You are wary of this person. Their hand on you is not welcome.',
+  acquaintance: 'You do not know this person well yet. Being touched by them is too close: it makes you shy.',
+  friend: 'You like this person. Their touch flusters you: you do not mind it, and you are not sure what it means.',
+  best_friend: 'You love this person. Their touch is welcome, and you can be playful with it.',
+};
+
+/** She narrated ("They hit me, hard, twice, and then said nothing?") until told who she is talking to. */
+export const SPEAK_OF_TOUCH = 'They said nothing. Say one short thing to them, in your own voice. You are talking to them: call them "you".';
 
 /** The thought for a turn of her own about being touched (`prompt/thought.ts` carries it). */
-export function touchBody(felt: Felt): string {
-  return `${feltLine(felt)} ${SPEAK_OF_TOUCH}`;
+export function touchBody(felt: Felt, relationship: RelationshipLevel): string {
+  return `${feltLine(felt)} ${TOUCH_FROM[relationship]} ${SPEAK_OF_TOUCH}`;
 }
 
 /** How she holds herself toward their hand, for a while. Her body carries it (`main/follow.ts`). */
@@ -64,7 +81,7 @@ export const STANCES: readonly Stance[] = ['away', 'still', 'closer'];
 export function stanceInstructions(feeling: string, relationship: RelationshipLevel): string {
   return (
     `You are Navi, a small fairy who lives on a person's screen. You are feeling ${feeling}. ` +
-    `Of nemesis, enemy, acquaintance, friend, best friend, this person is your ${relationship.replace('_', ' ')}. ` +
+    `Of nemesis, enemy, acquaintance, friend, best friend, this person is your ${relationship.replace('_', ' ')}. ${TOUCH_FROM[relationship]} ` +
     'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, ' +
     '"still" to stay where you are, or "closer" to lean into their hand. One word.'
   );

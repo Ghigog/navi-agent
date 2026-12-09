@@ -153,7 +153,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const after = clock.now();
       if (stroking || s.ambientPaused || inQuietHours(quietHoursFrom(s), after)) return;
       if (!worthSaying(felt, after - spokeAt)) return;
-      const said = await deps.think(touchBody(felt));
+      const said = await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel));
       if (said === '') return;
       spokeAt = clock.now();
       touches = [];
