@@ -939,4 +939,6 @@ refused beyond 12 points, and not done at all while any mouse button is down or 
 the screen. It warps the pointer and re-associates the mouse at once, so there is no quarter
 second of dead mouse after it. "Nuzzle" in Settings › Senses turns it off.
 
-Written 9 December 2026 without a Mac to hand: the distances and the pacing are first guesses.
+The helper op was tried on his Mac (9 December 2026): a nudge of 6 moved the pointer from x 551
+to 556, and one of 400 was refused. The nuzzle itself has not been felt in the running app: the
+distances and the pacing are first guesses.
