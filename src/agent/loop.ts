@@ -270,19 +270,19 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   /**
    * The last round's calls that failed, with why. A small model often says nothing at all after a
    * failed action, which leaves her "I'm closing it now" standing as if it worked. Silence after a
-   * failure gets one more round, with no tools, to tell them.
+   * failure gets one more line from her, asked for as the announcement is (`sayOneLine`), to tell them.
    */
   let failedLastRound: string[] = [];
   let toldOfFailure = false;
 
   let offered = tools;
-  /** One short line from her, streamed as it comes, before the calls run. Never throws. */
-  const announceFirst = async (acting: Array<{ name: string; args: Record<string, unknown> }>): Promise<string> => {
+  /** One short line from her, streamed as it comes, asked for by `request`. Never throws. */
+  const sayOneLine = async (request: string, beforeFirstWord?: () => void): Promise<string> => {
     let said = '';
     try {
       for await (const ev of opts.provider.stream({
         system,
-        messages: [...messages, { role: 'user', content: announceRequest(acting) }],
+        messages: [...messages, { role: 'user', content: request }],
         // The same tools as the round before, though none is run: a different list is a different
         // prompt, which a local model reads again from the top (seconds, twice over).
         tools: offered,
@@ -292,6 +292,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         said += ev.text;
         // A written-out call is not words for them; the receipt will have to do.
         if (said.trimStart().startsWith('{')) continue;
+        beforeFirstWord?.();
         opts.events?.onText?.(ev.text);
       }
     } catch {
@@ -359,15 +360,24 @@ export async function run(opts: RunOptions): Promise<RunResult> {
           return parsed.ok && opts.announce!.includes(c.name) ? [{ name: c.name, args: parsed.args }] : [];
         })
       : [];
-    if (acting.length > 0) content = await announceFirst(acting);
+    if (acting.length > 0) content = await sayOneLine(announceRequest(acting));
 
     text += content;
 
     if (calls.size === 0 && content.trim() === '' && failedLastRound.length > 0 && !toldOfFailure) {
+      // Asked as a note on the conversation, with the same tools: on 9 December, with the tools
+      // taken away and the ask in the system prompt instead, gemma4:e2b said nothing at all, 5 of
+      // 5, and "I am going to close the Music window now" stood after the close had failed.
       toldOfFailure = true;
-      tools = [];
-      system = `${opts.systemPrompt}\n\n${saySoRequest(failedLastRound)}`;
-      continue;
+      // A new sentence after what she already said, on screen as in history.
+      const gap = text !== '' && !/\s$/.test(text) ? '\n\n' : '';
+      let started = false;
+      const told = await sayOneLine(saySoRequest(failedLastRound), () => {
+        if (!started && gap !== '') opts.events?.onText?.(gap);
+        started = true;
+      });
+      if (told.trim() !== '') text += gap + told;
+      return { text, messages, exhausted: false };
     }
 
     if (calls.size === 0) {

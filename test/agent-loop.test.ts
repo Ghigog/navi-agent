@@ -483,7 +483,7 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('asks her once more, with no tools, when she goes quiet after a failure she announced', async () => {
+  it('asks her once more, as a note with the same tools, when she goes quiet after a failure she announced', async () => {
     const { provider, calls } = fakeProvider([
       toolCallChunks('open_app', '{"name":"Ground"}'),
       textChunks('Closing Ground now.'),
@@ -496,10 +496,13 @@ describe('settled actions end the turn without a follow-up request', () => {
       announce: ['open_app'],
     });
     expect(calls).toHaveLength(4);
-    expect(calls[3]!.tools).toEqual([]);
-    expect(calls[3]!.system).toContain('did not work');
-    expect(calls[3]!.system).toContain('Ground');
-    expect(result.text).toBe('Closing Ground now.Nothing called Ground is open. Did you mean another app?');
+    // Taken away, with the ask in the system prompt, the tools left gemma4:e2b silent.
+    expect(calls[3]!.tools).toEqual(calls[2]!.tools);
+    expect(calls[3]!.system).toBe(calls[2]!.system);
+    const note = JSON.stringify(calls[3]!.messages.at(-1));
+    expect(note).toContain('did not work');
+    expect(note).toContain('Ground');
+    expect(result.text).toBe('Closing Ground now.\n\nNothing called Ground is open. Did you mean another app?');
   });
 
   it('asks only once: silence twice after a failure ends the turn', async () => {

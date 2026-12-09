@@ -90,7 +90,16 @@ export const CLOSE: readonly string[] = [
   'Navi, can you close the terminal windows?',
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE };
+/** 9 December 2026, on the build with actions kept: Spotify quit, then Music, open with no window, did not close. */
+export const MUSIC: readonly string[] = [
+  'Hey Navi, how are you? Nice to meet you!',
+  'See anything nice?',
+  'Can you close spotify?',
+  'Awesome. now close apple music',
+  "That didn't work. what happened? Try again?",
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC };
 
 const WAIT = /^\(wait (\d+)([hd])\)$/;
 
@@ -134,7 +143,10 @@ export const FIT_CASES: ReadonlyArray<{ before: string[]; message: string; fit: 
 ];
 
 /** The pretend desktop. */
-export const OPEN: readonly string[] = ['Finder', 'Terminal', 'Telegram', 'Google Chrome', 'WhatsApp'];
+export const OPEN: readonly string[] = ['Finder', 'Terminal', 'Telegram', 'Google Chrome', 'WhatsApp', 'Spotify', 'Music'];
+
+/** Open with no window, as Music is once its window is closed: a window action on one fails as the Mac's does. */
+export const WINDOWLESS: readonly string[] = ['Music'];
 
 /** A desktop that does what it is asked to the apps in `OPEN`, and fails as the Mac does on any other. */
 function pretendDesk(open: string[]): AppPort {
@@ -153,6 +165,7 @@ function pretendDesk(open: string[]): AppPort {
     },
     async window(said, _action: WindowAction, _approach, _title, all) {
       const f = find(said);
+      if (f.ok && WINDOWLESS.includes(f.name)) return { ok: false as const, reason: `${f.name} is open but has no window to ${_action}.` };
       return f.ok ? { ...f, count: all ? 2 : 1 } : f;
     },
     async openApps() { return [...open]; },
