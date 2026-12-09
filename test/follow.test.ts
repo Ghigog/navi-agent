@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../src/shared/geometry.js';
-import { createFollow, DEFAULT_HOLD_MS, type FollowWindow } from '../src/main/follow.js';
+import { createFollow, DEFAULT_HOLD_MS, whole, type FollowWindow } from '../src/main/follow.js';
 import type { CursorSource } from '../src/main/cursor.js';
 import { leashTarget } from '../src/shared/motion.js';
 
@@ -461,5 +461,54 @@ describe('her speed, for her wings', () => {
     follow.knock({ x: -1, y: 0 }, 1200);
     cursor.tick(60);
     expect(w.body()).toEqual(before);
+  });
+});
+
+describe('what reaches the window is always a place Electron will take', () => {
+  /** Electron's own check: an integer, and -0 is not one to it. */
+  function strictWindow(at: Point) {
+    const w = fakeWindow(at);
+    const set = w.win.setPosition;
+    const seen: number[] = [];
+    w.win.setPosition = (x: number, y: number) => {
+      for (const n of [x, y]) {
+        if (!Number.isInteger(n) || Object.is(n, -0)) throw new TypeError(`conversion failure from ${n}`);
+      }
+      seen.push(x, y);
+      set(x, y);
+    };
+    return { ...w, seen };
+  }
+
+  it('never asks for -0, which is where rounding leaves her just short of the left or top edge', () => {
+    const cursor = fakeCursor({ x: 600, y: 600 });
+    const w = strictWindow({ x: 40, y: 40 });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    // Her window comes to rest at -0.3, -0.3: rounded, that is -0.
+    void follow.flyTo({ x: 49.7, y: 49.7 }, { quiet: true, hold: 60_000 });
+    expect(() => cursor.tick(200)).not.toThrow();
+    expect(w.at()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('whole() rounds, and has no negative zero', () => {
+    expect(Object.is(whole(-0.3), 0)).toBe(true);
+    expect(Object.is(whole(-0), 0)).toBe(true);
+    expect(whole(-0.6)).toBe(-1);
+    expect(whole(12.5)).toBe(13);
+  });
+
+  it('a knock or a distance that is not a number leaves her where she is', () => {
+    const cursor = fakeCursor({ x: 300, y: 300 });
+    const w = strictWindow({ x: 250, y: 250 });
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(2);
+    follow.knock({ x: Number.NaN, y: 1 }, 800);
+    follow.knock({ x: 1, y: 0 }, Number.POSITIVE_INFINITY);
+    follow.setRadius(Number.NaN);
+    expect(() => cursor.tick(30)).not.toThrow();
+    expect(w.at()).toEqual({ x: 250, y: 250 });
+    cursor.moveTo({ x: Number.NaN, y: 300 });
+    expect(() => cursor.tick(5)).not.toThrow();
+    expect(w.at()).toEqual({ x: 250, y: 250 });
   });
 });
