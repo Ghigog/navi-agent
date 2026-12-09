@@ -92,6 +92,28 @@ describe('Ollama requests', () => {
     });
   });
 
+  it('weighs a completion: asks for logprobs and returns each token\'s candidates as probabilities', async () => {
+    const { provider, requests } = injected(
+      JSON.stringify({
+        message: { role: 'assistant', content: 'yes' },
+        done: true,
+        logprobs: [{ token: 'yes', logprob: Math.log(0.8), top_logprobs: [{ token: 'yes', logprob: Math.log(0.8) }, { token: 'no', logprob: Math.log(0.2) }] }],
+      }),
+    );
+    const weighed = await provider.weigh!({ system: 's', user: 'u', temperature: 0, maxTokens: 6 });
+    expect(requests[0]!.body).toMatchObject({ logprobs: true, top_logprobs: 10, stream: false });
+    expect(weighed.text).toBe('yes');
+    expect(weighed.tokens[0]!.map((t) => t.token)).toEqual(['yes', 'no']);
+    expect(weighed.tokens[0]![0]!.p).toBeCloseTo(0.8);
+  });
+
+  it('weighs to no candidates when Ollama sends no logprobs, and does not ask for them on a plain completion', async () => {
+    const { provider, requests } = injected(JSON.stringify({ message: { role: 'assistant', content: 'yes' }, done: true }));
+    expect((await provider.weigh!({ system: 's', user: 'u', temperature: 0, maxTokens: 6 })).tokens).toEqual([]);
+    await provider.complete({ system: 's', user: 'u', temperature: 0, maxTokens: 6 });
+    expect(requests[1]!.body.logprobs).toBeUndefined();
+  });
+
   it('offers tools in function form', async () => {
     const schema = { name: 'look', description: 'Look.', parameters: { type: 'object' as const, properties: {}, required: [] } };
     const { provider, requests } = injected(line(DONE));

@@ -35,7 +35,7 @@
  * one word read with the last few lines in front of it.
  */
 
-import type { Provider } from './client.js';
+import type { Provider, TokenOdds } from './client.js';
 import { announcedInstructions, ANSWER_INSTRUCTIONS, ASKED_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
@@ -233,6 +233,59 @@ export function parseFitAnswer(raw: string): Fit {
   const no = /\bno\b/i.test(raw);
   const yes = /\byes\b/i.test(raw);
   return no && !yes ? 'odd' : 'fits';
+}
+
+/**
+ * How likely "yes" was against "no", from 0 to 1, at the first token of a reply where the two
+ * together were most of what the model was choosing between. Spellings count together ("Yes",
+ * " yes"). Undefined when no token was a yes-or-no choice, or none were reported.
+ *
+ * This is the model's own weighing of its one-word answer, read off the same call: a read that
+ * says "yes" at 0.55 and one that says it at 0.99 were the same word until now.
+ */
+export function yesOdds(tokens: readonly TokenOdds[][]): number | undefined {
+  for (const candidates of tokens) {
+    let yes = 0;
+    let no = 0;
+    for (const c of candidates) {
+      const word = c.token.toLowerCase().replace(/[^a-z]/g, '');
+      if (word === 'yes') yes += c.p;
+      else if (word === 'no') no += c.p;
+    }
+    if (yes + no > 0.5) return yes / (yes + no);
+  }
+  return undefined;
+}
+
+/** A yes-or-no read with its weight: the words, and how likely "yes" was when the provider says. */
+export interface WeighedAnswer {
+  text: string;
+  pYes?: number;
+}
+
+/**
+ * One yes-or-no read, weighed where the provider can (`Provider.weigh`), bounded in time like every
+ * read. Null when it failed, timed out or was cancelled.
+ */
+export async function askWeighed(opts: Omit<ClassifyOptions, 'message' | 'before'>, system: string, user: string): Promise<WeighedAnswer | null> {
+  if (opts.provider.weigh === undefined) {
+    const text = await ask({ ...opts, message: '' }, system, user, FIT_MAX_TOKENS);
+    return text === null ? null : { text };
+  }
+  const timer = new AbortController();
+  const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
+  const onOuterAbort = (): void => timer.abort();
+  opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
+  try {
+    const { text, tokens } = await opts.provider.weigh({ system, user, model: opts.model, temperature: 0, maxTokens: FIT_MAX_TOKENS, signal: timer.signal });
+    const pYes = yesOdds(tokens);
+    return pYes === undefined ? { text } : { text, pYes };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    opts.signal?.removeEventListener('abort', onOuterAbort);
+  }
 }
 
 /** One short completion, bounded in time; null when it failed, timed out or was cancelled. */
