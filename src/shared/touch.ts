@@ -64,7 +64,19 @@ interface Contact {
   /** When the cursor was last on or right beside her. */
   lastOn: number;
   stroking: boolean;
+  /** At some point on her the hand moved as fast as a blow, however it arrived. */
+  rough: boolean;
 }
+
+/**
+ * A hand already on her is rough from this share of a blow's speed: half, so 750 px/s for an
+ * ordinary hand. Rubbing back and forth never reaches a blow's speed across so small a body, and
+ * at that pace it is still no stroke.
+ */
+export const ROUGH_FORCE = 0.5;
+
+/** Whether the hand on her is being violent: it arrived as a blow, or has moved roughly since. */
+const violent = (c: Contact): boolean => c.rough || c.force >= 1;
 
 export interface TouchState {
   previous: { cursor: Point; t: number } | null;
@@ -120,6 +132,8 @@ export function forceOf(speed: number, usual: number): number {
 function classify(c: Contact): Touch {
   const durationMs = c.lastOn - c.startedAt;
   const base = { force: c.force, speed: c.speed, direction: c.direction, startedAt: c.startedAt, durationMs, reversals: c.reversals };
+  // Rubbing her hard or shaking her is not petting: it is a beating, and it reads as one.
+  if (c.reversals >= 1 && violent(c)) return { kind: 'hit', ...base, force: Math.max(1, c.force) };
   if (c.reversals >= STROKE_REVERSALS && durationMs >= STROKE_MIN_MS) return { kind: 'stroke', ...base };
   const stayed = c.slowest <= Math.max(SLOW_FLOOR, c.speed * SLOWED_TO) || c.reversals >= 1 || durationMs >= LINGER_MS;
   if (!stayed) return { kind: 'bump', ...base };
@@ -150,10 +164,17 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
   if (contact === null) {
     // The cursor has to come to her: it starts off her body and its path reaches it.
     const wasOff = Math.hypot(prev.cursor.x - body.x, prev.cursor.y - body.y) > TOUCH_RADIUS;
-    if (direction !== null && wasOff && crosses(prev.cursor, cursor, body, TOUCH_RADIUS)) {
+    // A hand creeping onto her moves too little per sample to have a direction of its own, and
+    // still arrives: it is on her now and was not before. It came from where it was.
+    const onNow = Math.hypot(cursor.x - body.x, cursor.y - body.y) <= TOUCH_RADIUS;
+    if (wasOff && (onNow || (direction !== null && crosses(prev.cursor, cursor, body, TOUCH_RADIUS)))) {
+      const fx = body.x - prev.cursor.x;
+      const fy = body.y - prev.cursor.y;
+      const far = Math.hypot(fx, fy) || 1;
+      const from = direction ?? { x: fx / far, y: fy / far };
       const force = forceOf(speed, usual);
-      contact = { startedAt: t, speed, force, direction, reversals: 0, slowest: speed, lastDirection: direction, lastOn: t, stroking: false };
-      signals.push({ type: 'impact', direction, speed, force });
+      contact = { startedAt: t, speed, force, direction: from, reversals: 0, slowest: speed, lastDirection: from, lastOn: t, stroking: false, rough: force >= 1 };
+      signals.push({ type: 'impact', direction: from, speed, force });
     }
   } else {
     const reach = TOUCH_RADIUS + TOUCH_HALO;
@@ -164,10 +185,15 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
         if (direction.x * lastDirection.x + direction.y * lastDirection.y < -0.3) reversals += 1;
         lastDirection = direction;
       }
-      contact = { ...contact, reversals, lastDirection, slowest: Math.min(contact.slowest, moving ? speed : 0), lastOn: t };
-      if (!contact.stroking && contact.reversals >= STROKE_REVERSALS && t - contact.startedAt >= STROKE_MIN_MS) {
+      contact = { ...contact, reversals, lastDirection, slowest: Math.min(contact.slowest, moving ? speed : 0), lastOn: t, rough: contact.rough || forceOf(speed, usual) >= ROUGH_FORCE };
+      const harsh = violent(contact);
+      if (!contact.stroking && !harsh && contact.reversals >= STROKE_REVERSALS && t - contact.startedAt >= STROKE_MIN_MS) {
         contact = { ...contact, stroking: true };
         signals.push({ type: 'stroking', on: true });
+      } else if (contact.stroking && harsh) {
+        // What began as a stroke has turned rough: she stops taking it as one.
+        contact = { ...contact, stroking: false };
+        signals.push({ type: 'stroking', on: false });
       }
     } else if (t - contact.lastOn > LEAVE_MS) {
       if (contact.stroking) signals.push({ type: 'stroking', on: false });
