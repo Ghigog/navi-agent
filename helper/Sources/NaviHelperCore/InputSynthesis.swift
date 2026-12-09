@@ -51,6 +51,36 @@ public final class InputSynthesis {
     event.post(tap: .cghidEventTap)
   }
 
+  /// The furthest one call may move the pointer, in points. A nuzzle is a few; nothing here may
+  /// throw it across the screen.
+  public static let maxNudge: Double = 12
+
+  /// Moves the pointer by (dx, dy) from wherever it is now: Navi pressing back against their hand
+  /// (emotions.md §14). Relative on purpose, read here at the moment of moving, so a stale position
+  /// from the caller cannot yank it. Returns false, having done nothing, while any mouse button is
+  /// down (a drag or a click in progress is theirs) or when the move would leave every display.
+  ///
+  /// A warp posts no mouse event and needs no permission. macOS then ignores the physical mouse
+  /// for a quarter of a second unless it is re-associated, which is what the second call is for.
+  public func nudgeCursor(dx: Double, dy: Double) throws -> Bool {
+    let length = (dx * dx + dy * dy).squareRoot()
+    guard length.isFinite, length <= InputSynthesis.maxNudge else {
+      throw HelperError.invalidParams("a nudge moves the pointer at most \(Int(InputSynthesis.maxNudge)) points")
+    }
+    guard length > 0 else { return false }
+    for button in [CGMouseButton.left, .right, .center] where CGEventSource.buttonState(.combinedSessionState, button: button) {
+      return false
+    }
+    guard let here = CGEvent(source: nil)?.location else { throw HelperError.actionFailed("could not read the pointer's position") }
+    let to = CGPoint(x: here.x + dx, y: here.y + dy)
+    var onDisplays: UInt32 = 0
+    guard CGGetDisplaysWithPoint(to, 0, nil, &onDisplays) == .success, onDisplays > 0 else { return false }
+    let err = CGWarpMouseCursorPosition(to)
+    CGAssociateMouseAndMouseCursorPosition(1)
+    guard err == .success else { throw HelperError.actionFailed("moving the pointer returned \(err.rawValue)") }
+    return true
+  }
+
   /// Types real text by handing whole characters to the OS rather than mapping each one to a
   /// virtual keycode — the keycode table is US-QWERTY-shaped and would silently mangle anything
   /// outside it (accents, CJK, emoji). `CGEventKeyboardSetUnicodeString` types exactly what was

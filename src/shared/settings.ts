@@ -150,6 +150,12 @@ export interface Settings {
   seeScreen: boolean;
 
   /**
+   * Whether she may move the pointer: a nuzzle of a few pixels when she leans into their hand
+   * (emotions.md §14, `shared/nuzzle.ts`). On by default; it is the one place she touches back.
+   */
+  nuzzle: boolean;
+
+  /**
    * Quiet hours for section 5's remarks, in minutes since local midnight (`shared/interruption.ts`
    * reads them the same way it already reads everything else). Equal values mean no quiet hours —
    * `inQuietHours` already treats that as disabled, so there is nothing new to coerce here beyond
@@ -204,6 +210,7 @@ export const DEFAULTS: Settings = {
   noticeActivity: false,
   noticePersonal: false,
   seeScreen: true,
+  nuzzle: true,
   quietHoursStart: 0,
   quietHoursEnd: 0,
   presenceActiveWindowMinutes: 10,

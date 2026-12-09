@@ -35,7 +35,8 @@ import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { attachTouch, createStanceHold, type StanceHold, type TouchSense } from './touch.js';
 import type { FollowStance } from './follow.js';
-import { knockSpeed } from '../shared/touch.js';
+import { knockSpeed, type TouchSignal } from '../shared/touch.js';
+import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
@@ -125,6 +126,24 @@ let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let touch: TouchSense | null = null;
 let stanceHold: StanceHold<FollowStance> | null = null;
+/** How she is holding herself toward the cursor right now, and her nuzzles of the last minute. */
+let stanceNow: FollowStance | null = null;
+let nuzzles: NuzzleState = NO_NUZZLES;
+
+/** Leaning in, with their hand on her: she presses back and the pointer moves a little (emotions.md §14). */
+function maybeNuzzle(): void {
+  if (stanceNow !== 'closer' || !load().nuzzle || !win || win.isDestroyed() || helper === null) return;
+  const b = win.getBounds();
+  const out = nuzzle(nuzzles, { cursor: screen.getCursorScreenPoint(), body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, now: Date.now() });
+  nuzzles = out.state;
+  if (out.push === null) return;
+  const push = out.push;
+  void helper.nudgeCursor(push.x, push.y).then((moved) => {
+    // Her body bobs toward their hand as it moves, so the nudge is seen to be hers.
+    const length = Math.hypot(push.x, push.y) || 1;
+    if (moved) win?.webContents.send('touch', { type: 'impact', direction: { x: push.x / length, y: push.y / length }, speed: 0, force: 0.3 } satisfies TouchSignal);
+  });
+}
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
@@ -357,15 +376,24 @@ app.whenReady().then(() => {
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
         void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs }).catch(() => undefined);
+        if (signal.touch.kind === 'pat' || signal.touch.kind === 'stroke') maybeNuzzle();
         return;
       }
-      if (signal.type === 'stroking' && signal.on) void askCore('touch', { kind: 'stroke', ongoing: true }).catch(() => undefined);
+      if (signal.type === 'stroking' && signal.on) {
+        void askCore('touch', { kind: 'stroke', ongoing: true }).catch(() => undefined);
+        maybeNuzzle();
+      }
       win?.webContents.send('touch', signal);
       if (signal.type === 'impact') follow?.knock(signal.direction, knockSpeed(signal.speed));
     },
   });
   // How she holds herself toward the cursor is hers; her body keeps to it for a minute.
-  stanceHold = createStanceHold<FollowStance>((stance) => follow?.setStance(stance));
+  stanceHold = createStanceHold<FollowStance>((stance) => {
+    stanceNow = stance;
+    follow?.setStance(stance);
+    // She has just decided to lean in: if their hand is still on her, that is the moment.
+    maybeNuzzle();
+  });
   chat = createChatWindow({
     onVisibility: (open) => {
       if (open) sendWake('chat');

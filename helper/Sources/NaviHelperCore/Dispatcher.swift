@@ -105,6 +105,10 @@ public final class Dispatcher {
       try input.scroll(dx: try requireDouble(request.params, "dx"), dy: try requireDouble(request.params, "dy"))
       return .success(request.id, .object(["ok": true]))
 
+    case "nudge_cursor":
+      let moved = try input.nudgeCursor(dx: try requireDouble(request.params, "dx"), dy: try requireDouble(request.params, "dy"))
+      return .success(request.id, .object(["moved": .bool(moved)]))
+
     case "app_at_point":
       let app = windows.appAtPoint(x: try requireDouble(request.params, "x"), y: try requireDouble(request.params, "y"))
       return .success(request.id, .object(["app": app.map(toJSONValue) ?? .null]))
