@@ -9,7 +9,7 @@
 
 import { deflateSync } from 'node:zlib';
 import { createNoteTools } from '../src/agent/notes.js';
-import { mergeTools } from '../src/agent/merged-tools.js';
+import { mergeTools, route } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { APP_TOOLS } from '../src/agent/apps.js';
@@ -156,4 +156,17 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => FILE_WRITES.includes(schema.name) });
   }
   return registry;
+}
+
+/**
+ * A reminder's arguments as the app will run them, flattened back to the fields the cases name:
+ * a time she put in `on` or `when` that the app moves to `at` is scored where it lands. Every
+ * other call is scored as she sent it.
+ */
+export function asRun(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  if (name !== 'set_reminder') return args;
+  const routed = route(name, args);
+  if ('error' in routed || routed.tool !== 'set_reminder') return args;
+  const { repeat, ...rest } = routed.args as { repeat?: Record<string, unknown> } & Record<string, unknown>;
+  return repeat !== undefined && typeof repeat === 'object' ? { ...rest, ...repeat } : rest;
 }

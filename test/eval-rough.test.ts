@@ -47,3 +47,13 @@ describe('the rough-edges check', () => {
     expect(by['dangling']).toContain('memory-sister');
   });
 });
+
+describe('reminders scored as the app runs them', () => {
+  it('moves a time from on or when to at, and keeps the day of a one-off', async () => {
+    const { asRun } = await import('../eval/registry.js');
+    expect(asRun('set_reminder', { text: 'v', every: 'day', on: '8am' })).toEqual({ text: 'v', every: 'day', at: '8am' });
+    expect(asRun('set_reminder', { text: 'u', every: 'week', on: 'Friday', when: '3pm' })).toEqual({ text: 'u', every: 'week', on: 'Friday', at: '3pm' });
+    expect(asRun('set_reminder', { text: 'd', on: 'tomorrow', when: '3pm' })).toEqual({ text: 'd', when: 'tomorrow at 3pm' });
+    expect(asRun('look', { where: 'screen' })).toEqual({ where: 'screen' });
+  });
+});

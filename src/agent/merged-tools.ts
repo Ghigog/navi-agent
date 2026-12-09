@@ -134,13 +134,15 @@ const TIME_OF_DAY = /\d\s*(am|pm)\b|\d:\d\d|\b(noon|midday|midnight|morning|afte
 
 /**
  * The repeat object from the flat fields, putting each of her words where it belongs: she often
- * writes the time of day in `when` ("3pm") or the day of the month in `at` ("1st of the month").
+ * writes the time of day in `when` ("3pm") or `on` ("8am"), or the day of the month in `at`
+ * ("1st of the month").
  * Only moves words between fields; `resolveRepeat` still reads them and refuses what it cannot.
  */
 export function repeatOf(every: string, on?: string, at?: string, when?: string): Record<string, string> {
-  let day = on;
+  let day: string | undefined;
   let time = at;
-  for (const said of [when, at]) {
+  // "8am" in `on` (9 December 2026: every day at 8am came as { every: day, on: "8am" }) is the time.
+  for (const said of [on, when, at]) {
     if (said === undefined) continue;
     const [before, after] = said.split(/\s+at\s+/i) as [string, string | undefined];
     if (after !== undefined && time === undefined) time = after;
@@ -172,7 +174,12 @@ function reminderRoute(args: Record<string, unknown>): Route | { error: string }
   const every = text(args['every']) ?? (typeof nested === 'string' ? text(nested) : undefined);
   if (every !== undefined) return { tool: 'set_reminder', args: { text: what, repeat: repeatOf(every, text(args['on']), at, when) } };
 
-  const words = when === undefined ? at ?? '' : at === undefined || when.includes(at) ? when : `${when} at ${at}`;
+  // "Tomorrow at 3pm" came as { on: "tomorrow", when: "3pm" } (9 December 2026): the day is kept.
+  const on = text(args['on']);
+  const dated = on === undefined || when === undefined || when.toLowerCase().includes(on.toLowerCase())
+    ? when ?? on
+    : TIME_OF_DAY.test(when) && !/\bat\b/i.test(when) ? `${on} at ${when}` : `${on} ${when}`;
+  const words = dated === undefined ? at ?? '' : at === undefined || dated.includes(at) ? dated : `${dated} at ${at}`;
   return { tool: 'set_reminder', args: { text: what, when: tidyWhen(words) } };
 }
 

@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
-import { evalRegistry } from '../eval/registry.js';
+import { asRun, evalRegistry } from '../eval/registry.js';
 import { abilities } from '../src/shared/abilities.js';
 import { cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
@@ -263,7 +263,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     for (const [i, c] of selected.entries()) {
       const turn = await runCase(harness, c);
       const score = turn.error === undefined
-        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords)
+        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
         : null;
       results.push({ ...c, ...record(turn), score, ...(opts.repeat > 1 ? { run } : {}) });
       const verdict = score === null
