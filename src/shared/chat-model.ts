@@ -46,7 +46,7 @@ const RECEIPT_WORDS: Record<string, string> = {
   maximize_window: 'made a window full screen',
   close_window: 'closed a window',
   switch_to_window: 'switched window',
-  open_path: 'opened it',
+  open_folder: 'opened it',
   copy_to_clipboard: 'copied',
   paste: 'pasted',
 };

@@ -111,7 +111,7 @@ export const APP_ACTIONS: readonly string[] = [
   // replaces what was on the clipboard, which they asked for. A paste is the one that acts inside
   // an app, so it carries the app in front and whether the focus is a password field, and `tierOf`
   // refuses it in a denied app or a secure field.
-  'open_path', 'copy_to_clipboard', 'paste',
+  'open_folder', 'copy_to_clipboard', 'paste',
 ];
 
 /**

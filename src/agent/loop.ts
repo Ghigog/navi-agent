@@ -318,8 +318,18 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     // call out as JSON instead of making it, and that must never reach the user as her reply.
     let holding = false;
     let held = '';
+    // A round that speaks after an earlier one starts a new sentence: "now.The text has been…" was
+    // what the two ran together into (9 December 2026).
+    let joined = text === '' || /\s$/.test(text);
     for await (const ev of events) {
       if (ev.type === 'text') {
+        if (!joined && ev.text !== '') {
+          joined = true;
+          if (!/^\s/.test(ev.text) && !ev.text.trimStart().startsWith('{')) {
+            text += ' ';
+            opts.events?.onText?.(' ');
+          }
+        }
         content += ev.text;
         if (content === ev.text && content.trimStart().startsWith('{')) holding = true;
         if (holding) {

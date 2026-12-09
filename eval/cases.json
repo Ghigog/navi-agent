@@ -18,7 +18,7 @@
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } },
     "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
     "file_find": { "name": "find_files", "args": { "name": { "matches": "." } } },
-    "file_open": { "name": "open_path", "args": { "path": { "matches": "." } } },
+    "file_open": { "name": "open_folder", "args": { "path": { "matches": "." } } },
     "clip_copy": { "name": "copy_to_clipboard", "args": { "text": { "matches": "." } } },
     "clip_paste": { "name": "paste" },
     "window_switch": { "name": "switch_to_window", "args": { "name": { "matches": "." } } },

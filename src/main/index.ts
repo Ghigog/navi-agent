@@ -1310,6 +1310,11 @@ app.whenReady().then(() => {
       focus: () => helper!.port.focusedElementSecure(),
     }),
     gate: { attempt: (action) => gate!.attempt(action) },
+    // "Paste it into Notes" in one call: the same bringing forward as switch_to_window.
+    front: async (app) => {
+      const out = await appPort!.window(app, 'front', approach);
+      return out.ok ? { ok: true, name: out.name } : { ok: false, reason: out.reason };
+    },
     before: () => (load().voiceOutput && speaker
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
