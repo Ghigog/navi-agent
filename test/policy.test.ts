@@ -44,12 +44,12 @@ describe('screen content cannot make her act', () => {
   it('cannot be confirmed through the card either', () => {
     // "Refused outright and cannot be confirmed through the normal card" is the requirement, and
     // this is the difference between a policy and a speed bump.
-    const decision = decide({ name: 'click_element', app: 'com.apple.terminal' }, allowing('com.apple.terminal'), true);
+    const decision = decide({ name: 'click_element', app: 'com.1password.1password' }, allowing('com.1password.1password'), true);
     expect(decision.confirmable).toBe(false);
   });
 
   it('is not fooled by casing or whitespace in an app name', () => {
-    const decision = decide({ name: 'type_text', app: '  COM.Apple.Terminal ' }, state(), true);
+    const decision = decide({ name: 'type_text', app: '  COM.1Password.1Password ' }, state(), true);
     expect(decision.allowed).toBe(false);
     expect(decision.confirmable).toBe(false);
   });
@@ -75,11 +75,12 @@ describe('secure fields', () => {
 });
 
 describe('the allowlist denies by default', () => {
-  it('refuses an application nobody has allowed', () => {
-    const decision = decide({ name: 'click_element', app: 'com.example.notes' }, state(), true);
-    expect(decision.allowed).toBe(false);
-    // But the user could say yes, which is what makes this different from a denied app.
-    expect(decision.confirmable).toBe(true);
+  it('asks about an application nobody has allowed, and a yes is a yes to that one action', () => {
+    const asked = decide({ name: 'click_element', app: 'com.example.notes' }, state());
+    expect(asked.allowed).toBe(false);
+    // The user could say yes, which is what makes this different from a denied app.
+    expect(asked.confirmable).toBe(true);
+    expect(decide({ name: 'click_element', app: 'com.example.notes' }, state(), true).allowed).toBe(true);
   });
 
   it('allows an application the user named, once they confirm', () => {
@@ -94,7 +95,40 @@ describe('the allowlist denies by default', () => {
   });
 
   it('refuses a write with no application at all rather than guessing', () => {
-    expect(decide({ name: 'type_text' }, state(), true).allowed).toBe(false);
+    const decision = decide({ name: 'type_text' }, state(), true);
+    expect(decision.allowed).toBe(false);
+    expect(decision.confirmable).toBe(false);
+  });
+});
+
+describe('a click she was asked for, on an item from her look', () => {
+  const asked = { name: 'click_element', app: 'com.google.chrome', appName: 'Google Chrome', fromLook: true };
+
+  it('needs no card and no list: being asked is the permission', () => {
+    expect(decide(asked, state()).allowed).toBe(true);
+    expect(decide({ ...asked, name: 'right_click' }, state()).allowed).toBe(true);
+    expect(decide({ ...asked, name: 'drag' }, state()).allowed).toBe(true);
+  });
+
+  it('still never lands in a denied app or a password field', () => {
+    expect(decide({ ...asked, app: 'com.1password.1password' }, state(), true).confirmable).toBe(false);
+    expect(decide({ ...asked, secureField: true }, state(), true).allowed).toBe(false);
+  });
+
+  it('spends the turn\'s budget and stops with the kill switch', () => {
+    expect(decide(asked, { ...state(), writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
+    expect(decide(asked, { ...state(), halted: true }).allowed).toBe(false);
+  });
+
+  it('does not stretch to typing or keys, which still ask', () => {
+    expect(decide({ ...asked, name: 'type_text' }, state()).allowed).toBe(false);
+    expect(decide({ ...asked, name: 'press_key' }, state()).allowed).toBe(false);
+  });
+
+  it('opens Terminal, Finder and System Settings like any other app (owner, 9 Dec 2026)', () => {
+    for (const app of ['com.apple.terminal', 'com.apple.finder', 'com.apple.systempreferences']) {
+      expect(decide({ ...asked, app }, state()).allowed).toBe(true);
+    }
   });
 });
 
@@ -157,7 +191,7 @@ describe('the audit log', () => {
 
   it('records approved, refused and attempted actions alike', () => {
     const approved = decide({ name: 'click_element', app: 'com.example.notes' }, allowing('com.example.notes'), true);
-    const refused = decide({ name: 'type_text', app: 'com.apple.terminal' }, state(), true);
+    const refused = decide({ name: 'type_text', app: 'com.1password.1password' }, state(), true);
     const asked = decide({ name: 'click_element', app: 'com.example.notes' }, allowing('com.example.notes'), false);
 
     expect(verdictOf(approved)).toBe('allowed');
@@ -239,8 +273,8 @@ describe('the gate at runtime (NAV-91)', () => {
   });
 
   it('never asks about a refusal the user could not overturn', async () => {
-    const s = stand({ allowed: ['com.apple.terminal'] });
-    const result = await s.gate.attempt({ name: 'type_text', app: 'com.apple.terminal' });
+    const s = stand({ allowed: ['com.1password.1password'] });
+    const result = await s.gate.attempt({ name: 'type_text', app: 'com.1password.1password' });
 
     expect(result.proceed).toBe(false);
     expect(s.asked).toEqual([]);
@@ -309,7 +343,7 @@ describe('the gate at runtime (NAV-91)', () => {
     const s = stand({ allowed: ['com.example.notes'], answer: true });
     await s.gate.attempt({ name: 'look_at_screen' });
     await s.gate.attempt({ name: 'click_element', app: 'com.example.notes' });
-    await s.gate.attempt({ name: 'type_text', app: 'com.apple.terminal' });
+    await s.gate.attempt({ name: 'type_text', app: 'com.1password.1password' });
 
     expect(s.gate.log().length).toBeGreaterThanOrEqual(4);
     expect(s.gate.log().map((e) => e.verdict)).toContain('refused');

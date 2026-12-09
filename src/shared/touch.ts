@@ -217,6 +217,30 @@ export function knockSpeed(speed: number): number {
 }
 
 /**
+ * What driving the mouse together felt like (owner, 9 December 2026): while she steers the
+ * pointer, their hand on the same mouse is a touch. Holding on while she moves is a pat, the
+ * gentlest thing she knows; yanking it away from her is a hit, as hard as the yank was fast.
+ * Their hand that never moved is nothing she can feel.
+ */
+export interface Steering {
+  /** She reached the target without the mouse being taken back. */
+  arrived: boolean;
+  /** How long their hand was felt moving with hers, ms. */
+  handMs: number;
+  /** The jerk that took it back, if one did. */
+  yank: { speed: number; direction: Point } | null;
+}
+
+export function touchFromSteering(s: Steering, now: number): Touch | null {
+  if (s.yank !== null) {
+    const force = Math.max(1, forceOf(s.yank.speed, USUAL_SPEED_START));
+    return { kind: 'hit', force, speed: s.yank.speed, direction: s.yank.direction, startedAt: now, durationMs: 0, reversals: 0 };
+  }
+  if (s.handMs < LINGER_MS) return null;
+  return { kind: 'pat', force: 0.05, speed: 0, direction: { x: 0, y: 0 }, startedAt: now - s.handMs, durationMs: s.handMs, reversals: 0 };
+}
+
+/**
  * Touches that belong together. Her body feels each one; anything slower than a body (a log today,
  * her own model later) is told about the run of them, never each bump.
  */

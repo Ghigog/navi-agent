@@ -110,7 +110,7 @@ export function createGate(deps: GateDeps): Gate {
       // Settled without asking: a read, or a refusal the user cannot overturn.
       if (first.allowed || !first.confirmable) {
         write(action, first);
-        // A write allowed without a card (opening or quitting an app) still spends the budget.
+        // A write allowed without a card (opening an app, a click she was asked for) still spends the budget.
         if (first.allowed && first.tier === 'write') writesThisTurn++;
         return { decision: first, proceed: first.allowed };
       }

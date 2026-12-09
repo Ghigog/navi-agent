@@ -830,6 +830,13 @@ arriving on her body, worked out from the cursor samples the app already takes.
 | **Stroke** | Went back and forth over her, gently: two turns, over a third of a second or more. |
 | **Hit** | Came in hard and stopped on her or turned back, or rubbed back and forth over her roughly (half a blow's speed, about 750 px/s, at any point while on her). |
 
+- **Steering the mouse together is touch too** (owner, 9 December 2026). When she drives the
+  pointer to click something, their hand on the same mouse is felt through the same pipeline:
+  a hand that moves with hers for a quarter of a second or more is a pat, the gentlest thing she
+  knows, and a yank faster than 1200 points a second takes the mouse back and is a hit as hard as
+  the yank was fast (`touchFromSteering`). A trembling hand does not stop her; a yank or a button
+  does, and she asks if everything is alright or whether she was about to do the wrong thing.
+
 - **A hand that creeps onto her arrives too.** Moving a pixel at a time has no direction per
   sample; being on her now and off her before is enough. First run on a real machine (9 December
   2026): a gentle push went unfelt and a violent rubbing was taken as a gentle stroke. Both are

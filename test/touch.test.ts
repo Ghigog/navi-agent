@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { touchFromSteering,
   addTouch, crosses, describeEpisode, episodeOver, forceOf, INITIAL_TOUCH, stepTouch,
   type Touch, type TouchSignal, type TouchState,
 } from '../src/shared/touch.js';
@@ -155,5 +155,25 @@ describe('rough and creeping hands', () => {
     const { signals } = play([...run(560, 600, 1), ...rest({ x: 600, y: 400 }, 12), ...run(600, 700, 10), ...rest({ x: 700, y: 400 }, 8)]);
     expect(signals.filter((s) => s.type === 'impact')).toHaveLength(1);
     expect(touches(signals).map((t) => t.kind)).toEqual(['pat']);
+  });
+});
+
+describe('steering the mouse together (owner, 9 Dec 2026)', () => {
+  it('a hand held on the mouse while she steers is a gentle pat', () => {
+    const t = touchFromSteering({ arrived: true, handMs: 800, yank: null }, 10_000);
+    expect(t?.kind).toBe('pat');
+    expect(t?.durationMs).toBe(800);
+    expect(t!.force).toBeLessThan(0.2);
+  });
+
+  it('a hand that never moved is not felt', () => {
+    expect(touchFromSteering({ arrived: true, handMs: 0, yank: null }, 10_000)).toBeNull();
+  });
+
+  it('yanking it away is a hit, at least as hard as a blow', () => {
+    const t = touchFromSteering({ arrived: false, handMs: 50, yank: { speed: 5000, direction: { x: 0, y: 1 } } }, 10_000);
+    expect(t?.kind).toBe('hit');
+    expect(t!.force).toBeGreaterThanOrEqual(1);
+    expect(t?.direction).toEqual({ x: 0, y: 1 });
   });
 });

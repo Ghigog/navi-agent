@@ -306,7 +306,7 @@ describe('the item table', () => {
     expect(s.tools.item('e1')).toEqual({ ok: false, reason: expect.stringContaining('look first') });
     await s.look('cursor');
     await s.look('cursor');
-    expect(s.tools.item('e1')).toEqual({ ok: true, rect: box(690, 390), source: 'accessibility' });
+    expect(s.tools.item('e1')).toMatchObject({ ok: true, rect: box(690, 390), source: 'accessibility', secure: false });
     expect(s.tools.item('e2')).toMatchObject({ ok: true });
     expect(s.tools.item('e3')).toEqual({ ok: false, reason: expect.stringContaining('e1, e2') });
   });
@@ -362,7 +362,7 @@ describe('apps she must not read', () => {
   });
 
   it('refuses the window of a denied app without reading its tree', async () => {
-    const s = stand({ app: { bundleId: 'com.apple.Terminal', name: 'Terminal' }, ocr: { lines: [], withheld: 0 } });
+    const s = stand({ app: { bundleId: 'com.1password.1password', name: '1Password' }, ocr: { lines: [], withheld: 0 } });
     const result = await s.look('window');
     expect(result.content).toBe(`FAILED: ${DENIED_APP}.`);
     expect(s.windowReads()).toBe(0);

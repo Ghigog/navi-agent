@@ -32,10 +32,96 @@ public final class InputSynthesis {
   }
 
   public func clickPoint(x: Double, y: Double) throws {
-    let point = CGPoint(x: x, y: y)
+    try press(at: CGPoint(x: x, y: y), down: .leftMouseDown, up: .leftMouseUp, button: .left)
+  }
+
+  /// A right-click, which opens the context menu of whatever is under the point.
+  public func rightClickPoint(x: Double, y: Double) throws {
+    try press(at: CGPoint(x: x, y: y), down: .rightMouseDown, up: .rightMouseUp, button: .right)
+  }
+
+  public struct Steering {
+    public var arrived: Bool
+    public var handMs: Double
+    public var yank: (speed: Double, x: Double, y: Double)?
+  }
+
+  /// Their hand moving the pointer faster than this, in points a second, is them taking it back.
+  /// A resting hand's tremor is a few tens of points a second; a deliberate yank is thousands.
+  public static let jerkSpeed: Double = 1200
+
+  /// Drives the real pointer from wherever it is to `to`, visibly, then rests on it for `dwellMs`
+  /// so they can see what she is about to click. Their hand stays in charge, like a driver's in a
+  /// car that steers itself: small movements are overridden and she carries on, but a jerk faster
+  /// than `jerkSpeed`, or any mouse button going down, stops her at once. Returns false when they
+  /// took it back. Also says how long their hand was felt on the mouse, and how hard the yank
+  /// was, which her touch sense takes as a pat and a hit.
+  ///
+  /// Moves are posted as `mouseMoved` events rather than warps, so the app under the pointer sees
+  /// it arrive (hover states, tooltips), as it would a hand.
+  public func glide(to: CGPoint, dwellMs: Double) throws -> Steering {
+    guard let from = CGEvent(source: nil)?.location else { throw HelperError.actionFailed("could not read the pointer's position") }
+    let distance = ((to.x - from.x) * (to.x - from.x) + (to.y - from.y) * (to.y - from.y)).squareRoot()
+    let travel = min(0.9, 0.25 + distance / 2000)
+    let total = travel + max(0, dwellMs) / 1000
+    let start = Date()
+    var expected = from
+    var last = start
+    var handMs = 0.0
+    while true {
+      usleep(10_000)
+      let now = Date()
+      let dt = max(0.001, now.timeIntervalSince(last))
+      last = now
+      for button in [CGMouseButton.left, .right, .center] where CGEventSource.buttonState(.combinedSessionState, button: button) {
+        return Steering(arrived: false, handMs: handMs, yank: nil)
+      }
+      if let here = CGEvent(source: nil)?.location {
+        let dx = here.x - expected.x, dy = here.y - expected.y
+        let moved = (dx * dx + dy * dy).squareRoot()
+        if moved / dt > InputSynthesis.jerkSpeed {
+          return Steering(arrived: false, handMs: handMs, yank: (speed: moved / dt, x: dx / moved, y: dy / moved))
+        }
+        if moved >= 0.5 { handMs += dt * 1000 }
+      }
+      let elapsed = now.timeIntervalSince(start)
+      let t = min(1, elapsed / travel)
+      let eased = t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
+      let p = CGPoint(x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased)
+      guard let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)
+      else { throw HelperError.actionFailed("could not create a mouse event") }
+      move.post(tap: .cghidEventTap)
+      expected = p
+      if elapsed >= total { return Steering(arrived: true, handMs: handMs, yank: nil) }
+    }
+  }
+
+  /// Presses at `from`, moves to `to` in small steps with the button held, and lets go. The steps
+  /// and the short pauses are what an app needs to see a drag rather than a jump: text selection
+  /// in most apps ignores a press and release that arrive with nothing in between.
+  public func dragPoints(from: CGPoint, to: CGPoint) throws {
+    guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: from, mouseButton: .left)
+    else { throw HelperError.actionFailed("could not create a mouse event") }
+    down.post(tap: .cghidEventTap)
+    usleep(50_000)
+    let steps = 12
+    for i in 1...steps {
+      let t = Double(i) / Double(steps)
+      let p = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+      guard let drag = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left)
+      else { break }
+      drag.post(tap: .cghidEventTap)
+      usleep(15_000)
+    }
+    guard let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: to, mouseButton: .left)
+    else { throw HelperError.actionFailed("could not create a mouse event") }
+    up.post(tap: .cghidEventTap)
+  }
+
+  private func press(at point: CGPoint, down downType: CGEventType, up upType: CGEventType, button: CGMouseButton) throws {
     guard
-      let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
-      let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+      let down = CGEvent(mouseEventSource: nil, mouseType: downType, mouseCursorPosition: point, mouseButton: button),
+      let up = CGEvent(mouseEventSource: nil, mouseType: upType, mouseCursorPosition: point, mouseButton: button)
     else { throw HelperError.actionFailed("could not create a mouse event") }
     down.post(tap: .cghidEventTap)
     up.post(tap: .cghidEventTap)

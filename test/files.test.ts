@@ -8,7 +8,7 @@ import { decide, INITIAL_POLICY } from '../src/shared/policy.js';
 import type { AppInfo } from '../src/shared/ui-protocol.js';
 
 const NOTES: AppInfo = { bundleId: 'com.apple.Notes', name: 'Notes' };
-const TERMINAL: AppInfo = { bundleId: 'com.apple.Terminal', name: 'Terminal' };
+const TERMINAL: AppInfo = { bundleId: 'com.1password.1password', name: '1Password' };
 
 describe('the policy for files and the clipboard', () => {
   it('finding is a read', () => {
@@ -64,7 +64,7 @@ describe('the file tools', () => {
     expect(port.calls).toEqual(['paste']);
   });
 
-  it('never pastes into a terminal or a password field', async () => {
+  it('never pastes into a password manager or a password field', async () => {
     for (const focus of [{ app: TERMINAL, secure: false }, { app: NOTES, secure: true }]) {
       const port = fakeFiles(focus);
       const [, , , paste] = createFileTools({ port, gate: gate() });

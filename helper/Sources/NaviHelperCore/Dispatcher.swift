@@ -93,6 +93,30 @@ public final class Dispatcher {
       try input.clickPoint(x: try requireDouble(request.params, "x"), y: try requireDouble(request.params, "y"))
       return .success(request.id, .object(["ok": true]))
 
+    case "right_click_point":
+      try input.rightClickPoint(x: try requireDouble(request.params, "x"), y: try requireDouble(request.params, "y"))
+      return .success(request.id, .object(["ok": true]))
+
+    case "glide":
+      let steering = try input.glide(
+        to: CGPoint(x: try requireDouble(request.params, "x"), y: try requireDouble(request.params, "y")),
+        dwellMs: try requireDouble(request.params, "dwellMs")
+      )
+      var out: [String: JSONValue] = ["arrived": .bool(steering.arrived), "handMs": .number(steering.handMs)]
+      if let yank = steering.yank {
+        out["yankSpeed"] = .number(yank.speed)
+        out["yankX"] = .number(yank.x)
+        out["yankY"] = .number(yank.y)
+      }
+      return .success(request.id, .object(out))
+
+    case "drag_points":
+      try input.dragPoints(
+        from: CGPoint(x: try requireDouble(request.params, "fromX"), y: try requireDouble(request.params, "fromY")),
+        to: CGPoint(x: try requireDouble(request.params, "toX"), y: try requireDouble(request.params, "toY"))
+      )
+      return .success(request.id, .object(["ok": true]))
+
     case "type_text":
       try input.typeText(try requireString(request.params, "text"))
       return .success(request.id, .object(["ok": true]))

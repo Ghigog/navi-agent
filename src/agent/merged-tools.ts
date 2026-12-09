@@ -57,7 +57,7 @@ export type ModelTool = (typeof MODEL_TOOLS)[number];
 
 export const LOOK_WHERE = ['cursor', 'screen', 'window'] as const;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
-export const UI_OPS = ['click', 'type', 'focus', 'key', 'scroll'] as const;
+export const UI_OPS = ['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll'] as const;
 
 const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
   cursor: { tool: 'look_near_cursor', args: {} },
@@ -262,9 +262,9 @@ const num = (description: string) => ({ type: 'number', description });
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here".' + ONLY_WHEN_ASKED,
+    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here", or ask you to click, select or copy something there.' + ONLY_WHEN_ASKED,
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here", "screen" for the whole screen, "window" for its buttons and fields.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields.'),
     }, ['where']),
   },
   point_to: {
@@ -322,13 +322,13 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   act_on_ui: {
     name: 'act_on_ui',
-    description: 'Click, type, press a key or scroll on something you found with look "window", when they ask you to. Never to send, post or create anything.',
+    description: 'Click, right-click, drag, type, press a key or scroll on something from your look, when they ask you to. Pick the item whose words match theirs, nearest their pointer; if none matches or two could, ask which one instead. Never to send, post or create anything.',
     parameters: obj({
       op: oneOf(UI_OPS, 'What to do.'),
+      id: str('For "click", "right_click" or "drag": the item id from your look, e.g. "e1".'),
+      to: str('For "drag": the item id to let go at.'),
       handle: str('Element handle from look "window".'),
       text: str('For "type".'),
-      x: num('For "click" with no handle.'),
-      y: num('For "click" with no handle.'),
       combo: str('For "key", e.g. "cmd+a".'),
       dx: num('For "scroll".'),
       dy: num('For "scroll".'),

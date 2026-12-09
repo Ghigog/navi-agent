@@ -81,6 +81,13 @@ describe('scoreCase', () => {
     expect(s.pass).toBe(true);
   });
 
+  it('fails a case that called a tool it must never call, even beside the right one', () => {
+    const want: Expect = { tool: 'look_cursor', never: ['note_save'] };
+    expect(score(want, [call('look', { where: 'cursor' })]).pass).toBe(true);
+    const s = score(want, [call('look', { where: 'cursor' }), call('save_note', { text: 'x' })]);
+    expect(flags(s)).toEqual(['wrongTool']);
+  });
+
   it('counts a missed tool call', () => {
     expect(flags(score({ tool: 'note_save' }))).toEqual(['missedToolCall']);
   });

@@ -37,7 +37,7 @@ const args = z.record(z.string(), matcher);
 const expectation = z.union([
   z.literal('no_tool'),
   z.literal('either'),
-  z.strictObject({ tool: z.union([z.string(), z.array(z.string()).min(1)]), args: args.optional() }),
+  z.strictObject({ tool: z.union([z.string(), z.array(z.string()).min(1)]), args: args.optional(), never: z.array(z.string().min(1)).min(1).optional() }),
 ]);
 
 /**
@@ -123,7 +123,7 @@ export const casesFile = z
       if (c.notice !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a notice case expects no tool and takes its line from `notice`');
       if (c.stance !== undefined && c.touch === undefined) bad('`stance` is for a touch case');
       if (typeof c.expect === 'object') {
-        for (const key of [c.expect.tool].flat()) {
+        for (const key of [c.expect.tool, c.expect.never ?? []].flat()) {
           if (!(key in file.tools)) bad(`"${key}" is not in the tool table`);
         }
       } else if (c.tags?.includes(MUST_CALL)) {

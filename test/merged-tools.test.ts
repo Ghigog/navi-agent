@@ -253,7 +253,7 @@ describe('the merged schemas', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
     expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window']);
-    expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'type', 'focus', 'key', 'scroll']);
+    expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
 
