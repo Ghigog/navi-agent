@@ -17,7 +17,7 @@
 
 import type { Point } from '../shared/geometry.js';
 import { lookDirection } from '../shared/body-motion.js';
-import { centreOn, ease, leashTarget, LERP_SPEED, settled } from '../shared/motion.js';
+import { centreOn, ease, leashTarget, LERP_SPEED, settled, standOff } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
 
 /** The window, reduced to what following needs. `BrowserWindow` satisfies it. */
@@ -120,6 +120,13 @@ export interface Follow {
    * she drifts back. Nothing happens while she is flying somewhere or holding still.
    */
   knock(direction: Point, pxPerSec: number): void;
+  /**
+   * How she holds herself toward the cursor for now, which is hers to decide (emotions.md §14), or
+   * null for her usual self. `away`: she keeps well clear and backs off when it comes for her.
+   * `still`: she stays where she is and a touch does not carry her. `closer`: she comes right up
+   * to it and a touch barely moves her.
+   */
+  setStance(stance: FollowStance | null): void;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -138,6 +145,14 @@ interface Flight {
   resolve: () => void;
 }
 
+export type FollowStance = 'away' | 'still' | 'closer';
+/** Keeping away, she stays at least this far from the cursor, px. */
+export const AWAY_PX = 240;
+/** Leaning in, she settles this close to it, px: nearer than any Love Meter level puts her. */
+export const CLOSER_PX = 30;
+/** How much of a knock she takes, by how she holds herself. */
+const KNOCK_TAKEN: Record<FollowStance, number> = { away: 1, still: 0, closer: 0.25 };
+
 /** How quickly a knock dies away, per second: at 6 she travels a sixth of her starting speed in px. */
 export const KNOCK_DRAG = 6;
 /** Under this a knock is over, px/s. */
@@ -154,6 +169,7 @@ export function createFollow(opts: FollowOptions): Follow {
   let flight: Flight | null = null;
   let looking = false;
   let radius = opts.radius ?? DEFAULT_RADIUS;
+  let stance: FollowStance | null = null;
   /** What is left of the last knock, px/s. */
   let knocked: Point = { x: 0, y: 0 };
 
@@ -206,7 +222,10 @@ export function createFollow(opts: FollowOptions): Follow {
 
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
-    const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(leashTarget(body, cursorPoint, radius), bounds) : null;
+    const resting =
+      stance === 'away' ? standOff(body, cursorPoint, Math.max(radius, AWAY_PX))
+      : leashTarget(body, cursorPoint, stance === 'closer' ? Math.min(radius, CLOSER_PX) : radius);
+    const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(resting, bounds) : null;
     if (target === null || flight !== null) knocked = { x: 0, y: 0 };
     if (target === null) return still();
 
@@ -293,7 +312,11 @@ export function createFollow(opts: FollowOptions): Follow {
       if (flight !== null || paused.size > 0 || !(pxPerSec > 0)) return;
       const d = Math.hypot(direction.x, direction.y);
       if (d === 0) return;
-      knocked = { x: (direction.x / d) * pxPerSec, y: (direction.y / d) * pxPerSec };
+      const taken = pxPerSec * (stance === null ? 1 : KNOCK_TAKEN[stance]);
+      knocked = { x: (direction.x / d) * taken, y: (direction.y / d) * taken };
+    },
+    setStance(next) {
+      stance = next;
     },
     abort: land,
     stop() {

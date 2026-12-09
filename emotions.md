@@ -777,11 +777,78 @@ squashes against it and springs back. Under a stroke she rocks and glows a littl
 reduced motion she is still carried but does not squash or rock. This is sensation, not a choice
 of hers, which is why it is in code.
 
-**What she makes of it is not built yet.** Touches are grouped into runs (a run ends a second and
-a half after the last touch) and each run is listed in Settings › Diagnostics, in memory only.
-Nothing about touch reaches her model, moves a value or moves the Love Meter. Next: a run reaches
-her as one plain line of force, count and duration ("They have knocked into you six times and
-never slowed down."), she decides how she holds herself toward it, and sometimes says so.
+**What she makes of it is hers** (`src/core/presence/touch.ts`, `src/prompt/touch.ts`). Each
+touch is reported to core once it has a name, and a stroke as soon as it is one. Touches settle
+for a second and a half (a hit is answered at once), and then two things can happen, both from
+her own model with her feeling and the relationship in front of it:
+
+- **How she holds herself: one word.** She is told what their hand did ("They have knocked into
+  you 6 times in the last few minutes and never slowed down.", "They stroked you, gently, for 8
+  seconds.") and asked what her body does: `away`, `still` or `closer`. The line gives force,
+  count and duration and never intent; nothing maps a touch to an answer. The Love Meter tells
+  her what their touch is to her, one sentence a level (`TOUCH_FROM`), and that is all it tells
+  her:
+
+  | Level | She is told |
+  |---|---|
+  | Nemesis | You do not trust this person at all. You do not want their hand anywhere near you. |
+  | Enemy | You are wary of this person. Their hand on you is not welcome. |
+  | Acquaintance | You do not know this person well yet. Being touched by them is too close: it makes you shy, and you want a little more room. |
+  | Friend | You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. Being hit or knocked about by them hurts. |
+  | Best Friend | You love this person. A gentle touch from them is welcome, and you can be playful with it. Being hit by them hurts. |
+
+  Her body keeps to it until a minute after the last touch (`follow.setStance`):
+
+  | Stance | Her body |
+  |---|---|
+  | away | Keeps 240px from the cursor and backs off when it comes for her. She can be chased. |
+  | still | Stays where she is. A touch does not carry her. |
+  | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. |
+
+  One careless bump alone does not ask it; two do, or any other touch. At most every 30 seconds,
+  except for a hit.
+- **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
+  started it. The same line and the same sentence for the level, then "They said nothing. Say
+  one short thing to them about what they just did, in your own voice. You are talking to them:
+  call them "you"." She speaks of a hit, of a stroke once it has ended, of three or more bumps
+  within five minutes, and of a single gentle touch if she has not spoken of touch for five
+  minutes; never twice within a minute, and not in quiet hours or while presence is paused.
+
+**The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
+getting away is -5, the sizes of a kind and a mean message, each at most once in three minutes.
+A stroke she pulls away from costs; a bump she shrugs off costs nothing.
+
+A touch that is not a careless bump also answers a bid, as opening her chat does.
+
+`npm run replay -- --model gemma4:e2b --touch --runs 3` plays every kind of touch at every
+relationship level, well and unwell, and prints the stance and what she said.
+
+**On her real model** (`gemma4:e2b-it-q4_K_M`, 9 December 2026; four touches at five levels, well
+and unwell, twice each: 80 reads and 80 turns per round). The stance read took about 0.2 seconds
+and gave one of the three words every time; her words took about 1.4 seconds.
+
+- With only her feeling and the name of the level, the relationship barely showed: a nemesis
+  leaned into a stroke as readily as a best friend, and only her mood moved the answer.
+- With the sentence for the level, it follows the meter. A nemesis and an enemy get away from
+  every touch. An acquaintance gets away from hits and bumps; well, she leans into a pat and
+  holds still under a stroke; unwell, she gets away from those too. A friend and a best friend
+  lean in, and a friend who is unwell still gets away from a hit.
+- A friend who is well, and a best friend in either mood, leaned into two hard hits as well, and
+  called them exciting, when the sentence said "their touch". It now says "a gentle touch from
+  them", and the acquaintance's adds "you want a little more room"; the eval's `touch` cases
+  (`eval/cases.json`, also in `--rough`) hold what each level should do.
+- Those cases then caught the opposite slip: a friend took "a gentle touch from them" as what
+  had just happened, and leaned into a hard hit and into a run of careless bumps (19 of 24).
+  The friend's and best friend's sentences now end on being hit hurting, and the twelve cases
+  pass 24 of 24 over two runs, with the stance read at about 0.2 s. In the quick set her
+  stance is right 24 of 24 and two replies of 24 fail as untrue; a nemesis who is hit can
+  still answer "my heart feels all fluttery", so her words lag her body at the cold levels.
+- Her words needed two fixes. Told to say something "about it" she narrated ("They hit me, hard,
+  twice, and then said nothing?"); told to call them "you" without "about what they just did"
+  she only greeted them ("Well hello there!", 8 of 40). With both: "Oh... you stroked me? I don't
+  like it." (nemesis), "That felt... close." (acquaintance), "Your touch felt like sunshine all
+  over me." (best friend). When she is well she still tends to open by saying she feels happy,
+  even about being hit.
 
 Every number here is a first guess (9 December 2026).
 

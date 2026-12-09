@@ -11,9 +11,12 @@ import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { asRun, evalRegistry } from '../eval/registry.js';
 import { abilities } from '../src/shared/abilities.js';
-import { cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
+import { caseFelt, caseState, cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
 import { ROUGH_CASES, roughReport } from '../eval/rough.js';
+import { askWord } from '../src/agent/sentiment.js';
+import { feltLine, parseStance, stanceInstructions } from '../src/prompt/touch.js';
+import { feelingWords } from '../src/shared/emotion.js';
 import {
   scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type Spread,
 } from '../src/shared/eval-score.js';
@@ -265,10 +268,22 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
       const score = turn.error === undefined
         ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
         : null;
-      results.push({ ...c, ...record(turn), score, ...(opts.repeat > 1 ? { run } : {}) });
+      // A touch case also asks how she holds herself, as the app does (emotions.md §14): one word.
+      let stance: { got: string | null; want: readonly string[]; ok: boolean } | undefined;
+      if (c.touch !== undefined && c.stance !== undefined) {
+        const state = caseState(c);
+        const got = parseStance(await askWord(
+          { provider: harness.provider, model: harness.provider.model, timeoutMs: 30_000 },
+          stanceInstructions(feelingWords(state), state.relationshipLevel), feltLine(caseFelt(c.touch)),
+        ));
+        stance = { got, want: c.stance, ok: got !== null && c.stance.includes(got) };
+      }
+      const scored = score !== null && stance !== undefined && !stance.ok ? { ...score, pass: false } : score;
+      results.push({ ...c, ...record(turn), score: scored, ...(stance ? { stanceRead: stance } : {}), ...(opts.repeat > 1 ? { run } : {}) });
+      const flags = score === null ? '' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
       const verdict = score === null
         ? `ERROR ${turn.error}`
-        : score.pass ? 'pass' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
+        : scored?.pass ? 'pass' : [flags, stance !== undefined && !stance.ok ? `stance ${stance.got ?? 'none'}, wanted ${stance.want.join(' or ')}` : ''].filter((x) => x !== '').join(', ');
       const at = opts.repeat > 1 ? `${run}:` : '';
       say(`${at}${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}`);
     }
@@ -307,7 +322,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
 
   // The rough edges, counted: offers, echoes, absence, memory, reminders, actions, dangling lines.
   const rough = opts.rough
-    ? roughReport(results.map((r) => ({ id: r.id, reply: r.reply, calls: r.calls, pass: r.score?.pass ?? null })))
+    ? roughReport(results.map((r) => ({ id: r.id, reply: r.reply, calls: r.calls, pass: r.score?.pass ?? null, ...(r.stanceRead ? { stanceOk: r.stanceRead.ok } : {}) })))
     : undefined;
   if (rough) {
     say();

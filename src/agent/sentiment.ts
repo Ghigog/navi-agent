@@ -289,6 +289,11 @@ export async function askWeighed(opts: Omit<ClassifyOptions, 'message' | 'before
 }
 
 /** One short completion, bounded in time; null when it failed, timed out or was cancelled. */
+/** One short read of anything, for a caller with its own question (`prompt/touch.ts`). Null when there was no reading. Never throws. */
+export function askWord(opts: Omit<ClassifyOptions, 'message' | 'before'>, system: string, user: string): Promise<string | null> {
+  return ask({ ...opts, message: user }, system, user, MAX_TOKENS);
+}
+
 async function ask(opts: ClassifyOptions, system: string, user: string, maxTokens: number): Promise<string | null> {
   const timer = new AbortController();
   const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);

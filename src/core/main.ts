@@ -38,6 +38,7 @@ import { createTelegramSurface } from '../telegram/surface.js';
 import { judgementProvider } from '../agent/judgement.js';
 import { createPresence } from './presence/index.js';
 import { createBids } from './presence/bids.js';
+import { createTouchFelt } from './presence/touch.js';
 import { createAbilityState } from './abilities.js';
 import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
@@ -224,12 +225,31 @@ async function main(): Promise<void> {
     log,
   });
 
+  // What she makes of being touched: how she holds herself, and sometimes a word (emotions.md §14).
+  const touchFelt = createTouchFelt({
+    clock: {
+      now: Date.now,
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    },
+    settings: settings.load,
+    emotion,
+    word: (system, user) => runtime.word(system, user),
+    think: (thought) => runtime.think(thought),
+    stance: (stance) => runtime.stance(stance),
+    noticed: () => bids.noticed(),
+    log,
+  });
+
   /** The facts and preferences the last search put in front of her, until that turn is scored. */
   let handed: Entry[] = [];
 
   runtime = createRuntime({
     presence,
     bids,
+    touch: touchFelt,
     // What she watched go by, said once on their return, and what has worked for her before.
     moments: () => bids.moments(),
     tricks: tricksStore,

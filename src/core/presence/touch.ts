@@ -1,0 +1,202 @@
+/**
+ * What she makes of being touched (emotions.md §14).
+ *
+ * The desktop feels the mouse on her and her body answers there at once. Each touch is then
+ * reported here, where the part that is hers happens, slower than a body and never once per
+ * bump: she is asked how she holds herself toward their hand (one word from her own model, with
+ * her feeling and the relationship in front of it), and now and then she says something about
+ * it, in a turn of her own.
+ *
+ * Code decides when: a small model is a poor judge of when to stay quiet. What she does and says
+ * is hers. How she took it is also what moves the Love Meter: a hand she leaned into brings them
+ * closer, one she got away from does the opposite.
+ *
+ * Plain Node; the clock, her state and her model are injected. Every number is a first guess.
+ */
+
+import { feelingWords, type EmotionState } from '../../shared/emotion.js';
+import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
+import type { Settings } from '../../shared/settings.js';
+import type { TouchKind } from '../../shared/touch.js';
+import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../../prompt/touch.js';
+import type { PresenceClock } from './index.js';
+
+/** Touches settle into one thing to react to once this long has passed without another. */
+export const SETTLE_MS = 1500;
+/** What she has felt and not spoken of is forgotten after this long. */
+export const FELT_FOR_MS = 5 * 60_000;
+/** She is not asked how she holds herself more often than this, unless she is hit. */
+export const STANCE_GAP_MS = 30_000;
+
+/** Whether what she has felt is enough to ask how she holds herself: one careless bump alone is not. */
+export function worthAStance(felt: Felt): boolean {
+  const { hit, stroke, pat, bump } = felt.counts;
+  return hit > 0 || stroke > 0 || pat > 0 || felt.stroking === true || bump >= 2;
+}
+/** She does not speak about touch more often than this. */
+export const SPEAK_GAP_MS = 60_000;
+/** A single gentle touch is worth a word only this long after the last time she spoke of touch. */
+export const PAT_SPEAK_GAP_MS = 5 * 60_000;
+/** This many careless bumps and she says something. */
+export const BUMPS_TO_SPEAK = 3;
+/** How she took it moves the Love Meter at most this often, each way. */
+export const LOVE_GAP_MS = 3 * 60_000;
+/** The same sizes as a kind and a mean message (emotions.md §5). */
+export const LOVE_LEANED = 2;
+export const LOVE_SHRANK = -5;
+
+interface FeltTouch { kind: TouchKind; at: number; durationMs: number }
+
+export interface TouchReport { kind: TouchKind; durationMs: number; ongoing: boolean }
+
+const KINDS: readonly string[] = ['bump', 'pat', 'stroke', 'hit'];
+
+/** Reads a report off the wire. Anything that is not one is dropped. */
+export function readTouch(report: unknown): TouchReport | null {
+  if (report === null || typeof report !== 'object') return null;
+  const r = report as Record<string, unknown>;
+  const kind = r['kind'];
+  if (typeof kind !== 'string' || !KINDS.includes(kind)) return null;
+  const d = r['durationMs'];
+  const durationMs = typeof d === 'number' && Number.isFinite(d) && d >= 0 ? Math.min(d, 10 * 60_000) : 0;
+  return { kind: kind as TouchKind, durationMs, ongoing: r['ongoing'] === true };
+}
+
+/** Whether what she has felt is worth a word from her now. */
+export function worthSaying(felt: Felt, sinceSpokeMs: number): boolean {
+  if (sinceSpokeMs < SPEAK_GAP_MS) return false;
+  if (felt.counts.hit > 0 || felt.counts.stroke > 0 || felt.counts.bump >= BUMPS_TO_SPEAK) return true;
+  return felt.counts.pat > 0 && sinceSpokeMs >= PAT_SPEAK_GAP_MS;
+}
+
+export interface TouchFeltDeps {
+  clock: PresenceClock;
+  settings(): Settings;
+  emotion: {
+    load(): EmotionState;
+    /** How she took a touch moved the Love Meter by this much. */
+    touched(loveDelta: number): void;
+  };
+  /** One short read by her model (`Runtime.word`). */
+  word(system: string, user: string): Promise<string | null>;
+  /** A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. */
+  think(thought: string): Promise<string>;
+  /** Tells her body how she holds herself. */
+  stance(stance: Stance): void;
+  /** They turned to her without words: a touch that was not a careless bump answers what she said first. */
+  noticed(): void;
+  log?(line: string): void;
+}
+
+export interface TouchFelt {
+  felt(report: unknown): void;
+  stop(): void;
+}
+
+export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
+  const { clock } = deps;
+  let touches: FeltTouch[] = [];
+  let stroking = false;
+  let timer: unknown = null;
+  let busy = false;
+  let again = false;
+  let stanceAt = -Infinity;
+  let spokeAt = -Infinity;
+  let leanedAt = -Infinity;
+  let shrankAt = -Infinity;
+
+  const summary = (now: number): Felt => {
+    const counts: Record<TouchKind, number> = { bump: 0, pat: 0, stroke: 0, hit: 0 };
+    let strokedMs = 0;
+    for (const t of touches) {
+      counts[t.kind] += 1;
+      if (t.kind === 'stroke') strokedMs += t.durationMs;
+    }
+    const first = touches[0]?.at ?? now;
+    return { counts, strokedMs, overMs: now - first, ...(stroking ? { stroking: true } : {}) };
+  };
+
+  async function settle(): Promise<void> {
+    if (busy) {
+      again = true;
+      return;
+    }
+    busy = true;
+    try {
+      const now = clock.now();
+      touches = touches.filter((t) => now - t.at <= FELT_FOR_MS);
+      if (touches.length === 0 && !stroking) return;
+      const felt = summary(now);
+      const line = feltLine(felt);
+      if (line === '') return;
+
+      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
+        stanceAt = now;
+        const state = deps.emotion.load();
+        const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), line));
+        if (stance !== null) {
+          deps.stance(stance);
+          const at = clock.now();
+          if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
+            leanedAt = at;
+            deps.emotion.touched(LOVE_LEANED);
+          } else if (stance === 'away' && at - shrankAt >= LOVE_GAP_MS) {
+            shrankAt = at;
+            deps.emotion.touched(LOVE_SHRANK);
+          }
+          deps.log?.(`touch: ${line} -> ${stance}`);
+        }
+      }
+
+      // Words wait for the stroke to end, and for the pause switch and the night.
+      const s = deps.settings();
+      const after = clock.now();
+      if (stroking || s.ambientPaused || inQuietHours(quietHoursFrom(s), after)) return;
+      if (!worthSaying(felt, after - spokeAt)) return;
+      const said = await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel));
+      if (said === '') return;
+      spokeAt = clock.now();
+      touches = [];
+      deps.log?.(`touch: she said: ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
+    } catch {
+      // Nobody was waiting: a reaction that fails is one she did not have.
+    } finally {
+      busy = false;
+      if (again) {
+        again = false;
+        schedule(SETTLE_MS);
+      }
+    }
+  }
+
+  function schedule(ms: number): void {
+    if (timer !== null) clock.clearTimeout(timer);
+    timer = clock.setTimeout(() => {
+      timer = null;
+      void settle();
+    }, ms);
+  }
+
+  return {
+    felt(report) {
+      const touch = readTouch(report);
+      if (touch === null) return;
+      const now = clock.now();
+      if (touch.ongoing) {
+        // A stroke has begun: her body should know how she takes it while it is still happening.
+        stroking = true;
+        deps.noticed();
+        schedule(0);
+        return;
+      }
+      if (touch.kind === 'stroke') stroking = false;
+      touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs });
+      if (touch.kind !== 'bump') deps.noticed();
+      schedule(touch.kind === 'hit' ? 0 : SETTLE_MS);
+    },
+    stop() {
+      if (timer !== null) clock.clearTimeout(timer);
+      timer = null;
+    },
+  };
+}

@@ -68,6 +68,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
    * and when they turned to her without words (opened her chat, poked her).
    */
   bids?: { attention(report: unknown): void; noticed(): void };
+  /** What the desktop reports of the mouse touching her (`presence/touch.ts`). */
+  touch?: { felt(report: unknown): void };
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
@@ -104,6 +106,10 @@ export interface Runtime {
    * desktop is connected.
    */
   think(thought: string, checkIn?: { skill?: string }): Promise<string>;
+  /** One short read by her model that is no turn (`Conversation.word`). Null while she is asleep. */
+  word(system: string, user: string): Promise<string | null>;
+  /** How she holds herself toward their hand, told to the desktop, which is where her body is. */
+  stance(stance: 'away' | 'still' | 'closer'): void;
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
@@ -453,6 +459,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         surface.send({ t: 'reply', id, ok: true });
         return;
       }
+      // The mouse touched her. Her body is on the desktop, so only the desktop can say so.
+      if (name === 'touch') {
+        if (surface.hello.surface.kind === 'desktop') deps.touch?.felt(args);
+        surface.send({ t: 'reply', id, ok: true });
+        return;
+      }
       if (!deps.query) throw new Error('This core answers no queries.');
       const before = modelKey();
       const data = await deps.query(name, args);
@@ -536,6 +548,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     warmUp: prime,
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     think,
+    word: (system, user) => (down !== null ? Promise.resolve(null) : conversation.word(system, user)),
+    stance(stance) {
+      const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event: { type: 'stance' as const, stance } };
+      for (const s of surfaces) if (s.hello.surface.kind === 'desktop') s.send(frame);
+    },
     endSession: () => conversation.endSession(),
     currentSession: () => conversation.current(),
   };

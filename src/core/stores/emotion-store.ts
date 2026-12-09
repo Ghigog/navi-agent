@@ -61,6 +61,8 @@ export interface EmotionStore {
    * unanswered, and it costs the Love Meter; if they had stepped away, nothing. Returns her state.
    */
   bidLapsed(wasPresent: boolean): EmotionState;
+  /** How she took being touched moved the Love Meter (emotions.md §14). Returns her state after. */
+  touched(loveDelta: number): EmotionState;
   /**
    * The value she would check in about now, or null (`shared/checkin.ts`): one stuck Low through
    * exchanges where she did things, a couple of minutes after the last one.
@@ -229,6 +231,14 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       leftMood = Math.max(leftMood, moodFactor(state.emotion, true));
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
       console.log(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
+      return load();
+    },
+    touched(loveDelta) {
+      const state = read();
+      const loveScore = Math.max(-1000, Math.min(1000, state.loveScore + loveDelta));
+      if (loveScore === state.loveScore) return load();
+      persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
+      console.log(`emotion: touched (love ${loveDelta >= 0 ? '+' : ''}${loveDelta})`);
       return load();
     },
     checkIn() {

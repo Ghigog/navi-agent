@@ -57,6 +57,21 @@ export function leashTarget(body: Point, cursor: Point, radius: number): Point {
 }
 
 /**
+ * Where her body belongs when she is keeping away from the cursor (emotions.md §14): exactly
+ * `distance` from it, on the line she is already on. Unlike the leash, this also moves her when
+ * the cursor comes closer than that: she backs off, and can be chased.
+ */
+export function standOff(body: Point, cursor: Point, distance: number): Point {
+  const dx = body.x - cursor.x;
+  const dy = body.y - cursor.y;
+  const dist = Math.hypot(dx, dy);
+  // Right on top of her there is no line to back along: she goes the way she usually sits.
+  if (dist < 0.5) return { x: cursor.x + distance * Math.SQRT1_2, y: cursor.y + distance * Math.SQRT1_2 };
+  const scale = distance / dist;
+  return { x: cursor.x + dx * scale, y: cursor.y + dy * scale };
+}
+
+/**
  * One step of easing towards a target.
  *
  * Godot used `pos.lerp(target, lerp_speed * delta)`, which is frame-rate dependent: the same

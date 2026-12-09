@@ -59,3 +59,40 @@ export function attachTouch(opts: TouchSenseOptions): TouchSense {
     stop: unsubscribe,
   };
 }
+
+/** How long she holds a stance after the last touch before she is her usual self again. */
+export const STANCE_HOLD_MS = 60_000;
+
+export interface StanceHold<S> {
+  /** She has decided how to hold herself. */
+  take(stance: S): void;
+  /** She was touched again: a stance she is holding lasts that much longer. */
+  touched(): void;
+  stop(): void;
+}
+
+/** Holds the stance she chose (emotions.md §14) and lets go of it a minute after the last touch. */
+export function createStanceHold<S>(apply: (stance: S | null) => void, holdMs = STANCE_HOLD_MS): StanceHold<S> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const arm = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      apply(null);
+    }, holdMs);
+    timer.unref?.();
+  };
+  return {
+    take(stance) {
+      apply(stance);
+      arm();
+    },
+    touched() {
+      if (timer !== null) arm();
+    },
+    stop() {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    },
+  };
+}

@@ -43,6 +43,8 @@ export interface SurfaceEventsDeps {
   onLooking?(looking: boolean): void;
   /** The Love Meter changed (0..1, `triforceLevels`'s own unit): how close she keeps (NAV-182). */
   onLove?(love: number): void;
+  /** How she holds herself toward their hand for now (emotions.md §14). */
+  onStance?(stance: 'away' | 'still' | 'closer'): void;
   /** Injectable clock for the daze. */
   now?(): number;
 }
@@ -114,6 +116,9 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
     switch (event.type) {
       case 'near':
         if (tracked.char !== null) deps.fairy.send('emoji', tracked.char);
+        break;
+      case 'stance':
+        deps.onStance?.(event.stance);
         break;
       case 'emotion': {
         deps.fairy.send('tint', event.tint);

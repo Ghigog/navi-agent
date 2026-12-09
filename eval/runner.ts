@@ -9,7 +9,8 @@ import type { ChatCompletionMessageParam, Provider, StreamRequest, StreamStats }
 import { takeTurn, type TurnContexts } from '../src/agent/session.js';
 import type { ToolRegistry } from '../src/agent/tools.js';
 import type { Ability } from '../src/shared/abilities.js';
-import { coerceState, makeState } from '../src/shared/emotion.js';
+import { coerceState, makeState, type EmotionState } from '../src/shared/emotion.js';
+import { touchBody, type Felt } from '../src/prompt/touch.js';
 import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
 import type { EmotionSnapshot } from '../src/prompt/types.js';
 import type { Settings } from '../src/shared/settings.js';
@@ -161,8 +162,27 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
   }
 }
 
+/** Her state for a case: all three High and an acquaintance, unless the case says otherwise. */
+export function caseState(c: Pick<EvalCase, 'mood' | 'love'>): EmotionState {
+  return makeState({ ...(c.mood ?? {}), ...(c.love !== undefined ? { loveScore: c.love } : {}) });
+}
+
+/** What their hand did, as `prompt/touch.ts` takes it. */
+export function caseFelt(touch: NonNullable<EvalCase['touch']>): Felt {
+  return {
+    counts: { hit: touch.hit ?? 0, bump: touch.bump ?? 0, pat: touch.pat ?? 0, stroke: touch.stroke ?? 0 },
+    strokedMs: touch.strokedMs ?? 0,
+    overMs: touch.overMs ?? 0,
+  };
+}
+
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
+  if (c.touch !== undefined) {
+    // A turn of her own about being touched: the line the app would hand her, in the state the case sets.
+    const emotion = caseState(c);
+    return runTurn(harness, { messages, emotion, behaviour: touchBody(caseFelt(c.touch), emotion.relationshipLevel) });
+  }
   const checking = harness.checking === true && typeof c.expect === 'object' && c.behaviour === undefined && c.goal === undefined;
   const memory = {
     ...(c.memory ? { memory: c.memory } : {}),
@@ -170,8 +190,9 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
     ...(c.behaviour ? { behaviour: c.behaviour } : {}),
     ...(checking ? { checkAfter: true } : {}),
   };
+  const state = c.mood !== undefined || c.love !== undefined ? { emotion: caseState(c) } : {};
   if (c.goal === undefined) {
-    return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
+    return runTurn(harness, { messages, ...memory, ...state, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
   }
   const goals = caseGoals(c.goal);
   return runTurn(harness, {

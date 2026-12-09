@@ -13,6 +13,7 @@
  *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
  *   npm run replay -- --model gemma4:e2b --script close --state <data dir>/core/emotion.json   # from her saved mood
  *   npm run replay -- --model gemma4:e2b --after-only        # the correction and answer reads alone, on AFTER_CASES
+ *   npm run replay -- --model gemma4:e2b --touch --runs 3    # how she takes being touched, at each relationship level
  *
  * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
  * clock, so time apart, the Love Meter's fall and her reunion can be replayed in seconds. Her state
@@ -29,11 +30,12 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
 import { createProvider } from '../src/agent/providers/index.js';
-import { afterReply, appraise, askWeighed, parseAnswer, parseYes, TIMEOUT_MS, type Afterwards, type Appraisal } from '../src/agent/sentiment.js';
+import { afterReply, appraise, askWeighed, askWord, parseAnswer, parseYes, TIMEOUT_MS, type Afterwards, type Appraisal } from '../src/agent/sentiment.js';
 import { ANSWER_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CLAIM_SAYS_ONLY, CLAIM_WORDINGS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
 import { checkInBody } from '../src/prompt/thought.js';
 import { newestUnconfirmed } from '../src/shared/tricks.js';
-import type { Dimension } from '../src/shared/emotion.js';
+import { feelingWords, makeState, type Dimension } from '../src/shared/emotion.js';
+import { feltLine, parseStance, stanceInstructions, touchBody, type Felt } from '../src/prompt/touch.js';
 import { createTricksStore } from '../src/core/stores/tricks-store.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
@@ -613,6 +615,82 @@ async function claimsOnly(settings: Settings, label: string, runs: number, out: 
   console.log(`Saved ${file}`);
 }
 
+/** What a hand can do to her, as she is told of it. */
+const TOUCHES: readonly Felt[] = [
+  { counts: { hit: 2, bump: 0, pat: 0, stroke: 0 }, strokedMs: 0, overMs: 800 },
+  { counts: { hit: 0, bump: 6, pat: 0, stroke: 0 }, strokedMs: 0, overMs: 4 * 60_000 },
+  { counts: { hit: 0, bump: 0, pat: 1, stroke: 0 }, strokedMs: 0, overMs: 300 },
+  { counts: { hit: 0, bump: 0, pat: 0, stroke: 1 }, strokedMs: 8000, overMs: 8000 },
+];
+/** One Love Meter score inside each relationship level, coldest first. */
+const LOVES: readonly number[] = [-800, -400, 0, 400, 800];
+/** Well (all three High, happiness) and unwell (Courage and Power Low, sadness). */
+const MOODS: readonly { name: string; courage: number; wisdom: number; power: number }[] = [
+  { name: 'well', courage: 5, wisdom: 5, power: 5 },
+  { name: 'unwell', courage: -5, wisdom: 5, power: -5 },
+];
+
+/**
+ * Touch (emotions.md §14) on her real model: for each relationship level, in a good mood and a bad
+ * one, how she holds herself toward each kind of touch (the stance read) and what she says about
+ * it (a turn of her own). Nothing here says what the answers should be: it is for reading whether
+ * her reaction follows the relationship and her mood, which is the design's whole bet.
+ */
+async function touchOnly(settings: Settings, label: string, runs: number, out: string): Promise<void> {
+  const provider = createProvider(settings);
+  const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+  await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
+  const results: Array<{ mood: string; love: number; level: string; felt: string; stance: string | null; raw: string | null; said: string; readMs: number; sayMs: number }> = [];
+  for (let run = 0; run < runs; run++) {
+    for (const mood of MOODS) {
+      for (const love of LOVES) {
+        const state = makeState({ courage: mood.courage, wisdom: mood.wisdom, power: mood.power, loveScore: love });
+        for (const felt of TOUCHES) {
+          const line = feltLine(felt);
+          const readStarted = performance.now();
+          const raw = await askWord({ provider, model, timeoutMs: 30_000 }, stanceInstructions(feelingWords(state), state.relationshipLevel), line);
+          const readMs = Math.round(performance.now() - readStarted);
+          // What she says: a turn of her own, a fresh her each time, in this mood and at this level.
+          const dir = await mkdtemp(join(tmpdir(), 'navi-touch-'));
+          await writeFile(join(dir, 'emotion.json'), JSON.stringify({ ...state, at: Date.now() - 60_000, spokeAt: Date.now() - 60_000 }));
+          const conversation = createConversation({
+            settings: () => settings,
+            createProvider: (s) => createProvider(s),
+            registry: evalRegistry(),
+            emotion: createEmotionStore(dir),
+            memory: { snapshot: () => '', episode: () => {}, lastEpisode: () => '', prefer: () => {} },
+            emit: () => {},
+          });
+          const sayStarted = performance.now();
+          const said = await conversation.think(touchBody(felt, state.relationshipLevel));
+          const sayMs = Math.round(performance.now() - sayStarted);
+          await rm(dir, { recursive: true, force: true });
+          results.push({ mood: mood.name, love, level: state.relationshipLevel, felt: line, stance: parseStance(raw), raw, said: said.replace(/\s+/g, ' '), readMs, sayMs });
+        }
+      }
+    }
+  }
+  console.log(`\n=== touch, ${model} ===`);
+  for (const mood of MOODS) {
+    console.log(`\n--- ${mood.name} ---`);
+    for (const felt of TOUCHES) {
+      const line = feltLine(felt);
+      console.log(`\n${line}`);
+      for (const love of LOVES) {
+        const mine = results.filter((r) => r.mood === mood.name && r.love === love && r.felt === line);
+        console.log(`  ${(mine[0]?.level ?? '').padEnd(13)} ${mine.map((r) => (r.stance ?? `none(${(r.raw ?? '').trim().slice(0, 12)})`).padEnd(7)).join(' ')}  "${mine[0]?.said ?? ''}"`);
+      }
+    }
+  }
+  const reads = results.map((r) => r.readMs).sort((a, b) => a - b);
+  const says = results.map((r) => r.sayMs).sort((a, b) => a - b);
+  console.log(`\nno stance read: ${results.filter((r) => r.stance === null).length} of ${results.length}; stance read median ${reads[Math.floor(reads.length / 2)]}ms; her words median ${says[Math.floor(says.length / 2)]}ms`);
+  await mkdir(out, { recursive: true });
+  const file = join(out, `touch-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model, results }, null, 2));
+  console.log(`Saved ${file}`);
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -626,6 +704,7 @@ async function main(): Promise<void> {
       claims: { type: 'boolean', default: false },
       wording: { type: 'string' },
       'after-only': { type: 'boolean', default: false },
+      touch: { type: 'boolean', default: false },
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
       state: { type: 'string' },
@@ -642,6 +721,7 @@ async function main(): Promise<void> {
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
   if (values['after-only']) return afterOnly(settings, label, Number(values.runs), values.out);
+  if (values.touch) return touchOnly(settings, label, Number(values.runs), values.out);
   if (values.wording !== undefined && !values.wording.split(',').every((w) => w in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);
   if (values.claims) return claimsOnly(settings, label, Number(values.runs), values.out, values.wording);
   if (values['fit-only']) return fitOnly(settings, `${label}${values.solo ? `-solo-${values.solo}` : ''}${values.weigh ? '-weighed' : ''}`, Number(values.runs), values.out, values.solo, values.weigh);

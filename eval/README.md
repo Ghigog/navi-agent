@@ -39,6 +39,15 @@ tool underneath (`{ "recall": "Nothing in your memory matches that." }`); `apart
 (`They were last here 14 hours ago.`, `src/shared/apart.ts`); and `says`, regular
 expressions the reply must match (`matches`) or must not (`not`), case ignored.
 
+A case may set her state: `mood` (her three scores) and `love` (the Love Meter, -1000 to 1000).
+Without them all three are High and she is an acquaintance.
+
+A `touch` case (emotions.md §14) is a turn of her own about what their hand just did: `touch`
+counts the hits, bumps, pats and strokes, and the per-turn line is built from it by `touchBody`,
+as in the app, for the relationship `love` gives. `stance` lists the ways she may hold herself
+(`away`, `still`, `closer`); her one-word stance read is asked too, and the case fails when it
+gives anything else. `says` checks her words as on any case.
+
 Every run tells her what a new install would about what she cannot do (NAV-167: email, calendar
 and voice not set up, about nine pages at once, routines not built). `--abilities none` leaves
 that section out, as runs before NAV-174 did.
