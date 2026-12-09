@@ -84,6 +84,7 @@ import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPat
 import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
+import { createCrashGuard } from './crash-guard.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -91,6 +92,15 @@ import { createActivityLog, teeConsole } from '../core/activity-log.js';
 const LOG_DIR = logDir();
 // Everything this app prints, kept on disk too; the terminal still shows it.
 teeConsole(createActivityLog({ file: join(LOG_DIR, DESKTOP_LOG) }));
+
+// An error nobody caught is logged and shown in Diagnostics, never Electron's modal box: that box
+// can open behind her windows and leave the whole app beeping at every click (crash-guard.ts).
+const crashGuard = createCrashGuard({
+  log: (line) => console.error(line),
+  record: (error) => diagnostics?.record('unknown', error),
+});
+process.on('uncaughtException', (error, origin) => crashGuard(error, origin));
+process.on('unhandledRejection', (reason) => crashGuard(reason, 'unhandledRejection'));
 
 /**
  * NAV-108: a Desktop-app OAuth client ID is meant to ship inside the artifact — Google's own docs
@@ -783,6 +793,8 @@ app.whenReady().then(() => {
         console.warn(`could not register ${name} key ${candidate}: ${problem ?? 'another app owns it'}`);
       }
       if (used !== null) taken.push(used);
+      // Written down, so "what opens her?" can be answered from the log.
+      console.log(`keys: ${name} is ${used ?? 'not registered'}`);
       if (used === wanted) continue;
       if (used !== null) patch[field] = used;
       problems.push(`${name} ${keyLabel(wanted)} didn’t take. ${why ?? ''} `

@@ -23,7 +23,7 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { chatBounds, type Size } from '../shared/geometry.js';
+import { chatBounds, wholeBounds, type Size } from '../shared/geometry.js';
 import { isStrayJson } from '../shared/chat-model.js';
 import { REMARK_ANSWER_MS } from '../shared/interruption.js';
 
@@ -120,7 +120,7 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
     if (anchor === null || win.isDestroyed()) return;
     const fairy = anchor.getBounds();
     const { workArea } = screen.getDisplayMatching(fairy);
-    win.setBounds(chatBounds(fairy, size, workArea));
+    win.setBounds(wholeBounds(chatBounds(fairy, size, workArea)));
   };
 
   const vanish = (): void => {

@@ -16,6 +16,22 @@ export interface Bounds {
 }
 
 /**
+ * A window coordinate Electron will take. `Math.round` turns anything in (-0.5, 0) into -0, which
+ * is not an integer to Electron's argument converter: `setPosition(-0, y)` throws "Error
+ * processing argument at index 0", and so does a fraction. Nothing in a throw like that is caught,
+ * so every place that moves a window sends its numbers through here. Adding 0 makes -0 a plain 0;
+ * a number that is not finite becomes 0 rather than a throw.
+ */
+export function whole(n: number): number {
+  return Number.isFinite(n) ? Math.round(n) + 0 : 0;
+}
+
+/** `whole` for all four numbers of a window's bounds. */
+export function wholeBounds(b: Bounds): Bounds {
+  return { x: whole(b.x), y: whole(b.y), width: whole(b.width), height: whole(b.height) };
+}
+
+/**
  * The fairy's visible body is a small core in the middle of a 100px window that is otherwise
  * transparent aura. Treating the whole window as interactive would drag a 100px dead zone
  * around the desktop behind the cursor.

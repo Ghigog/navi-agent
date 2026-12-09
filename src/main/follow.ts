@@ -15,7 +15,9 @@
  * `setPaused` rather than as a second motion path.
  */
 
-import type { Point } from '../shared/geometry.js';
+import { whole, type Point } from '../shared/geometry.js';
+
+export { whole };
 import { lookDirection } from '../shared/body-motion.js';
 import { centreOn, ease, leashTarget, LERP_SPEED, settled, standOff } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
@@ -162,16 +164,6 @@ const KNOCK_REST = 4;
 const DEFAULT_RADIUS = 100;
 
 const finite = (p: Point): boolean => Number.isFinite(p.x) && Number.isFinite(p.y);
-
-/**
- * A window coordinate Electron will take. `Math.round` turns anything in (-0.5, 0) into -0, which
- * is not an integer to Electron's argument converter: `setPosition(-0, y)` throws "Error
- * processing argument at index 0". That is where she is when a knock or keeping away carries her
- * to the left or top edge of the screen. Adding 0 makes it a plain 0.
- */
-export function whole(n: number): number {
-  return Math.round(n) + 0;
-}
 
 export function createFollow(opts: FollowOptions): Follow {
   const { window: win, cursor } = opts;
