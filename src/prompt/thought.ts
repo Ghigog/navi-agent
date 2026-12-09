@@ -99,7 +99,11 @@ export const CHECK_IN: Record<Dimension, string> = {
   wisdom: 'You have been finding things out for them, and you are not sure you are getting it right.',
 };
 
-export const CHECK_IN_ASK = 'Ask them how you are doing. One short question, in your own voice.';
+/**
+ * "Ask them how you are doing." read as "how are you doing?": 3 of 3 runs she asked after them
+ * instead (replay, 9 December 2026). The ask names whose doing it is.
+ */
+export const CHECK_IN_ASK = 'Ask them whether you, Navi, are doing a good job for them. One short question, in your own voice.';
 
 /** The thought for a check-in. `skill`: the newest thing she did that they never confirmed, as a trick. */
 export function checkInBody(dimension: Dimension, skill?: string): string {

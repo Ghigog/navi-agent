@@ -365,7 +365,7 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
     console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore.toFixed(1)} (${t.emotionBefore}) | love ${t.loveBefore} -> ${t.loveAfter} | ${t.ms} ms`);
     for (const c of t.tools) console.log(`  tool: ${c.name} ${JSON.stringify(c.args)} -> ${c.ok ? 'ok' : 'FAILED'} ${c.result ?? ''}`);
     console.log(`Navi: ${t.reply}`);
-    if (t.after) console.log(`  after: corrected ${t.after.corrected}, asked ${t.after.askedQuestion}${t.after.answer !== undefined ? `, answer ${t.after.answer ?? 'none'}` : ''} | courage ${t.courageAfter?.toFixed(1)}, power ${t.powerAfter?.toFixed(1)}`);
+    if (t.after) console.log(`  after: corrected ${t.after.corrected}, asked ${t.after.askedQuestion}${t.after.answer !== undefined ? `, answer ${t.after.answer ?? 'none'}` : ''}${t.after.checkIn !== undefined ? `, check-in answer ${t.after.checkIn ?? 'none'}` : ''} | courage ${t.courageAfter?.toFixed(1)}, power ${t.powerAfter?.toFixed(1)}`);
   }
 }
 

@@ -7,7 +7,7 @@ import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
 import { NO_READING, NOTHING_AFTERWARDS, type AfterReplyOptions, type Afterwards } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
-import { NEW_SKILL_LINE, ODD_LINE } from '../src/prompt/behaviour.js';
+import { ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
@@ -947,28 +947,20 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     expect(b.learned).toEqual([TRICK]);
   });
 
-  it('hands a confirmed trick back as something she found, and with Courage High does not ask her to check', async () => {
+  it('hands a trick back as something she found', async () => {
     const b = book({ text: TRICK, confirmed: true });
     const { conversation, bodies, emotion } = setup({ type: 'request', tricks: b.tricks, replies: ['On it.'] });
     await conversation.send('close all my windows please');
     expect(lastSent(bodies)).toContain(`You have done this before. ${TRICK} If they are asking for the same thing, do that.`);
-    expect(lastSent(bodies)).not.toContain('ask them if that is what they wanted');
     expect(emotion.scored.at(-1)?.lookupsFound).toBe(1);
   });
 
-  it('asks her to do it and then check: something new, something never confirmed, or anything with Courage Low', async () => {
-    const fresh = setup({ type: 'request', tricks: book().tricks, replies: ['On it.'] });
-    await fresh.conversation.send('close all my windows');
-    expect(lastSent(fresh.bodies)).toContain(NEW_SKILL_LINE);
-
-    const once = setup({ type: 'request', tricks: book({ text: TRICK, confirmed: false }).tricks, replies: ['On it.'] });
-    await once.conversation.send('close all my windows');
-    expect(lastSent(once.bodies)).toContain(`they never said if it was right. ${TRICK}`);
-    expect(lastSent(once.bodies)).toContain('then ask them if that is what they wanted.');
-
-    const shy = setup({ type: 'request', tricks: book({ text: TRICK, confirmed: true }).tricks, replies: ['On it.'], state: { ...CALM, courage: -5, levels: { ...CALM.levels, courage: 'low' } } });
-    await shy.conversation.send('close all my windows');
-    expect(lastSent(shy.bodies)).toContain(`You have done this before. ${TRICK} If they are asking for the same thing, do that, then ask them if that is what they wanted.`);
+  it('tells her nothing about checking before she acts, whatever she knows', async () => {
+    for (const found of [undefined, { text: TRICK, confirmed: false }, { text: TRICK, confirmed: true }]) {
+      const t = setup({ type: 'request', tricks: book(found).tricks, replies: ['On it.'], state: { ...CALM, courage: -5, levels: { ...CALM.levels, courage: 'low' } } });
+      await t.conversation.send('close all my windows');
+      expect(lastSent(t.bodies)).not.toContain('what they wanted');
+    }
   });
 
   it('a yes to something new confirms it: Courage and Power both rise', async () => {

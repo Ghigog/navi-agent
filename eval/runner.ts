@@ -16,7 +16,6 @@ import type { Settings } from '../src/shared/settings.js';
 import type { ConversationFile, EvalCase } from './schema.js';
 import { goalLine, type Goals } from '../src/shared/goals.js';
 import { caseGoals } from './registry.js';
-import { NEW_SKILL_LINE } from '../src/prompt/behaviour.js';
 
 /** A fixed moment, so the time line of the prompt is the same from run to run. */
 export const NOW = new Date(2026, 10, 30, 10, 0, 0);
@@ -55,8 +54,8 @@ export interface Harness {
   /** The registry for a case with canned results of its own (NAV-174). */
   withResults?: (results: Readonly<Record<string, string>>) => ToolRegistry;
   /**
-   * As a new request in the app (emotions.md §4.3, "Skills she checks"): a case that expects a skill
-   * and has no behaviour line of its own gets `NEW_SKILL_LINE`, and she asks after settled actions.
+   * As a new request in the app (emotions.md §4.3, "Skills she checks"): on a case that expects a
+   * skill, she is asked to check after settled actions.
    */
   checking?: boolean;
 }
@@ -169,7 +168,7 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
     ...(c.memory ? { memory: c.memory } : {}),
     ...(c.apart ? { apart: c.apart } : {}),
     ...(c.behaviour ? { behaviour: c.behaviour } : {}),
-    ...(checking ? { behaviour: NEW_SKILL_LINE, checkAfter: true } : {}),
+    ...(checking ? { checkAfter: true } : {}),
   };
   if (c.goal === undefined) {
     return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });

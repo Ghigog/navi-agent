@@ -244,24 +244,24 @@ A turn that never reached the model, or was cancelled, moves nothing.
 How she learns to do things for you, and how sure she is of each one. Only the bookkeeping is
 code. What she does, how she asks, and what counts as a yes or a no are her own judgement.
 
-1. **Something new.** You ask for something no trick fits (`memory.md`, "Tricks"). She is told
-   "You have not done this for them before. Do it, then ask them if that is what they wanted."
-   If it worked, the trick is kept, unconfirmed. A turn that ends on a window action would end
-   on the receipt alone, so then she is asked for one line, after the action, to check.
+1. **Something new.** You ask for something no trick fits (`memory.md`, "Tricks"). She does it.
+   Nothing tells her beforehand to check: told "Do it, then ask them if that is what they
+   wanted", she asked instead of acting (harness, 9 December 2026: 35 and 38 of 76 passed against
+   47 and 44 without the line, and missed calls doubled). If it worked, the trick is kept,
+   unconfirmed, and once it is done she is asked for one line checking it was what you wanted.
+   When her tools had more to say she answers in her own words, and may or may not ask.
 2. **Your answer.** On your next message her model reads, with what she did in front of it,
    whether you said it was right ("yes"), wrong, only partly done or not working ("no"), or
    neither. Thanks or praise for it is a yes.
 3. **Yes to something new:** the trick is confirmed. Courage +3, Power +3: she understood you,
    and she can do something she could not.
 4. **No:** the trick is dropped. Courage −4, Power −3. A correction read of the same message is
-   not counted on top. Right after a check she is not told "this is new to you", because your
-   message is the answer and often the instruction: told it, she said she would redo it and
-   called nothing.
-5. **Neither:** it stays unconfirmed and nothing moves. The next time it is handed back as
-   "You did this once before, and they never said if it was right", and she checks again.
+   not counted on top.
+5. **Neither:** it stays unconfirmed and nothing moves. The next time she does it, she checks
+   again.
 6. **A confirmed skill, Courage High:** she just does it. Going ahead is +1 Courage, as always;
    Power does not rise for doing what she already could.
-7. **A confirmed skill, Courage Low:** she does it and checks. Yes: Courage +3, no new Power.
+7. **A confirmed skill, Courage Low:** she does it, then checks. Yes: Courage +3, no new Power.
    No: as above.
 
 | Event | Change |
@@ -272,8 +272,10 @@ code. What she does, how she asks, and what counts as a yes or a no are her own 
 | No answer | 0 |
 
 On 19 labelled answers her model's read got 18 (it took "Testing, testing." as a yes). Replaying
-the morning of 9 December, she acted before asking on every new request, 4 of 4 runs, and redid
-the Terminal windows on "you just minimized one" 4 of 4. Asking after a check costs Courage when
+the morning of 9 December (4 runs), she acted on 14 of its 16 requests and asked after acting, never
+before. One miss was the first message, whose prompt this does not change; the other was "you
+just minimized one", after her check. In the harness with checking on (`npm run eval -- --checking`) she passed 48 and 46
+of 76 against 47 and 44 without it. Asking after a check costs Courage when
 the answer is no, unlike asking what you meant before acting (above): she acted, and was wrong.
 
 ### 4.4 Drift
@@ -694,8 +696,10 @@ for you and nobody said whether they were right, or she kept trying and it did n
   while you are at the keyboard. Once per stuck spell (the spell ends when the value leaves Low), at most two a day, never within ten minutes of another bid, never while a bid is
   waiting for an answer, and never in quiet hours or while presence is paused. Courage is asked
   about before Power, and Power before Wisdom.
-- **What:** one line for what is stuck, then "Ask them how you are doing. One short question, in
-  your own voice." (`src/prompt/thought.ts`, `CHECK_IN`). If something she did is still waiting
+- **What:** one line for what is stuck, then "Ask them whether you, Navi, are doing a good job
+  for them. One short question, in your own voice." (`src/prompt/thought.ts`, `CHECK_IN`). Asked
+  plainly "how you are doing", she asked how *they* were doing, 3 of 3 replays; with this, 3 of 4
+  asked "Am I doing a good job for you?" and one offered help instead. If something she did is still waiting
   for a yes (section 4.3, "Skills she checks"), she is handed it so she can ask about it.
 
 | Stuck | She is told |
@@ -711,4 +715,6 @@ for you and nobody said whether they were right, or she kept trying and it did n
 - **No answer** is an ignored bid like any other (above): it costs the Love Meter and she tries
   once more, sooner. She does not check in again until the spell ends.
 
-Every number here is a first guess (9 December 2026).
+Her model read the answer right on 7 of 8 labelled replies (`npm run replay -- --after-only`),
+and "You are doing great" after a check-in as a yes 4 of 4 in the `check` replay. Every number
+here is a first guess (9 December 2026).

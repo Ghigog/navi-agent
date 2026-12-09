@@ -45,7 +45,7 @@ import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
 import { SILENCE } from '../prompt/thought.js';
-import { callWords, checkTrickLine, trickLine, trickText, type Call } from '../shared/tricks.js';
+import { callWords, trickLine, trickText, type Call } from '../shared/tricks.js';
 import { DID_LEAD } from '../prompt/sentiment.js';
 import {
   containsHedging,
@@ -567,17 +567,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
       // What worked before for a request like this one, if she has done it.
       const trick = !own && appraisal.type === 'request' ? deps.tricks?.find(asked) : undefined;
-      // Whether she does it and then checks: anything new, anything never confirmed, and, with
-      // Courage Low, anything at all. Sure of a confirmed skill, she just does it.
+      // Whether she checks what she did: anything new, anything never confirmed, and, with Courage
+      // Low, anything at all. Sure of a confirmed skill, she just does it. Nothing tells her before
+      // she acts: told to check, she asked instead of acting (`prompt/behaviour.ts`). She is asked
+      // once it is done, and their next message is read for an answer whether she asked or not.
       const checkAfter = !own && appraisal.type === 'request' && deps.tricks !== undefined
         && (trick === undefined || !trick.confirmed || feeling.levels.courage === 'low');
       const chosen = own ? thought : behaviourLine({
         ...stance,
-        ...(trick !== undefined ? { trick: checkAfter ? checkTrickLine(trick.text, trick.confirmed) : trickLine(trick.text) } : {}),
-        // Not right after a check: their message answers it, and a correction there is the
-        // instruction. Told it was new, she said she would redo it and called nothing (replay of
-        // 9 December, 3 of 6 against 3 of 3 without the line). The check is still kept.
-        ...(trick === undefined && checkAfter && checking === null ? { newSkill: true } : {}),
+        ...(trick !== undefined ? { trick: trickLine(trick.text) } : {}),
         ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
         ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
         ...(found ? { found } : {}),

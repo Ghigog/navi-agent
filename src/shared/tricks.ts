@@ -92,22 +92,9 @@ export function findTrick(asked: string, texts: readonly string[]): string | und
   return best?.text;
 }
 
-/** A confirmed trick as she is shown it before she replies, when she is sure enough to just do it. */
+/** A trick as she is shown it before she replies. */
 export function trickLine(text: string): string {
   return `You have done this before. ${text} If they are asking for the same thing, do that.`;
-}
-
-/** The end of every line that asks her to act first and check after. */
-export const CHECK_AFTER = 'then ask them if that is what they wanted.';
-
-/**
- * A trick she is to check after doing: one they never confirmed, or a confirmed one when her
- * Courage is Low.
- */
-export function checkTrickLine(text: string, confirmed: boolean): string {
-  return confirmed
-    ? `You have done this before. ${text} If they are asking for the same thing, do that, ${CHECK_AFTER}`
-    : `You did this once before, and they never said if it was right. ${text} If they are asking for the same thing, do that, ${CHECK_AFTER}`;
 }
 
 // --- The list ----------------------------------------------------------------------------------

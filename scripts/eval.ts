@@ -33,8 +33,8 @@ const USAGE = `npm run eval -- --model <name> [options]
   --context <n>      Ollama num_ctx (default ${DEFAULTS.ollamaContext})
   --timeout <s>      longest a turn may take (default 180)
   --abilities <set>  what she is told she cannot do: fresh (a new install's list, default) | none
-  --checking         a case that expects a skill and has no behaviour line of its own gets the
-                     line a new request gets in the app (NEW_SKILL_LINE), and asks after settled actions
+  --checking         a case that expects a skill is run as a new request is in the app: she is
+                     asked to check after settled actions
   --out <dir>        where results go (default eval/results)
 
 A hosted provider's key is read from its environment variable (${PROVIDERS.flatMap((p: ProviderEntry) => p.envKey ?? []).join(', ')}).`;
