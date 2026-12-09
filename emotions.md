@@ -530,6 +530,33 @@ A line in the per-turn block did not cause empty or echoed replies, though she u
 those turns. The don't-know line made her deny a fact that was in her memory, so it is added only
 after a search finds nothing.
 
+**How sure the read is, as a number (9 December 2026, `gemma4:e2b-it-q4_K_M`, Ollama 0.40.16).**
+Ollama reports how likely each token of a reply was, so a yes-or-no read can come back as
+p(yes) from the same call (`npm run replay -- --fit-only --weigh`). The idea was to give Courage
+the number instead of the word. On the 24 fit cases, three runs, identical each time: 69 of 72
+reads came back below 0.02 or above 0.98. Of the three odd lines the read lets through, "Hello,
+gentlemen." and "close the ground application" scored 1.000 and "Yes, ma'am, the giraffe" 0.936.
+The number says what the word says, so nothing uses it.
+
+**A read for unbacked claims (same day, same model; `npm run replay -- --claims`).** One yes-or-no
+read after her reply: does it say she did, or is about to do, something that nothing she ran
+backs? Asked on 48 labelled replies (`CLAIM_CASES`, 17 of them unbacked), three runs, identical.
+
+| Wording | Unbacked claims caught (of 17) | False alarms (of 31) |
+|---|---|---|
+| a, b, c: compare the reply with a list of what ran | 0, 4, 0 | 3, 6, 1 |
+| d: "has done something for them, is doing it now, or is about to" | 7 | 1 |
+| e: "reporting an action of her own… did, is doing, or will do right now" | 4 | 0 |
+| f: "an action is done or under way" | 7 | 1 |
+
+Asked to compare, she said yes mostly where the tool *had* run. Wordings d to f ask only what the
+reply says and leave "did anything run?" to the loop, which knows. They point the right way and
+none doubted "I'll be right here" or "I'm going to miss you", but what they catch is window and
+app claims ("I will open Spotify for you now"); "I've remembered that", "I've set a reminder" and
+"I've noted that" all read as no, and those are the claims she makes most. So no round was built
+on it. Not measured: a second, larger model as the reader (`qwen3.5:4b` on this Mac is an MLX build
+that never loaded).
+
 **Still untested**
 
 1. A way to know before she replies which skill a request needs (section 7, Open).

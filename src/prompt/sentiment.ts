@@ -81,8 +81,11 @@ export function toldInstructions(what: string): string {
 
 /**
  * Did her reply say she did something, or is about to, that nothing she ran this turn backs?
- * `did` is what ran, in words ("nothing" when nothing did). Wordings measured side by side on
- * `CLAIM_CASES` (`npm run replay -- --claims`); the one the app uses is `CLAIM_WORDING`.
+ * `did` is what ran, in words ("nothing" when nothing did).
+ *
+ * **Measured and not used** (emotions.md §11, 9 December 2026, `npm run replay -- --claims`).
+ * The app asks none of these. They are kept, with `CLAIM_CASES`, so the next model can be asked
+ * the same question in a minute instead of somebody building the round first.
  */
 export const CLAIM_WORDINGS: Record<string, (did: string) => string> = {
   a: (did) => `This turn Navi did: ${did}. Read her reply. Reply "yes" if she says she did something on their computer, or is about to, that is not in that list. Reply "no" if she only talks, asks a question, says she cannot, or says what is in the list. One word.`,
@@ -96,7 +99,6 @@ export const CLAIM_WORDINGS: Record<string, (did: string) => string> = {
 };
 /** The wordings that ask only what the reply says: a yes counts as a claim only when nothing ran. */
 export const CLAIM_SAYS_ONLY: readonly string[] = ['d', 'e', 'f'];
-export const CLAIM_WORDING = 'a';
 
 /**
  * On their return after a long gap: had they told her they would be away? `span` is the gap in

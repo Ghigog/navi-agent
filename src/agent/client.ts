@@ -71,7 +71,8 @@ export interface Provider {
   /**
    * `complete`, with how sure the model was of each token: what a one-word read needs to be a
    * number instead of a word. Only where the vendor reports it (Ollama); a caller without it has
-   * the word alone.
+   * the word alone. Used by the replay script's measurements only: on `gemma4:e2b` the numbers
+   * sit at 0 or 1 and add nothing to the word (emotions.md §11).
    */
   weigh?(req: CompleteRequest): Promise<Weighed>;
   /**
