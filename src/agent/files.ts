@@ -149,7 +149,7 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     {
       schema: {
         name: PASTE,
-        description: 'Paste the clipboard where the cursor is in the window in front.',
+        description: 'Paste the clipboard into the window in front, e.g. after switch_to_window for "paste it into Notes".',
         parameters: { type: 'object', properties: {}, required: [] },
       },
       run: async () => {

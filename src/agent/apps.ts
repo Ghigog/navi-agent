@@ -228,7 +228,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: OPEN_APP,
-        description: 'Open an app on their Mac, or bring it to the front, when they ask. Several at once: list them.',
+        description: 'Open an app on their Mac, or bring it to the front, when they ask. Several at once: list them. Not for a folder or file: that is find_files.',
         parameters: { type: 'object', properties: { name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` } }, required: ['name'] },
       },
       run: (args) => run(OPEN_APP, args),
