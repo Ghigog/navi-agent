@@ -470,6 +470,10 @@
   .diagnostic .title {
     font-weight: 600;
   }
+  .diagnostic .clear-one {
+    float: right;
+    margin: 0 0 6px 10px;
+  }
   .diagnostic .time {
     font-size: var(--t-xs);
     color: var(--ink-2);
@@ -850,19 +854,8 @@
         <div><input type="checkbox" class="switch" id="seeScreen" /></div>
       </div>
       <div class="field">
-        <label for="nuzzle">Nuzzle</label>
+        <label for="nuzzle">Touch</label>
         <div><input type="checkbox" class="switch" id="nuzzle" /></div>
-        <p class="note">When she leans into your hand she may push the pointer a few pixels. Never while a mouse button is down.</p>
-      </div>
-      <div class="field">
-        <label for="noticeActivity">Notice activity</label>
-        <div><input type="checkbox" class="switch" id="noticeActivity" /></div>
-        <p class="note">She sees which app is in front, and with Vision on, its window's name. She keeps which apps you use and at what hour, so she can ask about a new one or notice a habit. Terminals, password managers and System Settings are never seen.</p>
-      </div>
-      <div class="field" id="noticePersonal-field">
-        <label for="noticePersonal">Personal things</label>
-        <div><input type="checkbox" class="switch" id="noticePersonal" /></div>
-        <p class="note">She may ask when a window's name is about your own life: a trip, a doctor, a birthday.</p>
       </div>
     </div>
   </div>
@@ -927,7 +920,7 @@
         <button class="btn small" id="copy-diagnostics" type="button">Copy details</button>
         <button class="btn small" id="refresh-diagnostics" type="button">Refresh</button>
         <button class="btn small" id="open-log" type="button">Open log</button>
-        <button class="btn small" id="clear-diagnostics" type="button">Clear</button>
+        <button class="btn small" id="clear-diagnostics" type="button">Clear all</button>
       </div>
       <div id="diagnostics-list" style="padding-bottom: 10px"></div>
     </div>

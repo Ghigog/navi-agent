@@ -20,7 +20,7 @@ import { muteActivity, unmuteActivity, unmuteSubject } from '../shared/outcome-l
 import type { CalendarCacheStore, DiagnosticsStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SessionStore, SettingsStore } from './stores/index.js';
 
 /** The only settings a surface may change through `presence:settings`. */
-const PRESENCE_SETTINGS = ['ambientPaused', 'noticeActivity', 'noticePersonal', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
+const PRESENCE_SETTINGS = ['ambientPaused', 'quietHoursStart', 'quietHoursEnd', 'presenceActiveWindowMinutes'] as const;
 
 /**
  * What `model:settings` may change: which model answers and how she is told to sound. The

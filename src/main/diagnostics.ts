@@ -9,7 +9,7 @@
  * No Electron: the core's list and the clock arrive as dependencies, so it runs under test.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from '../core/stores/diagnostics-store.js';
 import { classify, coreKind, failureDetail, type FailureKind } from '../shared/failures.js';
@@ -36,8 +36,8 @@ export interface DiagnosticsHub {
   list(seen?: boolean): Promise<Diagnostic[]>;
   /** True when an entry is newer than the last time the list was looked at. */
   hasUnseen(): Promise<boolean>;
-  /** Hides everything listed so far. Never throws. */
-  clear(): void;
+  /** Hides everything listed so far, or only the one entry named. Never throws. */
+  clear(one?: { at: number; kind: string }): void;
 }
 
 /**
@@ -56,18 +56,27 @@ export function createDiagnosticsHub(deps: DiagnosticsHubDeps): DiagnosticsHub {
   const store = deps.store ?? createDiagnosticsStore(deps.dir);
   const seenFile = join(deps.dir, 'diagnostics-seen.json');
 
-  interface Marks { seenAt: number; clearedAt: number }
+  /** `dismissed` holds the entries cleared one at a time, each as `keyOf` names it. */
+  interface Marks { seenAt: number; clearedAt: number; dismissed: string[] }
+  const keyOf = (d: { at: number; kind: string }): string => `${d.at}:${d.kind}`;
   const marks = (): Marks => {
     try {
-      const { seenAt, clearedAt } = JSON.parse(readFileSync(seenFile, 'utf8')) as Partial<Record<keyof Marks, unknown>>;
-      return { seenAt: typeof seenAt === 'number' ? seenAt : 0, clearedAt: typeof clearedAt === 'number' ? clearedAt : 0 };
+      const { seenAt, clearedAt, dismissed } = JSON.parse(readFileSync(seenFile, 'utf8')) as Partial<Record<keyof Marks, unknown>>;
+      return {
+        seenAt: typeof seenAt === 'number' ? seenAt : 0,
+        clearedAt: typeof clearedAt === 'number' ? clearedAt : 0,
+        dismissed: Array.isArray(dismissed) ? dismissed.filter((k): k is string => typeof k === 'string') : [],
+      };
     } catch {
-      return { seenAt: 0, clearedAt: 0 };
+      return { seenAt: 0, clearedAt: 0, dismissed: [] };
     }
   };
   const seenAt = (): number => marks().seenAt;
   const saveMarks = (change: Partial<Marks>): void => {
     try {
+      // The directory is only made when this app records a failure of its own. Without this, on a
+      // machine where every entry so far came from core, nothing was saved and Clear did nothing.
+      mkdirSync(deps.dir, { recursive: true });
       writeFileSync(seenFile, JSON.stringify({ ...marks(), ...change }), 'utf8');
     } catch {
       // Not saved is only a dot that stays, or a card that comes back.
@@ -76,8 +85,10 @@ export function createDiagnosticsHub(deps: DiagnosticsHubDeps): DiagnosticsHub {
 
   const merged = async (): Promise<Diagnostic[]> => {
     const theirs = await deps.fromCore().catch(() => [] as Diagnostic[]);
-    const after = Math.max(marks().clearedAt, now() - DIAGNOSTIC_MAX_AGE);
-    return [...theirs, ...store.list()].filter((d) => d.at > after).sort((a, b) => b.at - a.at);
+    const { clearedAt, dismissed } = marks();
+    const after = Math.max(clearedAt, now() - DIAGNOSTIC_MAX_AGE);
+    const gone = new Set(dismissed);
+    return [...theirs, ...store.list()].filter((d) => d.at > after && !gone.has(keyOf(d))).sort((a, b) => b.at - a.at);
   };
 
   return {
@@ -97,8 +108,12 @@ export function createDiagnosticsHub(deps: DiagnosticsHubDeps): DiagnosticsHub {
       const newest = (await merged())[0];
       return newest !== undefined && newest.at > seenAt();
     },
-    clear() {
-      saveMarks({ clearedAt: now() });
+    clear(one) {
+      if (one === undefined) return saveMarks({ clearedAt: now(), dismissed: [] });
+      // Only what could still be listed is worth remembering: the rest is hidden by its age.
+      const after = Math.max(marks().clearedAt, now() - DIAGNOSTIC_MAX_AGE);
+      const kept = marks().dismissed.filter((k) => Number(k.split(':')[0]) > after);
+      saveMarks({ dismissed: [...new Set([...kept, keyOf(one)])] });
     },
   };
 }

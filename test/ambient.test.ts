@@ -87,7 +87,7 @@ describe('the one-click pause (NAV-113), verified by request log', () => {
   });
 
   it('stops the activity signal from reading the foreground app at all, not merely from acting on it', async () => {
-    const settings: Settings = { ...DEFAULTS, ambientPaused: true, noticeActivity: true };
+    const settings: Settings = { ...DEFAULTS, ambientPaused: true };
     const app: AppInfo = { bundleId: 'com.apple.Terminal', name: 'Terminal' };
     let reads = 0;
     const c = clock();
@@ -98,7 +98,7 @@ describe('the one-click pause (NAV-113), verified by request log', () => {
         return app;
       },
       onChange: () => undefined,
-      enabled: () => ambientEnabled(settings) && settings.noticeActivity,
+      enabled: () => ambientEnabled(settings),
       now: c.now,
       setTimer: c.setTimer,
       clearTimer: c.clearTimer,
@@ -135,28 +135,5 @@ describe('the one-click pause (NAV-113), verified by request log', () => {
 
     await sync.refreshNow();
     expect(requests).toEqual([]);
-  });
-
-  it("the watch list — noticeActivity off — stops the signal even when nothing else is paused", async () => {
-    const settings: Settings = { ...DEFAULTS, ambientPaused: false, noticeActivity: false };
-    let reads = 0;
-    const c = clock();
-
-    const signal = createActivitySignal({
-      frontmostApp: async () => {
-        reads++;
-        return null;
-      },
-      onChange: () => undefined,
-      enabled: () => ambientEnabled(settings) && settings.noticeActivity,
-      now: c.now,
-      setTimer: c.setTimer,
-      clearTimer: c.clearTimer,
-    });
-
-    signal.start();
-    await c.fire();
-    expect(reads).toBe(0);
-    signal.stop();
   });
 });
