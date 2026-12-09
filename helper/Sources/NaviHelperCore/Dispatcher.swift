@@ -75,6 +75,12 @@ public final class Dispatcher {
       let f = tree.focusedElementSecure()
       return .success(request.id, .object(["secure": .bool(f.secure), "app": f.app.map(toJSONValue) ?? .null]))
 
+    case "selected_text":
+      let deny = try denyList(request.params)
+      guard isProcessTrusted() else { throw HelperError.notTrusted }
+      let text = try tree.selectedText(deny: deny)
+      return .success(request.id, .object(["text": text.map(JSONValue.string) ?? .null]))
+
     case "click_element":
       try input.clickElement(handle: try requireString(request.params, "handle"))
       return .success(request.id, .object(["ok": true]))

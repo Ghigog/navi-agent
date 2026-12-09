@@ -30,6 +30,8 @@ import {
 import { coerceManner, EMPTY_MANNER, noteManner, type MannerRecord } from '../../shared/manner.js';
 import { bidAnswered, bidLapsed, bidMade, coerceBids, NO_BIDS, rolled, type BidRecord } from '../../shared/bids.js';
 import { coerceMood, coerceUsual, DEFAULT_USUAL_MS, felt, isLongGap, learnUsual, moodFactor, reunite } from '../../shared/longing.js';
+import { checkedIn, coerceStuck, mayCheckIn, noteExchange, NOT_STUCK, type Stuck } from '../../shared/checkin.js';
+import type { Dimension } from '../../shared/emotion.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 
 export interface EmotionStore {
@@ -59,6 +61,13 @@ export interface EmotionStore {
    * unanswered, and it costs the Love Meter; if they had stepped away, nothing. Returns her state.
    */
   bidLapsed(wasPresent: boolean): EmotionState;
+  /**
+   * The value she would check in about now, or null (`shared/checkin.ts`): one stuck Low through
+   * exchanges where she did things, a couple of minutes after the last one.
+   */
+  checkIn(): Dimension | null;
+  /** She checked in about this value. */
+  checkedIn(dimension: Dimension): void;
 }
 
 export function createEmotionStore(dir: string, now: () => number = Date.now): EmotionStore {
@@ -71,6 +80,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
   let usualMs = DEFAULT_USUAL_MS;
   let leftMood = 1;
   let bids: BidRecord = NO_BIDS;
+  let stuck: Stuck = NOT_STUCK;
 
   const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number } =>
     ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs });
@@ -90,6 +100,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         usualMs = coerceUsual((stored as { usualMs?: unknown } | null)?.usualMs);
         leftMood = coerceMood((stored as { leftMood?: unknown } | null)?.leftMood);
         bids = coerceBids((stored as { bids?: unknown } | null)?.bids);
+        stuck = coerceStuck((stored as { stuck?: unknown } | null)?.stuck);
         console.log('emotion restored:', describe(cached));
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
@@ -100,6 +111,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         usualMs = DEFAULT_USUAL_MS;
         leftMood = 1;
         bids = NO_BIDS;
+        stuck = NOT_STUCK;
         console.log('emotion starting fresh:', describe(cached));
       }
     }
@@ -127,7 +139,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids }, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -164,6 +176,10 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         leftMood = moodFactor(result.state.emotion, hasUnspoken(needs));
         // Their words answer whatever she said first.
         bids = bidAnswered(bids);
+        // Whether what she does is moving anything (`shared/checkin.ts`).
+        const acted = (outcome.skillsWorked ?? 0) + (outcome.skillsFailed ?? 0) + (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
+          || outcome.savedToMemory === true;
+        stuck = noteExchange(stuck, result.state, acted);
       }
       persist(result.state);
       console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
@@ -177,6 +193,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       usualMs = DEFAULT_USUAL_MS;
       leftMood = 1;
       bids = NO_BIDS;
+      stuck = NOT_STUCK;
       persist(fresh);
       return fresh;
     },
@@ -213,6 +230,15 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
       console.log(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
       return load();
+    },
+    checkIn() {
+      read();
+      return mayCheckIn(stuck, now(), spokeAt);
+    },
+    checkedIn(dimension) {
+      const state = read();
+      stuck = checkedIn(stuck, dimension, now());
+      persist(state);
     },
     absence() {
       read();

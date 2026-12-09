@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Provider } from '../src/agent/client.js';
-import { afterReply, parseYes } from '../src/agent/sentiment.js';
+import { afterReply, parseAnswer, parseYes } from '../src/agent/sentiment.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { behaviourLine, NEED_LEAD, needLine } from '../src/prompt/behaviour.js';
-import { ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS } from '../src/prompt/sentiment.js';
+import { ANSWER_INSTRUCTIONS, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS } from '../src/prompt/sentiment.js';
 import { drift, DRIFT_HALF_LIFE_MS, EVENTS, makeState } from '../src/shared/emotion.js';
 import { applyTurn, coerceNeeds, hasUnspoken, MAX_NEEDS, NEED_MAX_AGE_MS, needWords, unspoken, type Need } from '../src/shared/needs.js';
 
@@ -140,7 +140,7 @@ describe('the behaviour line for an unspoken need', () => {
 
 describe('afterReply', () => {
   /** Answers each read by its instruction; counts what was asked. */
-  function provider(answers: { corrects?: string; asked?: string; told?: string }): { provider: Provider; asked: string[] } {
+  function provider(answers: { corrects?: string; asked?: string; told?: string; answer?: string }): { provider: Provider; asked: string[] } {
     const asked: string[] = [];
     const p = {
       model: 'm',
@@ -148,6 +148,7 @@ describe('afterReply', () => {
         asked.push(req.system);
         if (req.system === CORRECTS_INSTRUCTIONS) return answers.corrects ?? 'no';
         if (req.system === ASKED_INSTRUCTIONS) return answers.asked ?? 'no';
+        if (req.system === ANSWER_INSTRUCTIONS) return answers.answer ?? 'none';
         return answers.told ?? 'no';
       },
     } as unknown as Provider;
@@ -172,6 +173,23 @@ describe('afterReply', () => {
     });
     expect(result).toEqual({ corrected: true, askedQuestion: true, told: true });
     expect(asked).toHaveLength(3);
+  });
+
+  it('reads their answer only when she was checking something she did', async () => {
+    const { provider: p, asked } = provider({ answer: 'Yes' });
+    const before = ['User: minimize my terminal windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Done! Is that what you wanted?'];
+    expect((await afterReply({ provider: p, model: 'm', message: 'great job', before, reply: 'Thanks!' })).answer).toBeUndefined();
+    expect(asked).not.toContain(ANSWER_INSTRUCTIONS);
+    expect((await afterReply({ provider: p, model: 'm', message: 'great job', before, reply: 'Thanks!', checking: true })).answer).toBe('yes');
+    expect(asked).toContain(ANSWER_INSTRUCTIONS);
+  });
+
+  it('takes yes, no, and nothing else as an answer', () => {
+    expect(parseAnswer('yes')).toBe('yes');
+    expect(parseAnswer('No.')).toBe('no');
+    expect(parseAnswer('none')).toBeNull();
+    expect(parseAnswer('yes or no')).toBeNull();
+    expect(parseAnswer(null)).toBeNull();
   });
 
   it('is false for anything but a plain yes, and when the read fails', async () => {

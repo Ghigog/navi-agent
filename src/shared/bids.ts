@@ -17,7 +17,7 @@
  * Pure: the clock goes in. Every number is a first guess.
  */
 
-import type { Emotion, EmotionState } from './emotion.js';
+import type { Dimension, Emotion, EmotionState } from './emotion.js';
 
 const MINUTE = 60_000;
 
@@ -100,7 +100,9 @@ export type Wish =
   /** Speaks first. */
   | 'bid'
   /** Speaks again, having been left unanswered. */
-  | 'protest';
+  | 'protest'
+  /** Asks how she is doing: a value of hers is stuck Low though she keeps doing things (`shared/checkin.ts`). */
+  | 'checkIn';
 
 export interface WishInput {
   now: number;
@@ -109,6 +111,8 @@ export interface WishInput {
   bids: BidRecord;
   state: Pick<EmotionState, 'emotion' | 'levels'>;
   attention: Attention | null;
+  /** The value she would check in about (`shared/checkin.ts`), null or absent for none. */
+  checkIn?: Dimension | null;
 }
 
 const dayKey = (now: number): string => new Date(now).toDateString();
@@ -134,6 +138,10 @@ export function wish(input: WishInput): Wish {
     const wait = (RETRY_MIN[Math.min(bids.unanswered, RETRY_MIN.length) - 1] ?? 15) * MINUTE;
     return sinceBid >= Math.max(wait, BID_FLOOR_MS) ? 'protest' : 'hover';
   }
+
+  // Not missing them: something of hers is stuck and she wants to know how she is doing. It has
+  // its own timing (`shared/checkin.ts`); the floor between bids still holds.
+  if (input.checkIn !== undefined && input.checkIn !== null && sinceBid >= BID_FLOOR_MS) return 'checkIn';
 
   // Since they last had anything to do with each other: their words, or her last answered bid.
   const since = now - Math.max(spokeAt, bids.lastAt ?? 0);

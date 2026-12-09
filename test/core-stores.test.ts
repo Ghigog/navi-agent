@@ -21,6 +21,7 @@ import { EMPTY_CACHE } from '../src/shared/calendar.js';
 import { INITIAL_INTERRUPTION_STATE, remarkMade } from '../src/shared/interruption.js';
 import { EMPTY_OUTCOME_LOG, muteSubject } from '../src/shared/outcome-log.js';
 import { evaluate, makeState, NEW_NAVI } from '../src/shared/emotion.js';
+import { NOT_STUCK } from '../src/shared/checkin.js';
 import { coerceMemory, EMPTY, remember } from '../src/shared/memory.js';
 import { addNote } from '../src/shared/notes.js';
 import { coerce, DEFAULTS } from '../src/shared/settings.js';
@@ -90,7 +91,7 @@ describe('emotion and memory stores', () => {
     const saved = memory.save(remember(EMPTY, 'likes tea', 1000, { core: true }));
 
     // The remembered manner is saved beside the state, in the same file (emotions.md §6).
-    expect(read('emotion.json')).toEqual({ ...state, manner: 'k', spokeAt: T0, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 2, bids: { lastAt: null, unanswered: 0, day: '', today: 0 } });
+    expect(read('emotion.json')).toEqual({ ...state, manner: 'k', spokeAt: T0, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 2, bids: { lastAt: null, unanswered: 0, day: '', today: 0 }, stuck: NOT_STUCK });
     expect(read('memory.json')).toEqual(saved);
     expect(createEmotionStore(dir, () => T0).load()).toEqual(state);
     expect(createMemoryStore(dir).load()).toEqual(saved);
@@ -145,7 +146,7 @@ describe('emotion and memory stores', () => {
     emotion.record({ manner: 'mean' });
     emotion.reset();
     expect(emotion.manner()).toBe('');
-    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '', spokeAt: null, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 1, bids: { lastAt: null, unanswered: 0, day: '', today: 0 } });
+    expect(read('emotion.json')).toEqual({ ...NEW_NAVI, at: T0, manner: '', spokeAt: null, needs: [], usualMs: 24 * 60 * 60 * 1000, leftMood: 1, bids: { lastAt: null, unanswered: 0, day: '', today: 0 }, stuck: NOT_STUCK });
     expect(createEmotionStore(dir, () => T0).manner()).toBe('');
   });
 

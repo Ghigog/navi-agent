@@ -91,6 +91,8 @@ export const READ_ACTIONS: readonly string[] = [
   // NAV-106: she moves her own window and points, one step at a time. Nothing here touches the
   // user's machine, so it is a read like `point_to` rather than something NAV-91 confirms.
   'guide_through',
+  // File and folder names in their home folder, found by Spotlight (`agent/files.ts`).
+  'find_files',
 ];
 
 /** Writes. Everything that reaches out of Navi's own window and touches something. */
@@ -103,7 +105,14 @@ export const WRITE_ACTIONS: readonly string[] = ['click_element', 'type_text', '
  * it, and only when asked. A quit or a close is the app's own, which asks about unsaved work
  * itself, so nothing here can lose anything the user could not get back.
  */
-export const APP_ACTIONS: readonly string[] = ['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window'];
+export const APP_ACTIONS: readonly string[] = [
+  'open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window',
+  // `agent/files.ts`. Opening a folder or a document is the same as opening an app. Copying
+  // replaces what was on the clipboard, which they asked for. A paste is the one that acts inside
+  // an app, so it carries the app in front and whether the focus is a password field, and `tierOf`
+  // refuses it in a denied app or a secure field.
+  'open_folder', 'copy_to_clipboard', 'paste',
+];
 
 /**
  * Writes allowed in one turn.
@@ -141,8 +150,11 @@ export function tierOf(action: Action): ActionTier {
   // The accessibility API reports `AXSecureTextField`, and a password typed into the wrong place
   // is not a mistake anybody can take back.
   if (action.secureField === true) return 'forbidden';
-  if (APP_ACTIONS.includes(action.name)) return 'write';
+  // A paste lands inside the app it names, so a terminal is still a terminal for it. Opening and
+  // quitting act on an app from outside and may name any app.
+  if (APP_ACTIONS.includes(action.name) && action.name !== 'paste') return 'write';
   if (action.app !== undefined && DENIED_APPS.includes(normalise(action.app))) return 'forbidden';
+  if (action.name === 'paste') return 'write';
   if (action.server !== undefined) {
     // The hint is the server's own claim, so it may only tighten the name check, never loosen it.
     const verbs = wordsOf(action.name).some((w) => WRITE_VERBS.includes(w));

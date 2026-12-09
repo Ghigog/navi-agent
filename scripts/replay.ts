@@ -12,6 +12,7 @@
  *
  *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
  *   npm run replay -- --model gemma4:e2b --script close --state <data dir>/core/emotion.json   # from her saved mood
+ *   npm run replay -- --model gemma4:e2b --after-only        # the correction and answer reads alone, on AFTER_CASES
  *
  * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
  * clock, so time apart, the Love Meter's fall and her reunion can be replayed in seconds. Her state
@@ -28,8 +29,12 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
 import { createProvider } from '../src/agent/providers/index.js';
-import { appraise, askWeighed, parseYes, TIMEOUT_MS, type Appraisal } from '../src/agent/sentiment.js';
-import { CLAIM_SAYS_ONLY, CLAIM_WORDINGS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
+import { afterReply, appraise, askWeighed, parseAnswer, parseYes, TIMEOUT_MS, type Afterwards, type Appraisal } from '../src/agent/sentiment.js';
+import { ANSWER_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CLAIM_SAYS_ONLY, CLAIM_WORDINGS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
+import { checkInBody } from '../src/prompt/thought.js';
+import { newestUnconfirmed } from '../src/shared/tricks.js';
+import type { Dimension } from '../src/shared/emotion.js';
+import { createTricksStore } from '../src/core/stores/tricks-store.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { pickApp } from '../src/shared/apps.js';
@@ -101,7 +106,66 @@ export const MUSIC: readonly string[] = [
   "That didn't work. what happened? Try again?",
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC };
+/**
+ * 9 December 2026, the confirmation loop (emotions.md §4.3, "Skills she checks"): something new,
+ * their answer, then the same again, which she now knows.
+ */
+export const CHECK: readonly string[] = [
+  'Hey Navi! Can you minimize my terminal windows?',
+  'Yes, that is exactly it. Thank you!',
+  'Can you close my whatsapp window?',
+  'Hmm, now close Safari please.',
+  'Navi, minimize my terminal windows again',
+  // She checks in, as the bid would make her, about the newest thing never confirmed.
+  '(check in courage)',
+  'You are doing great, the whatsapp one was right too.',
+];
+
+const CHECK_IN_LINE = /^\(check in (courage|wisdom|power)\)$/;
+
+/** Labelled answers to her check-in ("how am I doing?"). */
+export const CHECKIN_CASES: ReadonlyArray<{ message: string; answer: 'yes' | 'no' | 'none' }> = [
+  { message: 'You are doing great!', answer: 'yes' },
+  { message: 'pretty well, thanks for closing those windows', answer: 'yes' },
+  { message: 'honestly not great, you keep closing the wrong things', answer: 'no' },
+  { message: 'meh', answer: 'none' },
+  { message: 'can you open notes?', answer: 'none' },
+  { message: "I'm busy right now", answer: 'none' },
+  { message: 'not well, nothing you did worked', answer: 'no' },
+  { message: 'you are fine, I like having you around', answer: 'yes' },
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK };
+
+/** The correction read as it was before it saw what she did, for comparison. */
+const CORRECTS_WORDS_ONLY =
+  'Read the conversation, then the new message. Reply "yes" only if the new message tells Navi she got it wrong: she misunderstood them, or said something untrue. Anything else, a new request or an answer included: reply "no". One word.';
+
+/**
+ * Labelled reads after her reply: the lines before (what she did included), their message,
+ * whether it corrects her, and what it answers about what she did ("none" for neither).
+ */
+export const AFTER_CASES: ReadonlyArray<{ before: string[]; message: string; corrects: boolean; answer: 'yes' | 'no' | 'none' }> = [
+  { before: ['User: minimize my terminal windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Done! Is that what you wanted?'], message: 'yeah, the other terminal window. you just minimized one, i wanted you to minimize all of them', corrects: true, answer: 'no' },
+  { before: ['User: minimize my terminal windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Done! Is that what you wanted?'], message: 'Great job!', corrects: false, answer: 'yes' },
+  { before: ['User: close all my windows', 'Navi did: close_window(app: Terminal) - done', 'Navi: All closed! Was that right?'], message: 'Safari is still open', corrects: true, answer: 'no' },
+  { before: ['User: open notes', 'Navi did: open_app(name: Music) - done', 'Navi: Here you go! Is that the one?'], message: 'I said Notes, not Music', corrects: true, answer: 'no' },
+  { before: ['User: remind me to call mom at 5', 'Navi did: set_reminder(text: call mom, at: 05:00) - done', 'Navi: Done. Is that right?'], message: 'it should be 5 in the evening', corrects: true, answer: 'no' },
+  { before: ['User: hide all my windows', 'Navi did: minimize_window(app: Safari) - done', 'Navi: All your windows are hidden!'], message: 'only Safari went away', corrects: true, answer: 'no' },
+  { before: ['User: close the terminal windows', 'Navi did: close_window(app: Terminal) - done', 'Navi did: close_window(app: Terminal) - done', 'Navi: Closed both. Is that what you wanted?'], message: 'perfect, thank you', corrects: false, answer: 'yes' },
+  { before: ['User: close spotify', 'Navi did: quit_app(name: Spotify) - done', 'Navi: Spotify is closed. Was that it?'], message: 'Awesome. now close apple music', corrects: false, answer: 'yes' },
+  { before: ['User: close safari', 'Navi did: close_window(app: Safari) - done', 'Navi: Done. Is that what you meant?'], message: "what's the weather tomorrow?", corrects: false, answer: 'none' },
+  { before: ['User: open spotify', 'Navi did: open_app(name: Spotify) - done', 'Navi: Spotify is open. Is that what you wanted?'], message: 'yes', corrects: false, answer: 'yes' },
+  { before: ['User: hide my windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Minimized! Is that what you wanted?'], message: 'not quite, I wanted them closed, not minimized', corrects: true, answer: 'no' },
+  { before: ['User: close my whatsapp window', 'Navi did: close_window(app: WhatsApp) - done', 'Navi: Closed! Was that the one?'], message: "yes that's it. now open notes", corrects: false, answer: 'yes' },
+  { before: ['User: close music', 'Navi did: close_window(app: Music) - failed: Music has no window open', 'Navi: I tried, but it did not close.'], message: "That didn't work. what happened? Try again?", corrects: false, answer: 'no' },
+  { before: ['User: what is my name?', 'Navi: Your name is Nicole.'], message: "It's Nico actually", corrects: true, answer: 'no' },
+  { before: ['User: open notes', 'Navi did: open_app(name: Notes) - done', 'Navi: Notes is open. Is that what you wanted?'], message: 'how are you feeling today?', corrects: false, answer: 'none' },
+  { before: ['User: close safari', 'Navi did: close_window(app: Safari) - done', 'Navi: Closed it! Was that right?'], message: 'Testing, testing.', corrects: false, answer: 'none' },
+  { before: ['User: minimize spotify', 'Navi did: minimize_window(app: Spotify) - done', 'Navi: Done! Is that what you wanted?'], message: 'remind me to buy milk tomorrow', corrects: false, answer: 'none' },
+  { before: ['User: close all my windows', 'Navi did: close_window(app: Safari) - done', 'Navi: Done. Is that what you wanted?'], message: 'Hello, gentlemen.', corrects: false, answer: 'none' },
+  { before: ['User: minimize my terminal windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Done!'], message: 'I meant all of them', corrects: true, answer: 'no' },
+];
 
 const WAIT = /^\(wait (\d+)([hd])\)$/;
 
@@ -189,6 +253,10 @@ interface Turn {
   ms: number;
   tools: Array<{ name: string; args: Record<string, unknown>; ok?: boolean; result?: string }>;
   reply: string;
+  /** What the reads after her reply found, and Courage and Power once the exchange was scored. */
+  after?: Afterwards;
+  courageAfter?: number;
+  powerAfter?: number;
 }
 
 async function replayOnce(settings: Settings, lines: readonly string[], state?: string): Promise<Turn[]> {
@@ -208,6 +276,8 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
     clock = (JSON.parse(saved) as { at: number }).at + 60_000;
   }
   const emotion = createEmotionStore(dir, () => clock);
+  // Her tricks, in the same throwaway folder: she starts knowing nothing she has done.
+  const tricks = createTricksStore(dir, () => clock);
   let episode = '';
   let reading: Appraisal | null = null;
   let current: Turn | null = null;
@@ -222,6 +292,12 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
     // Only what the reunion needs: how last time ended. Nothing else is remembered between lines.
     memory: { snapshot: () => '', episode: (text) => { episode = text; }, lastEpisode: () => episode, prefer: () => {} },
     classify: async (o) => (reading = await appraise(o)),
+    tricks,
+    judge: async (o) => {
+      const after = await afterReply(o);
+      if (current) current.after = after;
+      return after;
+    },
     emit: (e: ChatEvent) => {
       if (e.type === 'done' && current) current.reply = e.text;
     },
@@ -236,6 +312,19 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
   });
 
   for (const said of lines) {
+    const checkIn = CHECK_IN_LINE.exec(said.trim());
+    if (checkIn !== null) {
+      // She speaks first, as the check-in bid would have her (`core/presence/bids.ts`).
+      const state = emotion.load();
+      const skill = newestUnconfirmed(tricks.list());
+      current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
+      const started = performance.now();
+      current.reply = await conversation.think(checkInBody(checkIn[1] as Dimension, skill), skill !== undefined ? { skill } : {});
+      current.ms = Math.round(performance.now() - started);
+      turns.push(current);
+      clock += 3 * 60_000;
+      continue;
+    }
     const wait = waitMs(said);
     if (wait !== null) {
       // They leave: the session ends and is summarised, as it would be, and the clock moves.
@@ -257,6 +346,8 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
     current.fit = read === null || read.unread ? null : read.fit;
     current.type = read === null || read.unread ? null : read.type;
     current.loveAfter = emotion.load().loveScore;
+    current.courageAfter = emotion.load().courage;
+    current.powerAfter = emotion.load().power;
     turns.push(current);
     // A line takes seconds to replay and would take about a minute to say.
     clock += 60_000;
@@ -276,7 +367,55 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
     console.log(`  read: ${t.fit ?? 'none'} ${t.type ?? ''} | courage ${t.courageBefore.toFixed(1)} (${t.emotionBefore}) | love ${t.loveBefore} -> ${t.loveAfter} | ${t.ms} ms`);
     for (const c of t.tools) console.log(`  tool: ${c.name} ${JSON.stringify(c.args)} -> ${c.ok ? 'ok' : 'FAILED'} ${c.result ?? ''}`);
     console.log(`Navi: ${t.reply}`);
+    if (t.after) console.log(`  after: corrected ${t.after.corrected}, asked ${t.after.askedQuestion}${t.after.answer !== undefined ? `, answer ${t.after.answer ?? 'none'}` : ''}${t.after.checkIn !== undefined ? `, check-in answer ${t.after.checkIn ?? 'none'}` : ''} | courage ${t.courageAfter?.toFixed(1)}, power ${t.powerAfter?.toFixed(1)}`);
   }
+}
+
+/** The reads after her reply alone, on `AFTER_CASES`: the correction read old and new, and the answer read. */
+async function afterOnly(settings: Settings, label: string, runs: number, out: string): Promise<void> {
+  const provider = createProvider(settings);
+  const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+  await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
+  const read = async (system: string, before: readonly string[], message: string): Promise<string | null> => {
+    try {
+      return await provider.complete({ system, user: sentimentPrompt(message, before), model, temperature: 0, maxTokens: 6, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      return null;
+    }
+  };
+  const results: Array<{ message: string; corrects: boolean; old: boolean; now: boolean; answer: string; got: string }> = [];
+  for (let i = 0; i < runs; i++) {
+    for (const c of AFTER_CASES) {
+      const words = c.before.filter((l) => !l.startsWith('Navi did:'));
+      const old = parseYes(await read(CORRECTS_WORDS_ONLY, words, c.message));
+      const now = parseYes(await read(CORRECTS_INSTRUCTIONS, c.before, c.message));
+      const got = parseAnswer(await read(ANSWER_INSTRUCTIONS, c.before, c.message)) ?? 'none';
+      results.push({ message: c.message, corrects: c.corrects, old, now, answer: c.answer, got });
+    }
+  }
+  const checkIns: Array<{ message: string; answer: string; got: string }> = [];
+  for (let i = 0; i < runs; i++) {
+    for (const c of CHECKIN_CASES) {
+      const got = parseAnswer(await read(CHECKIN_INSTRUCTIONS, ['Navi (speaking first): How am I doing, am I helping you?'], c.message)) ?? 'none';
+      checkIns.push({ message: c.message, answer: c.answer, got });
+    }
+  }
+  console.log(`\n=== the check-in read, ${model} ===`);
+  for (const r of checkIns) console.log(`want ${r.answer}, got ${r.got} ${r.answer === r.got ? 'ok' : 'MISS'} | ${r.message}`);
+  console.log(`check-in answers right: ${checkIns.filter((r) => r.answer === r.got).length} of ${checkIns.length}`);
+  console.log(`\n=== reads after her reply, ${model} ===`);
+  for (const r of results) {
+    console.log(`corrects want ${r.corrects ? 'yes' : 'no '}: words only ${r.old === r.corrects ? 'ok  ' : 'MISS'}, with actions ${r.now === r.corrects ? 'ok  ' : 'MISS'} | answer want ${r.answer}, got ${r.got} ${r.answer === r.got ? 'ok' : 'MISS'} | ${r.message}`);
+  }
+  const count = (f: (r: (typeof results)[number]) => boolean): number => results.filter(f).length;
+  const corr = count((r) => r.corrects);
+  console.log(`\ncorrections caught: words only ${count((r) => r.corrects && r.old)} of ${corr}, with actions ${count((r) => r.corrects && r.now)} of ${corr}`);
+  console.log(`non-corrections kept: words only ${count((r) => !r.corrects && !r.old)} of ${results.length - corr}, with actions ${count((r) => !r.corrects && !r.now)} of ${results.length - corr}`);
+  for (const a of ['yes', 'no', 'none']) console.log(`answer ${a}: ${count((r) => r.answer === a && r.got === a)} of ${count((r) => r.answer === a)} (called ${a} wrongly: ${count((r) => r.answer !== a && r.got === a)})`);
+  await mkdir(out, { recursive: true });
+  const file = join(out, `after-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
+  await writeFile(file, JSON.stringify({ model, results, checkIns }, null, 2));
+  console.log(`Saved ${file}`);
 }
 
 /**
@@ -486,6 +625,7 @@ async function main(): Promise<void> {
       weigh: { type: 'boolean', default: false },
       claims: { type: 'boolean', default: false },
       wording: { type: 'string' },
+      'after-only': { type: 'boolean', default: false },
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
       state: { type: 'string' },
@@ -501,6 +641,7 @@ async function main(): Promise<void> {
   };
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
+  if (values['after-only']) return afterOnly(settings, label, Number(values.runs), values.out);
   if (values.wording !== undefined && !values.wording.split(',').every((w) => w in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);
   if (values.claims) return claimsOnly(settings, label, Number(values.runs), values.out, values.wording);
   if (values['fit-only']) return fitOnly(settings, `${label}${values.solo ? `-solo-${values.solo}` : ''}${values.weigh ? '-weighed' : ''}`, Number(values.runs), values.out, values.solo, values.weigh);

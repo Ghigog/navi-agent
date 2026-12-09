@@ -36,6 +36,7 @@
  *   A request she has done     the trick: what they asked then and what she called (`shared/
  *                              tricks.ts`). Only for a request that shares most of its words with
  *                              that one, and the line quotes it so she can tell them apart.
+ *                              Nothing here tells her to check: see the note above `CANT_LINE`.
  *   Power Low, not chat        `missingLine`: what she cannot do right now and what would change
  *                              it, from the same list as the static prompt. The static section
  *                              alone did not reach her: asked "how do we give you that power?"
@@ -66,6 +67,15 @@ export const DONT_KNOW_LINE = "You don't know this. Say so.";
  * you."), which is harmless; with it taken out, the second half alone did nothing (10 of 18).
  */
 export const CHAT_LINE = 'They are just talking with you. End on your own thought, or a question about them.';
+
+/*
+ * No line tells her, before she acts, to check afterwards. "You have not done this for them before.
+ * Do it, then ask them if that is what they wanted." on every request with no trick was measured on
+ * 9 December 2026 (`npm run eval -- --checking`, gemma4:e2b-it-q4_K_M, a pair of full runs each):
+ * 35 and 38 of 76 passed against 47 and 44 without it, and missed calls went from 12 and 11 of 41
+ * to 23 and 19. Told to ask, she asked instead of acting. She is asked to check only once the
+ * action is done (`checkRequest` in `agent/loop.ts`), and their answer is read either way.
+ */
 
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
 export const CANT_LINE = "You can't do this yet. Say what would let you.";
@@ -114,7 +124,7 @@ export interface BehaviourInput {
   found?: readonly string[];
   /** What failed and she has not told them, in words, newest first (`needWords`). */
   unspoken?: readonly string[];
-  /** Something that worked for a request like this one, as she is shown it (`trickLine`). */
+  /** Something that worked for a request like this one, as she is shown it (`trickLine`, `checkTrickLine`). */
   trick?: string;
   /** What she cannot do right now and why, as the static prompt lists it (`abilityLines`). */
   missing?: readonly string[];

@@ -724,3 +724,29 @@ suite('colour and logs', () => {
     expect(settleRadius(2)).toBe(settleRadius(1));
   });
 });
+
+suite('skills she checks (§4.3)', () => {
+  const names = (outcome: TurnOutcome) => evaluate(makeState(), outcome).events.map((e) => e.name);
+
+  it('a yes to something new raises Courage and Power', () => {
+    const after = evaluate(makeState(), { skill: 'learned' }).state;
+    expect(names({ skill: 'learned' })).toEqual(['skillConfirmed', 'skillLearned']);
+    expect(after.courage).toBe(EVENTS.skillConfirmed.delta);
+    expect(after.power).toBe(EVENTS.skillLearned.delta);
+  });
+
+  it('a yes to a skill she knew raises Courage only', () => {
+    expect(names({ skill: 'confirmed' })).toEqual(['skillConfirmed']);
+  });
+
+  it('a no lowers both, and a correction read of the same message is not counted again', () => {
+    expect(names({ skill: 'rejected', corrected: true })).toEqual(['skillRejected', 'skillWrong']);
+    const after = evaluate(makeState(), { skill: 'rejected', corrected: true }).state;
+    expect(after.courage).toBeLessThan(0);
+    expect(after.power).toBeLessThan(0);
+  });
+
+  it('no answer moves nothing', () => {
+    expect(names({})).toEqual([]);
+  });
+});

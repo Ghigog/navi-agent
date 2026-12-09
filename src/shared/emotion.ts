@@ -129,6 +129,10 @@ export const EVENTS = {
   notLiked: { dimension: 'courage', delta: -4 },
   /** A correction of a turn that was not a knowledge answer. */
   misunderstood: { dimension: 'courage', delta: -4 },
+  /** She did something and they said it was what they wanted (`skill` in the outcome). */
+  skillConfirmed: { dimension: 'courage', delta: 3 },
+  /** She did something she was checking and they said it was not what they wanted. */
+  skillRejected: { dimension: 'courage', delta: -4 },
 
   found: { dimension: 'wisdom', delta: 3 },
   foundNothing: { dimension: 'wisdom', delta: -2 },
@@ -145,6 +149,10 @@ export const EVENTS = {
   askedForHelp: { dimension: 'power', delta: 1 },
   /** Something that had failed now worked: the need is met. On top of `skillWorked`. */
   needMet: { dimension: 'power', delta: 4 },
+  /** A skill new to her was confirmed: she can do something she could not. Not for one she knew. */
+  skillLearned: { dimension: 'power', delta: 3 },
+  /** What she was checking was not what they wanted. */
+  skillWrong: { dimension: 'power', delta: -3 },
 } as const satisfies Record<string, { dimension: Dimension; delta: number }>;
 
 export type EventName = keyof typeof EVENTS;
@@ -404,6 +412,22 @@ export interface TurnOutcome {
   /** The user's message corrected her last turn: a one-word read by her model (`afterReply`). */
   corrected?: boolean;
 
+  /**
+   * Their answer about something she did last turn and was to check (emotions.md §4.3, "Skills
+   * she checks"), as her model read it. `learned`: yes, and it was new to her. `confirmed`: yes,
+   * to one she knew. `rejected`: no. Absent, there was nothing to check or they did not answer,
+   * and nothing moves. When present it is the verdict on her last turn, so a correction read of
+   * the same message does not count against Courage a second time.
+   */
+  skill?: 'learned' | 'confirmed' | 'rejected';
+
+  /**
+   * Their answer when she had asked how she is doing (§13, "Checking in"), as her model read it.
+   * Counts as liked or not liked. When the answer confirmed a skill she asked about, `skill` says
+   * so and this is left out.
+   */
+  checkIn?: 'yes' | 'no';
+
   /** Memory or notes lookups this turn that came back with something. */
   lookupsFound?: number;
   /** Memory or notes lookups this turn that came back empty. */
@@ -473,7 +497,12 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   // 2026). What the check turns up is what counts: the answer, or the correction below.
   if (outcome.approved === true) names.push('liked');
   if (outcome.approved === false) names.push('notLiked');
-  if (outcome.corrected === true && !last.knowledge) names.push(last.askedQuestion ? 'caught' : 'misunderstood');
+  if (outcome.corrected === true && !last.knowledge && outcome.skill === undefined) names.push(last.askedQuestion ? 'caught' : 'misunderstood');
+  // What she did and checked: their answer is the verdict on it (§4.3).
+  if (outcome.skill === 'learned' || outcome.skill === 'confirmed') names.push('skillConfirmed');
+  if (outcome.skill === 'rejected') names.push('skillRejected');
+  if (outcome.checkIn === 'yes') names.push('liked');
+  if (outcome.checkIn === 'no') names.push('notLiked');
 
   // Wisdom is her access to information and her use of it, not a count of what she has been
   // told: a save scores nothing, and pays off when she later needs it and finds it. A lookup and
@@ -495,6 +524,9 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.hitCeiling === true) names.push('ceiling');
   if (outcome.askedForHelp === true) names.push('askedForHelp');
   if (outcome.needMet === true) names.push('needMet');
+  // A new skill confirmed is a new power. One she already had, confirmed again, is not.
+  if (outcome.skill === 'learned') names.push('skillLearned');
+  if (outcome.skill === 'rejected') names.push('skillWrong');
 
   return names;
 }

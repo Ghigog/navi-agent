@@ -45,7 +45,8 @@ import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
 import { SILENCE } from '../prompt/thought.js';
-import { trickLine, trickText, type Call } from '../shared/tricks.js';
+import { callWords, trickLine, trickText, type Call } from '../shared/tricks.js';
+import { DID_LEAD } from '../prompt/sentiment.js';
 import {
   containsHedging,
   intensityOf,
@@ -258,7 +259,12 @@ export interface ConversationDeps {
    * asked before she replies to a request, `learn` after one her tools carried out, and `forget`
    * when they correct what a trick just did.
    */
-  tricks?: { find(asked: string): string | undefined; learn(text: string): void; forget(text: string): void };
+  tricks?: {
+    find(asked: string): { text: string; confirmed: boolean } | undefined;
+    learn(text: string): void;
+    confirm(text: string): void;
+    forget(text: string): void;
+  };
   /** Told each step of a turn as it happens, for the log on disk. Absent, nothing is kept. */
   trace?(entry: TraceEntry): void;
 }
@@ -281,7 +287,8 @@ export interface Conversation {
    * reply. Resolves with what she said, or '' when she said nothing, was busy, or it failed;
    * a failure is silent, because nobody was waiting.
    */
-  think(thought: string): Promise<string>;
+  /** `checkIn`: she is asking how she is doing (emotions.md §13); `skill` is the trick she asks about. */
+  think(thought: string, checkIn?: { skill?: string }): Promise<string>;
   /**
    * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
    * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
@@ -442,6 +449,16 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
   /** The trick the last turn left behind, so a correction of it can take it back. */
   let lastTrick = '';
+  /**
+   * What the last turn did and was to check (emotions.md §4.3, "Skills she checks"): the trick,
+   * and whether it was new to her, which is whether a yes is a new power. Their next message is
+   * read for an answer; whatever it says, nothing is waiting after it.
+   */
+  let checking: { text: string; isNew: boolean } | null = null;
+  /** She asked how she is doing on the last turn she started (`think`), and about which trick, if one. */
+  let checkedIn: { skill?: string } | null = null;
+  /** Set by `think` for a check-in, read when that turn ends. */
+  let checkingIn: { skill?: string } | null = null;
 
   /** What she said on the last turn she started herself (`think`). */
   let spokeFirst = '';
@@ -488,6 +505,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
     const before = messages.length;
     // The last few lines before this message, for the read to judge whether it fits.
     const earlier = recentLines(messages);
+    // The same lines with what she did between them, for the reads after her reply.
+    const exchange = recentExchange(messages);
     forgetImages();
     messages.push({
       role: 'user',
@@ -548,9 +567,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const unsaid = unspoken(deps.emotion.needs?.() ?? []).map(needWords);
       // What worked before for a request like this one, if she has done it.
       const trick = !own && appraisal.type === 'request' ? deps.tricks?.find(asked) : undefined;
+      // Whether she checks what she did: anything new, anything never confirmed, and, with Courage
+      // Low, anything at all. Sure of a confirmed skill, she just does it. Nothing tells her before
+      // she acts: told to check, she asked instead of acting (`prompt/behaviour.ts`). She is asked
+      // once it is done, and their next message is read for an answer whether she asked or not.
+      const checkAfter = !own && appraisal.type === 'request' && deps.tricks !== undefined
+        && (trick === undefined || !trick.confirmed || feeling.levels.courage === 'low');
       const chosen = own ? thought : behaviourLine({
         ...stance,
-        ...(trick !== undefined ? { trick: trickLine(trick) } : {}),
+        ...(trick !== undefined ? { trick: trickLine(trick.text) } : {}),
         ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
         ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
         ...(found ? { found } : {}),
@@ -597,6 +622,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...(deps.memory ? { memory: snapshot() } : {}),
         ...(goal !== '' ? { goal } : {}),
         ...(behaviour !== '' ? { behaviour } : {}),
+        ...(checkAfter ? { checkAfter: true } : {}),
         ...(seen.openApps ? { openApps: seen.openApps } : {}),
         ...(apart !== '' ? { apart } : {}),
         ...(deps.now ? { now: new Date(clock()) } : {}),
@@ -660,6 +686,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
         if (result.text === '') messages.splice(before);
         lastShape = null;
         spokeFirst = result.text;
+        // A check-in she said: their next message is read as the answer, and it covers whatever
+        // she was waiting on from before.
+        if (checkingIn !== null && result.text !== '') {
+          checkedIn = checkingIn;
+          checking = null;
+        }
         deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
         deps.emit({ type: 'done', text: result.text, cancelled: result.text === '' });
         replied = result.text !== '';
@@ -673,16 +705,45 @@ export function createConversation(deps: ConversationDeps): Conversation {
         provider,
         model: fastModel,
         message: asked,
-        before: earlier,
+        before: exchange,
         reply: result.text,
         needs: [...failedNow, ...unsaid],
+        checking: checking !== null,
+        checkIn: checkedIn !== null,
         signal: controller.signal,
       });
+      // Their answer to her check-in, if she had just asked how she is doing (emotions.md §13).
+      // A yes to it confirms the skill she asked about, a new power; otherwise it counts as liked
+      // or not liked. No answer, nothing.
+      const askedIn = checkedIn;
+      checkedIn = null;
+      let checkIn: 'yes' | 'no' | undefined;
+      let confirmedByCheckIn: string | undefined;
+      if (askedIn !== null && after.checkIn === 'yes' && askedIn.skill !== undefined) confirmedByCheckIn = askedIn.skill;
+      else if (askedIn !== null && (after.checkIn === 'yes' || after.checkIn === 'no')) checkIn = after.checkIn;
+      // Their answer about what she did last turn and was checking. Only the bookkeeping is here:
+      // what counts as yes or no is her model's read of their words. No answer, nothing moves,
+      // and the skill stays unconfirmed for next time.
+      const checked = checking;
+      checking = null;
+      let skill: 'learned' | 'confirmed' | 'rejected' | undefined;
+      if (checked !== null && after.answer === 'yes') {
+        deps.tricks?.confirm(checked.text);
+        skill = checked.isNew ? 'learned' : 'confirmed';
+      } else if (checked !== null && after.answer === 'no') {
+        deps.tricks?.forget(checked.text);
+        skill = 'rejected';
+      } else if (confirmedByCheckIn !== undefined) {
+        deps.tricks?.confirm(confirmedByCheckIn);
+        skill = 'learned';
+      }
       // Opening the place where it is fixed is telling them, whatever she said beside it.
       const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
       const post = deps.emotion.record({
         ...result.outcome,
         corrected: after.corrected,
+        ...(skill !== undefined ? { skill } : {}),
+        ...(checkIn !== undefined ? { checkIn } : {}),
         askedQuestion: after.askedQuestion,
         ...(announced === true ? { announcedAbsence: true } : {}),
         // A trick handed to her is something she needed and found, like any other memory.
@@ -695,14 +756,20 @@ export function createConversation(deps: ConversationDeps): Conversation {
       }, { ...result.tools, told });
       emitEmotion(post.state);
       // Tricks. A correction right after one takes it back; a request her tools carried out,
-      // with nothing failing and nothing left to ask, is kept for next time.
-      if (after.corrected && lastTrick !== '') deps.tricks?.forget(lastTrick);
+      // with nothing failing, is kept for next time. One she was to check waits for their answer.
+      // A question in the reply does not stop it being kept: asking after is the check.
+      if (after.corrected && lastTrick !== '' && skill === undefined) deps.tricks?.forget(lastTrick);
       lastTrick = '';
       const carried = appraisal.type === 'request' && (result.outcome.skillsWorked ?? 0) > 0
-        && (result.outcome.skillsFailed ?? 0) === 0 && !after.askedQuestion && !result.exhausted;
+        && (result.outcome.skillsFailed ?? 0) === 0 && !result.exhausted;
       if (carried && deps.tricks) {
         lastTrick = trickText(asked, calls);
-        if (lastTrick !== '') deps.tricks.learn(lastTrick);
+        if (lastTrick !== '') {
+          deps.tricks.learn(lastTrick);
+          // A confirmed trick done again exactly as before stays confirmed; anything else is new.
+          const knew = trick !== undefined && trick.confirmed && trick.text === lastTrick;
+          if (checkAfter) checking = { text: lastTrick, isNew: !knew };
+        }
       }
       if (result.outcome.savedToMemory !== true && asked !== '') {
         keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);
@@ -819,10 +886,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async think(thought: string) {
+    async think(thought: string, checkIn?: { skill?: string }) {
       if (thought.trim() === '' || inFlight !== null) return '';
       spokeFirst = '';
-      await turn(SILENCE, [], {}, thought);
+      checkingIn = checkIn ?? null;
+      try {
+        await turn(SILENCE, [], {}, thought);
+      } finally {
+        checkingIn = null;
+      }
       return spokeFirst;
     },
 
@@ -853,6 +925,59 @@ export function actedIn(turn: readonly ChatCompletionMessageParam[]): ChatComple
     }
   }
   return kept;
+}
+
+/** At most this many lines of what she did ride along in `recentExchange`. */
+export const READ_ACTS = 4;
+
+const argsOf = (raw: string): Record<string, unknown> => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
+/** How a result reads beside the call: "done", or "failed: why". */
+function resultWords(content: string | undefined): string {
+  if (content === undefined) return 'no result';
+  const flat = content.replace(/\s+/g, ' ').trim();
+  return /^FAILED/i.test(flat) ? flat.replace(/^FAILED:?\s*/i, 'failed: ').slice(0, 80) : 'done';
+}
+
+/**
+ * `recentLines` with what she did between: "Navi did: minimize_window(app: Terminal) - done".
+ * For the reads after her reply, which judge whether their message says she got it wrong, and
+ * which cannot tell "Done!" from done when they see only her words (emotions.md §4.3).
+ */
+export function recentExchange(history: readonly ChatCompletionMessageParam[], count = READ_LINES): string[] {
+  const lines: string[] = [];
+  const results = new Map<string, string>();
+  let plain = 0;
+  let acts = 0;
+  for (let i = history.length - 1; i >= 0 && plain < count; i--) {
+    const m = history[i]!;
+    if (m.role === 'tool') {
+      results.set(m.tool_call_id, typeof m.content === 'string' ? m.content : '');
+      continue;
+    }
+    if (m.role === 'assistant' && m.tool_calls !== undefined && m.tool_calls.length > 0) {
+      const did = m.tool_calls.flatMap((c) => ('function' in c ? [`${DID_LEAD} ${callWords({ name: c.function.name, args: argsOf(c.function.arguments) })} - ${resultWords(results.get(c.id))}`] : []));
+      const room = READ_ACTS - acts;
+      if (room > 0) {
+        const kept = did.slice(-room);
+        lines.unshift(...kept);
+        acts += kept.length;
+      }
+      continue;
+    }
+    const one = recentLines([m], 1);
+    if (one.length === 0) continue;
+    lines.unshift(one[0]!);
+    plain++;
+  }
+  return lines;
 }
 
 /** How many lines before a message the read sees, to judge whether it fits. */

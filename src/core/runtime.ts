@@ -103,7 +103,7 @@ export interface Runtime {
    * said: '' when she said nothing, a turn or a message was already in hand, she is asleep, or no
    * desktop is connected.
    */
-  think(thought: string): Promise<string>;
+  think(thought: string, checkIn?: { skill?: string }): Promise<string>;
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
@@ -355,7 +355,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     warmer.turnsDone();
   }
 
-  async function think(thought: string): Promise<string> {
+  async function think(thought: string, checkIn?: { skill?: string }): Promise<string> {
     if (running || queue.length > 0 || down !== null || warmer.inFlight() !== null) return '';
     if (![...surfaces].some((s) => s.hello.surface.kind === 'desktop')) return '';
     running = true;
@@ -369,7 +369,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     try {
       await deps.beginTurn?.();
       warmer.turnSending();
-      const said = await conversation.think(thought);
+      const said = await conversation.think(thought, checkIn);
       warmer.turnFinished();
       return said;
     } catch {

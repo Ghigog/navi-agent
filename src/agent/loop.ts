@@ -67,6 +67,11 @@ export interface RunOptions {
    * in her mood: the app never writes them for her.
    */
   announce?: readonly string[];
+  /**
+   * She is to check what she did with them (emotions.md §4.3). Settled actions would end the turn
+   * on receipts alone; with this she says one line asking whether that is what they wanted.
+   */
+  checkAfter?: boolean;
 }
 
 export interface RunResult {
@@ -216,6 +221,17 @@ export function saySoRequest(failed: readonly string[]): string {
     'write JSON and do not mention any tool.)';
 }
 
+/**
+ * Asked of the model, with the same tools though none is run, when settled actions would end a
+ * turn she is to check: she asks whether that is what they wanted (emotions.md §4.3).
+ */
+export function checkRequest(done: readonly string[]): string {
+  const what = done.filter((d) => d !== '').join(' ');
+  return `(Not from them: you just did this for them${what === '' ? '' : ` — ${what}`}. You are not sure it ` +
+    'is what they meant. In one short sentence, in your own voice, ask them if that is what they ' +
+    'wanted. Do not write JSON and do not mention any tool.)';
+}
+
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
 export function looksLikeWrittenCall(text: string): boolean {
   try {
@@ -318,8 +334,18 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     // call out as JSON instead of making it, and that must never reach the user as her reply.
     let holding = false;
     let held = '';
+    // A round that speaks after an earlier one starts a new sentence: "now.The text has been…" was
+    // what the two ran together into (9 December 2026).
+    let joined = text === '' || /\s$/.test(text);
     for await (const ev of events) {
       if (ev.type === 'text') {
+        if (!joined && ev.text !== '') {
+          joined = true;
+          if (!/^\s/.test(ev.text) && !ev.text.trimStart().startsWith('{')) {
+            text += ' ';
+            opts.events?.onText?.(' ');
+          }
+        }
         content += ev.text;
         if (content === ev.text && content.trimStart().startsWith('{')) holding = true;
         if (holding) {
@@ -468,6 +494,16 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     // Anything that failed, warned or returned information still goes back to her to speak.
     if (quiet && settledSaid.length === ordered.length) {
       const said = settledSaid.filter((t) => t !== '').join(' ');
+      if (opts.checkAfter === true) {
+        // A new sentence after what she already said, on screen as in history.
+        const gap = text !== '' && !/\s$/.test(text) ? ' ' : '';
+        let started = false;
+        const asked = await sayOneLine(checkRequest(settledSaid), () => {
+          if (!started && gap !== '') opts.events?.onText?.(gap);
+          started = true;
+        });
+        if (asked.trim() !== '') text += gap + asked;
+      }
       return { text, messages, exhausted: false, settled: said === '' ? DONE : said };
     }
   }
