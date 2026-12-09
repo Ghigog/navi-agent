@@ -22,15 +22,21 @@ export const QUIT_APP = 'quit_app';
 export const MINIMIZE_WINDOW = 'minimize_window';
 export const MAXIMIZE_WINDOW = 'maximize_window';
 export const CLOSE_WINDOW = 'close_window';
-export const WINDOW_TOOLS: readonly string[] = [MINIMIZE_WINDOW, MAXIMIZE_WINDOW, CLOSE_WINDOW];
+export const SWITCH_TO_WINDOW = 'switch_to_window';
+export const WINDOW_TOOLS: readonly string[] = [MINIMIZE_WINDOW, MAXIMIZE_WINDOW, CLOSE_WINDOW, SWITCH_TO_WINDOW];
 export const APP_TOOLS: readonly string[] = [OPEN_APP, QUIT_APP, ...WINDOW_TOOLS];
 
-/** What a window tool does to the window. Maximize is full screen, as the green button does. */
-export type WindowAction = 'minimize' | 'maximize' | 'close';
+/**
+ * What a window tool does to the window. Maximize is full screen, as the green button does. Front
+ * brings that one window forward (un-minimizing it if it was down), so whatever comes next, typing
+ * or pasting, lands in it.
+ */
+export type WindowAction = 'minimize' | 'maximize' | 'close' | 'front';
 const ACTION_OF: Record<string, WindowAction> = {
   [MINIMIZE_WINDOW]: 'minimize',
   [MAXIMIZE_WINDOW]: 'maximize',
   [CLOSE_WINDOW]: 'close',
+  [SWITCH_TO_WINDOW]: 'front',
 };
 
 /**
@@ -90,6 +96,7 @@ export function windowText(action: WindowAction, name: string, count = 1): strin
   const which = count === 1 ? `The ${name} window is` : `All ${count} ${name} windows are`;
   if (action === 'minimize') return `${which} minimized.`;
   if (action === 'maximize') return `${which} full screen.`;
+  if (action === 'front') return `The ${name} window is in front now.`;
   const asked = count === 1 ? `The ${name} window was` : `All ${count} ${name} windows were`;
   return `${asked} asked to close. If one has unsaved work it will ask them first.`;
 }
@@ -115,8 +122,8 @@ export function targetsOf(said: string): string[] | 'all' {
 const KEPT_WHEN_QUITTING_ALL: readonly string[] = ['Finder'];
 
 type Verb = WindowAction | 'open' | 'quit';
-const DID: Record<Verb, string> = { minimize: 'Minimized', maximize: 'Made full screen', close: 'Asked to close', open: 'Opened', quit: 'Asked to quit' };
-const TO: Record<Verb, string> = { minimize: 'minimize', maximize: 'make full screen', close: 'close', open: 'open', quit: 'quit' };
+const DID: Record<Verb, string> = { minimize: 'Minimized', maximize: 'Made full screen', close: 'Asked to close', front: 'Brought to the front', open: 'Opened', quit: 'Asked to quit' };
+const TO: Record<Verb, string> = { minimize: 'minimize', maximize: 'make full screen', close: 'close', front: 'bring to the front', open: 'open', quit: 'quit' };
 
 /** What she is told after acting on a set: each app it worked for, then each it did not and why. */
 export function setText(verb: Verb, done: ReadonlyArray<{ name: string; count?: number }>, failed: ReadonlyArray<{ name: string; reason: string }>): string {
@@ -134,7 +141,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     const said = typeof args['name'] === 'string' ? args['name'].trim() : '';
     // "All" with no app named is every app. On gemma4:e2b (8 December 2026) "close all my windows"
     // came as {all: true} with no name, every time, and never as name "all": so that is taken too.
-    if (said === '' && args['all'] === true && tool !== OPEN_APP && tool !== MAXIMIZE_WINDOW) return runSet(tool, 'all');
+    if (said === '' && args['all'] === true && tool !== OPEN_APP && tool !== MAXIMIZE_WINDOW && tool !== SWITCH_TO_WINDOW) return runSet(tool, 'all');
     if (said === '') return { content: 'the "name" field is missing', isError: true };
 
     const targets = targetsOf(said);
@@ -148,7 +155,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       const action = ACTION_OF[tool];
       if (action) {
         const title = typeof args['title'] === 'string' && args['title'].trim() !== '' ? args['title'].trim() : undefined;
-        const all = args['all'] === true;
+        const all = args['all'] === true && action !== 'front';
         const out = await deps.port.window(said, action, deps.approach, title, all);
         if (!out.ok) return { content: out.reason, isError: true };
         return { content: windowText(action, out.name, out.count ?? 1), settled: true };
@@ -177,6 +184,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     const verb: Verb = action ?? (tool === OPEN_APP ? 'open' : 'quit');
     if (verb === 'open' && targets === 'all') return { content: 'say which apps to open', isError: true };
     if (verb === 'maximize') return { content: 'only one window can be made full screen at a time: say which app', isError: true };
+    if (verb === 'front') return { content: 'only one window can be in front: say which app', isError: true };
 
     let names: string[];
     if (targets === 'all') {
@@ -238,6 +246,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, all of its windows, or every window of every app, when they ask.", true),
     windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
     windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
+    windowTool(SWITCH_TO_WINDOW, "Bring one of an app's windows to the front, so what you type or paste next goes there.", false),
   ];
 
   function windowTool(name: string, description: string, many: boolean): Tool {

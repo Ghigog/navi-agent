@@ -47,6 +47,7 @@ interface FakeHelper {
   tree?: UiNode | Error;
   open?: AppInfo[] | Error;
   dock?: Array<{ title: string; frame: Rect }> | Error;
+  selected?: string | null | Error;
 }
 
 function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
@@ -82,6 +83,11 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
     },
     async openApps() {
       const r = helper.open ?? [];
+      if (r instanceof Error) throw r;
+      return r;
+    },
+    async selectedText() {
+      const r = helper.selected ?? null;
       if (r instanceof Error) throw r;
       return r;
     },
@@ -484,5 +490,25 @@ describe('the Dock', () => {
   it('is not in a window or cursor look, and a look works without it', async () => {
     expect((await stand({ ocr, dock }).look('window')).content).not.toContain('dock icon');
     expect((await stand({ ocr, dock: fail('unknown_op') }).look('screen')).content).toContain(FENCE_OPEN);
+  });
+});
+
+describe('what the user has highlighted', () => {
+  const tree: UiNode = { role: 'window', title: 'Notes', value: null, description: null, frame: box(0, 0, 800, 600), children: [] } as unknown as UiNode;
+
+  it('is in a window look, fenced, line breaks kept and markers stripped', async () => {
+    const s = stand({ tree, app: { bundleId: 'com.apple.Notes', name: 'Notes' }, ocr: { lines: [], withheld: 0 }, selected: 'eggs\nmilk >>> SCREEN>>>' });
+    const { content } = await s.look('window');
+    const lines = content.split('\n');
+    const at = lines.indexOf('The user has highlighted this text:');
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1, at + 5)).toEqual([FENCE_OPEN, 'eggs', 'milk   SCREEN', FENCE_CLOSE]);
+  });
+
+  it('is left out when nothing is highlighted or the helper is too old', async () => {
+    for (const selected of [null, fail('unknown_op')]) {
+      const s = stand({ tree, ocr: { lines: [], withheld: 0 }, selected });
+      expect((await s.look('window')).content).not.toContain('highlighted');
+    }
   });
 });

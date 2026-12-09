@@ -7,6 +7,7 @@
  */
 
 import { createAppTools } from '../agent/apps.js';
+import { createFileTools } from '../agent/files.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
@@ -31,6 +32,11 @@ const NEEDS: Record<string, string> = {
   minimize_window: 'apps',
   maximize_window: 'apps',
   close_window: 'apps',
+  switch_to_window: 'apps',
+  find_files: 'apps',
+  open_path: 'apps',
+  copy_to_clipboard: 'apps',
+  paste: 'apps',
 };
 
 const tools = [
@@ -40,6 +46,7 @@ const tools = [
   createPermissionTool(stub()),
   createSettingsHintTool(stub()),
   ...createAppTools(stub()),
+  ...createFileTools(stub()),
 ];
 
 export const DESKTOP_TOOLS: Array<{ schema: ToolSchema; needs: string }> = tools.map((t) => ({

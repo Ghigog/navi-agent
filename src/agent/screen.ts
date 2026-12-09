@@ -103,6 +103,11 @@ export interface ScreenReader {
   openApps?(): Promise<AppInfo[]>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
   dockItems?(): Promise<Array<{ title: string; frame: Rect }>>;
+  /**
+   * The text the user has highlighted where the keyboard focus is, or null. Never from a password
+   * field or a denied app. Absent or failing (an older helper): the line is left out.
+   */
+  selectedText?(deny: readonly string[]): Promise<string | null>;
 }
 
 export interface ScreenToolsDeps {
@@ -373,6 +378,21 @@ export const OPEN_APPS_MAX = 8;
  * screen, so they sit outside the fence. Window titles are left out on purpose: a title is
  * whatever a web page chose to call itself. A denied application is not named.
  */
+/** The most of a highlight she is shown. */
+export const HIGHLIGHT_MAX = 2000;
+
+/**
+ * What the user has highlighted, fenced like the rest of the screen's text, so "copy this" has
+ * something to mean. Empty when nothing is.
+ */
+export function highlightedBlock(text: string | null): string {
+  // Line breaks kept, so a copy is faithful; the fence's own markers and control characters are not.
+  const t = (text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g, ' ').replace(/<{3,}|>{3,}/g, ' ').trim();
+  if (t === '') return '';
+  const shown = t.length <= HIGHLIGHT_MAX ? t : `${t.slice(0, HIGHLIGHT_MAX)}…`;
+  return ['The user has highlighted this text:', FENCE_OPEN, shown, FENCE_CLOSE].join('\n');
+}
+
 export function openAppsLine(apps: readonly AppInfo[]): string {
   const names = apps
     .filter((app) => !isDenied(app) && !OWN_APPS.includes(app.bundleId.toLowerCase()))
@@ -462,6 +482,10 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content, imageBase64: image.base64, imageOptional: true, ...(anchored ? { cursorAnchored: true } : {}) };
   };
 
+  const highlighted = async (): Promise<string> =>
+    reader?.selectedText ? highlightedBlock(await reader.selectedText(deny).catch(() => null)) : '';
+  const withHighlight = (content: string, block: string): string => (block === '' ? content : `${content}\n${block}`);
+
   const lookNear = async (): Promise<ToolResult> => {
     if (anchor === null) return { content: NO_ANCHOR, isError: true };
     const at = anchor;
@@ -497,7 +521,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const ocr = image ? await readText(image, toScreen(region, display, pixels)) : { lines: [], withheld: false };
 
     const items = arrange(accessibility ?? [], ocr.lines, [], at);
-    const content = present(items, at, 'around the cursor as it was when the user asked');
+    const content = withHighlight(present(items, at, 'around the cursor as it was when the user asked'), await highlighted());
     return result(content, items.length, image, ocr.withheld, true);
   };
 
@@ -547,7 +571,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     // Which apps are open is not on the screen to be read: "what have I got open?" had no answer.
     const apps = reader?.openApps ? openAppsLine(await reader.openApps().catch(() => [])) : '';
-    const content = apps === '' ? read : `${apps}\n${read}`;
+    const content = withHighlight(apps === '' ? read : `${apps}\n${read}`, await highlighted());
     return result(content, items.length, image, ocr.withheld, false);
   };
 

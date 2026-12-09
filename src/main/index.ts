@@ -66,6 +66,8 @@ import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
 import { createAppTools, type AppPort } from '../agent/apps.js';
+import { createFileTools } from '../agent/files.js';
+import { createMacFiles } from './files.js';
 import { createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle } from './helper.js';
@@ -1299,6 +1301,19 @@ app.whenReady().then(() => {
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
   });
+  // Finding, opening, copying and pasting (agent/files.ts): the same gate, and the same wait for her words.
+  const fileTools = createFileTools({
+    port: createMacFiles({
+      runner: createRunner(),
+      writeClipboard: (text) => clipboard.writeText(text),
+      pasteKey: () => helper!.port.key('cmd+v'),
+      focus: () => helper!.port.focusedElementSecure(),
+    }),
+    gate: { attempt: (action) => gate!.attempt(action) },
+    before: () => (load().voiceOutput && speaker
+      ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
+      : Promise.resolve()),
+  });
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
@@ -1307,6 +1322,7 @@ app.whenReady().then(() => {
       { capability: 'setup', tool: permissionTool },
       { capability: 'setup', tool: settingsHint },
       ...appTools.map((tool) => ({ capability: 'apps' as const, tool })),
+      ...fileTools.map((tool) => ({ capability: 'apps' as const, tool })),
     ],
     enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps'] : ['pointing', 'ui', 'setup', 'apps']),
     freeze: (sample) => screenTools.freeze(sample),

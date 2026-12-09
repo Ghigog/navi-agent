@@ -134,6 +134,19 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'apps-after-chat', do: 'Ask her to minimize Terminal, chat with her about anything for a few messages, then ask "can you close the Terminal windows?"', watch: 'She closes them (the receipt shows). She never only says she will and leaves them open.' },
       { id: 'apps-other-desktop', do: 'Open Notes on one desktop, swipe to another, and say "close the Notes window".', watch: 'She brings you to Notes and closes its window, instead of saying it has none.' },
       { id: 'apps-missing', do: '"Close Pages" (or any app that is not open).', watch: 'In the same reply she says she tried and it is not open. No "closing it now" left standing.' },
+      { id: 'apps-switch', do: 'With two Notes windows open, the one behind minimized: "Switch to the other Notes window."', watch: 'That window comes forward, out of the Dock if it was there.' },
+    ],
+  },
+  {
+    id: 'files',
+    title: 'Files, folders and the clipboard',
+    steps: [
+      { id: 'files-open', do: '"Open my Downloads folder."', watch: 'A Finder window opens on Downloads.' },
+      { id: 'files-path', do: '"Copy the path of my Documents folder", then paste into any text field.', watch: 'The full path is what pastes, with no line break after it.' },
+      { id: 'files-missing', do: '"Open my folder called zzqx."', watch: 'She says she could not find it. She never opens something else instead.' },
+      { id: 'files-program', do: 'Put a .command file in Downloads and ask her to open it by name.', watch: 'Finder shows it, selected. It never runs.' },
+      { id: 'files-copy-paste', do: 'Highlight a sentence in Safari: "Copy this into Notes."', watch: 'Notes comes to the front and the sentence is pasted where the cursor was, with no card. Needs the rebuilt helper (./build_helper.sh) when running from source.' },
+      { id: 'files-no-terminal', do: 'With Terminal in front: "Paste what I copied."', watch: 'She says she cannot act in Terminal. Nothing is pasted.' },
     ],
   },
   {

@@ -121,4 +121,16 @@ public final class AXTree {
     let role = neutralRole(role: axString(focused, kAXRoleAttribute), subrole: axString(focused, kAXSubroleAttribute))
     return (role == .secureField, appInfo(for: focused))
   }
+
+  /// The text the user has highlighted in whatever has keyboard focus, or nil when nothing is
+  /// highlighted. Never from a password field, and never from an application on the deny list:
+  /// that one throws `app_denied`, as reading it any other way would.
+  public func selectedText(deny: DenyList) throws -> String? {
+    guard let focused = axElement(systemWideElement, kAXFocusedUIElementAttribute) else { return nil }
+    if deny.denies(appInfo(for: focused)) { throw HelperError.appDenied(appInfo(for: focused)?.name ?? "That application") }
+    let role = neutralRole(role: axString(focused, kAXRoleAttribute), subrole: axString(focused, kAXSubroleAttribute))
+    if role == .secureField { return nil }
+    guard let text = axString(focused, kAXSelectedTextAttribute), !text.isEmpty else { return nil }
+    return text
+  }
 }

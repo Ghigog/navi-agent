@@ -92,7 +92,7 @@ export function chooseWindow(windows: readonly AppWindow[], title?: string): App
 
 /** The button she flies to for an action; a window without one gets its title bar. Never above the screen's top. */
 export function buttonSpot(w: AppWindow, action: WindowAction): { x: number; y: number } {
-  const button = action === 'minimize' ? w.minimizeButton : action === 'maximize' ? w.zoomButton : w.closeButton;
+  const button = action === 'minimize' ? w.minimizeButton : action === 'maximize' ? w.zoomButton : action === 'close' ? w.closeButton : null;
   // A full-screen window's title bar is tucked above the screen until the pointer reaches the top.
   const spot = button ? centre(button) : { x: w.frame.x + w.frame.width / 2, y: w.frame.y + 12 };
   return { x: spot.x, y: Math.max(spot.y, w.frame.y + 6) };
@@ -155,7 +155,8 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
   async function one(desk: Desk, w: AppWindow, action: WindowAction, approach: Approach | undefined, name: string): Promise<void> {
     await go(approach, w.minimized ? dockSpot(name, false) : Promise.resolve(buttonSpot(w, action)));
     if (w.minimized && action === 'close') await desk.windowAction(w.id, 'restore');
-    await desk.windowAction(w.id, action === 'maximize' ? 'fullscreen' : action);
+    // "restore" is the helper's un-minimize and raise, which is all bringing a window forward is.
+    await desk.windowAction(w.id, action === 'maximize' ? 'fullscreen' : action === 'front' ? 'restore' : action);
   }
 
   async function running(): Promise<Running[]> {
