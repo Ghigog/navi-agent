@@ -269,7 +269,7 @@ const num = (description: string) => ({ type: 'number', description });
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here", or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
+    description: 'Look at the user\'s screen. Use first whenever they ask about something on it ("what\'s this?", an error, an app) or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
     parameters: obj({
       where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),

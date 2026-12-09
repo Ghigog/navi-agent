@@ -143,7 +143,10 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
         if (text.trim() === '') return Promise.resolve({ content: 'there is no text to copy', isError: true });
         return gated({ name: COPY_TO_CLIPBOARD, detail: `${text.length} characters` }, async () => {
           await deps.port.copy(text);
-          return { content: 'It is on their clipboard.', settled: true };
+          // Not settled: a copy is usually a step toward a paste, and a settled result would end
+          // the turn there (9 Dec 2026: "copy it from WhatsApp and paste it into Claude" stopped
+          // at the copy). She is asked again, and pastes or says it is copied.
+          return { content: 'It is on their clipboard. Paste it now if they asked you to.' };
         });
       },
       changes: () => true,

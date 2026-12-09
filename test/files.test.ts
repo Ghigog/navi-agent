@@ -47,7 +47,8 @@ describe('the file tools', () => {
     const [find, open, copy, paste] = createFileTools({ port, gate: gate() });
     expect((await find!.run({ name: 'taxes', kind: 'folder' })).content).toContain('/Users/me/Taxes/');
     expect((await open!.run({ path: '/Users/me/Taxes' })).content).toBe('/Users/me/Taxes is open in Finder.');
-    expect((await copy!.run({ text: '/Users/me/Taxes\n' })).settled).toBe(true);
+    // Not settled: she is asked again, so a paste can follow the copy in the same turn.
+    expect((await copy!.run({ text: '/Users/me/Taxes\n' })).settled).toBeUndefined();
     expect((await paste!.run({})).content).toBe('Pasted into Notes.');
     // The trailing line break is dropped, so a paste never presses Return.
     expect(port.calls).toEqual(['find taxes folder', 'open /Users/me/Taxes', 'copy "/Users/me/Taxes"', 'paste']);
