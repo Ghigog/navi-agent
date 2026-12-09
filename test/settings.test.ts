@@ -215,10 +215,10 @@ describe('voice settings (NAV-104)', () => {
 describe('presence settings (NAV-113)', () => {
   it('starts off: paused is false, but so is everything it would gate', () => {
     // Not a contradiction — off by default (NAV-97) is what actually stops anything happening,
-    // the same way `ambientPaused: false` alone. `noticeActivity: false` is the reason nothing
-    // reads the foreground app yet, not the pause switch.
+    // the same way `ambientPaused: false` alone. Noticing is no longer a setting: always on.
     expect(DEFAULTS.ambientPaused).toBe(false);
-    expect(DEFAULTS.noticeActivity).toBe(false);
+    expect('noticeActivity' in DEFAULTS).toBe(false);
+    expect('noticePersonal' in DEFAULTS).toBe(false);
   });
 
   it('has no quiet hours by default — equal start and end, which inQuietHours already reads as off', () => {

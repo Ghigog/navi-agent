@@ -703,7 +703,7 @@ poking her. If nothing comes and you were there, she was ignored:
 If you had stepped away, nobody ignored her and nothing is counted.
 
 **What she can see.** Idle time is always reported while presence is on; it has no content. The
-app in front, and how long it has been there, only when "notice activity" is on. Its window's
+app in front, and how long it has been there. This is always on: it has no switch. Its window's
 title only when she may also see the screen. Apps on the deny list (terminals, password managers,
 System Settings, Finder) and Navi herself are reported as nothing. Each report replaces the last
 and is held in memory only. Keystrokes are never read.
@@ -716,7 +716,7 @@ table, is a first guess.
 Another reason to speak first: she has just seen something worth a word. Two kinds are found in
 code from a small record; three more come from a glance at the window you are in, below.
 
-**What is kept.** While "notice activity" is on, each app you settle in for a minute goes into
+**What is kept.** Each app you settle in for a minute goes into
 `habits.json` (`src/shared/habits.ts`): its name, when she first saw it, and for each of the last
 ten days it was used, the hour it first came to the front. No window titles, no durations, and
 nothing from an app on the deny list. At most 80 apps. It is wiped with her memories.
@@ -750,7 +750,7 @@ you have been in a window a minute, her model is shown the app's name and the wi
 asked for one word (`src/prompt/glance.ts`): is this something she could be doing for you, given
 what she can do right now; something of your own life; something she would have to ask about to
 understand; or nothing. The title is all she is shown: it is what the desktop already reports
-while "notice activity" and Vision are both on, and no other part of the screen is read for this.
+while Vision is on, and no other part of the screen is read for this.
 At most one glance every five minutes, never the same window twice in six hours, and none while
 she has something else to say or no question left.
 
@@ -761,7 +761,7 @@ she has something else to say or no question left.
 | `personal` | That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you". | Courage |
 
 Each is the same open question as a new app: −2 as she asks, +4 when you answer. `personal` is
-behind its own switch, "Personal things" in Settings, off by default.
+always on, like the rest of her noticing: there is no switch for it (Nico, 9 Dec 2026).
 
 The read was measured first on gemma4:e2b (`npm run replay -- --glance`, 28 labelled windows,
 two runs, 9 December 2026): 52 of 56 right at about 0.2 s, and it called an ordinary window
@@ -941,7 +941,7 @@ nuzzles.
 The helper does the moving (`nudge_cursor`): relative to where the pointer is at that instant,
 refused beyond 12 points, and not done at all while any mouse button is down or if it would leave
 the screen. It warps the pointer and re-associates the mouse at once, so there is no quarter
-second of dead mouse after it. "Nuzzle" in Settings › Senses turns it off.
+second of dead mouse after it. "Touch" in Settings › Senses turns it off.
 
 The helper op was tried on his Mac (9 December 2026): a nudge of 6 moved the pointer from x 551
 to 556, and one of 400 was refused. The nuzzle itself has not been felt in the running app: the

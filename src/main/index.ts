@@ -198,8 +198,6 @@ let activeRemarkId: string | null = null;
 function sendPresenceSettings(s: Settings): void {
   void askCore('presence:settings', {
     ambientPaused: s.ambientPaused,
-    noticeActivity: s.noticeActivity,
-    noticePersonal: s.noticePersonal,
     quietHoursStart: s.quietHoursStart,
     quietHoursEnd: s.quietHoursEnd,
     presenceActiveWindowMinutes: s.presenceActiveWindowMinutes,
@@ -1177,7 +1175,7 @@ app.whenReady().then(() => {
     // `guidance`'s `speak` closes over `speaker` before it exists either — safe, because nothing
     // polls until `.start()` runs, well after both are assigned.
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
-    enabled: () => ambientEnabled(load()) && load().noticeActivity,
+    enabled: () => ambientEnabled(load()),
     onChange: (event) => {
       activityLog = recordActivity(activityLog, event);
       link?.activity(event);
@@ -1412,7 +1410,7 @@ app.whenReady().then(() => {
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
     title: async () => (await helper?.port.focusedWindow(0))?.title ?? null,
     enabled: () => ambientEnabled(load()),
-    mayNotice: () => load().noticeActivity,
+    mayNotice: () => true,
     maySee: () => load().seeScreen,
     // Never the deny list, and never herself: packaged, or Electron under `npm start`.
     denied: (bundleId) => [...DENIED_APPS, 'com.navi.desktop', 'com.github.electron'].includes(bundleId.trim().toLowerCase()),

@@ -127,20 +127,9 @@ export interface Settings {
    */
   ambientPaused: boolean;
 
-  /**
-   * Whether the foreground-activity signal (NAV-109) may run at all — the "what she may notice"
-   * watch list. Off by default, same reasoning as `ambientPaused`. While it is on, core also keeps
-   * which apps she has seen and the hour each was first used on each of the last few days
-   * (`habits.json`, `shared/habits.ts`), so she can tell a new app and a pattern.
-   */
-  noticeActivity: boolean;
-
-  /**
-   * Whether she may speak up about things of their own life that she sees in a window's title (a
-   * trip, a doctor, a birthday): emotions.md §13, "Noticing". Its own switch, off by default,
-   * because being asked about those unprompted is not something everyone wants.
-   */
-  noticePersonal: boolean;
+  // Noticing which app is in front, and speaking up about things of their own life in a window's
+  // title, were settings (`noticeActivity`, `noticePersonal`). They are part of her now, always
+  // on, with no switch (Nico, 9 Dec 2026): `ambientPaused` and quiet hours are what silence her.
 
   /**
    * "Vision", the one switch Settings shows for her eyes. Off withholds the screen tools
@@ -152,6 +141,7 @@ export interface Settings {
   /**
    * Whether she may move the pointer: a nuzzle of a few pixels when she leans into their hand
    * (emotions.md §14, `shared/nuzzle.ts`). On by default; it is the one place she touches back.
+   * Settings calls the switch "Touch".
    */
   nuzzle: boolean;
 
@@ -207,8 +197,6 @@ export const DEFAULTS: Settings = {
   halted: false,
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
-  noticeActivity: false,
-  noticePersonal: false,
   seeScreen: true,
   nuzzle: true,
   quietHoursStart: 0,

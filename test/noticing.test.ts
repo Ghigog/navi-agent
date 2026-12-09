@@ -151,7 +151,7 @@ describe('wish', () => {
 });
 
 describe('the loop', () => {
-  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean; glance?: 'unknown' | 'could' | 'personal' | 'nothing'; personal?: boolean } = {}) {
+  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean; glance?: 'unknown' | 'could' | 'personal' | 'nothing' } = {}) {
     let glances = 0;
     let now = T0;
     let bids: BidRecord = NO_BIDS;
@@ -159,7 +159,7 @@ describe('the loop', () => {
     const calls: string[] = [];
     const loop = createBids({
       clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} },
-      settings: () => ({ ...DEFAULTS, noticePersonal: opts.personal === true }),
+      settings: () => DEFAULTS,
       emotion: {
         load: () => makeState({ courage: 5, wisdom: 5, power: 5 }),
         spokeAt: () => T0 - 10 * MIN,
@@ -213,8 +213,8 @@ describe('the loop', () => {
   });
 
   it('glances at the window they settle in, and what it finds picks the value that dips', async () => {
-    const run = async (kind: 'unknown' | 'could' | 'personal' | 'nothing', personal = true) => {
-      const t = setup({}, { glance: kind, personal });
+    const run = async (kind: 'unknown' | 'could' | 'personal' | 'nothing') => {
+      const t = setup({}, { glance: kind });
       t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 90_000, title: 'Flights to Lisbon' });
       await Promise.resolve();
       await Promise.resolve();
@@ -226,8 +226,7 @@ describe('the loop', () => {
     expect(unknown.calls).toEqual(['wonder wisdom']);
     expect((await run('could')).calls).toEqual(['wonder power']);
     expect((await run('personal')).calls).toEqual(['wonder courage']);
-    // Their own life is behind its own switch, and an ordinary window is nothing.
-    expect((await run('personal', false)).thoughts).toEqual([]);
+    // An ordinary window is nothing.
     expect((await run('nothing')).thoughts).toEqual([]);
   });
 
