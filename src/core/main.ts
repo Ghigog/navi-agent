@@ -45,7 +45,7 @@ import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
 import { createCoreServer } from './server.js';
 import {
-  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createInterruptionStore, createTricksStore, createMcpStore,
+  createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createHabitsStore, createInterruptionStore, createTricksStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
   createDesktopReportStore,
 } from './stores/index.js';
@@ -110,7 +110,9 @@ async function main(): Promise<void> {
     process.exit(1);
   });
   const emotion = createEmotionStore(dir);
-  const memoryStore = createMemoryStore(dir);
+  const habitsStore = createHabitsStore(dir);
+  // What she has seen of their habits is something she remembers: it goes when her memories do.
+  const memoryStore = ((store) => ({ ...store, reset: () => { habitsStore.reset(); return store.reset(); } }))(createMemoryStore(dir));
   const sessionStore = createSessionStore(dir);
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
@@ -221,6 +223,7 @@ async function main(): Promise<void> {
     think: (thought, checkIn) => runtime.think(thought, checkIn),
     unconfirmed: () => newestUnconfirmed(tricksStore.list()),
     remember: (query) => recall(memoryStore.load(), query).lines,
+    habits: habitsStore,
     near: () => runtime.emit({ type: 'near' }),
     log,
   });

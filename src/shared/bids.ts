@@ -84,6 +84,8 @@ export const GIVE_UP_AFTER = 4;
 export const BID_FLOOR_MS = 10 * MINUTE;
 /** At most this many bids in a day. */
 export const BIDS_A_DAY = 8;
+/** She does not remark on what she noticed until they have been quiet with her this long. */
+export const NOTICE_QUIET_MS = 2 * MINUTE;
 /** How long they have to answer before a bid counts as unanswered. */
 export const BID_ANSWER_MS = 3 * MINUTE;
 
@@ -102,7 +104,9 @@ export type Wish =
   /** Speaks again, having been left unanswered. */
   | 'protest'
   /** Asks how she is doing: a value of hers is stuck Low though she keeps doing things (`shared/checkin.ts`). */
-  | 'checkIn';
+  | 'checkIn'
+  /** Says something about what she just noticed them doing (`shared/habits.ts`). */
+  | 'notice';
 
 export interface WishInput {
   now: number;
@@ -113,6 +117,8 @@ export interface WishInput {
   attention: Attention | null;
   /** The value she would check in about (`shared/checkin.ts`), null or absent for none. */
   checkIn?: Dimension | null;
+  /** She has just noticed something worth a word: an app new to her, or a pattern (`shared/habits.ts`). */
+  notice?: boolean;
 }
 
 const dayKey = (now: number): string => new Date(now).toDateString();
@@ -142,6 +148,9 @@ export function wish(input: WishInput): Wish {
   // Not missing them: something of hers is stuck and she wants to know how she is doing. It has
   // its own timing (`shared/checkin.ts`); the floor between bids still holds.
   if (input.checkIn !== undefined && input.checkIn !== null && sinceBid >= BID_FLOOR_MS) return 'checkIn';
+
+  // Something she has just noticed. Not in the middle of a conversation, and the floor still holds.
+  if (input.notice === true && sinceBid >= BID_FLOOR_MS && now - spokeAt >= NOTICE_QUIET_MS) return 'notice';
 
   // Since they last had anything to do with each other: their words, or her last answered bid.
   const since = now - Math.max(spokeAt, bids.lastAt ?? 0);

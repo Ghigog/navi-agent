@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -81,6 +81,12 @@ const evalCase = z.strictObject({
   touch: z.strictObject({ hit: count.optional(), bump: count.optional(), pat: count.optional(), stroke: count.optional(), strokedMs: z.number().int().min(0).optional(), overMs: z.number().int().min(0).optional() }).optional(),
   /** On a `touch` case: the ways she may hold herself. Her one-word stance read is asked and must give one of them. */
   stance: z.array(z.enum(['away', 'still', 'closer'])).min(1).optional(),
+  /**
+   * What she has just noticed them doing (emotions.md §13, "Noticing"). The case is then a turn of
+   * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern;
+   * without it the app is new to her.
+   */
+  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional() }).optional(),
   /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
   results: z.record(z.string(), z.string()).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */
@@ -112,6 +118,8 @@ export const casesFile = z
       if ((c.category === 'touch') !== (c.touch !== undefined)) bad('a touch case has `touch`, and only a touch case does');
       if (c.touch !== undefined && (c.touch.hit ?? 0) + (c.touch.bump ?? 0) + (c.touch.pat ?? 0) + (c.touch.stroke ?? 0) === 0) bad('`touch` has no touch in it');
       if (c.touch !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a touch case expects no tool and takes its line from `touch`');
+      if ((c.category === 'notice') !== (c.notice !== undefined)) bad('a notice case has `notice`, and only a notice case does');
+      if (c.notice !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a notice case expects no tool and takes its line from `notice`');
       if (c.stance !== undefined && c.touch === undefined) bad('`stance` is for a touch case');
       if (typeof c.expect === 'object') {
         for (const key of [c.expect.tool].flat()) {

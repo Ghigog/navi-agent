@@ -14,9 +14,10 @@
  * Plain Node; the clock, the stores and the model turn are injected.
  */
 
-import { checkInBody, thoughtBody } from '../../prompt/thought.js';
+import { checkInBody, noticeBody, thoughtBody } from '../../prompt/thought.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
 import type { Dimension, EmotionState } from '../../shared/emotion.js';
+import { SEEN_AFTER_MS, type Noticing } from '../../shared/habits.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
 import type { Settings } from '../../shared/settings.js';
@@ -26,6 +27,10 @@ import type { PresenceClock } from './index.js';
 export const BID_TICK_MS = 60_000;
 /** After a thought that came to nothing (her model was busy, asleep or failed), how long before another. */
 export const BID_RETRY_MS = 10 * 60_000;
+/** Something she noticed is worth a word for this long, and only while that app is still in front. */
+export const NOTICE_FRESH_MS = 10 * 60_000;
+/** The same app is not worth another word for this long. */
+export const NOTICE_AGAIN_MS = 6 * 60 * 60_000;
 
 export interface BidsDeps {
   clock: PresenceClock;
@@ -41,7 +46,16 @@ export interface BidsDeps {
     /** The value she would check in about now, or null (`shared/checkin.ts`). Absent, she never checks in. */
     checkIn?(): Dimension | null;
     checkedIn?(dimension: Dimension): void;
+    /** Asking about something she does not know (`shared/wonder.ts`). Absent, asking costs and pays nothing. */
+    mayWonder?(): boolean;
+    wonder?(dimension: Dimension): EmotionState;
+    unwonder?(): void;
   };
+  /**
+   * What she has seen of their habits (`shared/habits.ts`): told each app they settle in, it says
+   * whether that is new to her or a pattern. Absent, she notices neither.
+   */
+  habits?: { seen(app: string): Noticing | null; saidPattern(app: string): void };
   /**
    * A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. `checkIn`:
    * she is asking how she is doing, so their next message is read as an answer, and `skill`, the
@@ -99,6 +113,10 @@ export function createBids(deps: BidsDeps): Bids {
   let watching: Watching = NOT_WATCHING;
   /** The bid she is waiting on an answer to. */
   let waiting: { at: number; timer: unknown } | null = null;
+  /** What she has just noticed and not yet said (`shared/habits.ts`). */
+  let noticing: { what: Noticing; at: number } | null = null;
+  /** When each app was last worth a word, so one sitting is one chance. In memory only. */
+  const offered = new Map<string, number>();
   let thinking = false;
   let near = false;
   let notBefore = 0;
@@ -126,7 +144,11 @@ export function createBids(deps: BidsDeps): Bids {
     const bids = deps.emotion.bids();
     const spokeAt = deps.emotion.spokeAt();
     const stuck = deps.emotion.checkIn?.() ?? null;
-    const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck });
+    // What she noticed goes stale: they have moved on to something else, or it was a while ago.
+    if (noticing !== null && (now - noticing.at > NOTICE_FRESH_MS || attention?.app !== noticing.what.app)) noticing = null;
+    // A new app is a question, and she only has so many of those in her (`shared/wonder.ts`).
+    const noticed = noticing !== null && (noticing.what.kind !== 'newApp' || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
+    const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null });
     if (want === 'nothing') {
       near = false;
       return;
@@ -141,7 +163,13 @@ export function createBids(deps: BidsDeps): Bids {
     const seen = attention;
     const query = [seen?.app, seen?.title].filter((part): part is string => part !== undefined).join(' ');
     const skill = want === 'checkIn' ? deps.unconfirmed?.() : undefined;
-    const thought = want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill) : thoughtBody({
+    const about = want === 'notice' ? noticed : null;
+    // Not knowing costs her a little, taken now that she may actually ask; the answer gives back more.
+    const wondering = about !== null && about.kind === 'newApp' && deps.emotion.wonder !== undefined;
+    if (wondering) deps.emotion.wonder?.('wisdom');
+    const thought = about !== null
+      ? noticeBody(about, { ...(seen?.title !== undefined ? { title: seen.title } : {}), ...(query !== '' ? { remembered: deps.remember(query) } : {}) })
+      : want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill) : thoughtBody({
       sinceMs: now - spokeAt,
       emotion: state.emotion,
       unanswered: bids.unanswered,
@@ -162,10 +190,15 @@ export function createBids(deps: BidsDeps): Bids {
     }
     const after = clock.now();
     if (said === '') {
+      if (wondering) deps.emotion.unwonder?.();
       notBefore = after + BID_RETRY_MS;
       return;
     }
     deps.emotion.bidMade();
+    if (about !== null) {
+      if (about.kind === 'pattern') deps.habits?.saidPattern(about.app);
+      noticing = null;
+    }
     if (want === 'checkIn' && stuck !== null) deps.emotion.checkedIn?.(stuck);
     near = false;
     deps.log?.(`bid: ${want} (${state.emotion}, ${bids.unanswered} unanswered): ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
@@ -178,6 +211,15 @@ export function createBids(deps: BidsDeps): Bids {
       if (read === null) return;
       attention = read;
       watching = watch(watching, read);
+      // An app they have settled in goes into what she knows of their habits, and may be worth a word.
+      if (read.app !== undefined && (read.appSinceMs ?? 0) >= SEEN_AFTER_MS && deps.habits !== undefined) {
+        const what = deps.habits.seen(read.app);
+        // Once per sitting: a pattern holds for the whole hour, and she gets one chance to say it.
+        if (what !== null && read.at - (offered.get(what.app) ?? -Infinity) > NOTICE_AGAIN_MS) {
+          offered.set(what.app, read.at);
+          noticing = { what, at: read.at };
+        }
+      }
     },
     moments() {
       const line = momentsLine(watching, clock.now());

@@ -23,6 +23,7 @@ import {
   evaluate,
   drift,
   newNavi,
+  nudge,
   type EmotionState,
   type Evaluation,
   type TurnOutcome,
@@ -32,6 +33,7 @@ import { bidAnswered, bidLapsed, bidMade, coerceBids, NO_BIDS, rolled, type BidR
 import { coerceMood, coerceUsual, DEFAULT_USUAL_MS, felt, isLongGap, learnUsual, moodFactor, reunite } from '../../shared/longing.js';
 import { checkedIn, coerceStuck, mayCheckIn, noteExchange, NOT_STUCK, type Stuck } from '../../shared/checkin.js';
 import type { Dimension } from '../../shared/emotion.js';
+import { ANSWER_PAYS, answeredWonder, coerceWonder, mayWonder, NOT_WONDERING, unwondered, wondered, WONDER_DIP, type Wonder } from '../../shared/wonder.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 
 export interface EmotionStore {
@@ -70,6 +72,15 @@ export interface EmotionStore {
   checkIn(): Dimension | null;
   /** She checked in about this value. */
   checkedIn(dimension: Dimension): void;
+  /** Whether she may ask about something she noticed and does not know (`shared/wonder.ts`). */
+  mayWonder(): boolean;
+  /**
+   * She is about to ask about something she does not know: the value it is about dips a little,
+   * and their answer will give back more. Returns her state with the dip in it.
+   */
+  wonder(dimension: Dimension): EmotionState;
+  /** She meant to ask and said nothing: the dip is taken back. */
+  unwonder(): void;
 }
 
 export function createEmotionStore(dir: string, now: () => number = Date.now): EmotionStore {
@@ -83,6 +94,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
   let leftMood = 1;
   let bids: BidRecord = NO_BIDS;
   let stuck: Stuck = NOT_STUCK;
+  let wonder: Wonder = NOT_WONDERING;
 
   const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number } =>
     ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs });
@@ -103,6 +115,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         leftMood = coerceMood((stored as { leftMood?: unknown } | null)?.leftMood);
         bids = coerceBids((stored as { bids?: unknown } | null)?.bids);
         stuck = coerceStuck((stored as { stuck?: unknown } | null)?.stuck);
+        wonder = coerceWonder((stored as { wonder?: unknown } | null)?.wonder);
         console.log('emotion restored:', describe(cached));
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
@@ -114,6 +127,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         leftMood = 1;
         bids = NO_BIDS;
         stuck = NOT_STUCK;
+        wonder = NOT_WONDERING;
         console.log('emotion starting fresh:', describe(cached));
       }
     }
@@ -141,7 +155,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck }, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck, wonder }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -182,6 +196,15 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         const acted = (outcome.skillsWorked ?? 0) + (outcome.skillsFailed ?? 0) + (outcome.lookupsFound ?? 0) + (outcome.lookupsEmpty ?? 0) > 0
           || outcome.savedToMemory === true;
         stuck = noteExchange(stuck, result.state, acted);
+        // Something she asked about because she did not know it: any answer that is not unkind
+        // gives back more than wondering cost (`shared/wonder.ts`).
+        const answer = answeredWonder(wonder, now());
+        wonder = answer.wonder;
+        if (answer.pays !== null && outcome.manner !== 'mean') {
+          result.state = nudge(result.state, answer.pays, ANSWER_PAYS);
+          result.emotionChanged = result.state.emotion !== before.emotion;
+          console.log(`emotion: they answered what she wondered (${answer.pays} +${ANSWER_PAYS})`);
+        }
       }
       persist(result.state);
       console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
@@ -196,6 +219,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       leftMood = 1;
       bids = NO_BIDS;
       stuck = NOT_STUCK;
+      wonder = NOT_WONDERING;
       persist(fresh);
       return fresh;
     },
@@ -249,6 +273,24 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       const state = read();
       stuck = checkedIn(stuck, dimension, now());
       persist(state);
+    },
+    mayWonder() {
+      read();
+      return mayWonder(wonder, now());
+    },
+    wonder(dimension) {
+      const state = nudge(read(), dimension, WONDER_DIP);
+      wonder = wondered(wonder, dimension, now());
+      persist(state);
+      console.log(`emotion: she wonders (${dimension} ${WONDER_DIP})`);
+      return load();
+    },
+    unwonder() {
+      const state = read();
+      if (wonder.open === null) return;
+      const dimension = wonder.open.dimension;
+      wonder = unwondered(wonder);
+      persist(nudge(state, dimension, -WONDER_DIP));
     },
     absence() {
       read();
