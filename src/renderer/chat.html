@@ -432,6 +432,22 @@
     fill: #fff;
     stroke: rgba(128, 128, 140, 0.6);
   }
+  /* She is asleep: Diagnostics has the reason, so its triangle turns its light as a piece does. */
+  .triforce .hollow.needs {
+    animation: hollow-needs 3.2s ease-in-out infinite;
+  }
+  @keyframes hollow-needs {
+    0%,
+    55%,
+    100% {
+      fill: rgba(255, 255, 255, 0.4);
+      filter: none;
+    }
+    75% {
+      fill: #fff;
+      filter: drop-shadow(0 0 1.8px #fff);
+    }
+  }
   .triforce .piece:hover,
   .triforce .piece:focus-visible,
   .triforce .piece.open {

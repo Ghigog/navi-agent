@@ -1069,6 +1069,10 @@ function run(ops: ChatOp[]): void {
           }, op.clearAfterMs);
         }
         break;
+      case 'down':
+        // Asleep: the Diagnostics triangle turns its light, as a piece does when its page wants you.
+        dot.querySelector('.hollow')?.classList.toggle('needs', op.on);
+        break;
       case 'restore':
         // Core did not take it: the words come back to the pill, nothing was lost.
         pending = null;
