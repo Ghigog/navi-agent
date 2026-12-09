@@ -70,7 +70,7 @@ declare global {
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
-      clearDiagnostics(): Promise<void>;
+      clearDiagnostics(one?: { at: number; kind: string }): Promise<void>;
       touches?(): Promise<TouchEpisode[]>;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
@@ -1049,6 +1049,14 @@ async function loadDiagnostics(): Promise<void> {
     const view = describeDiagnostic(entry);
     const card = document.createElement('div');
     card.className = 'diagnostic';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn small clear-one';
+    clear.textContent = 'Clear';
+    clear.addEventListener('click', () => {
+      void window.naviSettings?.clearDiagnostics({ at: entry.at, kind: entry.kind }).then(() => loadDiagnostics());
+    });
+    card.append(clear);
     const parts: [string, string][] = [['title', view.title], ['time', view.time], ['cause', view.cause], ['fix', view.fix]];
     for (const [cls, text] of parts) {
       const line = document.createElement('div');

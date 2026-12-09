@@ -198,6 +198,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     steps: [
       { id: 'asleep-sleep', do: 'Quit Ollama from the menu bar, then send her a message.', watch: 'She goes quiet and looks asleep, with no error text and no "asleep" word in the chat. The white triangle in the middle of the triforce pulses, as a coloured one does when its page wants you, until she wakes.' },
       { id: 'asleep-diagnostics', do: 'Open Settings › Diagnostics.', watch: 'A card says what went wrong and how to fix it. Copy details and Open log work.' },
+      { id: 'diagnostics-clear', do: 'Press Clear on one card, then Clear all.', watch: 'Only that card goes; the others stay. Clear all empties the list, and it stays empty after closing and reopening Settings.' },
       { id: 'asleep-clear', do: 'Once she is awake again, press Clear in Diagnostics.', watch: 'The cards go and Nothing has gone wrong shows. Cards older than a day are never shown.' },
       { id: 'asleep-wake', do: 'Start Ollama again, then summon her (or press Wake her in Diagnostics).', watch: 'She wakes and answers normally.' },
     ],

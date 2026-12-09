@@ -887,7 +887,10 @@ app.whenReady().then(() => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
-  ipcMain.handle('diagnostics:clear', () => diagnostics?.clear());
+  ipcMain.handle('diagnostics:clear', (_e, one: unknown) => {
+    const d = one as { at?: unknown; kind?: unknown } | null | undefined;
+    diagnostics?.clear(typeof d?.at === 'number' && typeof d.kind === 'string' ? { at: d.at, kind: d.kind } : undefined);
+  });
   // What she has felt from the mouse since the app started, newest first. Held in memory only.
   ipcMain.handle('touch:recent', () => touch?.recent() ?? []);
   // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
