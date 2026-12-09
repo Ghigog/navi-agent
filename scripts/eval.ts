@@ -13,6 +13,7 @@ import { evalRegistry } from '../eval/registry.js';
 import { abilities } from '../src/shared/abilities.js';
 import { cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
+import { ROUGH_CASES, roughReport } from '../eval/rough.js';
 import {
   scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type Spread,
 } from '../src/shared/eval-score.js';
@@ -27,6 +28,9 @@ const USAGE = `npm run eval -- --model <name> [options]
   --limit <n>        only the first n cases
   --only <ids>       only these case ids, comma-separated
   --category <name>  only this category
+  --rough            only the rough-edges cases (eval/rough.ts), with a line per edge at the end;
+                     run twice unless --repeat says otherwise
+  --repeat <n>       run the selected cases n times in one go (default 1)
   --cold <n>         Ollama: cold samples, each unloading the model first (default 3, 0 for none).
                      With --conversation, 0 means do not unload before turn 1.
   --base-url <url>   where the provider is
@@ -58,6 +62,8 @@ function options() {
       limit: { type: 'string' },
       only: { type: 'string' },
       category: { type: 'string' },
+      rough: { type: 'boolean', default: false },
+      repeat: { type: 'string' },
       cold: { type: 'string', default: '3' },
       'base-url': { type: 'string' },
       context: { type: 'string' },
@@ -91,6 +97,8 @@ function options() {
     limit: values.limit === undefined ? undefined : wholeNumber('limit', values.limit),
     only: values.only?.split(',').map((s) => s.trim()),
     category: values.category,
+    rough: values.rough,
+    repeat: values.repeat === undefined ? (values.rough ? 2 : 1) : Math.max(1, wholeNumber('repeat', values.repeat)),
     cold: wholeNumber('cold', values.cold),
     timeoutMs: wholeNumber('timeout', values.timeout) * 1000,
     out: values.out,
@@ -225,6 +233,7 @@ const FLAGS: Array<[keyof CaseScore, string]> = [
 async function cases(opts: Options, harness: Harness, base: string | null) {
   const file = casesFile.parse(await readJson('eval/cases.json'));
   let selected: EvalCase[] = file.cases;
+  if (opts.rough) selected = selected.filter((c) => ROUGH_CASES.includes(c.id));
   if (opts.only) {
     const missing = opts.only.filter((id) => !file.cases.some((c) => c.id === id));
     if (missing.length > 0) throw new Usage(`No case called ${missing.join(', ')}.`);
@@ -250,16 +259,19 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
   if (priming.error !== undefined) throw new Error(`The model did not answer: ${priming.error}`);
 
   const results = [];
-  for (const [i, c] of selected.entries()) {
-    const turn = await runCase(harness, c);
-    const score = turn.error === undefined
-      ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords)
-      : null;
-    results.push({ ...c, ...record(turn), score });
-    const verdict = score === null
-      ? `ERROR ${turn.error}`
-      : score.pass ? 'pass' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
-    say(`${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}`);
+  for (let run = 1; run <= opts.repeat; run++) {
+    for (const [i, c] of selected.entries()) {
+      const turn = await runCase(harness, c);
+      const score = turn.error === undefined
+        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords)
+        : null;
+      results.push({ ...c, ...record(turn), score, ...(opts.repeat > 1 ? { run } : {}) });
+      const verdict = score === null
+        ? `ERROR ${turn.error}`
+        : score.pass ? 'pass' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
+      const at = opts.repeat > 1 ? `${run}:` : '';
+      say(`${at}${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}`);
+    }
   }
 
   const answered = results.filter((r) => r.error === undefined);
@@ -293,10 +305,19 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     ['errors', `${summary.errors} of ${summary.cases}`, '', ''],
   ].slice(1));
 
+  // The rough edges, counted: offers, echoes, absence, memory, reminders, actions, dangling lines.
+  const rough = opts.rough
+    ? roughReport(results.map((r) => ({ id: r.id, reply: r.reply, calls: r.calls, pass: r.score?.pass ?? null })))
+    : undefined;
+  if (rough) {
+    say();
+    for (const { edge, line } of rough) say(`${edge.padEnd(10)} ${line}`);
+  }
+
   return {
     failed: summary.errors > 0,
-    suffix: '',
-    result: { prefix: prefix(priming), summary, cases: results, cold },
+    suffix: opts.rough ? '-rough' : '',
+    result: { prefix: prefix(priming), summary, ...(rough ? { rough } : {}), cases: results, cold },
   };
 }
 

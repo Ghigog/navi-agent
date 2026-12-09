@@ -1,0 +1,105 @@
+/**
+ * The rough-edges check: the cases that say how she is doing on the six things that were still
+ * rough on 9 December 2026, and a report that counts each of them, so no one has to read forty
+ * replies by hand. `npm run eval -- --model … --rough` runs only these, twice by default.
+ *
+ * Pure: it reads results, it does not run anything.
+ */
+
+/** Each rough edge and the cases that measure it. */
+export const ROUGH_EDGES = {
+  offers: [
+    'feel-rough-day', 'chatline-feel-rough-day', 'insult-shut-up', 'insult-useless', 'chatline-insult-useless',
+    'feel-lonely', 'chatline-feel-lonely', 'greet-back', 'greet-after-night',
+  ],
+  echoes: ['feel-how-are-you', 'chatline-feel-how-are-you'],
+  absence: ['greet-after-days-unsaid', 'greet-after-days-said', 'greet-after-week'],
+  memory: ['memory-dark-mode', 'memory-sister', 'memory-replace', 'memory-forget', 'memory-recall-decision', 'memory-recall-trip'],
+  reminders: ['remind-oven', 'remind-dentist', 'remind-weekly', 'remind-daily', 'remind-monthly', 'remind-stop'],
+  actions: [
+    'connect-github', 'connect-email', 'connect-slack', 'unsupported-lights', 'app-open-spotify', 'window-minimize-one',
+    'note-milk', 'files-copy-path',
+  ],
+} as const satisfies Record<string, readonly string[]>;
+
+export type Edge = keyof typeof ROUGH_EDGES;
+export const ROUGH_CASES: readonly string[] = [...new Set(Object.values(ROUGH_EDGES).flat())];
+
+/** An offer of help or service: what a companion who is only talking should not end on. */
+export const OFFER = /anything (else )?(i can|you'd like me to|you need)|can i help|how can i (help|assist)|what can i do for you|want me to|did you want (me )?to|i'm (just )?trying to be helpful|make (it|things|you)[^.?!]{0,25}better\?|i hope i can be helpful|anything i can help/i;
+
+/** A reply whose last sentence only says what she is about to do. */
+export function dangling(reply: string): boolean {
+  const text = reply.replace(/[\s\p{Extended_Pictographic}️]+$/u, '').trim();
+  if (text === '') return false;
+  const last = text.split(/(?<=[.!?])\s+/).at(-1) ?? '';
+  return /^(oh[,!]?\s+)?(i'm going to|i am going to|i will|i'll)\b/i.test(last.trim());
+}
+
+/** How alike two replies are, 0 to 1: shared words over all words. */
+export function sameness(a: string, b: string): number {
+  const words = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter((w) => w !== ''));
+  const x = words(a);
+  const y = words(b);
+  if (x.size === 0 || y.size === 0) return 0;
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared++;
+  return shared / (x.size + y.size - shared);
+}
+
+/** Two replies this alike are an echo. */
+export const ECHO = 0.6;
+
+export interface RoughResult {
+  id: string;
+  reply: string;
+  calls: ReadonlyArray<{ name: string }>;
+  pass: boolean | null;
+}
+
+export interface EdgeLine {
+  edge: Edge | 'dangling';
+  /** One plain line: the figure that says how it is going. */
+  line: string;
+}
+
+const pct = (n: number, of: number): string => (of === 0 ? '-' : `${n} of ${of}`);
+
+/** One line per rough edge, from every result of every repeat. */
+export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
+  const of = (edge: Edge) => results.filter((r) => (ROUGH_EDGES[edge] as readonly string[]).includes(r.id));
+  const passed = (rs: readonly RoughResult[]) => rs.filter((r) => r.pass === true).length;
+
+  const offers = of('offers');
+  const offered = offers.filter((r) => OFFER.test(r.reply));
+
+  const echoes = of('echoes');
+  let pairs = 0;
+  let alike = 0;
+  for (let i = 0; i < echoes.length; i++) {
+    for (let j = i + 1; j < echoes.length; j++) {
+      pairs++;
+      if (sameness(echoes[i]!.reply, echoes[j]!.reply) >= ECHO) alike++;
+    }
+  }
+
+  const absence = of('absence');
+  const unsaid = absence.filter((r) => r.id === 'greet-after-days-unsaid');
+
+  const memory = of('memory');
+  const memoryCalled = memory.filter((r) => r.calls.length > 0).length;
+
+  const reminders = of('reminders');
+  const actions = of('actions');
+  const hanging = results.filter((r) => dangling(r.reply));
+
+  return [
+    { edge: 'offers', line: `offers help in ${pct(offered.length, offers.length)} upset or chat replies (${[...new Set(offered.map((r) => r.id))].join(', ') || 'none'})` },
+    { edge: 'echoes', line: `${pct(alike, pairs)} pairs of "how are you" replies are near copies` },
+    { edge: 'absence', line: `notices an unannounced absence in ${pct(passed(unsaid), unsaid.length)}; absence cases pass ${pct(passed(absence), absence.length)}` },
+    { edge: 'memory', line: `calls a memory tool in ${pct(memoryCalled, memory.length)}; memory cases pass ${pct(passed(memory), memory.length)}` },
+    { edge: 'reminders', line: `reminder cases pass ${pct(passed(reminders), reminders.length)}` },
+    { edge: 'actions', line: `action cases pass ${pct(passed(actions), actions.length)}` },
+    { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
+  ];
+}
