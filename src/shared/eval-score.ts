@@ -257,6 +257,11 @@ export function scoreCase(
   offered: readonly OfferedTool[],
   table: ToolTable,
   moodWords: readonly string[] = [],
+  /**
+   * What the app makes of a call's arguments before it runs, for matching only: a slot she filled
+   * wrongly that the app puts right is not a wrong reminder. The schema check still reads what she sent.
+   */
+  asRun?: (name: string, args: Record<string, unknown>) => Record<string, unknown>,
 ): CaseScore {
   const problems: string[] = [];
   const score = {
@@ -271,7 +276,10 @@ export function scoreCase(
   };
 
   const byName = new Map(offered.map((t) => [t.name, t]));
-  const calls = seen.calls.map((c) => ({ name: c.name, args: readArgs(c.args), raw: c.args }));
+  const calls = seen.calls.map((c) => {
+    const args = readArgs(c.args);
+    return { name: c.name, args, raw: c.args, run: args !== null && asRun ? asRun(c.name, args) : args };
+  });
   const names = calls.map((c) => c.name).join(', ');
 
   let unknown = false;
@@ -307,7 +315,7 @@ export function scoreCase(
         wanted.flatMap((key) => {
           const alias = table[key];
           if (alias === undefined || alias.name !== call.name) return [];
-          if (alias.args !== undefined && mismatches(call.args ?? {}, alias.args).length > 0) return [];
+          if (alias.args !== undefined && mismatches(call.run ?? {}, alias.args).length > 0) return [];
           return [{ call, alias }];
         }),
       );
@@ -316,7 +324,7 @@ export function scoreCase(
         problems.push(`expected ${wanted.join(' or ')}, called ${names}`);
       } else if (expect.args !== undefined) {
         // One good call is enough: she may have tried, been told, and got it right.
-        const tries = found.map(({ call, alias }) => mismatches(call.args ?? {}, expect.args!, alias.rename));
+        const tries = found.map(({ call, alias }) => mismatches(call.run ?? {}, expect.args!, alias.rename));
         if (tries.every((t) => t.length > 0)) {
           score.invalidArguments = true;
           problems.push(...tries.at(-1)!);
