@@ -292,7 +292,7 @@ describe('routing', () => {
   it('stops before reading when the app cannot be brought forward', async () => {
     const ran: string[] = [];
     const tool = (name: string, result: { content: string; isError?: boolean }) => ({
-      schema: { name, description: '', parameters: { type: 'object', properties: {}, required: [] } },
+      schema: { name, description: '', parameters: { type: 'object' as const, properties: {}, required: [] } },
       run: async () => { ran.push(name); return result; },
     });
     const [look] = mergeTools([
