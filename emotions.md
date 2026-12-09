@@ -749,7 +749,11 @@ Three more reasons wait on her looking at the screen unasked: something she does
 (Wisdom), something she could have done for you (Power), and something personal she did not know
 (Courage). Each is the same open question on a different value.
 
-Untested on her real model when written: every number and both sentences are first guesses.
+On gemma4:e2b the five `notice` cases passed 15 of 15 over three runs (9 December 2026): handed
+a new app she asked what it is for every time ("Oh! Figma! I've never seen that before. What is
+that for?"). Handed a pattern she said so in 5 of 6 ("I notice you've opened it a few times
+now"); once she only greeted the window, and the case now asks for the pattern and not just the
+app's name. An enemy asks as warmly as a friend. The numbers are still first guesses.
 
 ### Checking in
 
