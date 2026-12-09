@@ -724,7 +724,7 @@ nothing from an app on the deny list. At most 80 apps. It is wiped with her memo
 | She sees | She is handed | What it does to her |
 |---|---|---|
 | An app she has never seen you use | "They have just opened Blender. You have never seen them use Blender before. You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice." | Wisdom −2 as she asks; +4 when you answer |
-| The same app around the same hour (within one hour) three days running or more | "They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You have noticed. Tell them so. One short thing, in your own voice." with the window's title and what she remembers about it, as on any bid | Nothing |
+| The same app around the same hour (within one hour) three days running or more | "They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You have noticed that they keep coming back to it. Tell them so. One short thing, in your own voice. You are talking to them: call them "you"." with the window's title and what she remembers about it, as on any bid | Nothing |
 
 - **New** means never seen on a record at least two days old. For the first two days nothing is
   new, or she would ask about everything.
@@ -757,8 +757,8 @@ she has something else to say or no question left.
 | The glance says | She is handed, after `They are in Safari, window "…".` | Dips, and is paid back by your answer |
 |---|---|---|
 | `unknown` | You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice. | Wisdom |
-| `could` | That is something you could do for them, and they did not ask you. Remind them that you can. One short thing, in your own voice. | Power |
-| `personal` | That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. | Courage |
+| `could` | That is something you can do, and they are doing it by hand. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you". | Power |
+| `personal` | That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you". | Courage |
 
 Each is the same open question as a new app: −2 as she asks, +4 when you answer. `personal` is
 behind its own switch, "Personal things" in Settings, off by default.
