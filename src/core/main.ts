@@ -40,6 +40,7 @@ import { createPresence } from './presence/index.js';
 import { createBids } from './presence/bids.js';
 import { createTouchFelt } from './presence/touch.js';
 import { createAbilityState } from './abilities.js';
+import { canDo, glanceInstructions, glanceLine, parseGlance } from '../prompt/glance.js';
 import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
@@ -224,6 +225,7 @@ async function main(): Promise<void> {
     unconfirmed: () => newestUnconfirmed(tricksStore.list()),
     remember: (query) => recall(memoryStore.load(), query).lines,
     habits: habitsStore,
+    glance: async (app, title) => parseGlance(await runtime.word(glanceInstructions(canDo(abilityState.list())), glanceLine(app, title))),
     near: () => runtime.emit({ type: 'near' }),
     log,
   });

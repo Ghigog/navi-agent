@@ -9,6 +9,8 @@
  * she then says is hers.
  */
 
+import type { Ability } from '../shared/abilities.js';
+
 export type Glance = 'could' | 'personal' | 'unknown' | 'nothing';
 
 /** What she can do for them, as the read is told. `can`: short phrases, from her abilities. */
@@ -34,4 +36,17 @@ export function glanceLine(app: string, title: string): string {
 export function parseGlance(raw: string | null): Glance | null {
   const word = (raw ?? '').toLowerCase().match(/[a-z]+/)?.[0] ?? '';
   return word === 'could' || word === 'personal' || word === 'unknown' || word === 'nothing' ? word : null;
+}
+
+/** What she can do for them right now, in the read's words, from her abilities (`shared/abilities.ts`). */
+export function canDo(abilities: readonly Ability[]): string[] {
+  const can = (id: Ability['id']): boolean => abilities.some((a) => a.id === id && a.status === 'can');
+  return [
+    ...(can('reminders') ? ['set reminders and timers'] : []),
+    ...(can('notes') ? ['keep notes and lists'] : []),
+    'remember things about them',
+    ...(can('act') ? ['open, close and switch apps and windows', 'find files'] : []),
+    ...(can('email') ? ['read and write email'] : []),
+    ...(can('calendar') ? ['look at their calendar'] : []),
+  ];
 }

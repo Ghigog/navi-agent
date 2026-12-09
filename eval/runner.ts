@@ -186,7 +186,9 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   }
   if (c.notice !== undefined) {
     // A turn of her own about what she just noticed: the line the app would hand her.
-    const what = c.notice.days !== undefined
+    const what = c.notice.glance !== undefined
+      ? { kind: c.notice.glance, app: c.notice.app, title: c.notice.title ?? '' }
+      : c.notice.days !== undefined
       ? { kind: 'pattern' as const, app: c.notice.app, days: c.notice.days }
       : { kind: 'newApp' as const, app: c.notice.app };
     return runTurn(harness, { messages, emotion: caseState(c), behaviour: noticeBody(what, c.notice.title !== undefined ? { title: c.notice.title } : {}), ...(c.memory ? { memory: c.memory } : {}) });

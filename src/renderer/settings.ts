@@ -651,6 +651,8 @@ document.addEventListener('click', disarmMemory);
 const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
 const voiceNote = $('voice-note');
+const noticeActivity = $<HTMLInputElement>('noticeActivity');
+const noticePersonal = $<HTMLInputElement>('noticePersonal');
 
 /**
  * What macOS allows. A switch is on only when the thing works: wanted and allowed. Turning one on
@@ -699,6 +701,10 @@ function renderInteract(view: SettingsView): void {
   voiceOn.checked = voiceWanted && allowed(access.microphone);
   $('talk-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
+  noticeActivity.checked = s.noticeActivity;
+  noticePersonal.checked = s.noticePersonal;
+  // Personal things are read off a window's name, which she only has with both of the others on.
+  $('noticePersonal-field').hidden = !(noticeActivity.checked && seeScreen.checked);
 }
 
 voiceOn.addEventListener('change', async () => {
@@ -712,6 +718,13 @@ seeScreen.addEventListener('change', async () => {
   await save({ seeScreen: seeScreen.checked });
   if (seeScreen.checked) await ask('screen');
   else void refreshAccess();
+});
+
+noticeActivity.addEventListener('change', async () => {
+  await save({ noticeActivity: noticeActivity.checked });
+});
+noticePersonal.addEventListener('change', async () => {
+  await save({ noticePersonal: noticePersonal.checked });
 });
 
 // macOS changes these behind her back (System Settings), so look again whenever she is looked at.

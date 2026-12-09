@@ -17,6 +17,7 @@
 import { checkInBody, noticeBody, thoughtBody } from '../../prompt/thought.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
 import type { Dimension, EmotionState } from '../../shared/emotion.js';
+import type { Glance } from '../../prompt/glance.js';
 import { SEEN_AFTER_MS, type Noticing } from '../../shared/habits.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
@@ -31,6 +32,16 @@ export const BID_RETRY_MS = 10 * 60_000;
 export const NOTICE_FRESH_MS = 10 * 60_000;
 /** The same app is not worth another word for this long. */
 export const NOTICE_AGAIN_MS = 6 * 60 * 60_000;
+/** She glances at the window they are in at most this often. */
+export const GLANCE_GAP_MS = 5 * 60_000;
+
+/** The value each thing she can notice is about: what dips as she asks, and what their answer pays into. */
+const ABOUT: Record<Exclude<Noticing['kind'], 'pattern'>, Dimension> = {
+  newApp: 'wisdom',
+  unknown: 'wisdom',
+  could: 'power',
+  personal: 'courage',
+};
 
 export interface BidsDeps {
   clock: PresenceClock;
@@ -66,6 +77,11 @@ export interface BidsDeps {
   unconfirmed?(): string | undefined;
   /** What she remembers that shares words with this, best first. */
   remember(query: string): string[];
+  /**
+   * Her one-word read of the window they are in (`prompt/glance.ts`). Null when there was no
+   * reading. Absent, she never glances.
+   */
+  glance?(app: string, title: string): Promise<Glance | null>;
   /** She has come close: her body, before her words. */
   near(): void;
   log?(line: string): void;
@@ -117,6 +133,8 @@ export function createBids(deps: BidsDeps): Bids {
   let noticing: { what: Noticing; at: number } | null = null;
   /** When each app was last worth a word, so one sitting is one chance. In memory only. */
   const offered = new Map<string, number>();
+  let glancing = false;
+  let glancedAt = -Infinity;
   let thinking = false;
   let near = false;
   let notBefore = 0;
@@ -146,8 +164,8 @@ export function createBids(deps: BidsDeps): Bids {
     const stuck = deps.emotion.checkIn?.() ?? null;
     // What she noticed goes stale: they have moved on to something else, or it was a while ago.
     if (noticing !== null && (now - noticing.at > NOTICE_FRESH_MS || attention?.app !== noticing.what.app)) noticing = null;
-    // A new app is a question, and she only has so many of those in her (`shared/wonder.ts`).
-    const noticed = noticing !== null && (noticing.what.kind !== 'newApp' || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
+    // All but a pattern open a question, and she only has so many of those in her (`shared/wonder.ts`).
+    const noticed = noticing !== null && (noticing.what.kind === 'pattern' || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
     const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null });
     if (want === 'nothing') {
       near = false;
@@ -165,8 +183,9 @@ export function createBids(deps: BidsDeps): Bids {
     const skill = want === 'checkIn' ? deps.unconfirmed?.() : undefined;
     const about = want === 'notice' ? noticed : null;
     // Not knowing costs her a little, taken now that she may actually ask; the answer gives back more.
-    const wondering = about !== null && about.kind === 'newApp' && deps.emotion.wonder !== undefined;
-    if (wondering) deps.emotion.wonder?.('wisdom');
+    const dips = about !== null && about.kind !== 'pattern' ? ABOUT[about.kind] : null;
+    const wondering = dips !== null && deps.emotion.wonder !== undefined;
+    if (dips !== null) deps.emotion.wonder?.(dips);
     const thought = about !== null
       ? noticeBody(about, { ...(seen?.title !== undefined ? { title: seen.title } : {}), ...(query !== '' ? { remembered: deps.remember(query) } : {}) })
       : want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill) : thoughtBody({
@@ -219,6 +238,24 @@ export function createBids(deps: BidsDeps): Bids {
           offered.set(what.app, read.at);
           noticing = { what, at: read.at };
         }
+      }
+      // A glance at the window they have settled in: not often, never the same window twice in a
+      // sitting, and not while she already has something to say or no question left to ask.
+      const { app, title } = read;
+      if (deps.glance !== undefined && app !== undefined && title !== undefined && (read.appSinceMs ?? 0) >= SEEN_AFTER_MS
+        && noticing === null && !glancing && waiting === null && read.at - glancedAt >= GLANCE_GAP_MS
+        && read.at - (offered.get(`${app}\n${title}`) ?? -Infinity) > NOTICE_AGAIN_MS
+        && !paused(deps.settings(), read.at) && deps.emotion.mayWonder?.() !== false) {
+        glancing = true;
+        glancedAt = read.at;
+        offered.set(`${app}\n${title}`, read.at);
+        void deps.glance(app, title).catch(() => null).then((kind) => {
+          glancing = false;
+          if (kind === null || kind === 'nothing') return;
+          // Their own life is behind its own switch.
+          if (kind === 'personal' && !deps.settings().noticePersonal) return;
+          if (noticing === null) noticing = { what: { kind, app, title }, at: clock.now() };
+        });
       }
     },
     moments() {

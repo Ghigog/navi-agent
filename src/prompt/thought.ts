@@ -124,9 +124,19 @@ export const SAY_YOU_NOTICED = 'You have noticed. Tell them so. One short thing,
 
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
+/** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
+export const GLANCED: Record<'unknown' | 'could' | 'personal', string> = {
+  unknown: 'You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice.',
+  could: 'That is something you could do for them, and they did not ask you. Remind them that you can. One short thing, in your own voice.',
+  personal: 'That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice.',
+};
+
 /** The thought for something she noticed. `title`: the window's title, when she may see the screen. */
 export function noticeBody(noticing: Noticing, seen: { title?: string; remembered?: readonly string[] } = {}): string {
   const app = flat(noticing.app, 40);
+  if ('title' in noticing) {
+    return `They are in ${app}, window "${flat(noticing.title, TITLE_MAX_CHARS)}". ${GLANCED[noticing.kind]}`;
+  }
   const title = flat(seen.title ?? '', TITLE_MAX_CHARS);
   const window = title === '' ? '' : `, window "${title}"`;
   if (noticing.kind === 'newApp') {

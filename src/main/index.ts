@@ -180,6 +180,7 @@ function sendPresenceSettings(s: Settings): void {
   void askCore('presence:settings', {
     ambientPaused: s.ambientPaused,
     noticeActivity: s.noticeActivity,
+    noticePersonal: s.noticePersonal,
     quietHoursStart: s.quietHoursStart,
     quietHoursEnd: s.quietHoursEnd,
     presenceActiveWindowMinutes: s.presenceActiveWindowMinutes,
