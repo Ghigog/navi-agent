@@ -785,7 +785,18 @@ her own model with her feeling and the relationship in front of it:
 - **How she holds herself: one word.** She is told what their hand did ("They have knocked into
   you 6 times in the last few minutes and never slowed down.", "They stroked you, gently, for 8
   seconds.") and asked what her body does: `away`, `still` or `closer`. The line gives force,
-  count and duration and never intent; nothing maps a touch or a Love Meter level to an answer.
+  count and duration and never intent; nothing maps a touch to an answer. The Love Meter tells
+  her what their touch is to her, one sentence a level (`TOUCH_FROM`), and that is all it tells
+  her:
+
+  | Level | She is told |
+  |---|---|
+  | Nemesis | You do not trust this person at all. You do not want their hand anywhere near you. |
+  | Enemy | You are wary of this person. Their hand on you is not welcome. |
+  | Acquaintance | You do not know this person well yet. Being touched by them is too close: it makes you shy. |
+  | Friend | You like this person. Their touch flusters you: you do not mind it, and you are not sure what it means. |
+  | Best Friend | You love this person. Their touch is welcome, and you can be playful with it. |
+
   Her body keeps to it until a minute after the last touch (`follow.setStance`):
 
   | Stance | Her body |
@@ -797,8 +808,9 @@ her own model with her feeling and the relationship in front of it:
   One careless bump alone does not ask it; two do, or any other touch. At most every 30 seconds,
   except for a hit.
 - **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
-  started it. The same line, then "They said nothing. Say one short thing to them about it, in
-  your own voice." She speaks of a hit, of a stroke once it has ended, of three or more bumps
+  started it. The same line and the same sentence for the level, then "They said nothing. Say
+  one short thing to them about what they just did, in your own voice. You are talking to them:
+  call them "you"." She speaks of a hit, of a stroke once it has ended, of three or more bumps
   within five minutes, and of a single gentle touch if she has not spoken of touch for five
   minutes; never twice within a minute, and not in quiet hours or while presence is paused.
 
@@ -810,6 +822,25 @@ A touch that is not a careless bump also answers a bid, as opening her chat does
 
 `npm run replay -- --model gemma4:e2b --touch --runs 3` plays every kind of touch at every
 relationship level, well and unwell, and prints the stance and what she said.
+
+**On her real model** (`gemma4:e2b-it-q4_K_M`, 9 December 2026; four touches at five levels, well
+and unwell, twice each: 80 reads and 80 turns per round). The stance read took about 0.2 seconds
+and gave one of the three words every time; her words took about 1.4 seconds.
+
+- With only her feeling and the name of the level, the relationship barely showed: a nemesis
+  leaned into a stroke as readily as a best friend, and only her mood moved the answer.
+- With the sentence for the level, it follows the meter. A nemesis and an enemy get away from
+  every touch. An acquaintance gets away from hits and bumps; well, she leans into a pat and
+  holds still under a stroke; unwell, she gets away from those too. A friend and a best friend
+  lean in, and a friend who is unwell still gets away from a hit.
+- A friend who is well, and a best friend in either mood, lean into two hard hits as well, and
+  call them exciting. That is the "playful" in the sentence, and may be more than is wanted.
+- Her words needed two fixes. Told to say something "about it" she narrated ("They hit me, hard,
+  twice, and then said nothing?"); told to call them "you" without "about what they just did"
+  she only greeted them ("Well hello there!", 8 of 40). With both: "Oh... you stroked me? I don't
+  like it." (nemesis), "That felt... close." (acquaintance), "Your touch felt like sunshine all
+  over me." (best friend). When she is well she still tends to open by saying she feels happy,
+  even about being hit.
 
 Every number here is a first guess (9 December 2026).
 
