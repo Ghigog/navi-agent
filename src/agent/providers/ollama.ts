@@ -5,7 +5,7 @@
  * module translates it.
  */
 
-import type { ChatCompletionMessageParam, CompleteRequest, Provider, StreamEvent, StreamRequest, StreamStats } from '../client.js';
+import type { ChatCompletionMessageParam, CompleteRequest, Provider, StreamEvent, StreamRequest, StreamStats, TokenOdds, Weighed } from '../client.js';
 import type { Settings } from '../../shared/settings.js';
 import type { ProviderDeps } from './index.js';
 import { toOpenAITools } from './chat-completions.js';
@@ -34,6 +34,31 @@ interface Chunk {
   prompt_eval_duration?: number;
   load_duration?: number;
   eval_count?: number;
+  logprobs?: unknown;
+}
+
+/** How many candidates are asked for at each token: enough for "yes", "Yes", " no" and their kin. */
+const TOP_CANDIDATES = 10;
+
+/**
+ * Ollama's `logprobs` as probabilities: for each token of the reply, its candidates. The chosen
+ * token is added when Ollama left it out of its own list. Anything of another shape is skipped.
+ */
+export function oddsOf(logprobs: unknown): TokenOdds[][] {
+  if (!Array.isArray(logprobs)) return [];
+  const one = (v: unknown): TokenOdds | null => {
+    const o = v as { token?: unknown; logprob?: unknown } | null;
+    return o !== null && typeof o === 'object' && typeof o.token === 'string' && typeof o.logprob === 'number'
+      ? { token: o.token, p: Math.exp(o.logprob) }
+      : null;
+  };
+  return logprobs.flatMap((entry: unknown) => {
+    const chosen = one(entry);
+    if (chosen === null) return [];
+    const top = (entry as { top_logprobs?: unknown }).top_logprobs;
+    const others = Array.isArray(top) ? top.flatMap((t: unknown) => one(t) ?? []) : [];
+    return [others.some((t) => t.token === chosen.token) ? others : [chosen, ...others]];
+  });
 }
 
 function parseArgs(raw: string): Record<string, unknown> {
@@ -150,7 +175,7 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
   // out would fall back to its short default window and five-minute unload. Thinking is off
   // because nobody sees it and it delays the first word.
   const chat = async (
-    body: { model: string; messages: OllamaMessage[]; stream: boolean; tools?: unknown },
+    body: { model: string; messages: OllamaMessage[]; stream: boolean; tools?: unknown; logprobs?: boolean; top_logprobs?: number },
     options: Record<string, number>,
     signal?: AbortSignal,
   ): Promise<Response> => {
@@ -178,6 +203,26 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
     } catch {
       return false;
     }
+  };
+
+  /** One non-streamed reply. `weighed` asks for each token's likeliest candidates as well. */
+  const once = async (req: CompleteRequest, weighed = false): Promise<Chunk> => {
+    const res = await chat(
+      {
+        model: req.model ?? model,
+        messages: [
+          { role: 'system', content: req.system },
+          { role: 'user', content: req.user },
+        ],
+        stream: false,
+        ...(weighed ? { logprobs: true, top_logprobs: TOP_CANDIDATES } : {}),
+      },
+      { temperature: req.temperature, num_predict: req.maxTokens },
+      req.signal,
+    );
+    const reply = (await res.json()) as Chunk;
+    if (reply.error !== undefined) throw new Error(errorText(reply.error));
+    return reply;
   };
 
   let vision: Promise<boolean> | undefined;
@@ -217,21 +262,12 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
     },
 
     async complete(req: CompleteRequest): Promise<string> {
-      const res = await chat(
-        {
-          model: req.model ?? model,
-          messages: [
-            { role: 'system', content: req.system },
-            { role: 'user', content: req.user },
-          ],
-          stream: false,
-        },
-        { temperature: req.temperature, num_predict: req.maxTokens },
-        req.signal,
-      );
-      const reply = (await res.json()) as Chunk;
-      if (reply.error !== undefined) throw new Error(errorText(reply.error));
-      return reply.message?.content ?? '';
+      return (await once(req)).message?.content ?? '';
+    },
+
+    async weigh(req: CompleteRequest): Promise<Weighed> {
+      const reply = await once(req, true);
+      return { text: reply.message?.content ?? '', tokens: oddsOf(reply.logprobs) };
     },
 
     // Asked at most once per provider, and only when an image is about to be sent.

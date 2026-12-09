@@ -11,6 +11,8 @@ import {
   parseSentiment,
   parseType,
   readOutcome,
+  yesOdds,
+  askWeighed,
 } from '../src/agent/sentiment.js';
 import { readFileSync } from 'node:fs';
 import { evaluate, makeState } from '../src/shared/emotion.js';
@@ -360,5 +362,35 @@ describe('the appraisal prompt is short (NAV-150)', () => {
     expect(prompt.endsWith(`${MESSAGE_FENCE_OPEN}\nhello gentlemen\n${MESSAGE_FENCE_CLOSE}`)).toBe(true);
     expect(prompt.split('MESSAGE>>>')).toHaveLength(2);
     expect(prompt).not.toContain(long);
+  });
+});
+
+describe('yesOdds', () => {
+  it('is yes against no at the token where the model was choosing between them, spellings together', () => {
+    expect(yesOdds([[{ token: 'Yes', p: 0.5 }, { token: ' yes', p: 0.1 }, { token: 'No', p: 0.3 }, { token: 'Maybe', p: 0.1 }]])).toBeCloseTo(2 / 3);
+  });
+
+  it('skips a token that was not a yes-or-no choice', () => {
+    expect(yesOdds([[{ token: '\n', p: 0.99 }], [{ token: 'no', p: 0.9 }, { token: 'yes', p: 0.1 }]])).toBeCloseTo(0.1);
+  });
+
+  it('is undefined with nothing reported, or no yes-or-no token', () => {
+    expect(yesOdds([])).toBeUndefined();
+    expect(yesOdds([[{ token: 'clear', p: 1 }]])).toBeUndefined();
+  });
+});
+
+describe('askWeighed', () => {
+  const base = { id: 'fake', model: 'main', remote: false, stream: async function* () {} } as const;
+
+  it('gives the words and the weight from a provider that weighs', async () => {
+    const provider: Provider = { ...base, complete: async () => 'never', weigh: async () => ({ text: 'no', tokens: [[{ token: 'no', p: 0.75 }, { token: 'yes', p: 0.25 }]] }) };
+    expect(await askWeighed({ provider, model: 'm' }, 's', 'u')).toEqual({ text: 'no', pYes: 0.25 });
+  });
+
+  it('gives the words alone from one that does not, and null when the read fails', async () => {
+    expect(await askWeighed({ provider: { ...base, complete: async () => 'yes' }, model: 'm' }, 's', 'u')).toEqual({ text: 'yes' });
+    const failing: Provider = { ...base, complete: async () => 'x', weigh: async () => { throw new Error('down'); } };
+    expect(await askWeighed({ provider: failing, model: 'm' }, 's', 'u')).toBeNull();
   });
 });
