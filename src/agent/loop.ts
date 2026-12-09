@@ -72,6 +72,11 @@ export interface RunOptions {
    * on receipts alone; with this she says one line asking whether that is what they wanted.
    */
   checkAfter?: boolean;
+  /**
+   * Asked before a click or right-click by id goes out, with what this turn's last look saw and the
+   * id she picked: why it must not go ahead, or null to let it (`prompt/target.ts`).
+   */
+  checkTarget?: (seen: string, picked: string) => Promise<string | null>;
 }
 
 export interface RunResult {
@@ -271,6 +276,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
   // Whether a look has succeeded this turn, which is what offers `AFTER_A_LOOK` (NAV-174).
   let looked = false;
+  /** What the last successful look this turn said, for the check before a click. */
+  let lastLook = '';
 
   // Failed calls by tool name this turn, and the tools withdrawn for the rest of it (NAV-155).
   const failures = new Map<string, number>();
@@ -454,6 +461,18 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         continue;
       }
 
+      const pickedId = call.name === 'act_on_ui' && (parsed.args['op'] === 'click' || parsed.args['op'] === 'right_click') && typeof parsed.args['id'] === 'string' ? parsed.args['id'] : undefined;
+      if (pickedId !== undefined && opts.checkTarget && lastLook !== '') {
+        const refusal = await opts.checkTarget(lastLook, pickedId);
+        if (refusal !== null) {
+          // Not run, and not counted as a failure of hers (no Power lost): she is asked to ask.
+          const content = withStatus(false, refusal);
+          messages.push({ role: 'tool', tool_call_id: call.id, content });
+          quiet = false;
+          continue;
+        }
+      }
+
       // A call refused before it ran is not a use: no start, so the skill light stays off (NAV-176).
       if (opts.registry.refusal(call.name, parsed.args) === null) opts.events?.onToolStart?.(call.name, parsed.args);
       let result = await opts.registry.run(call.name, parsed.args);
@@ -481,7 +500,10 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       } else {
         quiet = false;
       }
-      if (result.isError !== true && LOOKS.includes(call.name)) looked = true;
+      if (result.isError !== true && LOOKS.includes(call.name)) {
+        looked = true;
+        lastLook = result.content;
+      }
 
       messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
 

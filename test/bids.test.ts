@@ -370,7 +370,7 @@ describe('what the desktop reports', () => {
       enabled: () => opts.enabled !== false,
       mayNotice: () => opts.notice !== false,
       maySee: () => opts.see !== false,
-      denied: (bundleId) => bundleId === 'com.apple.terminal',
+      denied: (bundleId) => bundleId === 'com.1password.1password',
       send: (r) => sent.push(r),
       now: () => now,
     });
@@ -403,7 +403,7 @@ describe('what the desktop reports', () => {
   });
 
   it('says nothing of a denied app, and reads nothing at all when presence is off', async () => {
-    const denied = signal({ app: { bundleId: 'com.apple.terminal', name: 'Terminal' } });
+    const denied = signal({ app: { bundleId: 'com.1password.1password', name: '1Password' } });
     await denied.s.report();
     expect(denied.sent).toEqual([{ idleMs: 12_000 }]);
     expect(denied.titles()).toBe(0);

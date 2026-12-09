@@ -9,7 +9,7 @@
 import type { Bounds } from '../shared/geometry.js';
 import {
   addTouch, episodeOver, INITIAL_TOUCH, stepTouch,
-  type TouchEpisode, type TouchSignal, type TouchState,
+  type Touch, type TouchEpisode, type TouchSignal, type TouchState,
 } from '../shared/touch.js';
 import type { CursorSource } from './cursor.js';
 
@@ -29,6 +29,8 @@ export interface TouchSenseOptions {
 export interface TouchSense {
   /** The runs of touches so far, newest first. The one still going on is included. */
   recent(): TouchEpisode[];
+  /** A touch that did not come from the cursor landing on her: their hand on the mouse while she steered it. */
+  feel(touch: Touch): void;
   stop(): void;
 }
 
@@ -56,6 +58,11 @@ export function attachTouch(opts: TouchSenseOptions): TouchSense {
 
   return {
     recent: () => (open === null ? [...log] : [open, ...log]),
+    feel(touch) {
+      if (touch.kind === 'hit') opts.onSignal({ type: 'impact', direction: touch.direction, speed: touch.speed, force: touch.force });
+      open = addTouch(open, touch);
+      opts.onSignal({ type: 'touch', touch });
+    },
     stop: unsubscribe,
   };
 }

@@ -143,6 +143,10 @@ export type ItemSource = 'accessibility' | 'ocr' | 'window';
 export interface ScreenItem {
   rect: Rect;
   source: ItemSource;
+  /** True for a password field, which she never clicks or types into. */
+  secure: boolean;
+  /** What it is, as the look said it ("button \"New Tab\""), for the card and the log. */
+  label: string;
 }
 
 export type ItemLookup = ({ ok: true } & ScreenItem) | { ok: false; reason: string };
@@ -187,8 +191,8 @@ export const NO_WAY_TO_SEE =
 
 /** The thing under the cursor belongs to an app on the deny list. Nothing was read. */
 export const DENIED_APP =
-  'the thing there is in an app you never read (a terminal, a password manager, System Settings ' +
-  'or the Finder), so nothing was read. Tell the user you do not look inside that app';
+  'the thing there is in an app you never read (a password manager), so nothing was read. Tell ' +
+  'the user you do not look inside that app';
 
 /** Said, inside a successful result, when nothing readable came back. */
 export const NOTHING_READABLE = 'Nothing readable was found there.';
@@ -441,7 +445,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     if (items.length === 0) return NOTHING_READABLE;
     const lines = items.map((c) => {
       const id = `e${table.size + 1}`;
-      table.set(id, { rect: { ...c.rect }, source: c.source });
+      const label = c.text === '' ? c.kind : `${c.kind} ${JSON.stringify(cleanText(c.text))}`;
+      table.set(id, { rect: { ...c.rect }, source: c.source, secure: c.kind === 'password field', label });
       return renderLine(id, c, at);
     });
     return [
@@ -606,7 +611,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
 
   const itemFor = (id: string): ItemLookup => {
     const found = table.get(id.trim());
-    if (found) return { ok: true, rect: { ...found.rect }, source: found.source };
+    if (found) return { ok: true, ...found, rect: { ...found.rect } };
     if (!looked) return { ok: false, reason: 'nothing has been looked at this turn; look first' };
     const valid = [...table.keys()];
     return {

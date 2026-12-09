@@ -91,6 +91,25 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     }
   };
 
+  /** Pastes the clipboard into `into`, brought to the front first, or into the window in front when empty. */
+  const pasteInto = async (into: string): Promise<ToolResult> => {
+    if (into !== '') {
+      if (!deps.front) return { content: 'switch_to_window first, then paste', isError: true };
+      const g = await deps.gate.attempt({ name: 'switch_to_window', detail: into, args: { name: into } });
+      if (!g.proceed) return { content: g.decision.reason, isError: true };
+      const out = await deps.front(into).catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : String(err) }));
+      if (!out.ok) return { content: out.reason, isError: true };
+    }
+    // Asked of macOS, never of her: the gate decides on what is really in front.
+    const focus = await deps.port.focus().catch(() => ({ app: null, secure: false }));
+    const action: Action = { name: PASTE, secureField: focus.secure, ...(focus.app ? { app: focus.app.bundleId, detail: focus.app.name } : {}) };
+    return gated(action, async () => {
+      await deps.before?.().catch(() => undefined);
+      await deps.port.paste();
+      return { content: `Pasted${focus.app ? ` into ${focus.app.name}` : ''}.`, settled: true };
+    });
+  };
+
   return [
     {
       schema: {
@@ -134,8 +153,15 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     {
       schema: {
         name: COPY_TO_CLIPBOARD,
-        description: 'Copy text to their clipboard, ready to paste: a path, or words you read on screen.',
-        parameters: { type: 'object', properties: { text: { type: 'string', description: 'Exactly what to copy.' } }, required: ['text'] },
+        description: 'Copy text to their clipboard, ready to paste: a path, or words you read on screen. With "paste_into", it is pasted there too.',
+        parameters: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: 'Exactly what to copy.' },
+            paste_into: { type: 'string', description: 'An app to paste it into as well, when they asked for that, e.g. "Claude".' },
+          },
+          required: ['text'],
+        },
       },
       run: (args) => {
         // Trailing line breaks dropped: pasted into anything that runs a line, a break presses Return.
@@ -143,7 +169,16 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
         if (text.trim() === '') return Promise.resolve({ content: 'there is no text to copy', isError: true });
         return gated({ name: COPY_TO_CLIPBOARD, detail: `${text.length} characters` }, async () => {
           await deps.port.copy(text);
-          return { content: 'It is on their clipboard.', settled: true };
+          // Not settled: a copy is often a step toward a paste, and a settled result would end
+          // the turn there (9 Dec 2026: "copy it from WhatsApp and paste it into Claude" stopped
+          // at the copy). She is asked again, and pastes or says it is copied.
+          return { content: 'It is on their clipboard. Paste it now if they asked you to.' };
+        }).then(async (copied) => {
+          // Copying and pasting in one call: told to copy from one app into another, she copied and
+          // then stopped, 3 times in 4. An argument on the tool she already calls carries it.
+          const into = str(args, 'paste_into');
+          if (copied.isError === true || into === '') return copied;
+          return pasteInto(into);
         });
       },
       changes: () => true,
@@ -154,24 +189,7 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
         description: 'Paste the clipboard into another app, e.g. "paste it into Notes". Not save_note.',
         parameters: { type: 'object', properties: { app: { type: 'string', description: 'The app to paste into. Empty: the window in front.' } }, required: [] },
       },
-      run: async (args) => {
-        const into = str(args, 'app');
-        if (into !== '') {
-          if (!deps.front) return { content: 'switch_to_window first, then paste', isError: true };
-          const g = await deps.gate.attempt({ name: 'switch_to_window', detail: into, args: { name: into } });
-          if (!g.proceed) return { content: g.decision.reason, isError: true };
-          const out = await deps.front(into).catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : String(err) }));
-          if (!out.ok) return { content: out.reason, isError: true };
-        }
-        // Asked of macOS, never of her: the gate decides on what is really in front.
-        const focus = await deps.port.focus().catch(() => ({ app: null, secure: false }));
-        const action: Action = { name: PASTE, secureField: focus.secure, ...(focus.app ? { app: focus.app.bundleId, detail: focus.app.name } : {}) };
-        return gated(action, async () => {
-          await deps.before?.().catch(() => undefined);
-          await deps.port.paste();
-          return { content: `Pasted${focus.app ? ` into ${focus.app.name}` : ''}.`, settled: true };
-        });
-      },
+      run: (args) => pasteInto(str(args, 'app')),
       changes: () => true,
     },
   ];

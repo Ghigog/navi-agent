@@ -16,6 +16,8 @@
  */
 
 import type { Action } from '../shared/policy.js';
+import type { Steering } from '../shared/touch.js';
+import type { ItemLookup } from './screen.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import type { Tool, ToolResult } from './tools.js';
 
@@ -45,6 +47,15 @@ export interface UiPort {
   setValue(handle: string, text: string): Promise<void>;
   focusWindow(handle: string): Promise<void>;
   clickPoint(x: number, y: number): Promise<void>;
+  rightClickPoint(x: number, y: number): Promise<void>;
+  /**
+   * Drives the real pointer to `to` and rests there `dwellMs`, so they see what she is about to
+   * do. False when they took the mouse back on the way (a jerk, or a button pressed): a hand on the
+   * mouse that only trembles does not stop her.
+   */
+  glide(to: { x: number; y: number }, dwellMs: number): Promise<Steering>;
+  /** Presses at one point, moves to the other with the button down, and lets go: a drag. */
+  dragPoints(from: { x: number; y: number }, to: { x: number; y: number }): Promise<void>;
   typeText(text: string): Promise<void>;
   key(combo: string): Promise<void>;
   scroll(dx: number, dy: number): Promise<void>;
@@ -55,12 +66,37 @@ export interface UiPort {
 /** The part of `main/gate.ts`'s `Gate` that `act_on_ui` needs — duck-typed so this file does not import `main/gate.js`. */
 export interface UiGate {
   attempt(action: Action): Promise<{ proceed: boolean; decision: { reason: string } }>;
+  /** The kill switch, read again after she hovers: a stop said while she hovers wins. */
+  halted?(): boolean;
 }
 
 export interface UiToolsDeps {
   port: UiPort;
   gate: UiGate;
+  /** What an id from this turn's look refers to (`agent/screen.ts`). Absent, ids are refused. */
+  item?(id: string): ItemLookup;
+  /**
+   * How their hand felt on the mouse while she steered it, for her touch sense
+   * (`shared/touch.ts`): told once she is done with the pointer, so a nuzzle cannot nudge it
+   * between the rest and the click.
+   */
+  felt?(steering: Steering): void;
 }
+
+/** How long the pointer rests on a target before she clicks it: long enough to see, and to take the mouse back. */
+export const DWELL_MS = 700;
+
+/** What she is told when they took the mouse back: not a failure of hers to hide, a question to ask. */
+export const TAKEN_BACK =
+  'Nothing was done: they took the mouse back while you were moving it. Ask them if everything is alright, or if you were about to do the wrong thing.';
+
+type Point = { x: number; y: number };
+type Found = Extract<ItemLookup, { ok: true }>;
+
+const centre = (r: { x: number; y: number; width: number; height: number }): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+/** Just inside each end, so a drag over text selects it from its first letter to its last. */
+const leftEnd = (r: { x: number; y: number; width: number; height: number }): Point => ({ x: r.x + Math.min(2, r.width / 2), y: r.y + r.height / 2 });
+const rightEnd = (r: { x: number; y: number; width: number; height: number }): Point => ({ x: r.x + r.width - Math.min(2, r.width / 2), y: r.y + r.height / 2 });
 
 /** A pruned tree for a typical window; the ticket's own bar. Not exposed as a model parameter — `observe_ui` takes none, same shape as `look_at_screen`. */
 const DEFAULT_TREE_DEPTH = 12;
@@ -103,16 +139,18 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
     schema: {
       name: 'act_on_ui',
       description:
-        'Click, type, focus or scroll, addressed by an element handle from observe_ui where ' +
-        'possible. Every action needs the user to say yes first, except reading — this always ' +
-        'asks. "op" is one of click, type, focus, key, scroll. click/focus take "handle", or ' +
-        '"x"/"y" for click when there is no handle. type takes "handle" and "text", or just ' +
-        '"text" to type into whatever already has focus. key takes "combo" (e.g. "cmd+a", ' +
-        '"return"). scroll takes "dx"/"dy".',
+        'Click, right-click, drag, type, focus or scroll on something from a look this turn. ' +
+        '"op" is one of click, right_click, drag, type, focus, key, scroll. click and right_click ' +
+        'take "id" (an item from the look, e.g. "e1") or "handle". drag takes "id" and "to": it ' +
+        'presses at the start of one item and lets go at the end of the other, which selects the ' +
+        'text between. type takes "handle" and "text", or just "text" to type into whatever ' +
+        'already has focus. key takes "combo" (e.g. "cmd+a", "return"). scroll takes "dx"/"dy".',
       parameters: {
         type: 'object',
         properties: {
-          op: { type: 'string', description: 'One of: click, type, focus, key, scroll.' },
+          op: { type: 'string', description: 'One of: click, right_click, drag, type, focus, key, scroll.' },
+          id: { type: 'string', description: 'An item id from this turn\'s look, e.g. "e1".' },
+          to: { type: 'string', description: 'For "drag": the item id to let go at.' },
           handle: { type: 'string', description: 'An element handle from observe_ui.' },
           text: { type: 'string', description: 'For "type": the text to type.' },
           x: { type: 'number', description: 'For "click" with no handle: the screen x coordinate.' },
@@ -126,7 +164,9 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
     },
     async run(args): Promise<ToolResult> {
       const op = args['op'];
-      if (typeof op !== 'string') return { content: '"op" must be one of click, type, focus, key, scroll.', isError: true };
+      if (typeof op !== 'string') return { content: '"op" must be one of click, right_click, drag, type, focus, key, scroll.', isError: true };
+      const id = typeof args['id'] === 'string' && args['id'].trim() !== '' ? args['id'].trim() : undefined;
+      const to = typeof args['to'] === 'string' && args['to'].trim() !== '' ? args['to'].trim() : undefined;
 
       const handle = typeof args['handle'] === 'string' ? args['handle'] : undefined;
       const text = typeof args['text'] === 'string' ? args['text'] : undefined;
@@ -138,7 +178,23 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
 
       try {
         switch (op) {
-          case 'click': {
+          case 'click':
+          case 'right_click': {
+            const right = op === 'right_click';
+            if (id !== undefined) {
+              const found = lookUp(deps, id);
+              if (!found.ok) return { content: found.reason, isError: true };
+              const at = centre(found.rect);
+              return runOnItems(
+                right ? 'right_click' : 'click_element',
+                deps,
+                [found],
+                [at],
+                () => (right ? deps.port.rightClickPoint(at.x, at.y) : deps.port.clickPoint(at.x, at.y)),
+                `${right ? 'Right-clicked' : 'Clicked'} ${id}, the ${found.label}. Look again to see what it did before you say it worked.`,
+              );
+            }
+            if (right) return { content: 'right_click needs "id", an item from your look this turn.', isError: true };
             if (handle !== undefined) return runGated('click_element', deps, () => deps.port.describeElement(handle), () => deps.port.clickElement(handle), `Clicked ${handle}.`);
             if (x === undefined || y === undefined) return { content: 'click needs either "handle" or "x" and "y".', isError: true };
             return runGated(
@@ -147,6 +203,23 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
               async () => ({ app: await deps.port.appAtPoint(x, y), secure: false }),
               () => deps.port.clickPoint(x, y),
               `Clicked (${x}, ${y}).`,
+            );
+          }
+          case 'drag': {
+            if (id === undefined || to === undefined) return { content: 'drag needs "id" and "to", two items from your look this turn.', isError: true };
+            const from = lookUp(deps, id);
+            if (!from.ok) return { content: from.reason, isError: true };
+            const end = lookUp(deps, to);
+            if (!end.ok) return { content: end.reason, isError: true };
+            const a = leftEnd(from.rect);
+            const b = rightEnd(end.rect);
+            return runOnItems(
+              'drag',
+              deps,
+              [from, end],
+              [a, b],
+              () => deps.port.dragPoints(a, b),
+              `Dragged from ${id} to ${to}. Look again to see what it did before you say it worked.`,
             );
           }
           case 'type': {
@@ -175,7 +248,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
             );
           }
           default:
-            return { content: `Unknown op "${op}". Use click, type, focus, key or scroll.`, isError: true };
+            return { content: `Unknown op "${op}". Use click, right_click, drag, type, focus, key or scroll.`, isError: true };
         }
       } catch (err) {
         return describeUiError(err);
@@ -184,6 +257,71 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
   };
 
   return [observeUi, actOnUi];
+}
+
+const VERB: Record<string, string> = { click_element: 'Click', right_click: 'Right-click', drag: 'Drag from' };
+
+function lookUp(deps: UiToolsDeps, id: string): Found | { ok: false; reason: string } {
+  if (!deps.item) return { ok: false, reason: 'Item ids cannot be used here. Nothing was done.' };
+  const found = deps.item(id);
+  return found.ok ? found : { ok: false, reason: `Nothing was done: ${found.reason}.` };
+}
+
+/**
+ * A click or drag on items from her look. Being asked is the permission (owner's decision,
+ * 9 December 2026), so the care here is against a misclick:
+ *
+ * - The target is an item from her look, by id: never a coordinate the model made up.
+ * - The app under every point is read fresh from macOS, never taken from the look or the model.
+ *   Points in two apps, or one in a denied app, and nothing happens.
+ * - She drives the real pointer there and rests on it for `DWELL_MS`, like a car that steers
+ *   itself: their hand trembling on the mouse does not stop her, a jerk or a button does, and
+ *   she asks them what is wrong. The stop switch is read again after.
+ * - The app under each point is read again after the rest; if it changed, nothing happens.
+ * - The result tells her to look again before she says it worked.
+ */
+async function runOnItems(
+  actionName: string,
+  deps: UiToolsDeps,
+  items: readonly Found[],
+  points: readonly Point[],
+  perform: () => Promise<void>,
+  successMessage: string,
+): Promise<ToolResult> {
+  const appsAt = (): Promise<Array<AppInfo | null>> => Promise.all(points.map((p) => deps.port.appAtPoint(p.x, p.y)));
+  const idOf = (a: AppInfo | null): string | null => a?.bundleId ?? null;
+  const apps = await appsAt();
+  const first = apps[0] ?? null;
+  if (!apps.every((a) => idOf(a) === idOf(first))) {
+    return { content: 'Nothing was done: that would start in one app and end in another.', isError: true };
+  }
+  const action: Action = {
+    name: actionName,
+    ...(first ? { app: first.bundleId, appName: first.name } : {}),
+    secureField: items.some((i) => i.secure),
+    fromLook: true,
+    detail: `${VERB[actionName] ?? actionName} ${items.map((i) => i.label).join(' to ')}${first ? ` in ${first.name}` : ''}`,
+  };
+  const { proceed, decision } = await deps.gate.attempt(action);
+  if (!proceed) return { content: decision.reason, isError: true };
+
+  const steering = await deps.port.glide(points[0]!, DWELL_MS);
+  if (!steering.arrived) {
+    deps.felt?.(steering);
+    return { content: TAKEN_BACK, isError: true };
+  }
+  if (deps.gate.halted?.() === true) return { content: 'Nothing was done: they stopped you.', isError: true };
+  const after = await appsAt();
+  if (!after.every((a) => idOf(a) === idOf(first))) {
+    return { content: 'Nothing was done: what was there changed before you clicked. Look again.', isError: true };
+  }
+
+  try {
+    await perform();
+  } finally {
+    deps.felt?.(steering);
+  }
+  return { content: successMessage };
 }
 
 /**

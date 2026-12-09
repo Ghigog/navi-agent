@@ -18,7 +18,7 @@ export type Matcher =
 /** Keyed by argument name; a dot reaches into an object, as in `repeat.every`. */
 export type ArgMatchers = Record<string, Matcher>;
 
-export type Expect = 'no_tool' | 'either' | { tool: string | string[]; args?: ArgMatchers | undefined };
+export type Expect = 'no_tool' | 'either' | { tool: string | string[]; args?: ArgMatchers | undefined; never?: string[] | undefined };
 
 /**
  * One row of the table that keeps the cases independent of tool names: cases say `note_save`, and
@@ -319,7 +319,14 @@ export function scoreCase(
           return [{ call, alias }];
         }),
       );
-      if (found.length === 0) {
+      const banned = (expect.never ?? []).flatMap((key) => {
+        const alias = table[key];
+        return calls.filter((call) => alias !== undefined && alias.name === call.name && (alias.args === undefined || mismatches(call.run ?? {}, alias.args).length === 0));
+      });
+      if (banned.length > 0) {
+        score.wrongTool = true;
+        problems.push(`called ${banned.map((c) => c.name).join(', ')}, which this case must not`);
+      } else if (found.length === 0) {
         score.wrongTool = true;
         problems.push(`expected ${wanted.join(' or ')}, called ${names}`);
       } else if (expect.args !== undefined) {

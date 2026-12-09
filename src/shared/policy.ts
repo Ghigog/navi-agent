@@ -36,8 +36,16 @@ export interface Action {
   name: string;
   /** Bundle id or application name the action targets, when it targets one. */
   app?: string;
+  /** The app's name as macOS gives it, beside its bundle id: what the user's list may say instead. */
+  appName?: string;
   /** True when the accessibility tree reports the target as a secure text field. */
   secureField?: boolean;
+  /**
+   * True for a click, right-click or drag on items from her look this turn, by their ids. Set by
+   * `agent/ui.ts`, never from the model's arguments. Being asked to click is the permission
+   * (owner's decision, 9 December 2026); what guards it is the care against a misclick there.
+   */
+  fromLook?: boolean;
   /** Free-form detail for the audit log. Never parsed. */
   detail?: string;
   /** The MCP server this action targets. When set, the server is the target rather than an app. */
@@ -61,25 +69,21 @@ function wordsOf(name: string): string[] {
 }
 
 /**
- * Applications Navi may never act in, whatever the user allows elsewhere.
+ * Applications Navi may never read or act in, whatever the user allows elsewhere.
  *
- * Not a preference and not user-editable, which is the point: these are the applications where
- * a single injected instruction is worth an attack. A terminal is arbitrary code execution, a
- * keychain is every credential the user has, and System Settings is the permissions that gate
- * everything else — including hers.
+ * Not a preference and not user-editable: these hold every credential the user has. A terminal,
+ * Finder and System Settings used to be here too; the owner moved them out on 9 December 2026.
+ * She acts only when they ask, on something they pointed at or said yes to, and Finder has a
+ * bin, so those take the same "Can I click in …?" as any other app. What she reads on screen is
+ * still never an instruction (`prompt/identity.ts`).
  */
 export const DENIED_APPS: readonly string[] = [
-  'com.apple.terminal',
-  'com.googlecode.iterm2',
-  'dev.warp.warp-stable',
   'com.apple.keychainaccess',
-  'com.apple.systempreferences',
   'com.1password.1password',
   'com.agilebits.onepassword7',
   'com.bitwarden.desktop',
   'org.keepassxc.keepassxc',
   'com.lastpass.lastpassmacdesktop',
-  'com.apple.finder',
 ];
 
 /** Reads. Nothing here changes anything on the user's machine. */
@@ -95,8 +99,11 @@ export const READ_ACTIONS: readonly string[] = [
   'find_files',
 ];
 
+/** A click, right-click or drag: what needs no card when it lands on items from her look. Typing and keys still ask. */
+export const CLICKS: readonly string[] = ['click_element', 'right_click', 'drag'];
+
 /** Writes. Everything that reaches out of Navi's own window and touches something. */
-export const WRITE_ACTIONS: readonly string[] = ['click_element', 'type_text', 'focus_window', 'press_key'];
+export const WRITE_ACTIONS: readonly string[] = ['click_element', 'right_click', 'drag', 'type_text', 'focus_window', 'press_key'];
 
 /**
  * Opening and quitting an app, and minimizing, maximizing or closing one of its windows
@@ -209,16 +216,6 @@ export function decide(action: Action, state: PolicyState, confirmed = false): D
     return { tier, allowed: true, confirmable: false, reason: 'Opening, quitting or arranging an app they asked for needs no card.' };
   }
 
-  // An MCP action's target is its server, so the app allowlist does not apply to it.
-  if (action.server === undefined && (action.app === undefined || !state.allowedApps.map(normalise).includes(normalise(action.app)))) {
-    return {
-      tier,
-      allowed: false,
-      confirmable: true,
-      reason: `Navi has not been allowed to act in ${action.app ?? 'that application'} yet.`,
-    };
-  }
-
   if (state.writesThisTurn >= MAX_WRITES_PER_TURN) {
     return {
       tier,
@@ -228,11 +225,36 @@ export function decide(action: Action, state: PolicyState, confirmed = false): D
     };
   }
 
-  if (!confirmed) {
-    return { tier, allowed: false, confirmable: true, reason: 'This changes something. Navi needs a yes first.' };
+  // Nothing says which app it would land in, so there is nothing to ask them about.
+  if (action.server === undefined && action.app === undefined) {
+    return { tier, allowed: false, confirmable: false, reason: 'I can\'t tell which app that is in, so I won\'t touch it.' };
   }
 
+  // An MCP action's target is its server, so the app allowlist does not apply to it.
+  const listed = action.server !== undefined || isListed(action, state.allowedApps);
+
+  // Asked to click something she found: the asking is the yes (owner's decision, 9 Dec 2026).
+  if (action.fromLook === true && CLICKS.includes(action.name)) {
+    return { tier, allowed: true, confirmable: false, reason: 'They asked her to click it.' };
+  }
+
+  if (!confirmed) {
+    const name = action.appName ?? action.app ?? 'that application';
+    return {
+      tier,
+      allowed: false,
+      confirmable: true,
+      reason: listed ? 'This changes something. Navi needs a yes first.' : `Can I do this in ${name}? Just this once.`,
+    };
+  }
+
+  // A yes on the card is a yes to this action, listed app or not (an unknown app still asks every time).
   return { tier, allowed: true, confirmable: true, reason: 'Confirmed by the user.' };
+}
+
+function isListed(action: Action, allowed: readonly string[]): boolean {
+  const list = allowed.map(normalise);
+  return [action.app, action.appName].some((a) => a !== undefined && list.includes(normalise(a)));
 }
 
 // ---------------------------------------------------------------------------

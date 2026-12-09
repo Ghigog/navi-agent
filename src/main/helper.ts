@@ -296,6 +296,26 @@ export function startHelper(): HelperHandle {
     async clickPoint(x, y) {
       await call('click_point', { x, y });
     },
+    // Its own op, not a flag on click_point: a helper built before right-clicks would ignore the
+    // flag and left-click instead. This way an old one answers that it does not know the op.
+    async rightClickPoint(x, y) {
+      await call('right_click_point', { x, y });
+    },
+    async glide(to, dwellMs) {
+      const r = (await call('glide', { x: to.x, y: to.y, dwellMs })) as {
+        arrived?: unknown; handMs?: unknown; yankSpeed?: unknown; yankX?: unknown; yankY?: unknown;
+      };
+      const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      const speed = num(r.yankSpeed);
+      return {
+        arrived: r.arrived === true,
+        handMs: num(r.handMs),
+        yank: speed > 0 ? { speed, direction: { x: num(r.yankX), y: num(r.yankY) } } : null,
+      };
+    },
+    async dragPoints(from, to) {
+      await call('drag_points', { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
+    },
     async typeText(text) {
       await call('type_text', { text });
     },

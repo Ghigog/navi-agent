@@ -8,7 +8,7 @@ import { decide, INITIAL_POLICY } from '../src/shared/policy.js';
 import type { AppInfo } from '../src/shared/ui-protocol.js';
 
 const NOTES: AppInfo = { bundleId: 'com.apple.Notes', name: 'Notes' };
-const TERMINAL: AppInfo = { bundleId: 'com.apple.Terminal', name: 'Terminal' };
+const TERMINAL: AppInfo = { bundleId: 'com.1password.1password', name: '1Password' };
 
 describe('the policy for files and the clipboard', () => {
   it('finding is a read', () => {
@@ -47,7 +47,8 @@ describe('the file tools', () => {
     const [find, open, copy, paste] = createFileTools({ port, gate: gate() });
     expect((await find!.run({ name: 'taxes', kind: 'folder' })).content).toContain('/Users/me/Taxes/');
     expect((await open!.run({ path: '/Users/me/Taxes' })).content).toBe('/Users/me/Taxes is open in Finder.');
-    expect((await copy!.run({ text: '/Users/me/Taxes\n' })).settled).toBe(true);
+    // Not settled: she is asked again, so a paste can follow the copy in the same turn.
+    expect((await copy!.run({ text: '/Users/me/Taxes\n' })).settled).toBeUndefined();
     expect((await paste!.run({})).content).toBe('Pasted into Notes.');
     // The trailing line break is dropped, so a paste never presses Return.
     expect(port.calls).toEqual(['find taxes folder', 'open /Users/me/Taxes', 'copy "/Users/me/Taxes"', 'paste']);
@@ -64,7 +65,17 @@ describe('the file tools', () => {
     expect(port.calls).toEqual(['paste']);
   });
 
-  it('never pastes into a terminal or a password field', async () => {
+  it('copies and pastes into another app in one call', async () => {
+    const port = fakeFiles();
+    const fronted: string[] = [];
+    const [, , copy] = createFileTools({ port, gate: gate(), front: async (name: string) => { fronted.push(name); return { ok: true as const, name }; } } as never);
+    const out = await copy!.run({ text: 'Are we still on for Friday?', paste_into: 'Claude' });
+    expect(out.isError).toBeUndefined();
+    expect(fronted).toEqual(['Claude']);
+    expect(port.calls).toEqual(['copy "Are we still on for Friday?"', 'paste']);
+  });
+
+  it('never pastes into a password manager or a password field', async () => {
     for (const focus of [{ app: TERMINAL, secure: false }, { app: NOTES, secure: true }]) {
       const port = fakeFiles(focus);
       const [, , , paste] = createFileTools({ port, gate: gate() });

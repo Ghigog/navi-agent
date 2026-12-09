@@ -23,6 +23,8 @@ import type { TurnTools } from '../shared/needs.js';
 import { NOTES_EMPTY } from './notes.js';
 import { RECALL_EMPTY } from './recall.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
+import { askWord } from './sentiment.js';
+import { readTarget, TARGET_INSTRUCTIONS, targetPrompt, targetRefusal, twin } from '../prompt/target.js';
 import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Ability } from '../shared/abilities.js';
@@ -116,6 +118,14 @@ const LOOKUP_SKILLS: ReadonlySet<string> = new Set(['recall', 'find_notes', 'lis
 const SAVE_SKILLS: ReadonlySet<string> = new Set(['save_memory', 'save_note', 'remember', 'note_preference']);
 
 /** Position of the user's own last message: the one this turn is answering. */
+/** What a message says in words, without pictures. */
+function textOf(m: ChatCompletionMessageParam | undefined): string {
+  if (m === undefined) return '';
+  if (typeof m.content === 'string') return m.content;
+  if (!Array.isArray(m.content)) return '';
+  return m.content.map((p) => ('text' in p && typeof p.text === 'string' ? p.text : '')).join(' ').trim();
+}
+
 function lastUserIndex(messages: readonly ChatCompletionMessageParam[]): number {
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i]?.role === 'user') return i;
@@ -228,6 +238,13 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     events,
     announce: [...APP_TOOLS, ...FILE_WRITES],
     ...(opts.checkAfter === true ? { checkAfter: true } : {}),
+    checkTarget: async (seen, picked) => {
+      if (twin(seen, picked)) return targetRefusal({ kind: 'two' }, picked);
+      const said = textOf(opts.messages[lastUserIndex(opts.messages)]);
+      if (said === '') return null;
+      const raw = await askWord({ provider: opts.provider, model: opts.provider.model, ...(opts.signal ? { signal: opts.signal } : {}) }, TARGET_INSTRUCTIONS, targetPrompt(said, seen));
+      return targetRefusal(readTarget(raw, picked), picked);
+    },
     ...(opts.onStats ? { onStats: opts.onStats } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });

@@ -8,7 +8,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { createUiTools, type UiGate, type UiPort } from '../src/agent/ui.js';
+import type { ItemLookup } from '../src/agent/screen.js';
+import { createUiTools, DWELL_MS, TAKEN_BACK, type UiGate, type UiPort } from '../src/agent/ui.js';
 import { createGate } from '../src/main/gate.js';
 import { HelperOpError, type AppInfo, type UiNode } from '../src/shared/ui-protocol.js';
 
@@ -38,6 +39,9 @@ function fakePort(overrides: Partial<UiPort> = {}): UiPort {
     setValue: vi.fn(async () => undefined),
     focusWindow: vi.fn(async () => undefined),
     clickPoint: vi.fn(async () => undefined),
+    rightClickPoint: vi.fn(async () => undefined),
+    glide: vi.fn(async () => ({ arrived: true, handMs: 0, yank: null })),
+    dragPoints: vi.fn(async () => undefined),
     typeText: vi.fn(async () => undefined),
     key: vi.fn(async () => undefined),
     scroll: vi.fn(async () => undefined),
@@ -64,10 +68,10 @@ function refusingGate(reason: string): UiGate {
 }
 
 /** The real gate and policy (NAV-91) — used where the point is "is this actually forbidden", not just "what was it asked". */
-function realGate(allowedApp: string) {
+function realGate(allowedApp: string, says = true) {
   return createGate({
     allowedApps: () => [allowedApp],
-    confirm: async () => true,
+    confirm: async () => says,
     now: () => 0,
   });
 }
@@ -227,14 +231,94 @@ describe('act_on_ui — the secure-field gate is real, via the actual policy (NA
     expect(port.setValue).toHaveBeenCalledWith('name_field', 'hello');
   });
 
-  it('refuses any write in an app the user has not allowed, regardless of secure field', async () => {
+  it('refuses a write in an app the user has not allowed when they say no', async () => {
     const port = fakePort();
-    const gate = realGate('com.other.app'); // Example's bundle id is not on the allowed list.
+    const gate = realGate('com.other.app', false); // Example's bundle id is not on the allowed list.
     const tools = createUiTools({ port, gate });
 
     const result = await byName(tools, 'act_on_ui').run({ op: 'click', handle: 'el_9' });
 
     expect(result.isError).toBe(true);
     expect(port.clickElement).not.toHaveBeenCalled();
+  });
+});
+
+describe('act_on_ui — clicking an item from her look', () => {
+  const ITEMS: Record<string, ItemLookup> = {
+    e1: { ok: true, rect: { x: 100, y: 10, width: 20, height: 20 }, source: 'accessibility', secure: false, label: 'button "New Tab"' },
+    e2: { ok: true, rect: { x: 300, y: 200, width: 100, height: 16 }, source: 'ocr', secure: false, label: 'text "hello"' },
+    e3: { ok: true, rect: { x: 300, y: 240, width: 80, height: 16 }, source: 'ocr', secure: false, label: 'text "world"' },
+    e4: { ok: true, rect: { x: 0, y: 0, width: 50, height: 20 }, source: 'accessibility', secure: true, label: 'password field' },
+  };
+  const item = (id: string): ItemLookup => ITEMS[id] ?? { ok: false, reason: `there is no item "${id}" this turn` };
+
+  it('drives the pointer there, rests, and clicks the centre, with no card', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('nothing.listed'), item });
+    const result = await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' });
+    expect(result.isError).toBeUndefined();
+    expect(port.glide).toHaveBeenCalledWith({ x: 110, y: 20 }, DWELL_MS);
+    expect(port.clickPoint).toHaveBeenCalledWith(110, 20);
+    expect(result.content).toMatch(/Look again/);
+  });
+
+  it('right-clicks', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    await byName(tools, 'act_on_ui').run({ op: 'right_click', id: 'e1' });
+    expect(port.rightClickPoint).toHaveBeenCalledWith(110, 20);
+    expect(port.clickPoint).not.toHaveBeenCalled();
+  });
+
+  it('drags from the start of one item to the end of another', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    await byName(tools, 'act_on_ui').run({ op: 'drag', id: 'e2', to: 'e3' });
+    expect(port.dragPoints).toHaveBeenCalledWith({ x: 302, y: 208 }, { x: 378, y: 248 });
+  });
+
+  it('stops and asks what is wrong when they take the mouse back', async () => {
+    const yanked = { arrived: false, handMs: 120, yank: { speed: 3000, direction: { x: 1, y: 0 } } };
+    const port = fakePort({ glide: vi.fn(async () => yanked) });
+    const felt = vi.fn();
+    const tools = createUiTools({ port, gate: realGate('x'), item, felt });
+    const result = await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' });
+    expect(result).toEqual({ content: TAKEN_BACK, isError: true });
+    expect(port.clickPoint).not.toHaveBeenCalled();
+    // The yank reaches her touch sense, where it is a hit.
+    expect(felt).toHaveBeenCalledWith(yanked);
+  });
+
+  it('calls it off when the stop switch goes down on the way', async () => {
+    let halted = false;
+    const real = realGate('x');
+    const gate = { attempt: real.attempt, halted: () => halted };
+    const port2 = fakePort({ glide: vi.fn(async () => { halted = true; return { arrived: true, handMs: 0, yank: null }; }) });
+    const tools = createUiTools({ port: port2, gate, item });
+    expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' })).isError).toBe(true);
+    expect(port2.clickPoint).not.toHaveBeenCalled();
+  });
+
+  it('calls it off when a different app is there after the hover', async () => {
+    let calls = 0;
+    const port = fakePort({ appAtPoint: vi.fn(async () => (calls++ === 0 ? APP : { bundleId: 'com.other', name: 'Other' })) });
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' })).isError).toBe(true);
+    expect(port.clickPoint).not.toHaveBeenCalled();
+  });
+
+  it('never clicks a password field or an unknown id', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e4' })).isError).toBe(true);
+    expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e9' })).isError).toBe(true);
+    expect(port.clickPoint).not.toHaveBeenCalled();
+  });
+
+  it('refuses a drag that would cross from one app into another', async () => {
+    const port = fakePort({ appAtPoint: vi.fn(async (x: number) => (x < 350 ? APP : { bundleId: 'com.other', name: 'Other' })) });
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    expect((await byName(tools, 'act_on_ui').run({ op: 'drag', id: 'e2', to: 'e3' })).isError).toBe(true);
+    expect(port.dragPoints).not.toHaveBeenCalled();
   });
 });

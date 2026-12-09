@@ -33,6 +33,7 @@ import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion
 import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
+import { touchFromSteering } from '../shared/touch.js';
 import { attachTouch, createStanceHold, type StanceHold, type TouchSense } from './touch.js';
 import type { FollowStance } from './follow.js';
 import { knockSpeed, type TouchSignal } from '../shared/touch.js';
@@ -1325,7 +1326,17 @@ app.whenReady().then(() => {
    * about safety is decided here or in `agent/ui.ts`.
    */
   helper = startHelper();
-  const uiTools = createUiTools({ port: helper.port, gate: { attempt: (action) => gate!.attempt(action) } });
+  const uiTools = createUiTools({
+    port: helper.port,
+    gate: { attempt: (action) => gate!.attempt(action), halted: () => gate?.halted() ?? false },
+    // A click by id lands on an item from her look this turn.
+    item: (id) => screenTools.item(id),
+    // Their hand on the mouse while she steers it is a touch, felt like any other (emotions.md §14).
+    felt: (steering) => {
+      const touched = touchFromSteering(steering, Date.now());
+      if (touched) touch?.feel(touched);
+    },
+  });
 
   /**
    * The tool host (ADR 0002 § 5): what core may route to this machine. Every `act_on_ui` call still
