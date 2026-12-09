@@ -922,3 +922,23 @@ and gave one of the three words every time; her words took about 1.4 seconds.
 
 Every number here is a first guess (9 December 2026).
 
+### The nuzzle
+
+The one place she touches back (`src/shared/nuzzle.ts`). While she is holding the stance
+`closer` and the pointer is within 48 px of her middle, she presses into it: the pointer moves 3
+to 8 px away from her middle, more the nearer it is, and her body bobs toward it. It happens when
+she has just decided to lean in, when a stroke begins, and when a pat or a stroke ends; never
+twice within 2.5 seconds and at most six times a minute.
+
+Nothing new is asked of her model: leaning in was already her decision, and a body that leans in
+pushes. So the Love Meter governs it the same way it governs the stance, and a nemesis never
+nuzzles.
+
+The helper does the moving (`nudge_cursor`): relative to where the pointer is at that instant,
+refused beyond 12 points, and not done at all while any mouse button is down or if it would leave
+the screen. It warps the pointer and re-associates the mouse at once, so there is no quarter
+second of dead mouse after it. "Nuzzle" in Settings › Senses turns it off.
+
+The helper op was tried on his Mac (9 December 2026): a nudge of 6 moved the pointer from x 551
+to 556, and one of 400 was refused. The nuzzle itself has not been felt in the running app: the
+distances and the pacing are first guesses.

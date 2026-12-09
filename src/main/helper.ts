@@ -170,6 +170,11 @@ export interface HelperHandle {
   dockItems(): Promise<DockItem[]>;
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
   appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
+  /**
+   * Moves the pointer by a few points from where it is (`nudge_cursor`): her nuzzle. False when it
+   * did nothing: a button was down, or the helper is older than this op.
+   */
+  nudgeCursor(dx: number, dy: number): Promise<boolean>;
   /** Minimize, restore, close or full-screen a window from `appWindows` (`window_action`). */
   windowAction(id: string, action: 'minimize' | 'restore' | 'close' | 'fullscreen'): Promise<void>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
@@ -323,6 +328,14 @@ export function startHelper(): HelperHandle {
     },
     async appWindows(pid, reach) {
       return parseAppWindows(await call('app_windows', { pid, reach }));
+    },
+    async nudgeCursor(dx, dy) {
+      try {
+        return ((await call('nudge_cursor', { dx, dy })) as { moved?: unknown }).moved === true;
+      } catch {
+        // An older helper, or one that is not running: she simply does not push.
+        return false;
+      }
     },
     async windowAction(id, action) {
       await call('window_action', { id, action });

@@ -184,6 +184,8 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'touch-stance', do: 'Stroke her for a few seconds, then stop and wait. Later, hit her hard two or three times.', watch: 'A second or two after each, she may change how she holds herself: backing well away from the cursor (and backing off again if you go after her), staying put without being knocked, or coming right up to it. It lasts about a minute after the last touch. Which one she picks is hers.' },
       { id: 'touch-says', do: 'After stroking her, and again after hitting her, wait a few seconds.', watch: 'She says one short thing about it in her bubble, and it suits how she feels about you. She does not comment more than once a minute.' },
       { id: 'touch-bumps', do: 'Bump into her carelessly three times within a couple of minutes while working.', watch: 'One bump passes without comment. By the third she says something about it.' },
+      { id: 'touch-nuzzle', do: 'At friend or best friend, stroke her gently until she leans in (she comes closer to the pointer), then rest the pointer on her or stroke again.', watch: 'The pointer moves a few pixels away from her middle and she bobs toward it. No more than once every couple of seconds, and never while a mouse button is held. Moving the mouse right after feels normal, with no dead moment. With "Nuzzle" off in Settings › Senses she never moves it.' },
+      { id: 'touch-nuzzle-cold', do: 'At acquaintance or lower, stroke her.', watch: 'She never moves the pointer.' },
       { id: 'touch-through', do: 'Click and drag things that are under her.', watch: 'Clicks and drags still go through her to what is underneath.' },
     ],
   },

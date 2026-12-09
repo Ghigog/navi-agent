@@ -651,6 +651,7 @@ document.addEventListener('click', disarmMemory);
 const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
 const voiceNote = $('voice-note');
+const nuzzleSwitch = $<HTMLInputElement>('nuzzle');
 const noticeActivity = $<HTMLInputElement>('noticeActivity');
 const noticePersonal = $<HTMLInputElement>('noticePersonal');
 
@@ -701,6 +702,7 @@ function renderInteract(view: SettingsView): void {
   voiceOn.checked = voiceWanted && allowed(access.microphone);
   $('talk-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
+  nuzzleSwitch.checked = s.nuzzle;
   noticeActivity.checked = s.noticeActivity;
   noticePersonal.checked = s.noticePersonal;
   // Personal things are read off a window's name, which she only has with both of the others on.
@@ -720,6 +722,9 @@ seeScreen.addEventListener('change', async () => {
   else void refreshAccess();
 });
 
+nuzzleSwitch.addEventListener('change', async () => {
+  await save({ nuzzle: nuzzleSwitch.checked });
+});
 noticeActivity.addEventListener('change', async () => {
   await save({ noticeActivity: noticeActivity.checked });
 });
