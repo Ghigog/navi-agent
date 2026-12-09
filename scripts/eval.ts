@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { asRun, evalRegistry } from '../eval/registry.js';
 import { abilities } from '../src/shared/abilities.js';
-import { cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
+import { caseFelt, caseState, cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
 import { ROUGH_CASES, roughReport } from '../eval/rough.js';
 import { askWord } from '../src/agent/sentiment.js';
