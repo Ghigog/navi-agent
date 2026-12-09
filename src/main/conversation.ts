@@ -27,7 +27,10 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { afterReply, appraise, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
+import { afterReply, appraise, askWord, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
+
+/** How long a read nobody is waiting on may take: a local model may be busy with her last reply. */
+export const WORD_TIMEOUT_MS = 6000;
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
 import { behaviourLine, CHAT_LINE, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
@@ -308,6 +311,11 @@ export interface Conversation {
    * for it too, so it warms the prefix the turns will send.
    */
   snapshot(): string;
+  /**
+   * One short read by her own model that is no turn of hers: nothing is said, kept or scored.
+   * Null when there is no provider or no reading. Never throws.
+   */
+  word(system: string, user: string): Promise<string | null>;
   /** Stops the turn in flight. Harmless when there is none. */
   cancel(): void;
   busy(): boolean;
@@ -873,6 +881,18 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
     cancel() {
       inFlight?.abort();
+    },
+
+    async word(system, user) {
+      const settings = deps.settings();
+      let provider: Provider;
+      try {
+        provider = deps.createProvider(settings);
+      } catch {
+        return null;
+      }
+      const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+      return askWord({ provider, model, timeoutMs: WORD_TIMEOUT_MS }, system, user);
     },
 
     approve(liked) {

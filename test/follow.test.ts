@@ -430,4 +430,36 @@ describe('her speed, for her wings', () => {
     cursor.tick(60);
     expect(w.body()).toEqual({ x: 550, y: 400 });
   });
+  it('keeps away when that is how she holds herself, and backs off as the cursor comes for her', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 550, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    follow.setStance('away');
+    cursor.tick(600);
+    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(240, 0);
+
+    cursor.moveTo({ x: 450, y: 400 });
+    cursor.tick(600);
+    expect(w.body().x).toBeLessThan(450 - 230);
+
+    follow.setStance(null);
+    cursor.moveTo({ x: 900, y: 400 });
+    cursor.tick(600);
+    expect(Math.hypot(w.body().x - 900, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
+  });
+
+  it('comes right up to the cursor when she leans in, and is not carried when she holds still', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 400, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    follow.setStance('closer');
+    cursor.tick(600);
+    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(30, 0);
+
+    follow.setStance('still');
+    const before = w.body();
+    follow.knock({ x: -1, y: 0 }, 1200);
+    cursor.tick(60);
+    expect(w.body()).toEqual(before);
+  });
 });

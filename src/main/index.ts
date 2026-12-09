@@ -33,7 +33,8 @@ import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion
 import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
-import { attachTouch, type TouchSense } from './touch.js';
+import { attachTouch, createStanceHold, type StanceHold, type TouchSense } from './touch.js';
+import type { FollowStance } from './follow.js';
 import { knockSpeed } from '../shared/touch.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
@@ -123,6 +124,7 @@ const shownPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let touch: TouchSense | null = null;
+let stanceHold: StanceHold<FollowStance> | null = null;
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
@@ -349,11 +351,20 @@ app.whenReady().then(() => {
     cursor,
     bounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
     onSignal: (signal) => {
-      if (signal.type === 'touch') return;
+      stanceHold?.touched();
+      // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
+      // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
+      if (signal.type === 'touch') {
+        void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs }).catch(() => undefined);
+        return;
+      }
+      if (signal.type === 'stroking' && signal.on) void askCore('touch', { kind: 'stroke', ongoing: true }).catch(() => undefined);
       win?.webContents.send('touch', signal);
       if (signal.type === 'impact') follow?.knock(signal.direction, knockSpeed(signal.speed));
     },
   });
+  // How she holds herself toward the cursor is hers; her body keeps to it for a minute.
+  stanceHold = createStanceHold<FollowStance>((stance) => follow?.setStance(stance));
   chat = createChatWindow({
     onVisibility: (open) => {
       if (open) sendWake('chat');
@@ -530,6 +541,7 @@ app.whenReady().then(() => {
     onLooking: (on) => follow?.setLooking(on),
     // How close she settles while following rides on the same number as the triforce pill (NAV-182).
     onLove: (love) => follow?.setRadius(settleRadius(love)),
+    onStance: (stance) => stanceHold?.take(stance),
   });
 
   /**
@@ -1465,6 +1477,7 @@ app.on('will-quit', (event) => {
   speaker?.stop();
   clickThrough?.stop();
   touch?.stop();
+  stanceHold?.stop();
   follow?.stop();
   cursor?.stop();
   helper?.stop();
