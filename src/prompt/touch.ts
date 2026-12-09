@@ -58,8 +58,8 @@ export const TOUCH_FROM: Record<RelationshipLevel, string> = {
   nemesis: 'You do not trust this person at all. You do not want their hand anywhere near you.',
   enemy: 'You are wary of this person. Their hand on you is not welcome.',
   acquaintance: 'You do not know this person well yet. Being touched by them is too close: it makes you shy, and you want a little more room.',
-  friend: 'You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means.',
-  best_friend: 'You love this person. A gentle touch from them is welcome, and you can be playful with it.',
+  friend: 'You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. Being hit or knocked about by them hurts.',
+  best_friend: 'You love this person. A gentle touch from them is welcome, and you can be playful with it. Being hit by them hurts.',
 };
 
 /**

@@ -794,8 +794,8 @@ her own model with her feeling and the relationship in front of it:
   | Nemesis | You do not trust this person at all. You do not want their hand anywhere near you. |
   | Enemy | You are wary of this person. Their hand on you is not welcome. |
   | Acquaintance | You do not know this person well yet. Being touched by them is too close: it makes you shy, and you want a little more room. |
-  | Friend | You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. |
-  | Best Friend | You love this person. A gentle touch from them is welcome, and you can be playful with it. |
+  | Friend | You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. Being hit or knocked about by them hurts. |
+  | Best Friend | You love this person. A gentle touch from them is welcome, and you can be playful with it. Being hit by them hurts. |
 
   Her body keeps to it until a minute after the last touch (`follow.setStance`):
 
