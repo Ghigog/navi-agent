@@ -167,6 +167,19 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     ],
   },
   {
+    id: 'touch',
+    title: 'Touching her',
+    intro: 'She feels the mouse. Her body answers at once; she does not speak about it yet.',
+    steps: [
+      { id: 'touch-bump', do: 'Sweep the cursor straight across her at your normal working speed, without slowing.', watch: 'She is knocked a little way along the path of the cursor, squashes for a moment, and stays where she landed until the cursor moves away from her.' },
+      { id: 'touch-pat', do: 'Move the cursor onto her slowly and stop there.', watch: 'She gives a small nudge and no more.' },
+      { id: 'touch-hit', do: 'Flick the cursor into her as fast as you can and stop on her.', watch: 'She is thrown well clear, then drifts back to her usual distance.' },
+      { id: 'touch-stroke', do: 'Rub the cursor back and forth over her for a couple of seconds.', watch: 'After the second pass she rocks gently and glows a little brighter, and settles when you stop.' },
+      { id: 'touch-work', do: 'Work normally for ten minutes, then open Settings › Diagnostics and look at Touch.', watch: 'Each run of touches is listed with its time: how many bumps, pats, strokes and hits, and how hard the hardest was. Careless bumps while working are there, and count.' },
+      { id: 'touch-through', do: 'Click and drag things that are under her.', watch: 'Clicks and drags still go through her to what is underneath.' },
+    ],
+  },
+  {
     id: 'asleep',
     title: 'Asleep and waking',
     steps: [

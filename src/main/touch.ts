@@ -1,0 +1,61 @@
+/**
+ * Touch, on this machine: the shared cursor sample goes in, and what she felt comes out
+ * (`shared/touch.ts` does the feeling). Her body is told at the moment of contact; the run of
+ * touches is kept, in memory only, for Settings › Diagnostics.
+ *
+ * No Electron: her window arrives as a way to ask where it is, so this runs under test.
+ */
+
+import type { Bounds } from '../shared/geometry.js';
+import {
+  addTouch, episodeOver, INITIAL_TOUCH, stepTouch,
+  type TouchEpisode, type TouchSignal, type TouchState,
+} from '../shared/touch.js';
+import type { CursorSource } from './cursor.js';
+
+/** How many runs of touches Settings can show. */
+export const TOUCH_LOG_SIZE = 40;
+
+export interface TouchSenseOptions {
+  cursor: CursorSource;
+  /** Her window, or null when there is none to touch. */
+  bounds(): Bounds | null;
+  /** Every signal, as it happens. */
+  onSignal(signal: TouchSignal): void;
+  /** A run of touches has ended. */
+  onEpisode?(episode: TouchEpisode): void;
+}
+
+export interface TouchSense {
+  /** The runs of touches so far, newest first. The one still going on is included. */
+  recent(): TouchEpisode[];
+  stop(): void;
+}
+
+export function attachTouch(opts: TouchSenseOptions): TouchSense {
+  let state: TouchState = INITIAL_TOUCH;
+  let open: TouchEpisode | null = null;
+  const log: TouchEpisode[] = [];
+
+  const unsubscribe = opts.cursor.subscribe((cursor, t) => {
+    const b = opts.bounds();
+    if (b === null) return;
+    const out = stepTouch(state, { cursor, body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, t });
+    state = out.state;
+    for (const signal of out.signals) {
+      if (signal.type === 'touch') open = addTouch(open, signal.touch);
+      opts.onSignal(signal);
+    }
+    if (open !== null && state.contact === null && episodeOver(open, t)) {
+      log.unshift(open);
+      log.length = Math.min(log.length, TOUCH_LOG_SIZE);
+      opts.onEpisode?.(open);
+      open = null;
+    }
+  });
+
+  return {
+    recent: () => (open === null ? [...log] : [open, ...log]),
+    stop: unsubscribe,
+  };
+}

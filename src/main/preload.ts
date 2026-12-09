@@ -36,4 +36,6 @@ contextBridge.exposeInMainWorld('navi', {
     ipcRenderer.on('look', (_e, relative) => fn(relative)),
   /** How fast her window is moving, in px/s; 0 once she stops. Her wings beat with it. */
   onSpeed: (fn: (pxPerSec: number) => void) => ipcRenderer.on('speed', (_e, v: number) => fn(v)),
+  /** The cursor touched her (`shared/touch.ts`): the moment of contact, or a stroke starting or ending. */
+  onTouch: (fn: (signal: unknown) => void) => ipcRenderer.on('touch', (_e, signal) => fn(signal)),
 });

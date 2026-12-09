@@ -113,3 +113,31 @@ export function lookDirection(from: Point, cursor: Point | null, screenCentre: P
   const d = Math.hypot(dx, dy);
   return d < 1 ? null : { x: dx / d, y: dy / d };
 }
+
+/** How long a touch shows in her body, ms. */
+export const JOLT_MS = 520;
+/** The furthest a blow shoves her inside her own window, in design units, at full force. */
+export const JOLT_REACH = 9;
+
+/**
+ * Being touched (`shared/touch.ts`): she is shoved the way the cursor was going and swings back
+ * through where she was, like something light on a spring. Returns how far along that direction
+ * she is, in design units, `age` ms after contact. `force` is 1 for a hard blow; a pat is a
+ * fraction of that and anything past 1.5 is no harder to look at.
+ */
+export function joltAt(age: number, force: number): number {
+  if (age < 0 || age >= JOLT_MS) return 0;
+  const size = JOLT_REACH * Math.min(1.5, Math.max(0.15, force));
+  return size * Math.exp(-age / 130) * Math.cos(age / 55);
+}
+
+/** How much she flattens against a blow, 0..1, `age` ms after contact: sharp, then gone. */
+export function squashAt(age: number, force: number): number {
+  if (age < 0 || age >= JOLT_MS) return 0;
+  return Math.min(0.3, 0.22 * Math.min(1.5, Math.max(0.15, force))) * Math.exp(-age / 90);
+}
+
+/** How far she rocks from side to side while she is being stroked, in design units, `age` ms in. */
+export function rockAt(age: number): number {
+  return 1.6 * Math.sin(age / 190) * Math.min(1, age / 300);
+}

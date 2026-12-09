@@ -391,4 +391,43 @@ describe('her speed, for her wings', () => {
     expect(speeds.filter((v) => v === 0)).toHaveLength(1);
     expect(speeds[speeds.length - 1]).toBe(0);
   });
+  it('is carried by a knock and stays where it left her, inside her leash', () => {
+    // Body at (550, 400), 50px from the cursor on a 100px leash: nothing pulls her anywhere.
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 550, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(2);
+
+    follow.knock({ x: 0, y: 1 }, 120);
+    cursor.tick(240);
+
+    // 120px/s dying away at 6 a second carries her about 20px, and she stays there.
+    expect(w.body().x).toBe(550);
+    expect(w.body().y).toBeGreaterThan(415);
+    expect(w.body().y).toBeLessThan(425);
+  });
+
+  it('drifts back to her leash when a knock sends her past it', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 550, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(2);
+
+    follow.knock({ x: -1, y: 0 }, 1200);
+    cursor.tick(8);
+    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeGreaterThan(RADIUS + 20);
+    cursor.tick(600);
+    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
+  });
+
+  it('is not knocked while she is holding still for the chat', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 550, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    follow.setPaused('chat', true);
+    cursor.tick(2);
+    follow.knock({ x: 1, y: 0 }, 1200);
+    cursor.tick(60);
+    expect(w.body()).toEqual({ x: 550, y: 400 });
+  });
 });

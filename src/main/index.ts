@@ -33,6 +33,8 @@ import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion
 import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
+import { attachTouch, type TouchSense } from './touch.js';
+import { knockSpeed } from '../shared/touch.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
@@ -120,6 +122,7 @@ const askedPieces = new Set<Piece>();
 const shownPieces = new Set<Piece>();
 let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
+let touch: TouchSense | null = null;
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
@@ -338,6 +341,17 @@ app.whenReady().then(() => {
     screenCentre: () => {
       const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
       return { x: x + width / 2, y: y + height / 2 };
+    },
+  });
+  // Touch (emotions.md §14): the cursor landing on her. Her body answers at once, here and in
+  // her window; nothing is said and nothing she feels about it is decided here.
+  touch = attachTouch({
+    cursor,
+    bounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+    onSignal: (signal) => {
+      if (signal.type === 'touch') return;
+      win?.webContents.send('touch', signal);
+      if (signal.type === 'impact') follow?.knock(signal.direction, knockSpeed(signal.speed));
     },
   });
   chat = createChatWindow({
@@ -833,6 +847,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
   ipcMain.handle('diagnostics:clear', () => diagnostics?.clear());
+  // What she has felt from the mouse since the app started, newest first. Held in memory only.
+  ipcMain.handle('touch:recent', () => touch?.recent() ?? []);
   // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
   ipcMain.handle('diagnostics:open-log', async () => {
     const file = join(LOG_DIR, CORE_LOG);
@@ -1448,6 +1464,7 @@ app.on('will-quit', (event) => {
   guidance?.abort();
   speaker?.stop();
   clickThrough?.stop();
+  touch?.stop();
   follow?.stop();
   cursor?.stop();
   helper?.stop();

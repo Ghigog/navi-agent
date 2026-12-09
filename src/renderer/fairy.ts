@@ -12,7 +12,7 @@
 
 import { type Rgb } from '../shared/emotion.js';
 import { bodyState, INITIAL_BODY, reduceBody, type BodyModel, type BodyState } from '../shared/body.js';
-import { flutterFor, IDLE_PARAMS, LOOK_LEAN, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
+import { flutterFor, IDLE_PARAMS, JOLT_MS, joltAt, LOOK_LEAN, rockAt, squashAt, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
 import type { WireEvent } from '../shared/protocol.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS, glowAt, GLOW_TOTAL_MS, type Reaction } from '../shared/emoji.js';
 
@@ -72,6 +72,13 @@ export interface Fairy {
   setLook(relative: { x: number; y: number } | null): void;
   /** How fast her window is moving across the screen, in px/s: her wings beat with it. */
   setSpeed(pxPerSec: number): void;
+  /**
+   * The cursor landed on her (`shared/touch.ts`): she is shoved the way it was going and springs
+   * back. `direction` is a unit vector in screen terms; `force` is 1 for a hard blow.
+   */
+  impact(direction: { x: number; y: number }, force: number): void;
+  /** She is being stroked, or it has stopped: she rocks under it and glows a little. */
+  setStroked(on: boolean): void;
   /** Her body state on the last frame drawn. */
   body(): BodyState;
 }
@@ -160,6 +167,12 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   /** The glow or dim currently playing (emotions.md §9.1), started the same way. */
   let reaction: { kind: Reaction; startedAt: number } | null = null;
 
+  /** The blow she is still moving from, started on the next frame like an emoji. */
+  let blow: { x: number; y: number; force: number; startedAt: number } | null = null;
+  /** When the stroke she is under began, or null. `soothed` eases after it, 0..1. */
+  let strokedAt: number | null = null;
+  let soothed = 0;
+
   /** Set by anything that wakes her; turned into a timestamp on the next frame. */
   let stirred = true;
   let lastStir = 0;
@@ -186,6 +199,10 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     if (emoji !== null && emoji.startedAt === Number.NEGATIVE_INFINITY) emoji.startedAt = t;
     if (reaction !== null && reaction.startedAt === Number.NEGATIVE_INFINITY) reaction.startedAt = t;
     if (reaction !== null && t - reaction.startedAt >= GLOW_TOTAL_MS) reaction = null;
+    if (blow !== null && blow.startedAt === Number.NEGATIVE_INFINITY) blow.startedAt = t;
+    if (blow !== null && t - blow.startedAt >= JOLT_MS) blow = null;
+    if (strokedAt === Number.NEGATIVE_INFINITY) strokedAt = t;
+    soothed += ((strokedAt !== null ? 1 : 0) - soothed) * Math.min(1, dt / 350);
     if (stirred) {
       lastStir = t;
       stirred = false;
@@ -202,7 +219,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     }
     params = stepBody(params, targetFor(state, dir, reducedMotion), dt, state);
 
-    const busy = statusLight !== null || pointer !== null || emoji !== null || reaction !== null;
+    const busy = statusLight !== null || pointer !== null || emoji !== null || reaction !== null || blow !== null || strokedAt !== null;
     // Asleep she never stirs, whatever else is going on.
     const target = state !== 'asleep' && (busy || t - lastStir < DOZE_AFTER_MS) ? 1 : 0;
     // Waking is quick (a quarter second); settling takes a few seconds so it is never noticed.
@@ -225,8 +242,14 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     // She hovers rather than hangs: a slow drift, and a small lift on each downstroke.
     const hover = 0.4 + 0.6 * awake;
     const shake = state === 'dazed' && body.dazedAt !== null ? wobble(t - body.dazedAt) : { dx: 0, tilt: 0 };
-    const bx = cx + Math.sin(t * 0.0013) * 1.4 * K / 1.6 * hover + (params.lookX * LOOK_LEAN + shake.dx) * K;
-    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * (K / 1.6) * hover + params.lookY * LOOK_LEAN * K;
+    // Touched: shoved along the blow and back, and rocking under a stroke. With reduced motion
+    // she stays put and only the glow of a stroke shows.
+    const feels = state !== 'asleep' && !reducedMotion;
+    const jolt = blow !== null && feels ? joltAt(t - blow.startedAt, blow.force) : 0;
+    const flat = blow !== null && feels ? squashAt(t - blow.startedAt, blow.force) : 0;
+    const rock = strokedAt !== null && feels ? rockAt(t - strokedAt) : 0;
+    const bx = cx + Math.sin(t * 0.0013) * 1.4 * K / 1.6 * hover + (params.lookX * LOOK_LEAN + shake.dx + rock + (blow?.x ?? 0) * jolt) * K;
+    const by = cy + (Math.sin(t * 0.0021) * 2 + Math.sin(beatPhase) * 0.8 * amp) * (K / 1.6) * hover + (params.lookY * LOOK_LEAN + (blow?.y ?? 0) * jolt) * K;
 
     const lit = lightFor(tint);
     // Her colour drains towards a cool grey as she dims, and her glow weakens with it.
@@ -242,13 +265,20 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       g: flashC(mixC(lit.hue.g, GREY.g), GREY.g),
       b: flashC(mixC(lit.hue.b, GREY.b), GREY.b),
     };
-    const glow = lit.glow * (1 - 0.4 * params.dim) * (1 + (flash > 0 ? 0.7 : 0.5) * flash);
+    const glow = lit.glow * (1 - 0.4 * params.dim) * (1 + (flash > 0 ? 0.7 : 0.5) * flash) * (1 + 0.3 * soothed);
 
     c.clearRect(0, 0, size, size);
     c.save();
     c.globalAlpha = (DOZING_OPACITY + (1 - DOZING_OPACITY) * awake) * params.opacity;
     c.translate(bx, by);
-    c.rotate(shake.tilt);
+    c.rotate(shake.tilt + rock * 0.03);
+    if (flat > 0 && blow !== null) {
+      // Flattened along the blow and a touch wider across it.
+      const a = Math.atan2(blow.y, blow.x);
+      c.rotate(a);
+      c.scale(1 - flat, 1 + flat * 0.5);
+      c.rotate(-a);
+    }
     c.translate(-bx, -by);
 
     // Halo: small and soft, so the text under her stays readable.
@@ -449,6 +479,17 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     setSpeed: (pxPerSec) => {
       speed = Number.isFinite(pxPerSec) && pxPerSec > 0 ? pxPerSec : 0;
       if (speed > 0) stirred = true;
+    },
+    impact: (direction, force) => {
+      const d = Math.hypot(direction.x, direction.y);
+      if (d === 0 || !Number.isFinite(d) || !Number.isFinite(force)) return;
+      blow = { x: direction.x / d, y: direction.y / d, force, startedAt: Number.NEGATIVE_INFINITY };
+      stirred = true;
+    },
+    setStroked: (on) => {
+      if (on === (strokedAt !== null)) return;
+      strokedAt = on ? Number.NEGATIVE_INFINITY : null;
+      stirred = true;
     },
     body: () => bodyState(body, lastT),
   };

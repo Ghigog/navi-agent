@@ -114,6 +114,12 @@ export interface Follow {
    * the turn that asked for it.
    */
   flyTo(point: Point, opts?: { hold?: number; quiet?: boolean }): Promise<void>;
+  /**
+   * She was touched (`shared/touch.ts`): she is carried the way the cursor was going, as fast as
+   * `pxPerSec`, and slows to a stop. Where she comes to rest inside her leash she stays; past it
+   * she drifts back. Nothing happens while she is flying somewhere or holding still.
+   */
+  knock(direction: Point, pxPerSec: number): void;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -132,6 +138,11 @@ interface Flight {
   resolve: () => void;
 }
 
+/** How quickly a knock dies away, per second: at 6 she travels a sixth of her starting speed in px. */
+export const KNOCK_DRAG = 6;
+/** Under this a knock is over, px/s. */
+const KNOCK_REST = 4;
+
 /** Her starting distance, before anything has told `setRadius` what the Love Meter says. */
 const DEFAULT_RADIUS = 100;
 
@@ -143,6 +154,8 @@ export function createFollow(opts: FollowOptions): Follow {
   let flight: Flight | null = null;
   let looking = false;
   let radius = opts.radius ?? DEFAULT_RADIUS;
+  /** What is left of the last knock, px/s. */
+  let knocked: Point = { x: 0, y: 0 };
 
   // The sub-pixel position, kept separately from the window's own integer bounds. Rounding
   // every frame and easing from the rounded value is what made the Godot build jitter, and is
@@ -194,12 +207,21 @@ export function createFollow(opts: FollowOptions): Follow {
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
     const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(leashTarget(body, cursorPoint, radius), bounds) : null;
+    if (target === null || flight !== null) knocked = { x: 0, y: 0 };
     if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
-    const next = stuck ? target : ease(pos, target, dt, speed);
+    const eased = stuck ? target : ease(pos, target, dt, speed);
+    // A knock carries her on top of the leash: inside it nothing pulls her back, so she stays
+    // where the blow left her, and past it the leash wins as the knock dies away.
+    const carried = knocked.x !== 0 || knocked.y !== 0;
+    const next = carried ? { x: eased.x + (knocked.x * dt) / 1000, y: eased.y + (knocked.y * dt) / 1000 } : eased;
+    if (carried) {
+      const keep = Math.exp((-KNOCK_DRAG * dt) / 1000);
+      knocked = Math.hypot(knocked.x, knocked.y) * keep < KNOCK_REST ? { x: 0, y: 0 } : { x: knocked.x * keep, y: knocked.y * keep };
+    }
     const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
-    pos = settled(next, target) ? { ...target } : next;
+    pos = !carried && settled(next, target) ? { ...target } : next;
     if (moved > 0 && !stuck) {
       moving = true;
       opts.onSpeed?.((moved * 1000) / dt);
@@ -266,6 +288,12 @@ export function createFollow(opts: FollowOptions): Follow {
           resolve,
         };
       });
+    },
+    knock(direction, pxPerSec) {
+      if (flight !== null || paused.size > 0 || !(pxPerSec > 0)) return;
+      const d = Math.hypot(direction.x, direction.y);
+      if (d === 0) return;
+      knocked = { x: (direction.x / d) * pxPerSec, y: (direction.y / d) * pxPerSec };
     },
     abort: land,
     stop() {

@@ -745,3 +745,43 @@ for you and nobody said whether they were right, or she kept trying and it did n
 Her model read the answer right on 7 of 8 labelled replies (`npm run replay -- --after-only`),
 and "You are doing great" after a check-in as a yes 4 of 4 in the `check` replay. Every number
 here is a first guess (9 December 2026).
+
+---
+
+## 14. Touch
+
+She feels the mouse (`src/shared/touch.ts`). She takes no clicks, so a touch is the cursor
+arriving on her body, worked out from the cursor samples the app already takes.
+
+| Touch | What the cursor did |
+|---|---|
+| **Bump** | Crossed her without slowing. They did not notice she was there. |
+| **Pat** | Slowed or stopped on her, or stayed a quarter of a second. |
+| **Stroke** | Went back and forth over her: two turns, over a third of a second or more. |
+| **Hit** | Came in hard and stopped on her or turned back. |
+
+- **Careless bumps count.** At a high Love Meter she floats 36px from the cursor, so working
+  without minding her knocks into her. That is intended: you are meant to stay aware of her, as
+  you would of a dog in the house. Nothing is filtered out as accidental.
+- **Hard is measured against your own hand:** two and a half times the speed you usually move the
+  cursor at (learned as you go), and never under 1,500px/s. A trackpad and a fast mouse feel the
+  same to her.
+- **Not a touch:** her drifting onto a cursor that is not moving.
+- A fast cursor can step right over her between two samples, so contact is tested along the line
+  between them.
+
+**Her body answers at once, the same at every Love Meter level.** At the moment of contact she is
+carried the way the cursor was going, at about a third of its speed, and slows to a stop
+(`follow.knock`). Inside her leash she stays where the blow left her; past it she drifts back. She
+squashes against it and springs back. Under a stroke she rocks and glows a little brighter. With
+reduced motion she is still carried but does not squash or rock. This is sensation, not a choice
+of hers, which is why it is in code.
+
+**What she makes of it is not built yet.** Touches are grouped into runs (a run ends a second and
+a half after the last touch) and each run is listed in Settings › Diagnostics, in memory only.
+Nothing about touch reaches her model, moves a value or moves the Love Meter. Next: a run reaches
+her as one plain line of force, count and duration ("They have knocked into you six times and
+never slowed down."), she decides how she holds herself toward it, and sometimes says so.
+
+Every number here is a first guess (9 December 2026).
+
