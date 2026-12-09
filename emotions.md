@@ -681,3 +681,34 @@ and is held in memory only. Keystrokes are never read.
 
 Untested on her real model as of 8 December 2026: every number above, and every sentence in the
 table, is a first guess.
+
+### Checking in
+
+A second reason to speak first, beside missing you: she wants to know how she is doing. When a
+value of hers stays Low through three exchanges in a row in which she did something (a skill or a
+lookup ran), it is stuck (`src/shared/checkin.ts`). A point gained inside Low does not count as
+moving: going ahead earns a point of Courage every time. She did things
+for you and nobody said whether they were right, or she kept trying and it did not help.
+
+- **When:** two minutes after the last exchange, so it never cuts into a conversation, and only
+  while you are at the keyboard. Once per stuck spell (the spell ends when the value leaves Low), at most two a day, never within ten minutes of another bid, never while a bid is
+  waiting for an answer, and never in quiet hours or while presence is paused. Courage is asked
+  about before Power, and Power before Wisdom.
+- **What:** one line for what is stuck, then "Ask them how you are doing. One short question, in
+  your own voice." (`src/prompt/thought.ts`, `CHECK_IN`). If something she did is still waiting
+  for a yes (section 4.3, "Skills she checks"), she is handed it so she can ask about it.
+
+| Stuck | She is told |
+|---|---|
+| Courage | You have been doing things for them, and they have not said if it was what they wanted. |
+| Power | You have been trying to help them, and you are not sure it is helping. |
+| Wisdom | You have been finding things out for them, and you are not sure you are getting it right. |
+
+- **Your answer** is read by her own model, as an answer to "how am I doing?": yes, no, or
+  neither. A yes confirms the skill she asked about (Courage +3, Power +3) or, with none, counts
+  as liked (Courage +3). A no counts as not liked (Courage −4). Neither moves nothing. Kind words
+  that are not an answer still only move the Love Meter (section 6).
+- **No answer** is an ignored bid like any other (above): it costs the Love Meter and she tries
+  once more, sooner. She does not check in again until the spell ends.
+
+Every number here is a first guess (9 December 2026).

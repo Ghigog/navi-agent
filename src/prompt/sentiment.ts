@@ -67,6 +67,13 @@ export const FIT_INSTRUCTIONS =
  */
 
 /**
+ * Their answer to her check-in (emotions.md §13, "Checking in"): she asked how she is doing. Read
+ * like the answer to a check of something she did: "yes", "no", and anything else is no answer.
+ */
+export const CHECKIN_INSTRUCTIONS =
+  'Navi asked them how she is doing. Read their new message. Reply "yes" if it says she is doing well, or that what she did was right; thanks or praise count. Reply "no" only if it says she is doing badly or got things wrong. Anything else, a greeting or a new topic included: reply "none". One word.';
+
+/**
  * How what she did appears in the lines the reads after her reply are shown (`recentExchange`):
  * "Navi did: minimize_window(app: Terminal) - done". Without these the correction read saw only
  * her words, and "you just minimized one, I wanted all of them" after "Done!" read as no

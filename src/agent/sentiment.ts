@@ -36,7 +36,7 @@
  */
 
 import type { Provider } from './client.js';
-import { announcedInstructions, ANSWER_INSTRUCTIONS, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
+import { announcedInstructions, ANSWER_INSTRUCTIONS, ASKED_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
 /**
@@ -295,6 +295,8 @@ export interface Afterwards {
    * neither, the read failed, or there was nothing to check.
    */
   answer?: 'yes' | 'no' | null;
+  /** Their answer to her check-in, as `answer`. Present only when she had just checked in. */
+  checkIn?: 'yes' | 'no' | null;
 }
 
 export const NOTHING_AFTERWARDS: Afterwards = { corrected: false, askedQuestion: false, told: false };
@@ -308,6 +310,8 @@ export interface AfterReplyOptions extends Omit<ClassifyOptions, 'before'> {
   needs?: readonly string[];
   /** Her last turn did something she was to check. Then their message is read for an answer. */
   checking?: boolean;
+  /** She had just asked them how she is doing. Then their message is read for an answer to that. */
+  checkIn?: boolean;
 }
 
 /** "yes", "no", or null for anything else ("none" included). */
@@ -334,7 +338,8 @@ export async function afterReply(opts: AfterReplyOptions): Promise<Afterwards> {
   const reply = opts.reply.trim();
   const needs = opts.needs ?? [];
   const checking = opts.checking === true && before.length > 0 && opts.message.trim() !== '';
-  const [corrects, asked, told, answer] = await Promise.all([
+  const checkIn = opts.checkIn === true && opts.message.trim() !== '';
+  const [corrects, asked, told, answer, checkedIn] = await Promise.all([
     before.length === 0 || opts.message.trim() === ''
       ? Promise.resolve(null)
       : ask(opts, CORRECTS_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS),
@@ -344,11 +349,13 @@ export async function afterReply(opts: AfterReplyOptions): Promise<Afterwards> {
       ? Promise.resolve(null)
       : ask(opts, toldInstructions(needs.join('; ')), sentimentPrompt(reply), FIT_MAX_TOKENS),
     checking ? ask(opts, ANSWER_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS) : Promise.resolve(null),
+    checkIn ? ask(opts, CHECKIN_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS) : Promise.resolve(null),
   ]);
   return {
     corrected: parseYes(corrects),
     askedQuestion: parseYes(asked),
     told: parseYes(told),
     ...(checking ? { answer: parseAnswer(answer) } : {}),
+    ...(checkIn ? { checkIn: parseAnswer(checkedIn) } : {}),
   };
 }

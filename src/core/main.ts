@@ -48,6 +48,7 @@ import {
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
   createDesktopReportStore,
 } from './stores/index.js';
+import { newestUnconfirmed } from '../shared/tricks.js';
 
 /** How long shutdown waits for the session summary before giving up on it. */
 export const SHUTDOWN_MS = 10_000;
@@ -216,7 +217,8 @@ async function main(): Promise<void> {
     },
     settings: settings.load,
     emotion,
-    think: (thought) => runtime.think(thought),
+    think: (thought, checkIn) => runtime.think(thought, checkIn),
+    unconfirmed: () => newestUnconfirmed(tricksStore.list()),
     remember: (query) => recall(memoryStore.load(), query).lines,
     near: () => runtime.emit({ type: 'near' }),
     log,

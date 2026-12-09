@@ -14,9 +14,9 @@
  * Plain Node; the clock, the stores and the model turn are injected.
  */
 
-import { thoughtBody } from '../../prompt/thought.js';
+import { checkInBody, thoughtBody } from '../../prompt/thought.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
-import type { EmotionState } from '../../shared/emotion.js';
+import type { Dimension, EmotionState } from '../../shared/emotion.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
 import type { Settings } from '../../shared/settings.js';
@@ -38,9 +38,18 @@ export interface BidsDeps {
     bidMade(): void;
     bidAnswered(): void;
     bidLapsed(wasPresent: boolean): EmotionState;
+    /** The value she would check in about now, or null (`shared/checkin.ts`). Absent, she never checks in. */
+    checkIn?(): Dimension | null;
+    checkedIn?(dimension: Dimension): void;
   };
-  /** A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. */
-  think(thought: string): Promise<string>;
+  /**
+   * A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. `checkIn`:
+   * she is asking how she is doing, so their next message is read as an answer, and `skill`, the
+   * newest thing she did that they never confirmed, is confirmed by a yes.
+   */
+  think(thought: string, checkIn?: { skill?: string }): Promise<string>;
+  /** The newest trick they never confirmed (`shared/tricks.ts`), for a check-in to ask about. */
+  unconfirmed?(): string | undefined;
   /** What she remembers that shares words with this, best first. */
   remember(query: string): string[];
   /** She has come close: her body, before her words. */
@@ -116,7 +125,8 @@ export function createBids(deps: BidsDeps): Bids {
     const state = deps.emotion.load();
     const bids = deps.emotion.bids();
     const spokeAt = deps.emotion.spokeAt();
-    const want = wish({ now, spokeAt, bids, state, attention });
+    const stuck = deps.emotion.checkIn?.() ?? null;
+    const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck });
     if (want === 'nothing') {
       near = false;
       return;
@@ -130,7 +140,8 @@ export function createBids(deps: BidsDeps): Bids {
 
     const seen = attention;
     const query = [seen?.app, seen?.title].filter((part): part is string => part !== undefined).join(' ');
-    const thought = thoughtBody({
+    const skill = want === 'checkIn' ? deps.unconfirmed?.() : undefined;
+    const thought = want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill) : thoughtBody({
       sinceMs: now - spokeAt,
       emotion: state.emotion,
       unanswered: bids.unanswered,
@@ -143,7 +154,7 @@ export function createBids(deps: BidsDeps): Bids {
     thinking = true;
     let said = '';
     try {
-      said = await deps.think(thought);
+      said = want === 'checkIn' ? await deps.think(thought, skill !== undefined ? { skill } : {}) : await deps.think(thought);
     } catch {
       said = '';
     } finally {
@@ -155,6 +166,7 @@ export function createBids(deps: BidsDeps): Bids {
       return;
     }
     deps.emotion.bidMade();
+    if (want === 'checkIn' && stuck !== null) deps.emotion.checkedIn?.(stuck);
     near = false;
     deps.log?.(`bid: ${want} (${state.emotion}, ${bids.unanswered} unanswered): ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
     waiting = { at: after, timer: clock.setTimeout(() => lapse(after), BID_ANSWER_MS) };

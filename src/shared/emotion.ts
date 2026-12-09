@@ -421,6 +421,13 @@ export interface TurnOutcome {
    */
   skill?: 'learned' | 'confirmed' | 'rejected';
 
+  /**
+   * Their answer when she had asked how she is doing (§13, "Checking in"), as her model read it.
+   * Counts as liked or not liked. When the answer confirmed a skill she asked about, `skill` says
+   * so and this is left out.
+   */
+  checkIn?: 'yes' | 'no';
+
   /** Memory or notes lookups this turn that came back with something. */
   lookupsFound?: number;
   /** Memory or notes lookups this turn that came back empty. */
@@ -494,6 +501,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   // What she did and checked: their answer is the verdict on it (§4.3).
   if (outcome.skill === 'learned' || outcome.skill === 'confirmed') names.push('skillConfirmed');
   if (outcome.skill === 'rejected') names.push('skillRejected');
+  if (outcome.checkIn === 'yes') names.push('liked');
+  if (outcome.checkIn === 'no') names.push('notLiked');
 
   // Wisdom is her access to information and her use of it, not a count of what she has been
   // told: a save scores nothing, and pays off when she later needs it and finds it. A lookup and

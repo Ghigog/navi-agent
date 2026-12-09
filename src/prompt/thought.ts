@@ -14,7 +14,7 @@
  */
 
 import { spanWords } from '../shared/apart.js';
-import type { Emotion } from '../shared/emotion.js';
+import type { Dimension, Emotion } from '../shared/emotion.js';
 
 /** What stands where their message would be on a turn she starts. Never shown to them. */
 export const SILENCE = '(They have not said anything.)';
@@ -86,5 +86,26 @@ export function thoughtBody(thought: Thought): string {
     remembered === '' ? '' : `You remember: ${remembered}`,
     thought.unanswered > 0 ? unansweredLine(thought.unanswered) : REACH[thought.emotion],
     SPEAK_FIRST,
+  ].filter((line) => line !== '').join(' ');
+}
+
+/**
+ * Checking in (emotions.md §13, "Checking in"): what she is told when a value of hers has stayed
+ * Low though she keeps doing things. One sentence for what is stuck; the question is hers.
+ */
+export const CHECK_IN: Record<Dimension, string> = {
+  courage: 'You have been doing things for them, and they have not said if it was what they wanted.',
+  power: 'You have been trying to help them, and you are not sure it is helping.',
+  wisdom: 'You have been finding things out for them, and you are not sure you are getting it right.',
+};
+
+export const CHECK_IN_ASK = 'Ask them how you are doing. One short question, in your own voice.';
+
+/** The thought for a check-in. `skill`: the newest thing she did that they never confirmed, as a trick. */
+export function checkInBody(dimension: Dimension, skill?: string): string {
+  return [
+    CHECK_IN[dimension],
+    skill === undefined || skill === '' ? '' : `The last new thing you did for them: ${flat(skill, 140)} They never said if it was right.`,
+    CHECK_IN_ASK,
   ].filter((line) => line !== '').join(' ');
 }

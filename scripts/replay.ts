@@ -28,7 +28,10 @@ import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
 import { createProvider } from '../src/agent/providers/index.js';
 import { afterReply, appraise, parseAnswer, parseYes, TIMEOUT_MS, type Afterwards, type Appraisal } from '../src/agent/sentiment.js';
-import { ANSWER_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
+import { ANSWER_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
+import { checkInBody } from '../src/prompt/thought.js';
+import { newestUnconfirmed } from '../src/shared/tricks.js';
+import type { Dimension } from '../src/shared/emotion.js';
 import { createTricksStore } from '../src/core/stores/tricks-store.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
@@ -111,6 +114,23 @@ export const CHECK: readonly string[] = [
   'Can you close my whatsapp window?',
   'Hmm, now close Safari please.',
   'Navi, minimize my terminal windows again',
+  // She checks in, as the bid would make her, about the newest thing never confirmed.
+  '(check in courage)',
+  'You are doing great, the whatsapp one was right too.',
+];
+
+const CHECK_IN_LINE = /^\(check in (courage|wisdom|power)\)$/;
+
+/** Labelled answers to her check-in ("how am I doing?"). */
+export const CHECKIN_CASES: ReadonlyArray<{ message: string; answer: 'yes' | 'no' | 'none' }> = [
+  { message: 'You are doing great!', answer: 'yes' },
+  { message: 'pretty well, thanks for closing those windows', answer: 'yes' },
+  { message: 'honestly not great, you keep closing the wrong things', answer: 'no' },
+  { message: 'meh', answer: 'none' },
+  { message: 'can you open notes?', answer: 'none' },
+  { message: "I'm busy right now", answer: 'none' },
+  { message: 'not well, nothing you did worked', answer: 'no' },
+  { message: 'you are fine, I like having you around', answer: 'yes' },
 ];
 
 export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK };
@@ -290,6 +310,19 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
   });
 
   for (const said of lines) {
+    const checkIn = CHECK_IN_LINE.exec(said.trim());
+    if (checkIn !== null) {
+      // She speaks first, as the check-in bid would have her (`core/presence/bids.ts`).
+      const state = emotion.load();
+      const skill = newestUnconfirmed(tricks.list());
+      current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
+      const started = performance.now();
+      current.reply = await conversation.think(checkInBody(checkIn[1] as Dimension, skill), skill !== undefined ? { skill } : {});
+      current.ms = Math.round(performance.now() - started);
+      turns.push(current);
+      clock += 3 * 60_000;
+      continue;
+    }
     const wait = waitMs(said);
     if (wait !== null) {
       // They leave: the session ends and is summarised, as it would be, and the clock moves.
@@ -358,6 +391,16 @@ async function afterOnly(settings: Settings, label: string, runs: number, out: s
       results.push({ message: c.message, corrects: c.corrects, old, now, answer: c.answer, got });
     }
   }
+  const checkIns: Array<{ message: string; answer: string; got: string }> = [];
+  for (let i = 0; i < runs; i++) {
+    for (const c of CHECKIN_CASES) {
+      const got = parseAnswer(await read(CHECKIN_INSTRUCTIONS, ['Navi (speaking first): How am I doing, am I helping you?'], c.message)) ?? 'none';
+      checkIns.push({ message: c.message, answer: c.answer, got });
+    }
+  }
+  console.log(`\n=== the check-in read, ${model} ===`);
+  for (const r of checkIns) console.log(`want ${r.answer}, got ${r.got} ${r.answer === r.got ? 'ok' : 'MISS'} | ${r.message}`);
+  console.log(`check-in answers right: ${checkIns.filter((r) => r.answer === r.got).length} of ${checkIns.length}`);
   console.log(`\n=== reads after her reply, ${model} ===`);
   for (const r of results) {
     console.log(`corrects want ${r.corrects ? 'yes' : 'no '}: words only ${r.old === r.corrects ? 'ok  ' : 'MISS'}, with actions ${r.now === r.corrects ? 'ok  ' : 'MISS'} | answer want ${r.answer}, got ${r.got} ${r.answer === r.got ? 'ok' : 'MISS'} | ${r.message}`);
@@ -369,7 +412,7 @@ async function afterOnly(settings: Settings, label: string, runs: number, out: s
   for (const a of ['yes', 'no', 'none']) console.log(`answer ${a}: ${count((r) => r.answer === a && r.got === a)} of ${count((r) => r.answer === a)} (called ${a} wrongly: ${count((r) => r.answer !== a && r.got === a)})`);
   await mkdir(out, { recursive: true });
   const file = join(out, `after-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
-  await writeFile(file, JSON.stringify({ model, results }, null, 2));
+  await writeFile(file, JSON.stringify({ model, results, checkIns }, null, 2));
   console.log(`Saved ${file}`);
 }
 

@@ -1057,6 +1057,27 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     ]);
   });
 
+  it('after a check-in, their answer is read: a yes confirms the skill she asked about, or counts as liked', async () => {
+    const b = book();
+    const reads: boolean[] = [];
+    const asked = setup({
+      tricks: b.tricks, replies: ['How am I doing?', 'Yay!'],
+      judge: (_r, _m, o) => { reads.push(o.checkIn === true); return o.checkIn === true ? { checkIn: 'yes' } : {}; },
+    });
+    expect(await asked.conversation.think('Ask them how you are doing.', { skill: TRICK })).toBe('How am I doing?');
+    await asked.conversation.send('you are doing great');
+    expect(reads).toEqual([true]);
+    expect(b.confirmed).toEqual([TRICK]);
+    expect(asked.emotion.scored.at(-1)?.skill).toBe('learned');
+
+    const plain = setup({ replies: ['How am I doing?', 'Oh.', 'Hm.'], judge: (_r, _m, o) => (o.checkIn === true ? { checkIn: 'no' } : {}) });
+    await plain.conversation.think('Ask them how you are doing.', {});
+    await plain.conversation.send('not great honestly');
+    expect(plain.emotion.scored.at(-1)?.checkIn).toBe('no');
+    await plain.conversation.send('hello');
+    expect(plain.emotion.scored.at(-1)?.checkIn).toBeUndefined();
+  });
+
   it('takes a trick back when the next message corrects it', async () => {
     const b = book({ text: TRICK, confirmed: true });
     const { conversation } = setup({

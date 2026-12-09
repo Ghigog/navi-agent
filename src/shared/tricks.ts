@@ -147,6 +147,11 @@ export function confirmTrick(tricks: readonly Trick[], text: string, now: number
   return tricks.map((t) => (t.text === text ? { ...t, at: now, confirmed: true } : t));
 }
 
+/** The newest trick they never confirmed, for a check-in to ask about. Undefined when there is none. */
+export function newestUnconfirmed(tricks: readonly Trick[]): string | undefined {
+  return [...tricks].sort((a, b) => b.at - a.at).find((t) => t.confirmed !== true)?.text;
+}
+
 export function forgetTrick(tricks: readonly Trick[], text: string): Trick[] {
   return tricks.filter((t) => t.text !== text);
 }

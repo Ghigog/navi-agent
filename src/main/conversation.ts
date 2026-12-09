@@ -287,7 +287,8 @@ export interface Conversation {
    * reply. Resolves with what she said, or '' when she said nothing, was busy, or it failed;
    * a failure is silent, because nobody was waiting.
    */
-  think(thought: string): Promise<string>;
+  /** `checkIn`: she is asking how she is doing (emotions.md §13); `skill` is the trick she asks about. */
+  think(thought: string, checkIn?: { skill?: string }): Promise<string>;
   /**
    * Ends the session: keeps its transcript, summarises what was discussed and stores it as an
    * episode (NAV-93), and asks once whether anything is worth keeping as a fact or preference
@@ -454,6 +455,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
    * read for an answer; whatever it says, nothing is waiting after it.
    */
   let checking: { text: string; isNew: boolean } | null = null;
+  /** She asked how she is doing on the last turn she started (`think`), and about which trick, if one. */
+  let checkedIn: { skill?: string } | null = null;
+  /** Set by `think` for a check-in, read when that turn ends. */
+  let checkingIn: { skill?: string } | null = null;
 
   /** What she said on the last turn she started herself (`think`). */
   let spokeFirst = '';
@@ -683,6 +688,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
         if (result.text === '') messages.splice(before);
         lastShape = null;
         spokeFirst = result.text;
+        // A check-in she said: their next message is read as the answer, and it covers whatever
+        // she was waiting on from before.
+        if (checkingIn !== null && result.text !== '') {
+          checkedIn = checkingIn;
+          checking = null;
+        }
         deps.trace?.({ kind: 'reply', text: result.text, cancelled: false });
         deps.emit({ type: 'done', text: result.text, cancelled: result.text === '' });
         replied = result.text !== '';
@@ -700,8 +711,18 @@ export function createConversation(deps: ConversationDeps): Conversation {
         reply: result.text,
         needs: [...failedNow, ...unsaid],
         checking: checking !== null,
+        checkIn: checkedIn !== null,
         signal: controller.signal,
       });
+      // Their answer to her check-in, if she had just asked how she is doing (emotions.md §13).
+      // A yes to it confirms the skill she asked about, a new power; otherwise it counts as liked
+      // or not liked. No answer, nothing.
+      const askedIn = checkedIn;
+      checkedIn = null;
+      let checkIn: 'yes' | 'no' | undefined;
+      let confirmedByCheckIn: string | undefined;
+      if (askedIn !== null && after.checkIn === 'yes' && askedIn.skill !== undefined) confirmedByCheckIn = askedIn.skill;
+      else if (askedIn !== null && (after.checkIn === 'yes' || after.checkIn === 'no')) checkIn = after.checkIn;
       // Their answer about what she did last turn and was checking. Only the bookkeeping is here:
       // what counts as yes or no is her model's read of their words. No answer, nothing moves,
       // and the skill stays unconfirmed for next time.
@@ -714,6 +735,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
       } else if (checked !== null && after.answer === 'no') {
         deps.tricks?.forget(checked.text);
         skill = 'rejected';
+      } else if (confirmedByCheckIn !== undefined) {
+        deps.tricks?.confirm(confirmedByCheckIn);
+        skill = 'learned';
       }
       // Opening the place where it is fixed is telling them, whatever she said beside it.
       const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
@@ -721,6 +745,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...result.outcome,
         corrected: after.corrected,
         ...(skill !== undefined ? { skill } : {}),
+        ...(checkIn !== undefined ? { checkIn } : {}),
         askedQuestion: after.askedQuestion,
         ...(announced === true ? { announcedAbsence: true } : {}),
         // A trick handed to her is something she needed and found, like any other memory.
@@ -863,10 +888,15 @@ export function createConversation(deps: ConversationDeps): Conversation {
       return true;
     },
 
-    async think(thought: string) {
+    async think(thought: string, checkIn?: { skill?: string }) {
       if (thought.trim() === '' || inFlight !== null) return '';
       spokeFirst = '';
-      await turn(SILENCE, [], {}, thought);
+      checkingIn = checkIn ?? null;
+      try {
+        await turn(SILENCE, [], {}, thought);
+      } finally {
+        checkingIn = null;
+      }
       return spokeFirst;
     },
 
