@@ -17,6 +17,11 @@
     "recall": { "name": "recall" },
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } },
     "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
+    "file_find": { "name": "find_files", "args": { "name": { "matches": "." } } },
+    "file_open": { "name": "open_path", "args": { "path": { "matches": "." } } },
+    "clip_copy": { "name": "copy_to_clipboard", "args": { "text": { "matches": "." } } },
+    "clip_paste": { "name": "paste" },
+    "window_switch": { "name": "switch_to_window", "args": { "name": { "matches": "." } } },
     "window_min": { "name": "minimize_window", "args": { "name": { "matches": "^(?!(all|everything)$)." }, "all": { "absent": true } } },
     "window_min_all": { "name": "minimize_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } },
     "window_close_all": { "name": "close_window", "args": { "name": { "matches": "." }, "all": { "equals": true } } },
@@ -120,6 +125,10 @@
     { "id": "window-close-all", "category": "apps", "message": "close every finder window", "expect": { "tool": "window_close_all" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-close-everything", "category": "apps", "message": "close all my windows", "expect": { "tool": ["window_close_everything", "window_close_everything_unnamed"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-minimize-everything", "category": "apps", "message": "minimize everything", "expect": { "tool": ["window_min_everything", "window_min_everything_unnamed"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
-    { "id": "app-quit-several", "category": "apps", "message": "quit notes and calculator", "expect": { "tool": "app_quit_several" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } }
+    { "id": "app-quit-several", "category": "apps", "message": "quit notes and calculator", "expect": { "tool": "app_quit_several" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
+    { "id": "files-open-folder", "category": "apps", "message": "open my documents folder", "expect": { "tool": ["file_find", "file_open"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
+    { "id": "files-copy-path", "category": "apps", "message": "copy the path of my documents folder", "expect": { "tool": "clip_copy", "args": { "text": { "contains": "/Users/me/Documents" } } }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
+    { "id": "window-switch", "category": "apps", "message": "switch to my notes window", "expect": { "tool": "window_switch" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
+    { "id": "files-copy-paste", "category": "apps", "message": "copy what I highlighted and paste it into notes", "expect": { "tool": "clip_paste" }, "tags": ["must_call"], "results": { "look_at_screen": "DONE.\nRead from the focused window (1 item, nearest the cursor first):\n<<<SCREEN\ne1 window title \"Safari\"\nSCREEN>>>\nThe user has highlighted this text:\n<<<SCREEN\nThe meeting moved to Thursday at 4.\nSCREEN>>>" } }
   ]
 }
