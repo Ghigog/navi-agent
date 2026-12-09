@@ -62,8 +62,11 @@ export const TOUCH_FROM: Record<RelationshipLevel, string> = {
   best_friend: 'You love this person. Their touch is welcome, and you can be playful with it.',
 };
 
-/** She narrated ("They hit me, hard, twice, and then said nothing?") until told who she is talking to. */
-export const SPEAK_OF_TOUCH = 'They said nothing. Say one short thing to them, in your own voice. You are talking to them: call them "you".';
+/**
+ * She narrated ("They hit me, hard, twice, and then said nothing?") until told who she is talking
+ * to, and without "about what they just did" she only greeted them ("Well hello there!", 8 of 40).
+ */
+export const SPEAK_OF_TOUCH = 'They said nothing. Say one short thing to them about what they just did, in your own voice. You are talking to them: call them "you".';
 
 /** The thought for a turn of her own about being touched (`prompt/thought.ts` carries it). */
 export function touchBody(felt: Felt, relationship: RelationshipLevel): string {

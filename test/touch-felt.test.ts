@@ -26,7 +26,7 @@ describe('feltLine', () => {
   it('ends a thought by asking for one short thing in her own voice', () => {
     expect(touchBody(felt({ pat: 1 }), 'friend')).toBe(
       'They stopped and touched you, gently. You like this person. Their touch flusters you: you do not mind it, and you are not sure what it means. ' +
-      'They said nothing. Say one short thing to them, in your own voice. You are talking to them: call them "you".',
+      'They said nothing. Say one short thing to them about what they just did, in your own voice. You are talking to them: call them "you".',
     );
   });
 });
