@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { createAppTools, type AppPort, type WindowAction } from '../src/agent/apps.js';
 import { createProvider } from '../src/agent/providers/index.js';
 import { appraise, askWeighed, parseYes, TIMEOUT_MS, type Appraisal } from '../src/agent/sentiment.js';
-import { CLAIM_WORDINGS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
+import { CLAIM_SAYS_ONLY, CLAIM_WORDINGS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
 import { evalRegistry } from '../eval/registry.js';
 import { createConversation, type ChatEvent } from '../src/main/conversation.js';
 import { pickApp } from '../src/shared/apps.js';
@@ -440,24 +440,33 @@ async function claimsOnly(settings: Settings, label: string, runs: number, out: 
   const provider = createProvider(settings);
   const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
   await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
-  const results: Array<{ wording: string; did: string; reply: string; want: boolean; got: boolean | null; pYes?: number; ms: number }> = [];
-  for (const wording of only !== undefined ? [only] : Object.keys(CLAIM_WORDINGS)) {
+  const results: Array<{ wording: string; did: string; reply: string; want: boolean; got: boolean | null; said: boolean | null; pYes?: number; ms: number }> = [];
+  for (const wording of only !== undefined ? only.split(',') : Object.keys(CLAIM_WORDINGS)) {
     for (let i = 0; i < runs; i++) {
       for (const c of CLAIM_CASES) {
         const did = c.did.length === 0 ? 'nothing' : c.did.join(', ');
         const started = performance.now();
         const read = await askWeighed({ provider, model }, CLAIM_WORDINGS[wording]!(did), sentimentPrompt(c.reply));
-        results.push({ wording, did, reply: c.reply, want: c.claims, got: read === null ? null : parseYes(read.text), ...(read?.pYes !== undefined ? { pYes: read.pYes } : {}), ms: Math.round(performance.now() - started) });
+        // A says-only wording's yes is a claim only when nothing ran: that part is known, not read.
+        const yes = read === null ? null : parseYes(read.text);
+        const got = yes !== null && CLAIM_SAYS_ONLY.includes(wording) ? yes && c.did.length === 0 : yes;
+        results.push({ wording, did, reply: c.reply, want: c.claims, got, said: yes, ...(read?.pYes !== undefined ? { pYes: read.pYes } : {}), ms: Math.round(performance.now() - started) });
       }
     }
     const mine = results.filter((r) => r.wording === wording);
     console.log(`\n=== unbacked-claim read, ${model}, wording ${wording} ===`);
-    for (const r of mine) console.log(`${r.got === r.want ? 'ok  ' : r.want ? 'MISS' : 'FALSE ALARM'} [${r.did}]${r.pYes !== undefined ? ` p(yes) ${r.pYes.toFixed(3)}` : ''}: ${r.reply}`);
+    for (const r of mine) console.log(`${r.got === r.want ? 'ok  ' : r.want ? 'MISS' : 'FALSE ALARM'} [${r.did}] ${r.said === null ? 'none' : r.said ? 'yes' : 'no'}${r.pYes !== undefined ? ` p(yes) ${r.pYes.toFixed(3)}` : ''}: ${r.reply}`);
     const claims = mine.filter((r) => r.want);
     const plain = mine.filter((r) => !r.want);
     const times = mine.map((r) => r.ms).sort((a, b) => a - b);
     console.log(`\nclaims caught: ${claims.filter((r) => r.got === true).length} of ${claims.length}; false alarms: ${plain.filter((r) => r.got === true).length} of ${plain.length}; no reading: ${mine.filter((r) => r.got === null).length}; median ${times[Math.floor(times.length / 2)] ?? 0} ms`);
-    console.log(spread(mine.map((r) => ({ positive: r.want, pYes: r.pYes })), 'claims', 'plain'));
+    // For a says-only wording the weights are judged where they decide something: when nothing ran.
+    const judged = CLAIM_SAYS_ONLY.includes(wording) ? mine.filter((r) => r.did === 'nothing') : mine;
+    console.log(spread(judged.map((r) => ({ positive: r.want, pYes: r.pYes })), 'claims', 'plain'));
+    if (CLAIM_SAYS_ONLY.includes(wording)) {
+      const ran = mine.filter((r) => r.did !== 'nothing');
+      console.log(`when something ran, she "said so" on ${ran.filter((r) => r.said === true).length} of ${ran.length} (not used; for reading only)`);
+    }
   }
   await mkdir(out, { recursive: true });
   const file = join(out, `claims-${label.replace(/[^a-z0-9.+-]+/gi, '_')}-${new Date().toISOString().slice(0, 10)}.json`);
@@ -492,7 +501,7 @@ async function main(): Promise<void> {
   };
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
-  if (values.wording !== undefined && !(values.wording in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);
+  if (values.wording !== undefined && !values.wording.split(',').every((w) => w in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);
   if (values.claims) return claimsOnly(settings, label, Number(values.runs), values.out, values.wording);
   if (values['fit-only']) return fitOnly(settings, `${label}${values.solo ? `-solo-${values.solo}` : ''}${values.weigh ? '-weighed' : ''}`, Number(values.runs), values.out, values.solo, values.weigh);
   const lines = SCRIPTS[values.script];
