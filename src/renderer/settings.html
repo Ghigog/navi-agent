@@ -138,7 +138,31 @@
   }
   /* The pill's own material (chat.html, "air"): a pale haze feathering into the screen, no
      border, tinted with its piece's colour. No scrollbar: it scrolls if it must, silently. */
+  /* The top bar: the one place that moves the panel. Everything under it can be selected and copied. */
+  body.panel main::before {
+    content: '';
+    display: block;
+    width: 34px;
+    height: 4px;
+    margin: 0 auto 8px;
+    border-radius: 2px;
+    background: rgba(128, 128, 140, 0.45);
+    cursor: grab;
+  }
+  body.panel main,
+  body.panel main * {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  body.panel main button,
+  body.panel main label,
+  body.panel main .switch,
+  body.panel main .segmented {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   body.panel main {
+    position: relative;
     flex: none;
     width: 100%;
     height: fit-content;

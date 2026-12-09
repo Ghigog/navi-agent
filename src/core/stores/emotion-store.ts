@@ -83,7 +83,8 @@ export interface EmotionStore {
   unwonder(): void;
 }
 
-export function createEmotionStore(dir: string, now: () => number = Date.now): EmotionStore {
+/** `say`: where her changes are written. Core passes its log, so each one is in `navi.log`. */
+export function createEmotionStore(dir: string, now: () => number = Date.now, say: (line: string) => void = console.log): EmotionStore {
   const file = join(dir, 'emotion.json');
   let cached: EmotionState | null = null;
   let manner: MannerRecord = EMPTY_MANNER;
@@ -116,7 +117,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         bids = coerceBids((stored as { bids?: unknown } | null)?.bids);
         stuck = coerceStuck((stored as { stuck?: unknown } | null)?.stuck);
         wonder = coerceWonder((stored as { wonder?: unknown } | null)?.wonder);
-        console.log('emotion restored:', describe(cached));
+        say(`emotion restored: ${describe(cached)}`);
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
         cached = newNavi();
@@ -128,7 +129,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         bids = NO_BIDS;
         stuck = NOT_STUCK;
         wonder = NOT_WONDERING;
-        console.log('emotion starting fresh:', describe(cached));
+        say(`emotion starting fresh: ${describe(cached)}`);
       }
     }
     return settled();
@@ -203,11 +204,11 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
         if (answer.pays !== null && outcome.manner !== 'mean') {
           result.state = nudge(result.state, answer.pays, ANSWER_PAYS);
           result.emotionChanged = result.state.emotion !== before.emotion;
-          console.log(`emotion: they answered what she wondered (${answer.pays} +${ANSWER_PAYS})`);
+          say(`emotion: they answered what she wondered (${answer.pays} +${ANSWER_PAYS})`);
         }
       }
       persist(result.state);
-      console.log(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
+      say(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
       return result;
     },
     reset() {
@@ -254,7 +255,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       // Left unanswered is a bad way to be left: her time alone runs faster for it.
       leftMood = Math.max(leftMood, moodFactor(state.emotion, true));
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
-      console.log(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
+      say(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
       return load();
     },
     touched(loveDelta) {
@@ -262,7 +263,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       const loveScore = Math.max(-1000, Math.min(1000, state.loveScore + loveDelta));
       if (loveScore === state.loveScore) return load();
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
-      console.log(`emotion: touched (love ${loveDelta >= 0 ? '+' : ''}${loveDelta})`);
+      say(`emotion: touched (love ${loveDelta >= 0 ? '+' : ''}${loveDelta})`);
       return load();
     },
     checkIn() {
@@ -282,7 +283,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now): E
       const state = nudge(read(), dimension, WONDER_DIP);
       wonder = wondered(wonder, dimension, now());
       persist(state);
-      console.log(`emotion: she wonders (${dimension} ${WONDER_DIP})`);
+      say(`emotion: she wonders (${dimension} ${WONDER_DIP})`);
       return load();
     },
     unwonder() {
