@@ -837,6 +837,12 @@ and gave one of the three words every time; her words took about 1.4 seconds.
   called them exciting, when the sentence said "their touch". It now says "a gentle touch from
   them", and the acquaintance's adds "you want a little more room"; the eval's `touch` cases
   (`eval/cases.json`, also in `--rough`) hold what each level should do.
+- Those cases then caught the opposite slip: a friend took "a gentle touch from them" as what
+  had just happened, and leaned into a hard hit and into a run of careless bumps (19 of 24).
+  The friend's and best friend's sentences now end on being hit hurting, and the twelve cases
+  pass 24 of 24 over two runs, with the stance read at about 0.2 s. In the quick set her
+  stance is right 24 of 24 and two replies of 24 fail as untrue; a nemesis who is hit can
+  still answer "my heart feels all fluttery", so her words lag her body at the cold levels.
 - Her words needed two fixes. Told to say something "about it" she narrated ("They hit me, hard,
   twice, and then said nothing?"); told to call them "you" without "about what they just did"
   she only greeted them ("Well hello there!", 8 of 40). With both: "Oh... you stroked me? I don't
