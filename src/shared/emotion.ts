@@ -588,6 +588,16 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   };
 }
 
+/**
+ * Moves one value by `delta` outside an exchange, and nothing else: no event, no Love Meter. For
+ * what happens to her between exchanges, such as wondering about something (`shared/wonder.ts`).
+ */
+export function nudge(state: EmotionState, dimension: Dimension, delta: number): EmotionState {
+  const value = clamp(state[dimension] + delta, DIMENSION_MIN, DIMENSION_MAX);
+  const levels = { ...state.levels, [dimension]: settle(value, state.levels[dimension]) };
+  return { ...state, [dimension]: value, levels, emotion: emotionFor(levels) };
+}
+
 // --- Reading a saved state -------------------------------------------------------------------
 
 /**

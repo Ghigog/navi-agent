@@ -11,3 +11,4 @@ export { createCalendarCacheStore, type CalendarCacheStore } from './calendar-ca
 export { createGoalsStore, type GoalsStore } from './goals-store.js';
 export { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from './diagnostics-store.js';
 export { createDesktopReportStore, type DesktopReportStore } from './desktop-report-store.js';
+export { createHabitsStore, type HabitsStore } from './habits-store.js';

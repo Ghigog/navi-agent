@@ -48,6 +48,11 @@ as in the app, for the relationship `love` gives. `stance` lists the ways she ma
 (`away`, `still`, `closer`); her one-word stance read is asked too, and the case fails when it
 gives anything else. `says` checks her words as on any case.
 
+A `notice` case (emotions.md §13, "Noticing") is a turn of her own about what she just saw them
+do: `notice` names the app, and `days` makes it a pattern (without it the app is new to her). The
+per-turn line is built by `noticeBody`, as in the app. `says` checks that she asked about the new
+app, or said something about the pattern, and spoke to them and not about them.
+
 Every run tells her what a new install would about what she cannot do (NAV-167: email, calendar
 and voice not set up, about nine pages at once, routines not built). `--abilities none` leaves
 that section out, as runs before NAV-174 did.

@@ -15,6 +15,7 @@
 
 import { spanWords } from '../shared/apart.js';
 import type { Dimension, Emotion } from '../shared/emotion.js';
+import type { Noticing } from '../shared/habits.js';
 
 /** What stands where their message would be on a turn she starts. Never shown to them. */
 export const SILENCE = '(They have not said anything.)';
@@ -111,5 +112,32 @@ export function checkInBody(dimension: Dimension, skill?: string): string {
     CHECK_IN[dimension],
     skill === undefined || skill === '' ? '' : `The last new thing you did for them: ${flat(skill, 140)} They never said if it was right.`,
     CHECK_IN_ASK,
+  ].filter((line) => line !== '').join(' ');
+}
+
+/**
+ * Noticing (emotions.md §13, "Noticing"): what she is told when she has just seen something worth
+ * a word. The code says only what she saw, new or again; the question or the remark is hers.
+ */
+export const ASK_ABOUT_NEW = 'You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice.';
+export const SAY_YOU_NOTICED = 'You have noticed. Tell them so. One short thing, in your own voice.';
+
+const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+
+/** The thought for something she noticed. `title`: the window's title, when she may see the screen. */
+export function noticeBody(noticing: Noticing, seen: { title?: string; remembered?: readonly string[] } = {}): string {
+  const app = flat(noticing.app, 40);
+  const title = flat(seen.title ?? '', TITLE_MAX_CHARS);
+  const window = title === '' ? '' : `, window "${title}"`;
+  if (noticing.kind === 'newApp') {
+    return `They have just opened ${app}${window}. You have never seen them use ${app} before. ${ASK_ABOUT_NEW}`;
+  }
+  const remembered = flat((seen.remembered ?? []).join(' '), REMEMBERED_MAX_CHARS);
+  const nth = NTH[noticing.days] ?? `${noticing.days}th`;
+  return [
+    `They have just opened ${app}${window}.`,
+    `This is the ${nth} day in a row they have opened ${app} around this time.`,
+    remembered === '' ? '' : `You remember: ${remembered}`,
+    SAY_YOU_NOTICED,
   ].filter((line) => line !== '').join(' ');
 }

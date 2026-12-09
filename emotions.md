@@ -711,6 +711,50 @@ and is held in memory only. Keystrokes are never read.
 Untested on her real model as of 8 December 2026: every number above, and every sentence in the
 table, is a first guess.
 
+### Noticing
+
+Another reason to speak first: she has just seen something worth a word. Two are built
+(9 December 2026), and both are found in code from the same small record.
+
+**What is kept.** While "notice activity" is on, each app you settle in for a minute goes into
+`habits.json` (`src/shared/habits.ts`): its name, when she first saw it, and for each of the last
+ten days it was used, the hour it first came to the front. No window titles, no durations, and
+nothing from an app on the deny list. At most 80 apps. It is wiped with her memories.
+
+| She sees | She is handed | What it does to her |
+|---|---|---|
+| An app she has never seen you use | "They have just opened Blender. You have never seen them use Blender before. You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice." | Wisdom −2 as she asks; +4 when you answer |
+| The same app around the same hour (within one hour) three days running or more | "They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You have noticed. Tell them so. One short thing, in your own voice." with the window's title and what she remembers about it, as on any bid | Nothing |
+
+- **New** means never seen on a record at least two days old. For the first two days nothing is
+  new, or she would ask about everything.
+- **When:** once you have been in the app a minute and have not spoken to her for two minutes,
+  while you are at the keyboard. It is a bid like any other: never within ten minutes of another,
+  never while one is waiting for an answer or has gone unanswered, within the eight a day, and
+  never in quiet hours or while presence is paused. If none of that allows it within ten minutes,
+  or you leave the app, she lets it go: one sitting is one chance.
+- **A pattern** is said once, and then not again about that app for two weeks.
+
+**The open question** (`src/shared/wonder.ts`). Not knowing something costs her a little, and
+being answered gives back more than it cost, so a Navi who asks and is answered ends up surer
+than one who never wondered. The dip is taken only at the moment she may actually ask, and is
+taken back if nothing came out. Any reply within half an hour that her read does not call mean is
+an answer: +4 to the value that dipped. No reply is an ignored bid like any other, and the dip
+stays until drift heals it. One question is open at a time, and at most three a day.
+
+The dip is small on purpose. Two points only tip her into Curiosity (Wisdom Low) when she was
+already near the line; the sentence she is handed carries the asking whatever she feels.
+
+Three more reasons wait on her looking at the screen unasked: something she does not understand
+(Wisdom), something she could have done for you (Power), and something personal she did not know
+(Courage). Each is the same open question on a different value.
+
+On gemma4:e2b the five `notice` cases passed 15 of 15 over three runs (9 December 2026): handed
+a new app she asked what it is for every time ("Oh! Figma! I've never seen that before. What is
+that for?"). Handed a pattern she said so in 5 of 6 ("I notice you've opened it a few times
+now"); once she only greeted the window, and the case now asks for the pattern and not just the
+app's name. An enemy asks as warmly as a friend. The numbers are still first guesses.
+
 ### Checking in
 
 A second reason to speak first, beside missing you: she wants to know how she is doing. When a

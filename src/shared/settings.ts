@@ -129,7 +129,9 @@ export interface Settings {
 
   /**
    * Whether the foreground-activity signal (NAV-109) may run at all — the "what she may notice"
-   * watch list. Off by default, same reasoning as `ambientPaused`.
+   * watch list. Off by default, same reasoning as `ambientPaused`. While it is on, core also keeps
+   * which apps she has seen and the hour each was first used on each of the last few days
+   * (`habits.json`, `shared/habits.ts`), so she can tell a new app and a pattern.
    */
   noticeActivity: boolean;
 
