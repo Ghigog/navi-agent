@@ -36,14 +36,15 @@ describe('failures never reach the transcript', () => {
 });
 
 describe('asleep', () => {
-  it('shows her state in the header, keeps a refused message for the input, and clears on ready', () => {
+  it('lights the Diagnostics triangle with no word, keeps a refused message for the input, and clears on ready', () => {
     const model = createChatModel();
     model.sent('are you there?');
     const ops = model.handle({ type: 'state', state: 'asleep', kind: 'model_unreachable', accepted: false, from: 'desktop' });
     expect(ops).toContainEqual({ op: 'restore', text: 'are you there?' });
-    expect(ops).toContainEqual({ op: 'header', text: 'asleep' });
+    expect(ops).toContainEqual({ op: 'header', text: '' });
+    expect(ops).toContainEqual({ op: 'down', on: true });
     expect(transcriptText(ops)).toEqual([]);
-    expect(model.handle({ type: 'presence', state: 'ready' })).toEqual([{ op: 'header', text: '' }]);
+    expect(model.handle({ type: 'presence', state: 'ready' })).toEqual([{ op: 'header', text: '' }, { op: 'down', on: false }]);
   });
 
   it('does not restore a message a running turn already took', () => {

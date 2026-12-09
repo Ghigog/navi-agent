@@ -17,6 +17,11 @@ export type ChatOp =
   | { op: 'stopped' }
   /** The state word in the chat header ('' clears it). `clearAfterMs` for a state that passes. */
   | { op: 'header'; text: string; clearAfterMs?: number }
+  /**
+   * She is asleep, or no longer. No word says so: the Diagnostics triangle, where the reason
+   * and the way to wake her are, turns its light until she can think again.
+   */
+  | { op: 'down'; on: boolean }
   /** Take the unsent message's bubble out of the transcript and put its text back in the input. */
   | { op: 'restore'; text: string }
   | { op: 'receipts'; items: Receipt[] }
@@ -57,7 +62,7 @@ export function receiptFor(tool: string, ok: boolean): Receipt {
 }
 
 /** What the header says for each state. */
-export const STATE_WORDS = { asleep: 'asleep', waking: 'waking up', dazed: 'dazed' } as const;
+export const STATE_WORDS = { waking: 'waking up', dazed: 'dazed' } as const;
 const DAZED_MS = 4000;
 
 /** Reply text that is an object or an array on the wire: never a thing she said. */
@@ -153,15 +158,18 @@ export function createChatModel(): ChatModel {
           ops.push(
             event.state === 'dazed'
               ? { op: 'header', text: STATE_WORDS.dazed, clearAfterMs: DAZED_MS }
-              : { op: 'header', text: STATE_WORDS[event.state] },
+              : event.state === 'asleep'
+                ? { op: 'header', text: '' }
+                : { op: 'header', text: STATE_WORDS[event.state] },
           );
+          if (event.state !== 'dazed') ops.push({ op: 'down', on: true });
           finish(ops);
           break;
         }
 
         case 'presence':
           // She is awake again: the header word goes.
-          if (event.state === 'ready') ops.push({ op: 'header', text: '' });
+          if (event.state === 'ready') ops.push({ op: 'header', text: '' }, { op: 'down', on: false });
           break;
       }
       return ops;
