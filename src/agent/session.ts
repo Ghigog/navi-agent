@@ -24,7 +24,7 @@ import { NOTES_EMPTY } from './notes.js';
 import { RECALL_EMPTY } from './recall.js';
 import { offeredTools, run, type AgentEvents, type RunResult } from './loop.js';
 import { askWord } from './sentiment.js';
-import { readTarget, TARGET_INSTRUCTIONS, targetPrompt, targetRefusal } from '../prompt/target.js';
+import { readTarget, TARGET_INSTRUCTIONS, targetPrompt, targetRefusal, twin } from '../prompt/target.js';
 import type { Provider, StreamRequest } from './client.js';
 import type { ToolRegistry } from './tools.js';
 import type { Ability } from '../shared/abilities.js';
@@ -239,6 +239,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     announce: [...APP_TOOLS, ...FILE_WRITES],
     ...(opts.checkAfter === true ? { checkAfter: true } : {}),
     checkTarget: async (seen, picked) => {
+      if (twin(seen, picked)) return targetRefusal({ kind: 'two' }, picked);
       const said = textOf(opts.messages[lastUserIndex(opts.messages)]);
       if (said === '') return null;
       const raw = await askWord({ provider: opts.provider, model: opts.provider.model, ...(opts.signal ? { signal: opts.signal } : {}) }, TARGET_INSTRUCTIONS, targetPrompt(said, seen));

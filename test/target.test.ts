@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readTarget, targetRefusal } from '../src/prompt/target.js';
+import { readTarget, targetRefusal, twin } from '../src/prompt/target.js';
 
 describe('the second look before a click', () => {
   it('lets her pick go when the read names it', () => {
@@ -25,5 +25,12 @@ describe('the second look before a click', () => {
   it('lets her pick stand when there was no reading', () => {
     expect(targetRefusal(readTarget(null, 'e1'), 'e1')).toBeNull();
     expect(targetRefusal(readTarget('hmm', 'e1'), 'e1')).toBeNull();
+  });
+
+  it('knows two items that say the same thing are a choice, not a click', () => {
+    const seen = 'Read around the cursor (3 items):\n<<<SCREEN\ne1 button "+" — at the cursor\ne2 button "+" — at the cursor\ne3 text "Bookmarks" — above the cursor\nSCREEN>>>';
+    expect(twin(seen, 'e1')).toBe(true);
+    expect(twin(seen, 'e3')).toBe(false);
+    expect(twin('e1 button "New Tab" — at the cursor\ne2 button "Close Tab" — left of the cursor', 'e1')).toBe(false);
   });
 });

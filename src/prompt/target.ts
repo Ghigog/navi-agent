@@ -30,13 +30,30 @@ export function readTarget(raw: string | null, picked: string): TargetVerdict {
   return { kind: 'unread' };
 }
 
+/**
+ * Another item in the look says exactly what her pick says ("+" beside "+"): the read cannot tell
+ * them apart either, and allowed the first 4 times in 4 (9 December 2026). Not a word list: two
+ * labels that are the same text are the same to anyone reading them.
+ */
+export function twin(seen: string, picked: string): boolean {
+  const label = (line: string): string | null => {
+    const m = /^\s*(e\d+)\s+(.*?)(?:\s+—\s+.*)?$/.exec(line);
+    return m ? m[2]!.replace(/\s*\[handle [^\]]*\]\s*$/, '').trim() : null;
+  };
+  const lines = seen.split('\n');
+  const mine = lines.find((l) => l.trim().toLowerCase().startsWith(`${picked.trim().toLowerCase()} `));
+  const own = mine === undefined ? null : label(mine);
+  if (own === null || own === '') return false;
+  return lines.some((l) => l !== mine && /^\s*e\d+\s/.test(l) && label(l) === own);
+}
+
 /** What she is told when the read did not name her pick. Null: go ahead. */
 export function targetRefusal(v: TargetVerdict, picked: string): string | null {
   switch (v.kind) {
     case 'none':
-      return `Nothing was done: ${picked} is not what they asked for, and nothing near their pointer is. Tell them what you do see there and ask which one they mean`;
+      return `Nothing was done, so do not say you clicked: ${picked} is not what they asked for, and nothing near their pointer is. Tell them what you do see there and ask which one they mean`;
     case 'two':
-      return 'Nothing was done: more than one thing there could be what they asked for. Ask them which one, naming the choices';
+      return 'Nothing was done, so do not say you clicked: more than one thing there could be what they asked for. Ask them which one, naming the choices';
     case 'other':
       return `Nothing was done: they more likely mean ${v.id}, not ${picked}. Click ${v.id} if that is what they asked for; if you are not sure, ask them`;
     default:
