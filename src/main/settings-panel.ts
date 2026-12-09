@@ -8,6 +8,7 @@
  * and moves only when it is dragged, with the pill.
  */
 
+import { whole, wholeBounds } from '../shared/geometry.js';
 import { app, BrowserWindow, screen, type Rectangle } from 'electron';
 import { join } from 'node:path';
 
@@ -122,7 +123,7 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     let x = Math.round(pill.x + (pill.width - width) / 2);
     x = Math.min(Math.max(x, area.x + GAP), area.x + area.width - width - GAP);
     // The window is the glass plus its haze; the glass sits where this worked out.
-    win.setBounds({ x: x - HAZE, y: Math.round(y) - HAZE, width: width + 2 * HAZE, height: h });
+    win.setBounds(wholeBounds({ x: x - HAZE, y: y - HAZE, width: width + 2 * HAZE, height: h }));
   };
 
   /** The piece it grows out of, in the panel's own coordinates (usually just outside it). */
@@ -194,7 +195,7 @@ export function createSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
       };
       if (shown === null || !win || win.isDestroyed()) return;
       const b = win.getBounds();
-      win.setPosition(b.x + dx, b.y + dy);
+      win.setPosition(whole(b.x + dx), whole(b.y + dy));
     },
     send(channel, payload) {
       if (win !== null && !win.isDestroyed()) win.webContents.send(channel, payload);

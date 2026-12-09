@@ -15,7 +15,9 @@
  * `setPaused` rather than as a second motion path.
  */
 
-import type { Point } from '../shared/geometry.js';
+import { whole, type Point } from '../shared/geometry.js';
+
+export { whole };
 import { lookDirection } from '../shared/body-motion.js';
 import { centreOn, ease, leashTarget, LERP_SPEED, settled, standOff } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
@@ -161,6 +163,8 @@ const KNOCK_REST = 4;
 /** Her starting distance, before anything has told `setRadius` what the Love Meter says. */
 const DEFAULT_RADIUS = 100;
 
+const finite = (p: Point): boolean => Number.isFinite(p.x) && Number.isFinite(p.y);
+
 export function createFollow(opts: FollowOptions): Follow {
   const { window: win, cursor } = opts;
   const speed = opts.speed ?? LERP_SPEED;
@@ -198,6 +202,8 @@ export function createFollow(opts: FollowOptions): Follow {
 
   const tick = (cursorPoint: Point, t: number): void => {
     if (win.isDestroyed()) return;
+    // A cursor sample that is not a place is no sample: she waits for the next one.
+    if (!finite(cursorPoint)) return;
 
     const bounds = win.getBounds();
     // If anything else moved the window — a first tick, a drag, a display change — ease from
@@ -239,6 +245,14 @@ export function createFollow(opts: FollowOptions): Follow {
       const keep = Math.exp((-KNOCK_DRAG * dt) / 1000);
       knocked = Math.hypot(knocked.x, knocked.y) * keep < KNOCK_REST ? { x: 0, y: 0 } : { x: knocked.x * keep, y: knocked.y * keep };
     }
+    // Whatever went wrong upstream, a place that is not a number must never reach the window:
+    // Electron throws on it, from a timer, and that takes the whole app down. She stays put,
+    // forgets the knock, and the next tick starts again from where the window really is.
+    if (!finite(next)) {
+      knocked = { x: 0, y: 0 };
+      pos = null;
+      return still();
+    }
     const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
     pos = !carried && settled(next, target) ? { ...target } : next;
     if (moved > 0 && !stuck) {
@@ -248,8 +262,8 @@ export function createFollow(opts: FollowOptions): Follow {
       still();
     }
 
-    const x = Math.round(pos.x);
-    const y = Math.round(pos.y);
+    const x = whole(pos.x);
+    const y = whole(pos.y);
     if (x !== applied.x || y !== applied.y) {
       win.setPosition(x, y);
       win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
@@ -289,7 +303,7 @@ export function createFollow(opts: FollowOptions): Follow {
       if (!on) opts.onLook?.(null);
     },
     setRadius(px) {
-      radius = px;
+      if (Number.isFinite(px) && px >= 0) radius = px;
     },
     flyTo(point, flyOpts) {
       // A second flight replaces the first rather than queueing behind it: the newer target is
@@ -309,9 +323,9 @@ export function createFollow(opts: FollowOptions): Follow {
       });
     },
     knock(direction, pxPerSec) {
-      if (flight !== null || paused.size > 0 || !(pxPerSec > 0)) return;
+      if (flight !== null || paused.size > 0 || !(pxPerSec > 0) || !Number.isFinite(pxPerSec)) return;
       const d = Math.hypot(direction.x, direction.y);
-      if (d === 0) return;
+      if (!(d > 0) || !Number.isFinite(d)) return;
       const taken = pxPerSec * (stance === null ? 1 : KNOCK_TAKEN[stance]);
       knocked = { x: (direction.x / d) * taken, y: (direction.y / d) * taken };
     },

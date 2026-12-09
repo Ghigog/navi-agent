@@ -19,7 +19,7 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { bubblePlacement, chatAtCursor, chatBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
+import { bubblePlacement, chatAtCursor, chatBounds, wholeBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
 import { createSpeechPane } from './speech-glass.js';
 
 declare const __dirname: string;
@@ -162,7 +162,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     }
     // The window is the whole work area of the screen the pill is on (one that is still there).
     const { workArea } = screen.getDisplayMatching({ x: placed.x, y: placed.y, ...CHAT_SIZE });
-    win.setBounds(workArea);
+    win.setBounds(wholeBounds(workArea));
     everywhere();
     placed = { ...placed, ...inside(placed.x, placed.y) };
     sendPlacement();

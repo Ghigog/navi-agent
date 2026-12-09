@@ -12,7 +12,7 @@
  */
 
 import { BrowserWindow } from 'electron';
-import { speechPaneBounds, type SpeechGlass } from '../shared/geometry.js';
+import { speechPaneBounds, wholeBounds, type SpeechGlass } from '../shared/geometry.js';
 
 export interface SpeechPane {
   /** Follow the bubble. Null, or an invisible bubble, hides the pane. */
@@ -67,7 +67,7 @@ export function createSpeechPane(): SpeechPane {
       const bounds = speechPaneBounds(chat.getBounds(), glass);
       if (bounds === null || glass === null) return hide();
       if (!pane || pane.isDestroyed()) pane = make();
-      pane.setBounds(bounds);
+      pane.setBounds(wholeBounds(bounds));
       // Moving can take it off the other desktops (follow.ts, `FollowWindow`).
       pane.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       pane.setOpacity(Math.min(1, Math.max(0, glass.opacity)));

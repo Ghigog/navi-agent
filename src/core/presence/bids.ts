@@ -252,8 +252,6 @@ export function createBids(deps: BidsDeps): Bids {
         void deps.glance(app, title).catch(() => null).then((kind) => {
           glancing = false;
           if (kind === null || kind === 'nothing') return;
-          // Their own life is behind its own switch.
-          if (kind === 'personal' && !deps.settings().noticePersonal) return;
           if (noticing === null) noticing = { what: { kind, app, title }, at: clock.now() };
         });
       }

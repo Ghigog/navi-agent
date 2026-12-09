@@ -39,7 +39,7 @@ import type { FollowStance } from './follow.js';
 import { knockSpeed, type TouchSignal } from '../shared/touch.js';
 import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
-import { createFollow, type Follow } from './follow.js';
+import { createFollow, whole, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
 import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from './core-link.js';
 import { resolveCore, type ResolvedCore } from './local-core.js';
@@ -85,6 +85,7 @@ import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPat
 import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
+import { createCrashGuard } from './crash-guard.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -92,6 +93,15 @@ import { createActivityLog, teeConsole } from '../core/activity-log.js';
 const LOG_DIR = logDir();
 // Everything this app prints, kept on disk too; the terminal still shows it.
 teeConsole(createActivityLog({ file: join(LOG_DIR, DESKTOP_LOG) }));
+
+// An error nobody caught is logged and shown in Diagnostics, never Electron's modal box: that box
+// can open behind her windows and leave the whole app beeping at every click (crash-guard.ts).
+const crashGuard = createCrashGuard({
+  log: (line) => console.error(line),
+  record: (error) => diagnostics?.record('unknown', error),
+});
+process.on('uncaughtException', (error, origin) => crashGuard(error, origin));
+process.on('unhandledRejection', (reason) => crashGuard(reason, 'unhandledRejection'));
 
 /**
  * NAV-108: a Desktop-app OAuth client ID is meant to ship inside the artifact — Google's own docs
@@ -199,8 +209,6 @@ let activeRemarkId: string | null = null;
 function sendPresenceSettings(s: Settings): void {
   void askCore('presence:settings', {
     ambientPaused: s.ambientPaused,
-    noticeActivity: s.noticeActivity,
-    noticePersonal: s.noticePersonal,
     quietHoursStart: s.quietHoursStart,
     quietHoursEnd: s.quietHoursEnd,
     presenceActiveWindowMinutes: s.presenceActiveWindowMinutes,
@@ -447,7 +455,7 @@ app.whenReady().then(() => {
     boxed = false;
     if (at) {
       const b = win.getBounds();
-      win.setPosition(Math.round(at.x - b.width / 2), Math.round(at.y - b.height / 2));
+      win.setPosition(whole(at.x - b.width / 2), whole(at.y - b.height / 2));
     }
     // Made hidden, so macOS may hold its first frame back until something else redraws it (a
     // change of desktop did): put her back on every desktop, on top, and ask for a frame now.
@@ -786,6 +794,8 @@ app.whenReady().then(() => {
         console.warn(`could not register ${name} key ${candidate}: ${problem ?? 'another app owns it'}`);
       }
       if (used !== null) taken.push(used);
+      // Written down, so "what opens her?" can be answered from the log.
+      console.log(`keys: ${name} is ${used ?? 'not registered'}`);
       if (used === wanted) continue;
       if (used !== null) patch[field] = used;
       problems.push(`${name} ${keyLabel(wanted)} didn’t take. ${why ?? ''} `
@@ -888,7 +898,10 @@ app.whenReady().then(() => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
   ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
-  ipcMain.handle('diagnostics:clear', () => diagnostics?.clear());
+  ipcMain.handle('diagnostics:clear', (_e, one: unknown) => {
+    const d = one as { at?: unknown; kind?: unknown } | null | undefined;
+    diagnostics?.clear(typeof d?.at === 'number' && typeof d.kind === 'string' ? { at: d.at, kind: d.kind } : undefined);
+  });
   // What she has felt from the mouse since the app started, newest first. Held in memory only.
   ipcMain.handle('touch:recent', () => touch?.recent() ?? []);
   // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
@@ -1175,7 +1188,7 @@ app.whenReady().then(() => {
     // `guidance`'s `speak` closes over `speaker` before it exists either — safe, because nothing
     // polls until `.start()` runs, well after both are assigned.
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
-    enabled: () => ambientEnabled(load()) && load().noticeActivity,
+    enabled: () => ambientEnabled(load()),
     onChange: (event) => {
       activityLog = recordActivity(activityLog, event);
       link?.activity(event);
@@ -1420,7 +1433,7 @@ app.whenReady().then(() => {
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
     title: async () => (await helper?.port.focusedWindow(0))?.title ?? null,
     enabled: () => ambientEnabled(load()),
-    mayNotice: () => load().noticeActivity,
+    mayNotice: () => true,
     maySee: () => load().seeScreen,
     // Never the deny list, and never herself: packaged, or Electron under `npm start`.
     denied: (bundleId) => [...DENIED_APPS, 'com.navi.desktop', 'com.github.electron'].includes(bundleId.trim().toLowerCase()),

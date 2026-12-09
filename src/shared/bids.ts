@@ -25,7 +25,7 @@ const MINUTE = 60_000;
 export interface Attention {
   at: number;
   idleMs: number;
-  /** The app in front and how long it has been, when she is allowed to notice (`noticeActivity`). */
+  /** The app in front and how long it has been, when it is known. */
   app?: string;
   appSinceMs?: number;
   /** Its window's title, when she is allowed to see the screen. Untrusted text. */

@@ -17,6 +17,9 @@
 
 import { makeDraggable } from './drag.js';
 
+/** The height of a panel's top bar, the only part that drags it (settings.html, `body.panel main::before`). */
+const PANEL_GRIP_PX = 22;
+
 /** The commit this build came from (build.mjs), so the running Navi can be checked against main. */
 declare const __NAVI_COMMIT__: string | undefined;
 const buildLine = document.getElementById('build-commit');
@@ -67,7 +70,7 @@ declare global {
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
-      clearDiagnostics(): Promise<void>;
+      clearDiagnostics(one?: { at: number; kind: string }): Promise<void>;
       touches?(): Promise<TouchEpisode[]>;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
@@ -106,8 +109,8 @@ if (inPanel) {
     if (page) window.naviSettings?.panelSize?.(Math.ceil(page.offsetHeight + pad) + 2);
   });
   for (const page of sheet.querySelectorAll(':scope > .page')) report.observe(page);
-  // Holding the panel anywhere but a control moves it, with the pill.
-  makeDraggable(sheet, (phase) => window.naviSettings?.drag?.(phase));
+  // Holding the panel by its top bar moves it, with the pill. Anywhere else a press selects text.
+  makeDraggable(sheet, (phase) => window.naviSettings?.drag?.(phase), (e) => e.clientY - sheet.getBoundingClientRect().top <= PANEL_GRIP_PX);
 
   // It grows out of the piece that was pressed, with a little spring, and folds back into it.
   window.naviSettings?.onPanelMotion?.((kind, from) => {
@@ -652,8 +655,6 @@ const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
 const voiceNote = $('voice-note');
 const nuzzleSwitch = $<HTMLInputElement>('nuzzle');
-const noticeActivity = $<HTMLInputElement>('noticeActivity');
-const noticePersonal = $<HTMLInputElement>('noticePersonal');
 
 /**
  * What macOS allows. A switch is on only when the thing works: wanted and allowed. Turning one on
@@ -703,10 +704,6 @@ function renderInteract(view: SettingsView): void {
   $('talk-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
   nuzzleSwitch.checked = s.nuzzle;
-  noticeActivity.checked = s.noticeActivity;
-  noticePersonal.checked = s.noticePersonal;
-  // Personal things are read off a window's name, which she only has with both of the others on.
-  $('noticePersonal-field').hidden = !(noticeActivity.checked && seeScreen.checked);
 }
 
 voiceOn.addEventListener('change', async () => {
@@ -724,12 +721,6 @@ seeScreen.addEventListener('change', async () => {
 
 nuzzleSwitch.addEventListener('change', async () => {
   await save({ nuzzle: nuzzleSwitch.checked });
-});
-noticeActivity.addEventListener('change', async () => {
-  await save({ noticeActivity: noticeActivity.checked });
-});
-noticePersonal.addEventListener('change', async () => {
-  await save({ noticePersonal: noticePersonal.checked });
 });
 
 // macOS changes these behind her back (System Settings), so look again whenever she is looked at.
@@ -1046,6 +1037,14 @@ async function loadDiagnostics(): Promise<void> {
     const view = describeDiagnostic(entry);
     const card = document.createElement('div');
     card.className = 'diagnostic';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn small clear-one';
+    clear.textContent = 'Clear';
+    clear.addEventListener('click', () => {
+      void window.naviSettings?.clearDiagnostics({ at: entry.at, kind: entry.kind }).then(() => loadDiagnostics());
+    });
+    card.append(clear);
     const parts: [string, string][] = [['title', view.title], ['time', view.time], ['cause', view.cause], ['fix', view.fix]];
     for (const [cls, text] of parts) {
       const line = document.createElement('div');

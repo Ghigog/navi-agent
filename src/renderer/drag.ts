@@ -8,10 +8,15 @@ const CONTROLS = 'input, textarea, select, button, a, label, summary, svg, [role
 
 export type DragPhase = 'start' | 'move' | 'end';
 
-export function makeDraggable(area: HTMLElement, send: (phase: DragPhase) => void): void {
+/**
+ * `grip`: when given, only a press it says yes to starts a drag (a panel's top bar), so the rest
+ * of the area keeps its text selectable.
+ */
+export function makeDraggable(area: HTMLElement, send: (phase: DragPhase) => void, grip?: (e: PointerEvent) => boolean): void {
   let dragging: number | null = null;
   area.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (e.target as Element | null)?.closest(CONTROLS)) return;
+    if (grip !== undefined && !grip(e)) return;
     e.preventDefault();
     dragging = e.pointerId;
     area.setPointerCapture(e.pointerId);

@@ -110,7 +110,7 @@ async function main(): Promise<void> {
     log(`navi-core: crashed: ${logText(err, Infinity)}`);
     process.exit(1);
   });
-  const emotion = createEmotionStore(dir);
+  const emotion = createEmotionStore(dir, Date.now, log);
   const habitsStore = createHabitsStore(dir);
   // What she has seen of their habits is something she remembers: it goes when her memories do.
   const memoryStore = ((store) => ({ ...store, reset: () => { habitsStore.reset(); return store.reset(); } }))(createMemoryStore(dir));

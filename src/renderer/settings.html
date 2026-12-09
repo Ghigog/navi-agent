@@ -138,7 +138,31 @@
   }
   /* The pill's own material (chat.html, "air"): a pale haze feathering into the screen, no
      border, tinted with its piece's colour. No scrollbar: it scrolls if it must, silently. */
+  /* The top bar: the one place that moves the panel. Everything under it can be selected and copied. */
+  body.panel main::before {
+    content: '';
+    display: block;
+    width: 34px;
+    height: 4px;
+    margin: 0 auto 8px;
+    border-radius: 2px;
+    background: rgba(128, 128, 140, 0.45);
+    cursor: grab;
+  }
+  body.panel main,
+  body.panel main * {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  body.panel main button,
+  body.panel main label,
+  body.panel main .switch,
+  body.panel main .segmented {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   body.panel main {
+    position: relative;
     flex: none;
     width: 100%;
     height: fit-content;
@@ -445,6 +469,10 @@
   }
   .diagnostic .title {
     font-weight: 600;
+  }
+  .diagnostic .clear-one {
+    float: right;
+    margin: 0 0 6px 10px;
   }
   .diagnostic .time {
     font-size: var(--t-xs);
@@ -826,19 +854,8 @@
         <div><input type="checkbox" class="switch" id="seeScreen" /></div>
       </div>
       <div class="field">
-        <label for="nuzzle">Nuzzle</label>
+        <label for="nuzzle">Touch</label>
         <div><input type="checkbox" class="switch" id="nuzzle" /></div>
-        <p class="note">When she leans into your hand she may push the pointer a few pixels. Never while a mouse button is down.</p>
-      </div>
-      <div class="field">
-        <label for="noticeActivity">Notice activity</label>
-        <div><input type="checkbox" class="switch" id="noticeActivity" /></div>
-        <p class="note">She sees which app is in front, and with Vision on, its window's name. She keeps which apps you use and at what hour, so she can ask about a new one or notice a habit. Terminals, password managers and System Settings are never seen.</p>
-      </div>
-      <div class="field" id="noticePersonal-field">
-        <label for="noticePersonal">Personal things</label>
-        <div><input type="checkbox" class="switch" id="noticePersonal" /></div>
-        <p class="note">She may ask when a window's name is about your own life: a trip, a doctor, a birthday.</p>
       </div>
     </div>
   </div>
@@ -903,7 +920,7 @@
         <button class="btn small" id="copy-diagnostics" type="button">Copy details</button>
         <button class="btn small" id="refresh-diagnostics" type="button">Refresh</button>
         <button class="btn small" id="open-log" type="button">Open log</button>
-        <button class="btn small" id="clear-diagnostics" type="button">Clear</button>
+        <button class="btn small" id="clear-diagnostics" type="button">Clear all</button>
       </div>
       <div id="diagnostics-list" style="padding-bottom: 10px"></div>
     </div>

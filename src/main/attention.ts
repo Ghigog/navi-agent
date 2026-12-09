@@ -34,7 +34,7 @@ export interface AttentionDeps {
   title(): Promise<string | null>;
   /** Presence is on at all. Checked before every report: off means nothing is read. */
   enabled(): boolean;
-  /** She may notice which app is in front (`noticeActivity`). */
+  /** She may notice which app is in front (always, now: it was a setting). */
   mayNotice(): boolean;
   /** She may see the screen (`seeScreen`): the window's title is on it. */
   maySee(): boolean;
