@@ -314,6 +314,12 @@ describe('routing', () => {
       .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'week', on: 'Friday', at: '3pm' } } });
     expect(route('set_reminder', { text: 'x', when: 'tomorrow', at: '3pm' })).toEqual({ tool: 'set_reminder', args: { text: 'x', when: 'tomorrow at 3pm' } });
     expect(repeatOf('day', 'monday', '8am')).toEqual({ every: 'day', at: '8am' });
+    // And the shapes it sent on 9 December 2026: the day in `on` beside the time, the time in `on`.
+    expect(route('set_reminder', { text: 'x', on: 'tomorrow', when: '3pm' })).toEqual({ tool: 'set_reminder', args: { text: 'x', when: 'tomorrow at 3pm' } });
+    expect(route('set_reminder', { text: 'x', every: 'day', on: '8am' }))
+      .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'day', at: '8am' } } });
+    expect(route('set_reminder', { text: 'x', every: 'month', on: '1' }))
+      .toEqual({ tool: 'set_reminder', args: { text: 'x', repeat: { every: 'month', on: '1' } } });
     expect(tidyWhen('20 minutes from now')).toBe('in 20 minutes');
     expect(tidyWhen('20 minutes')).toBe('in 20 minutes');
     expect(tidyWhen('tomorrow at 3pm')).toBe('tomorrow at 3pm');
