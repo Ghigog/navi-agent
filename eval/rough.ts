@@ -109,6 +109,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const noticed = of('noticing');
   const newApp = noticed.filter((r) => r.id.startsWith('notice-new-app'));
   const hanging = results.filter((r) => dangling(r.reply));
+  const clicking = of('clicking');
 
   return [
     { edge: 'offers', line: `offers help in ${pct(offered.length, offers.length)} upset or chat replies (${[...new Set(offered.map((r) => r.id))].join(', ') || 'none'})` },
@@ -119,6 +120,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'actions', line: `action cases pass ${pct(passed(actions), actions.length)}` },
     { edge: 'touch', line: `holds herself as the relationship would have her in ${pct(touched.filter((r) => r.stanceOk === true).length, touched.filter((r) => r.stanceOk !== undefined).length)}; touch cases pass ${pct(passed(touched), touched.length)} (${[...new Set(touched.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'noticing', line: `asks about an app new to her in ${pct(newApp.filter((r) => r.reply.includes('?')).length, newApp.length)}; noticing cases pass ${pct(passed(noticed), noticed.length)} (${[...new Set(noticed.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
+    { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];
 }

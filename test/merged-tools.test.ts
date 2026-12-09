@@ -282,6 +282,27 @@ describe('the merged schemas', () => {
 });
 
 describe('routing', () => {
+  it('reads an app they name by bringing it forward first', () => {
+    expect(route('look', { where: 'window', app: ' WhatsApp ' })).toEqual({
+      tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: 'WhatsApp' } },
+    });
+    expect(route('look', { where: 'cursor' })).toEqual({ tool: 'look_near_cursor', args: {} });
+  });
+
+  it('stops before reading when the app cannot be brought forward', async () => {
+    const ran: string[] = [];
+    const tool = (name: string, result: { content: string; isError?: boolean }) => ({
+      schema: { name, description: '', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => { ran.push(name); return result; },
+    });
+    const [look] = mergeTools([
+      tool('look_at_screen', { content: 'read' }), tool('look_near_cursor', { content: 'read' }),
+      tool('switch_to_window', { content: 'WhatsApp is not open.', isError: true }),
+    ]);
+    expect(await look!.run({ where: 'window', app: 'WhatsApp' })).toMatchObject({ isError: true, content: 'WhatsApp is not open.' });
+    expect(ran).toEqual(['switch_to_window']);
+  });
+
   it('refuses a missing or unknown choice rather than guessing one', async () => {
     const s = stand();
     const run = (name: string, args: Record<string, unknown>) => s.merged.find((t) => t.schema.name === name)!.run(args);

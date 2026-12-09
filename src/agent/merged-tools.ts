@@ -47,6 +47,8 @@ import type { Tool, ToolResult } from './tools.js';
 export interface Route {
   tool: string;
   args: Record<string, unknown>;
+  /** Run first, and the route stops if it fails: look { app } brings that app to the front, then reads it. */
+  before?: { tool: string; args: Record<string, unknown> };
 }
 
 /** The ten model-facing names, in the order they are registered. */
@@ -56,6 +58,8 @@ export const MODEL_TOOLS = [
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
 export const LOOK_WHERE = ['cursor', 'screen', 'window'] as const;
+/** How long look { app } waits after bringing the app forward before it reads the focused window. */
+export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
 export const UI_OPS = ['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll'] as const;
 
@@ -67,7 +71,7 @@ const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
 
 /** Every old tool a model-facing tool may reach. Pass-throughs reach their own name. */
 export const ROUTES_TO: Record<ModelTool, readonly string[]> = {
-  look: ['look_near_cursor', 'look_at_screen'],
+  look: ['look_near_cursor', 'look_at_screen', 'switch_to_window'],
   point_to: ['point_to'],
   save_note: ['save_note'],
   find_notes: ['list_notes'],
@@ -192,6 +196,9 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'look': {
       const where = args['where'];
       const to = typeof where === 'string' && Object.hasOwn(LOOK_ROUTES, where) ? LOOK_ROUTES[where as keyof typeof LOOK_ROUTES] : undefined;
+      const app = text(args['app']);
+      // An app they name is read where it is, whatever is in front: its window, brought forward.
+      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
       if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
       return { tool: to.tool, args: { ...to.args } };
     }
@@ -262,9 +269,10 @@ const num = (description: string) => ({ type: 'number', description });
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here", or ask you to click, select or copy something there.' + ONLY_WHEN_ASKED,
+    description: 'Look at the user\'s screen. Use when they ask about anything on it: an error, an app, "this" or "here", or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
     parameters: obj({
       where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields.'),
+      app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },
   point_to: {
@@ -325,7 +333,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     description: 'Click, right-click, drag, type, press a key or scroll on something from your look, when they ask you to. Pick the item whose words match theirs, nearest their pointer; if none matches or two could, ask which one instead. Never to send, post or create anything.',
     parameters: obj({
       op: oneOf(UI_OPS, 'What to do.'),
-      id: str('For "click", "right_click" or "drag": the item id from your look, e.g. "e1".'),
+      id: str('For "click", "right_click" or "drag": the item that is what they asked for, e.g. "e1". If no item is, or two could be, do not call this: ask them.'),
       to: str('For "drag": the item id to let go at.'),
       handle: str('Element handle from look "window".'),
       text: str('For "type".'),
@@ -349,6 +357,14 @@ export function mergeTools(underlying: readonly Tool[]): Tool[] {
     if ('error' in r) return { content: r.error, isError: true };
     const tool = byName.get(r.tool);
     if (!tool) return { content: `${respell(r.tool)} is not available here.`, isError: true };
+    if (r.before) {
+      const first = byName.get(r.before.tool);
+      if (!first) return { content: `${respell(r.before.tool)} is not available here.`, isError: true };
+      const brought = await first.run(r.before.args);
+      if (brought.isError === true) return { ...brought, content: respell(brought.content) };
+      // The window it brought forward takes a moment to become the focused one.
+      await new Promise((resolve) => setTimeout(resolve, BRING_FORWARD_MS));
+    }
     const result = await tool.run(r.args);
     return { ...result, content: respell(result.content) };
   };
