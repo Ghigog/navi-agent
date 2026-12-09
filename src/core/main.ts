@@ -12,6 +12,7 @@ import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
 import { APP_TOOLS } from '../agent/apps.js';
+import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
@@ -290,6 +291,8 @@ async function main(): Promise<void> {
   // registered last so the order the rest were measured in stands.
   for (const { schema, needs } of DESKTOP_TOOLS) {
     if (APP_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => true });
+    // Finding, opening, copying and pasting (agent/files.ts). A search changes nothing.
+    if (FILE_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => FILE_WRITES.includes(schema.name) });
   }
 
   reminders = createReminders({

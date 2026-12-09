@@ -13,6 +13,7 @@ import { mergeTools } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { APP_TOOLS } from '../src/agent/apps.js';
+import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
@@ -59,6 +60,7 @@ const picture: ToolResult = {
 
 /** Keyed by the name of the tool underneath the merged one. A tool not listed here answers "Done." */
 const CANNED: Record<string, ToolResult> = {
+  find_files: { content: 'Found one, best first:\n- /Users/me/Documents/' },
   save_note: { content: 'Saved the note.' },
   set_reminder: { content: 'Reminder set for the time they asked for. Tell them the time you have set.' },
   list_notes: {
@@ -151,6 +153,7 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   // Opening and quitting apps sit outside the ten and are registered last, as core does.
   for (const { schema } of DESKTOP_TOOLS) {
     if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => true });
+    if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => FILE_WRITES.includes(schema.name) });
   }
   return registry;
 }

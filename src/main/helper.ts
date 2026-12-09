@@ -178,6 +178,8 @@ export interface HelperHandle {
   elementAt(query: ElementAtQuery): Promise<ElementAtResult>;
   /** The text in an image file or a screen region, recognised on this machine. */
   ocr(query: OcrQuery): Promise<OcrResult>;
+  /** What is highlighted where the focus is (`selected_text`). A helper built before it rejects with `unknown_op`. */
+  selectedText(deny: readonly string[]): Promise<string | null>;
   stop(): void;
 }
 
@@ -333,6 +335,10 @@ export function startHelper(): HelperHandle {
     },
     async ocr(query) {
       return parseOcrResult(await call('ocr', { ...query }));
+    },
+    async selectedText(deny) {
+      const result = (await call('selected_text', { deny: [...deny] })) as { text?: unknown };
+      return typeof result.text === 'string' ? result.text : null;
     },
     stop() {
       child?.kill();

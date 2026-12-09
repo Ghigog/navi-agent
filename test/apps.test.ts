@@ -56,7 +56,7 @@ function fakePort(): AppPort & { calls: string[] } {
 
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
-    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window']);
+    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'find_files', 'open_path', 'copy_to_clipboard', 'paste']);
   });
 
   it('open through the gate, which spends the turn budget without asking', async () => {
@@ -347,6 +347,13 @@ describe('arranging windows', () => {
     expect(out).toEqual({ ok: true, name: 'Godot', count: 1 });
     expect(flights).toEqual([{ x: 39, y: 44 }]);
     expect(done).toEqual(['windows 36530 true', 'flew', 'minimize el_1']);
+  });
+
+  it('switching brings that window forward, un-minimizing it, and picks it by title', async () => {
+    const { desk, done } = deskFor([win({ id: 'a', title: 'Notes' }), win({ id: 'b', title: 'Shopping', minimized: true })]);
+    const port = createMacApps({ runner: { run: async () => ({ code: 0, stdout: running, stderr: '' }) }, desk, selfPid: 1, platform: 'darwin' });
+    expect(await port.window('godot', 'front', undefined, 'shopping')).toEqual({ ok: true, name: 'Godot', count: 1 });
+    expect(done).toContain('restore b');
   });
 
   it('maximize is full screen; already there is said, not done', async () => {

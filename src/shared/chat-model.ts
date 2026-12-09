@@ -45,6 +45,10 @@ const RECEIPT_WORDS: Record<string, string> = {
   minimize_window: 'minimized a window',
   maximize_window: 'made a window full screen',
   close_window: 'closed a window',
+  switch_to_window: 'switched window',
+  open_path: 'opened it',
+  copy_to_clipboard: 'copied',
+  paste: 'pasted',
 };
 export const RECEIPT_FALLBACK = 'action done';
 
