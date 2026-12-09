@@ -9,7 +9,7 @@
  * new step a new id. Sections run in priority order.
  */
 
-export const UPDATED = '2026-12-08';
+export const UPDATED = '2026-12-09';
 
 export interface TestStep {
   /** Stable, unique across the whole list: the key a tick is kept under. */
@@ -130,6 +130,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'apps-everything', do: 'With a few apps open, and without naming any: "Close all my windows."', watch: 'In one go she closes every window of every open app, or says plainly which she could not. She never names an app that is not open, and never says she can only do one app at a time.' },
       { id: 'apps-except', do: 'With a few apps open: "Minimize everything except Chrome."', watch: 'Every other app\'s windows go to the Dock and Chrome stays.' },
       { id: 'apps-several', do: '"Quit Notes and Calculator."', watch: 'Both quit from the one request.' },
+      { id: 'apps-after-chat', do: 'Ask her to minimize Terminal, chat with her about anything for a few messages, then ask "can you close the Terminal windows?"', watch: 'She closes them (the receipt shows). She never only says she will and leaves them open.' },
       { id: 'apps-other-desktop', do: 'Open Notes on one desktop, swipe to another, and say "close the Notes window".', watch: 'She brings you to Notes and closes its window, instead of saying it has none.' },
       { id: 'apps-missing', do: '"Close Pages" (or any app that is not open).', watch: 'In the same reply she says she tried and it is not open. No "closing it now" left standing.' },
     ],

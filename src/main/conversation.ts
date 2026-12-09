@@ -631,6 +631,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // kept in history for her to read back, and what the chat log keeps are all this text.
       result.text = stripEmoji(result.text);
 
+      // What she did stays in history beside what she said. With only her words kept, every
+      // earlier request read "close it" / "I will close it now" with no action in between, and
+      // the model copied that: on 9 December she said she would close Terminal and called nothing.
+      messages.push(...actedIn(result.messages.slice(messages.length)));
       if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
       if (result.text !== '') said.push(`${voice}: ${result.text}`);
       // Ended on settled actions: nothing was said, so what was done stands as her side of
@@ -828,6 +832,28 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
 /** Skills that are themselves her saying what she needs: they put the fix in front of the person. */
 const TELLING_TOOLS: ReadonlySet<string> = new Set(['ask_permission', 'show_settings']);
+
+/** The most of a tool's result kept in history; the whole of it was read on its own turn. */
+export const KEPT_RESULT_CHARS = 300;
+
+/**
+ * A turn's tool traffic as history keeps it: each call and what came back, short. Her words in
+ * those rounds are left out, since the whole of what she said follows as one reply, and so are
+ * screen captures, which are large and of a moment that has passed.
+ */
+export function actedIn(turn: readonly ChatCompletionMessageParam[]): ChatCompletionMessageParam[] {
+  const kept: ChatCompletionMessageParam[] = [];
+  for (const m of turn) {
+    if (m.role === 'assistant' && m.tool_calls !== undefined && m.tool_calls.length > 0) {
+      kept.push({ role: 'assistant', content: null, tool_calls: m.tool_calls });
+    } else if (m.role === 'tool') {
+      const content = typeof m.content === 'string' ? m.content : '';
+      const short = content.length <= KEPT_RESULT_CHARS ? content : `${content.slice(0, KEPT_RESULT_CHARS - 1).trimEnd()}…`;
+      kept.push({ role: 'tool', tool_call_id: m.tool_call_id, content: short });
+    }
+  }
+  return kept;
+}
 
 /** How many lines before a message the read sees, to judge whether it fits. */
 export const READ_LINES = 4;

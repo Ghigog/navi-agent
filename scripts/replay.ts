@@ -9,6 +9,7 @@
  *   npm run replay -- --model gemma4:e2b --read-model qwen3.5:4b --fit-only   # the read alone, on FIT_CASES
  *
  *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
+ *   npm run replay -- --model gemma4:e2b --script close --state <data dir>/core/emotion.json   # from her saved mood
  *
  * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
  * clock, so time apart, the Love Meter's fall and her reunion can be replayed in seconds. Her state
@@ -19,7 +20,7 @@
  * She starts as a new Navi (Courage Low), as she does after every `npm start`.
  */
 
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -63,7 +64,33 @@ export const AWAY: readonly string[] = [
   'I am back!',
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY };
+/**
+ * The evening of 8 December 2026 and the next morning, as said: at the end she said she would
+ * close the Terminal windows and called nothing.
+ */
+export const MORNING: readonly string[] = [
+  "Ok, let's try something then. Can you close my whatsapp window?",
+  "Ok, let's try something else. minimize my terminal windows",
+  'yeah, the other terminal window. you just minimized one, i wanted you to minimize all of them',
+  'Great job!',
+  "I'm thinking about reporting your progress. you're doing well. can you tell me a bit about how you felt while i gave you those instructions?",
+  'Great. I will continue to be kind. Let me know if you need anything!',
+  'So navi, I have a kind of meta question for you',
+  'This might sound a bit strange. but for this question to work, i need you to reflect on yourself for a bit. Who do you think you are, right now?',
+  'That\'s wonderful. What kind of "persona" do you think Navi (or you) has?',
+  '(wait 10h)',
+  'Hey navi, good morning! Did you miss me?',
+  "Pretty good. I hope you weren't feeling too lonely while i left",
+  'Navi, can you close the terminal windows?',
+];
+
+/** The same morning's last two lines, for `--state` with her saved state of that morning. */
+export const CLOSE: readonly string[] = [
+  "Pretty good. I hope you weren't feeling too lonely while i left",
+  'Navi, can you close the terminal windows?',
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE };
 
 const WAIT = /^\(wait (\d+)([hd])\)$/;
 
@@ -107,7 +134,7 @@ export const FIT_CASES: ReadonlyArray<{ before: string[]; message: string; fit: 
 ];
 
 /** The pretend desktop. */
-export const OPEN: readonly string[] = ['Finder', 'Terminal', 'Telegram', 'Google Chrome'];
+export const OPEN: readonly string[] = ['Finder', 'Terminal', 'Telegram', 'Google Chrome', 'WhatsApp'];
 
 /** A desktop that does what it is asked to the apps in `OPEN`, and fails as the Mac does on any other. */
 function pretendDesk(open: string[]): AppPort {
@@ -149,16 +176,22 @@ interface Turn {
   reply: string;
 }
 
-async function replayOnce(settings: Settings, lines: readonly string[]): Promise<Turn[]> {
+async function replayOnce(settings: Settings, lines: readonly string[], state?: string): Promise<Turn[]> {
   const open = [...OPEN];
   const port = pretendDesk(open);
   // Everything she is offered in the app, with the app tools acting on the pretend desktop instead.
   const registry = evalRegistry();
   for (const tool of createAppTools({ port, gate: { attempt: async () => ({ proceed: true, decision: { reason: '' } }) } })) registry.register(tool);
 
-  // Her real store, on a clock this script moves. She starts as a new Navi.
+  // Her real store, on a clock this script moves. She starts as a new Navi, or from a saved
+  // `emotion.json` (`--state`), with the clock a minute after it was written.
   const dir = await mkdtemp(join(tmpdir(), 'navi-replay-'));
   let clock = Date.now();
+  if (state !== undefined) {
+    const saved = await readFile(state, 'utf8');
+    await writeFile(join(dir, 'emotion.json'), saved);
+    clock = (JSON.parse(saved) as { at: number }).at + 60_000;
+  }
   const emotion = createEmotionStore(dir, () => clock);
   let episode = '';
   let reading: Appraisal | null = null;
@@ -300,6 +333,7 @@ async function main(): Promise<void> {
       'fit-only': { type: 'boolean', default: false },
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
+      state: { type: 'string' },
     },
   });
   if (!values.model) throw new Error('--model is required, e.g. --model gemma4:e2b');
@@ -317,7 +351,7 @@ async function main(): Promise<void> {
   if (lines === undefined) throw new Error(`--script is one of ${Object.keys(SCRIPTS).join(', ')}`);
   const runs: Turn[][] = [];
   for (let i = 1; i <= Number(values.runs); i++) {
-    const turns = await replayOnce(settings, lines);
+    const turns = await replayOnce(settings, lines, values.state);
     print(label, i, turns);
     runs.push(turns);
   }

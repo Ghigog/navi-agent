@@ -247,7 +247,8 @@ describe('history in a conversation (NAV-149)', () => {
 
     const fellBack = setup({ registry, script, count: (call) => (call === 12 ? 7000 : 100) });
     await fellBack.send(13);
-    expect(fellBack.conversation.history()).toHaveLength(26);
+    // 26 said, and turn thirteen's call and its result, which history keeps.
+    expect(fellBack.conversation.history()).toHaveLength(28);
   });
 
   it('does not carry a count into a later turn', async () => {

@@ -2,7 +2,7 @@ import { noteManner } from '../src/shared/manner.js';
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { createConversation, type ChatEvent } from '../src/main/conversation.js';
+import { createConversation, KEPT_RESULT_CHARS, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
 import { NO_READING, NOTHING_AFTERWARDS, type Afterwards } from '../src/agent/sentiment.js';
@@ -208,6 +208,34 @@ describe('createConversation', () => {
       { role: 'assistant', content: 'second' },
     ]);
     expect(JSON.stringify(events)).not.toContain('RIGHT_NOW');
+  });
+
+  it('keeps what she did in history, before what she said, so a request never reads as answered in words alone', async () => {
+    const close: Tool = {
+      schema: { name: 'close_window', description: 'Close.', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: `DONE. ${'The Terminal window was asked to close. '.repeat(20)}` }),
+    };
+    const registry = new ToolRegistry();
+    registry.register(close);
+    const { provider } = makeProvider({
+      turns: [[textEvent('Closing it now.'), toolCallEvent('close_window', '{"name":"Terminal"}', 'c1')], [textEvent('Done.')]],
+    });
+    const conversation = createConversation({
+      settings: () => ({ ...DEFAULTS }),
+      createProvider: () => provider,
+      registry,
+      emotion: fakeStore().store,
+      emit: () => {},
+      classify: async () => ({ sentiment: 'neutral', fit: 'fits', type: 'request' }),
+    });
+
+    await conversation.send('close the terminal');
+    const history = conversation.history();
+    expect(history.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    expect(history[1]).toMatchObject({ content: null, tool_calls: [{ id: 'c1', function: { name: 'close_window' } }] });
+    expect(history[2]).toMatchObject({ tool_call_id: 'c1' });
+    expect((history[2]?.content as string).length).toBeLessThanOrEqual(KEPT_RESULT_CHARS);
+    expect(history[3]?.content).toBe('Closing it now.Done.');
   });
 
   it('does not let a message close its context block early (NAV-147)', async () => {
