@@ -7,7 +7,8 @@
  * "my downloads" asks end and which Spotlight sometimes leaves out. Hidden folders, `~/Library`,
  * `node_modules` and the insides of app bundles are left out: they are not what anyone means.
  *
- * Opening is `open`, which is what a double-click does: a folder in Finder, a document in its usual
+ * Opening takes a path, or a name it finds the same way (the only match, or the one called exactly
+ * that). It is `open`, which is what a double-click does: a folder in Finder, a document in its usual
  * app. A program (an app, a script, an installer) is shown in Finder instead of run, so a path read
  * off a web page can never start one.
  */
@@ -100,7 +101,10 @@ export function createMacFiles(deps: MacFilesDeps): FilesPort {
     return isAbsolute(p) ? normalize(p) : null;
   };
 
-  return {
+  /** A name as she may say it: "my Documents folder" is Documents. */
+  const bare = (said: string): string => said.trim().replace(/^(my|the)\s+/i, '').replace(/\s+(folder|directory|file)$/i, '').trim();
+
+  const port: FilesPort = {
     async find(name, kind) {
       if (!mac) throw new Error('Finding files only works on a Mac.');
       const r = await deps.runner.run('mdfind', ['-onlyin', home, spotlightQuery(name, kind)]);
@@ -123,8 +127,21 @@ export function createMacFiles(deps: MacFilesDeps): FilesPort {
 
     async open(said): Promise<Opened> {
       if (!mac) return { ok: false, reason: 'Opening files only works on a Mac.' };
-      const path = resolve(said);
-      if (path === null) return { ok: false, reason: `"${said}" is not a full path. Find it with find_files first.` };
+      let path = resolve(said);
+      if (path === null) {
+        // A name: the one thing in their home folder called that, else the only one that fits.
+        const name = bare(said);
+        const found = name === '' ? [] : await port.find(name, 'any');
+        if (found.length === 0) return { ok: false, reason: `Nothing in their home folder is called "${name || said}".` };
+        const exact = found.filter((f) => basename(f.path).toLowerCase() === name.toLowerCase());
+        // Several called exactly that: the shallowest, when it is the only one that shallow ("my
+        // Downloads" is ~/Downloads, not ~/Work/Downloads).
+        const depth = (f: Found): number => f.path.split('/').length;
+        const shallowest = exact.length > 1 && depth(exact[0]!) < depth(exact[1]!) ? exact[0]! : null;
+        const pick = exact.length === 1 ? exact[0]! : shallowest ?? (exact.length === 0 && found.length === 1 ? found[0]! : null);
+        if (pick === null) return { ok: false, reason: `Several fit: ${found.map((f) => f.path).join(', ')}. Open one by its path, or ask them which` };
+        path = pick.path;
+      }
       const folder = await isFolder(path);
       if (folder === null) return { ok: false, reason: `Nothing is at ${path}.` };
       if (isProgram(path)) {
@@ -142,4 +159,5 @@ export function createMacFiles(deps: MacFilesDeps): FilesPort {
     paste: () => deps.pasteKey(),
     focus: () => deps.focus(),
   };
+  return port;
 }

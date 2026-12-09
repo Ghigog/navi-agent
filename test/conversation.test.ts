@@ -235,7 +235,7 @@ describe('createConversation', () => {
     expect(history[1]).toMatchObject({ content: null, tool_calls: [{ id: 'c1', function: { name: 'close_window' } }] });
     expect(history[2]).toMatchObject({ tool_call_id: 'c1' });
     expect((history[2]?.content as string).length).toBeLessThanOrEqual(KEPT_RESULT_CHARS);
-    expect(history[3]?.content).toBe('Closing it now.Done.');
+    expect(history[3]?.content).toBe('Closing it now. Done.');
   });
 
   it('does not let a message close its context block early (NAV-147)', async () => {

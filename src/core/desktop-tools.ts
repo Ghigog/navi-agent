@@ -34,7 +34,7 @@ const NEEDS: Record<string, string> = {
   close_window: 'apps',
   switch_to_window: 'apps',
   find_files: 'apps',
-  open_path: 'apps',
+  open_folder: 'apps',
   copy_to_clipboard: 'apps',
   paste: 'apps',
 };

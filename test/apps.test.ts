@@ -56,7 +56,7 @@ function fakePort(): AppPort & { calls: string[] } {
 
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
-    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'find_files', 'open_path', 'copy_to_clipboard', 'paste']);
+    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
   });
 
   it('open through the gate, which spends the turn budget without asking', async () => {

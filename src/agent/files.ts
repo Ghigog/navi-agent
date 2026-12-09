@@ -2,7 +2,7 @@
  * Finding files and folders, opening them, and moving text through the clipboard.
  *
  * Four general verbs rather than one tool per wish. "Copy the path of my taxes folder" is
- * `find_files` then `copy_to_clipboard`; "open my downloads" is `find_files` then `open_path`;
+ * `find_files` then `copy_to_clipboard`; "open my downloads" is `open_folder` by name, or `find_files` then `open_folder`;
  * "copy this into Notes" is `look`, `copy_to_clipboard`, `switch_to_window`, `paste`. Nothing here
  * reads what the user typed: she picks the verbs.
  *
@@ -21,7 +21,7 @@ import type { AppInfo } from '../shared/ui-protocol.js';
 import type { Tool, ToolResult } from './tools.js';
 
 export const FIND_FILES = 'find_files';
-export const OPEN_PATH = 'open_path';
+export const OPEN_PATH = 'open_folder';
 export const COPY_TO_CLIPBOARD = 'copy_to_clipboard';
 export const PASTE = 'paste';
 export const FILE_TOOLS: readonly string[] = [FIND_FILES, OPEN_PATH, COPY_TO_CLIPBOARD, PASTE];
@@ -61,6 +61,8 @@ export interface FileGate {
 export interface FileToolsDeps {
   port: FilesPort;
   gate: FileGate;
+  /** Brings an app's window to the front (`switch_to_window`'s port), for a paste into a named app. */
+  front?(app: string): Promise<{ ok: true; name: string } | { ok: false; reason: string }>;
   /** As in `agent/apps.ts`: awaited after the gate's yes, so what she said comes first. */
   before?(): Promise<void>;
 }
@@ -73,8 +75,8 @@ export function foundText(name: string, kind: FindKind, found: readonly Found[])
   return [`Found ${found.length === 1 ? 'one' : found.length}, best first:`, ...lines].join('\n');
 }
 
-/** A path as she may hand it over: "~/Downloads" means their home's Downloads. */
-export const pathArg = { type: 'string', description: 'The full path, e.g. from find_files.' };
+/** What she may hand over: a name to find, or a path ("~/Downloads" is their home's Downloads). */
+export const pathArg = { type: 'string', description: 'Its name as they said it ("Documents"), or its full path.' };
 
 const str = (args: Record<string, unknown>, key: string): string => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
 
@@ -113,7 +115,7 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     {
       schema: {
         name: OPEN_PATH,
-        description: 'Open a folder in Finder, or a file in its usual app, by its path.',
+        description: 'Open a folder in Finder, or a file in its usual app, e.g. "open my Documents folder".',
         parameters: { type: 'object', properties: { path: pathArg }, required: ['path'] },
       },
       run: (args) => {
@@ -149,10 +151,18 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     {
       schema: {
         name: PASTE,
-        description: 'Paste the clipboard where the cursor is in the window in front.',
-        parameters: { type: 'object', properties: {}, required: [] },
+        description: 'Paste the clipboard into another app, e.g. "paste it into Notes". Not save_note.',
+        parameters: { type: 'object', properties: { app: { type: 'string', description: 'The app to paste into. Empty: the window in front.' } }, required: [] },
       },
-      run: async () => {
+      run: async (args) => {
+        const into = str(args, 'app');
+        if (into !== '') {
+          if (!deps.front) return { content: 'switch_to_window first, then paste', isError: true };
+          const g = await deps.gate.attempt({ name: 'switch_to_window', detail: into, args: { name: into } });
+          if (!g.proceed) return { content: g.decision.reason, isError: true };
+          const out = await deps.front(into).catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : String(err) }));
+          if (!out.ok) return { content: out.reason, isError: true };
+        }
         // Asked of macOS, never of her: the gate decides on what is really in front.
         const focus = await deps.port.focus().catch(() => ({ app: null, secure: false }));
         const action: Action = { name: PASTE, secureField: focus.secure, ...(focus.app ? { app: focus.app.bundleId, detail: focus.app.name } : {}) };

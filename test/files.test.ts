@@ -16,7 +16,7 @@ describe('the policy for files and the clipboard', () => {
   });
 
   it('opening, copying and switching need no card or allowlist', () => {
-    for (const name of ['open_path', 'copy_to_clipboard', 'switch_to_window']) {
+    for (const name of ['open_folder', 'copy_to_clipboard', 'switch_to_window']) {
       expect(decide({ name }, INITIAL_POLICY)).toMatchObject({ tier: 'write', allowed: true });
     }
   });
@@ -51,6 +51,17 @@ describe('the file tools', () => {
     expect((await paste!.run({})).content).toBe('Pasted into Notes.');
     // The trailing line break is dropped, so a paste never presses Return.
     expect(port.calls).toEqual(['find taxes folder', 'open /Users/me/Taxes', 'copy "/Users/me/Taxes"', 'paste']);
+  });
+
+  it('pastes into a named app by bringing it forward first, then checking what is in front', async () => {
+    const order: string[] = [];
+    const port = fakeFiles();
+    const focus = port.focus;
+    port.focus = async () => { order.push('focus'); return focus(); };
+    const [, , , paste] = createFileTools({ port, gate: gate(), front: async (app) => { order.push(`front ${app}`); return { ok: true, name: 'Notes' }; } });
+    expect((await paste!.run({ app: 'notes' })).content).toBe('Pasted into Notes.');
+    expect(order).toEqual(['front notes', 'focus']);
+    expect(port.calls).toEqual(['paste']);
   });
 
   it('never pastes into a terminal or a password field', async () => {
@@ -147,12 +158,21 @@ describe('the Mac half', () => {
     expect(ran[0]![1].slice(0, 2)).toEqual(['-onlyin', '/Users/me']);
   });
 
-  it('opens a folder, shows a program rather than running it, and wants a full path', async () => {
+  it('opens a folder, and shows a program rather than running it', async () => {
     const { port, ran } = mac('', { '/Users/me/Downloads': true, '/Users/me/Downloads/x.command': false });
     expect(await port.open('~/Downloads')).toEqual({ ok: true, path: '/Users/me/Downloads', folder: true });
     expect(await port.open('/Users/me/Downloads/x.command')).toMatchObject({ ok: true, revealed: true });
     expect(ran).toEqual([['open', ['/Users/me/Downloads']], ['open', ['-R', '/Users/me/Downloads/x.command']]]);
-    expect((await port.open('Downloads')).ok).toBe(false);
     expect((await port.open('/nowhere')).ok).toBe(false);
+  });
+
+  it('opens by name: the one called that, else the only fit, else asks', async () => {
+    const one = mac('/Users/me/Work/Downloads\n', { '/Users/me/Downloads': true, '/Users/me/Work/Downloads': true });
+    expect(await one.port.open('my Downloads folder')).toEqual({ ok: true, path: '/Users/me/Downloads', folder: true });
+    const two = mac('/Users/me/a/Desktop stuff\n/Users/me/b/Desktop old\n', { '/Users/me/a/Desktop stuff': true, '/Users/me/b/Desktop old': true, '/Users/me/Desktop': true });
+    expect(await two.port.open('desktop')).toEqual({ ok: true, path: '/Users/me/Desktop', folder: true });
+    const many = mac('/Users/me/a/taxes 2024\n/Users/me/b/taxes 2025\n', { '/Users/me/a/taxes 2024': true, '/Users/me/b/taxes 2025': true });
+    expect(await many.port.open('taxes')).toMatchObject({ ok: false, reason: expect.stringContaining('Several fit') });
+    expect((await many.port.open('zzqx')).ok).toBe(false);
   });
 });
