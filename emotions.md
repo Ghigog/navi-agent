@@ -777,11 +777,39 @@ squashes against it and springs back. Under a stroke she rocks and glows a littl
 reduced motion she is still carried but does not squash or rock. This is sensation, not a choice
 of hers, which is why it is in code.
 
-**What she makes of it is not built yet.** Touches are grouped into runs (a run ends a second and
-a half after the last touch) and each run is listed in Settings › Diagnostics, in memory only.
-Nothing about touch reaches her model, moves a value or moves the Love Meter. Next: a run reaches
-her as one plain line of force, count and duration ("They have knocked into you six times and
-never slowed down."), she decides how she holds herself toward it, and sometimes says so.
+**What she makes of it is hers** (`src/core/presence/touch.ts`, `src/prompt/touch.ts`). Each
+touch is reported to core once it has a name, and a stroke as soon as it is one. Touches settle
+for a second and a half (a hit is answered at once), and then two things can happen, both from
+her own model with her feeling and the relationship in front of it:
+
+- **How she holds herself: one word.** She is told what their hand did ("They have knocked into
+  you 6 times in the last few minutes and never slowed down.", "They stroked you, gently, for 8
+  seconds.") and asked what her body does: `away`, `still` or `closer`. The line gives force,
+  count and duration and never intent; nothing maps a touch or a Love Meter level to an answer.
+  Her body keeps to it until a minute after the last touch (`follow.setStance`):
+
+  | Stance | Her body |
+  |---|---|
+  | away | Keeps 240px from the cursor and backs off when it comes for her. She can be chased. |
+  | still | Stays where she is. A touch does not carry her. |
+  | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. |
+
+  One careless bump alone does not ask it; two do, or any other touch. At most every 30 seconds,
+  except for a hit.
+- **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
+  started it. The same line, then "They said nothing. Say one short thing to them about it, in
+  your own voice." She speaks of a hit, of a stroke once it has ended, of three or more bumps
+  within five minutes, and of a single gentle touch if she has not spoken of touch for five
+  minutes; never twice within a minute, and not in quiet hours or while presence is paused.
+
+**The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
+getting away is -5, the sizes of a kind and a mean message, each at most once in three minutes.
+A stroke she pulls away from costs; a bump she shrugs off costs nothing.
+
+A touch that is not a careless bump also answers a bid, as opening her chat does.
+
+`npm run replay -- --model gemma4:e2b --touch --runs 3` plays every kind of touch at every
+relationship level, well and unwell, and prints the stance and what she said.
 
 Every number here is a first guess (9 December 2026).
 

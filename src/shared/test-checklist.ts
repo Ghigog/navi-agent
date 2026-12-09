@@ -169,13 +169,16 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
   {
     id: 'touch',
     title: 'Touching her',
-    intro: 'She feels the mouse. Her body answers at once; she does not speak about it yet.',
+    intro: 'She feels the mouse. Her body answers at once; how she takes it, and what she says, is hers and changes with her mood and the relationship.',
     steps: [
       { id: 'touch-bump', do: 'Sweep the cursor straight across her at your normal working speed, without slowing.', watch: 'She is knocked a little way along the path of the cursor, squashes for a moment, and stays where she landed until the cursor moves away from her.' },
       { id: 'touch-pat', do: 'Move the cursor onto her slowly and stop there.', watch: 'She gives a small nudge and no more.' },
       { id: 'touch-hit', do: 'Flick the cursor into her as fast as you can and stop on her.', watch: 'She is thrown well clear, then drifts back to her usual distance.' },
       { id: 'touch-stroke', do: 'Rub the cursor back and forth over her for a couple of seconds.', watch: 'After the second pass she rocks gently and glows a little brighter, and settles when you stop.' },
       { id: 'touch-work', do: 'Work normally for ten minutes, then open Settings › Diagnostics and look at Touch.', watch: 'Each run of touches is listed with its time: how many bumps, pats, strokes and hits, and how hard the hardest was. Careless bumps while working are there, and count.' },
+      { id: 'touch-stance', do: 'Stroke her for a few seconds, then stop and wait. Later, hit her hard two or three times.', watch: 'A second or two after each, she may change how she holds herself: backing well away from the cursor (and backing off again if you go after her), staying put without being knocked, or coming right up to it. It lasts about a minute after the last touch. Which one she picks is hers.' },
+      { id: 'touch-says', do: 'After stroking her, and again after hitting her, wait a few seconds.', watch: 'She says one short thing about it in her bubble, and it suits how she feels about you. She does not comment more than once a minute.' },
+      { id: 'touch-bumps', do: 'Bump into her carelessly three times within a couple of minutes while working.', watch: 'One bump passes without comment. By the third she says something about it.' },
       { id: 'touch-through', do: 'Click and drag things that are under her.', watch: 'Clicks and drags still go through her to what is underneath.' },
     ],
   },
