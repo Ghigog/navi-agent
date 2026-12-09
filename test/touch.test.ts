@@ -140,3 +140,20 @@ describe('episodes', () => {
     expect(episodeOver(e, 2900)).toBe(true);
   });
 });
+
+describe('rough and creeping hands', () => {
+  it('takes a hard rubbing back and forth as a hit, never as a stroke', () => {
+    const rub = [...run(585, 615, 30), ...run(615, 585, -30), ...run(585, 615, 30), ...run(615, 585, -30), ...run(585, 615, 30), ...run(615, 585, -30), ...run(585, 615, 30)];
+    const { signals } = play([...run(500, 585, 10), ...rub, ...run(615, 800, 12), ...rest({ x: 800, y: 400 }, 8)]);
+    expect(signals.filter((s) => s.type === 'stroking' && s.on)).toEqual([]);
+    const [touch] = touches(signals);
+    expect(touch?.kind).toBe('hit');
+    expect(touch?.force).toBeGreaterThanOrEqual(1);
+  });
+
+  it('feels a hand that creeps onto her a pixel at a time', () => {
+    const { signals } = play([...run(560, 600, 1), ...rest({ x: 600, y: 400 }, 12), ...run(600, 700, 10), ...rest({ x: 700, y: 400 }, 8)]);
+    expect(signals.filter((s) => s.type === 'impact')).toHaveLength(1);
+    expect(touches(signals).map((t) => t.kind)).toEqual(['pat']);
+  });
+});

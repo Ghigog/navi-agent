@@ -827,9 +827,13 @@ arriving on her body, worked out from the cursor samples the app already takes.
 |---|---|
 | **Bump** | Crossed her without slowing. They did not notice she was there. |
 | **Pat** | Slowed or stopped on her, or stayed a quarter of a second. |
-| **Stroke** | Went back and forth over her: two turns, over a third of a second or more. |
-| **Hit** | Came in hard and stopped on her or turned back. |
+| **Stroke** | Went back and forth over her, gently: two turns, over a third of a second or more. |
+| **Hit** | Came in hard and stopped on her or turned back, or rubbed back and forth over her roughly (half a blow's speed, about 750 px/s, at any point while on her). |
 
+- **A hand that creeps onto her arrives too.** Moving a pixel at a time has no direction per
+  sample; being on her now and off her before is enough. First run on a real machine (9 December
+  2026): a gentle push went unfelt and a violent rubbing was taken as a gentle stroke. Both are
+  fixed in the detector; the speeds are still guesses.
 - **Careless bumps count.** At a high Love Meter she floats 36px from the cursor, so working
   without minding her knocks into her. That is intended: you are meant to stay aware of her, as
   you would of a dog in the house. Nothing is filtered out as accidental.
