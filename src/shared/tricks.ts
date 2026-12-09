@@ -14,6 +14,10 @@
  * and the line quotes that request, so she can see when this one is different: "close Safari" is
  * not "close all my windows".
  *
+ * A trick starts unconfirmed. She did it, but nobody has said it was what they wanted. Their answer
+ * after she checks confirms it or drops it (emotions.md §4.3, "Skills she checks"); if they move on
+ * without answering it stays unconfirmed, and she checks again the next time.
+ *
  * Pure.
  */
 
@@ -39,7 +43,8 @@ const flat = (text: string, max: number): string => {
   return one.length <= max ? one : `${one.slice(0, max - 1).trimEnd()}…`;
 };
 
-function callWords(call: Call): string {
+/** A call as words: `close_window(app: Terminal)`. */
+export function callWords(call: Call): string {
   const args = Object.entries(call.args)
     .filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
     .map(([k, v]) => `${k}: ${flat(String(v), TRICK_ARG_MAX)}`);
@@ -87,9 +92,22 @@ export function findTrick(asked: string, texts: readonly string[]): string | und
   return best?.text;
 }
 
-/** A trick as she is shown it before she replies. */
+/** A confirmed trick as she is shown it before she replies, when she is sure enough to just do it. */
 export function trickLine(text: string): string {
   return `You have done this before. ${text} If they are asking for the same thing, do that.`;
+}
+
+/** The end of every line that asks her to act first and check after. */
+export const CHECK_AFTER = 'then ask them if that is what they wanted.';
+
+/**
+ * A trick she is to check after doing: one they never confirmed, or a confirmed one when her
+ * Courage is Low.
+ */
+export function checkTrickLine(text: string, confirmed: boolean): string {
+  return confirmed
+    ? `You have done this before. ${text} If they are asking for the same thing, do that, ${CHECK_AFTER}`
+    : `You did this once before, and they never said if it was right. ${text} If they are asking for the same thing, do that, ${CHECK_AFTER}`;
 }
 
 // --- The list ----------------------------------------------------------------------------------
@@ -98,17 +116,35 @@ export interface Trick {
   text: string;
   /** When it was learned or last handed back. */
   at: number;
+  /** They said it was what they wanted. Absent or false, she has done it but nobody has said. */
+  confirmed?: boolean;
+}
+
+/** A trick handed back for a request: its text, and whether they ever confirmed it. */
+export interface FoundTrick {
+  text: string;
+  confirmed: boolean;
 }
 
 /** At most this many are kept: the most recently learned or used. */
 export const MAX_TRICKS = 40;
 
-/** The list with this trick learned. The same request again replaces what was kept for it. */
+/**
+ * The list with this trick learned. The same request again replaces what was kept for it, and
+ * keeps its confirmation when she did the very same thing again: doing it is not a new answer.
+ */
 export function learnTrick(tricks: readonly Trick[], text: string, now: number): Trick[] {
   const asked = trickAsked(text);
   if (asked === null) return [...tricks];
-  const rest = tricks.filter((t) => (trickAsked(t.text) ?? '').toLowerCase() !== asked.toLowerCase());
-  return [...rest, { text, at: now }].sort((a, b) => a.at - b.at).slice(-MAX_TRICKS);
+  const same = (t: Trick): boolean => (trickAsked(t.text) ?? '').toLowerCase() === asked.toLowerCase();
+  const confirmed = tricks.some((t) => same(t) && t.text === text && t.confirmed === true);
+  const rest = tricks.filter((t) => !same(t));
+  return [...rest, { text, at: now, ...(confirmed ? { confirmed } : {}) }].sort((a, b) => a.at - b.at).slice(-MAX_TRICKS);
+}
+
+/** The list with this trick confirmed and marked used. A text not in the list changes nothing. */
+export function confirmTrick(tricks: readonly Trick[], text: string, now: number): Trick[] {
+  return tricks.map((t) => (t.text === text ? { ...t, at: now, confirmed: true } : t));
 }
 
 export function forgetTrick(tricks: readonly Trick[], text: string): Trick[] {
@@ -116,10 +152,11 @@ export function forgetTrick(tricks: readonly Trick[], text: string): Trick[] {
 }
 
 /** The best trick for a request, and the list with it marked used. Undefined when none fits. */
-export function useTrick(tricks: readonly Trick[], asked: string, now: number): { text: string; tricks: Trick[] } | undefined {
+export function useTrick(tricks: readonly Trick[], asked: string, now: number): { text: string; confirmed: boolean; tricks: Trick[] } | undefined {
   const text = findTrick(asked, tricks.map((t) => t.text));
   if (text === undefined) return undefined;
-  return { text, tricks: tricks.map((t) => (t.text === text ? { ...t, at: now } : t)) };
+  const confirmed = tricks.some((t) => t.text === text && t.confirmed === true);
+  return { text, confirmed, tricks: tricks.map((t) => (t.text === text ? { ...t, at: now } : t)) };
 }
 
 /** Reads a stored list back, dropping anything that is not a trick. */
@@ -129,7 +166,7 @@ export function coerceTricks(stored: unknown): Trick[] {
     if (t === null || typeof t !== 'object') return [];
     const d = t as Record<string, unknown>;
     return typeof d['text'] === 'string' && isTrick(d['text']) && typeof d['at'] === 'number' && Number.isFinite(d['at'])
-      ? [{ text: d['text'], at: d['at'] }]
+      ? [{ text: d['text'], at: d['at'], ...(d['confirmed'] === true ? { confirmed: true } : {}) }]
       : [];
   }).slice(-MAX_TRICKS);
 }

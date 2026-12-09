@@ -95,8 +95,8 @@ the sentence. Told again in other words, it gains those words too.
 ### Tricks: what worked
 
 She is not given a skill for every phrasing of every wish. When a request ends with her tools
-having worked, nothing failed and she did not have to ask, what you asked and what she called is
-kept (`src/shared/tricks.ts`):
+having worked and nothing failed, what you asked and what she called is kept
+(`src/shared/tricks.ts`):
 
 > For "close all my windows" this worked: quit_app(name: all).
 
@@ -107,7 +107,10 @@ line quotes the request it came from, so she can tell "close Safari" from "close
 and a request that shares only a verb is not handed it at all. Being handed a trick counts as
 needing something and finding it (Wisdom +3).
 
-If your next message corrects her, the trick is forgotten at once. Tricks live in a list of their
+A trick starts unconfirmed: she did it, but you have not said it was what you wanted. She checks
+after doing it, and your answer confirms it or drops it (emotions.md §4.3, "Skills she checks").
+If you move on without answering it stays unconfirmed, and she checks again next time. If your
+next message corrects one she did without checking, it is forgotten at once. Tricks live in a list of their
 own (`tricks.json`, the forty most recently learned or used), so they never crowd what she knows
 about you out of her memory. Up to three calls make a trick; a longer run is a task.
 

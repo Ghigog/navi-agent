@@ -228,12 +228,53 @@ So a failure costs 3, and telling you and then succeeding earns 7. Power comes b
 saying what she needs and then getting it, which is the bargain section 1 describes.
 
 A correction is read, not matched: after her reply her model is asked whether your message told
-her she got it wrong (one word, with the last few lines for context). The not liked control
+her she got it wrong (one word, with the last few lines for context, and what she did between
+them: "Navi did: minimize_window(app: Terminal) - done"). Seeing only her words, it could not tell
+"Done!" from done, and missed "you just minimized one, I wanted all of them". On 16 labelled
+messages (`npm run replay -- --after-only`, 9 December 2026) it caught 7 of 8 corrections with
+what she did in front of it, against 6 of 8 without, and called none of the other 11 a correction. The not liked control
 counts too. It counts against Wisdom when the corrected turn was a knowledge answer, and
 against Courage otherwise. Corrections cost more than successes earn. That cost is what keeps a
 confident Navi accurate as well as fast.
 
 A turn that never reached the model, or was cancelled, moves nothing.
+
+#### Skills she checks
+
+How she learns to do things for you, and how sure she is of each one. Only the bookkeeping is
+code. What she does, how she asks, and what counts as a yes or a no are her own judgement.
+
+1. **Something new.** You ask for something no trick fits (`memory.md`, "Tricks"). She is told
+   "You have not done this for them before. Do it, then ask them if that is what they wanted."
+   If it worked, the trick is kept, unconfirmed. A turn that ends on a window action would end
+   on the receipt alone, so then she is asked for one line, after the action, to check.
+2. **Your answer.** On your next message her model reads, with what she did in front of it,
+   whether you said it was right ("yes"), wrong, only partly done or not working ("no"), or
+   neither. Thanks or praise for it is a yes.
+3. **Yes to something new:** the trick is confirmed. Courage +3, Power +3: she understood you,
+   and she can do something she could not.
+4. **No:** the trick is dropped. Courage −4, Power −3. A correction read of the same message is
+   not counted on top. Right after a check she is not told "this is new to you", because your
+   message is the answer and often the instruction: told it, she said she would redo it and
+   called nothing.
+5. **Neither:** it stays unconfirmed and nothing moves. The next time it is handed back as
+   "You did this once before, and they never said if it was right", and she checks again.
+6. **A confirmed skill, Courage High:** she just does it. Going ahead is +1 Courage, as always;
+   Power does not rise for doing what she already could.
+7. **A confirmed skill, Courage Low:** she does it and checks. Yes: Courage +3, no new Power.
+   No: as above.
+
+| Event | Change |
+|---|---|
+| Yes, to something she was checking | Courage +3 |
+| Yes, and it was new to her | Power +3 (on top) |
+| No, to something she was checking | Courage −4, Power −3 |
+| No answer | 0 |
+
+On 19 labelled answers her model's read got 18 (it took "Testing, testing." as a yes). Replaying
+the morning of 9 December, she acted before asking on every new request, 4 of 4 runs, and redid
+the Terminal windows on "you just minimized one" 4 of 4. Asking after a check costs Courage when
+the answer is no, unlike asking what you meant before acting (above): she acted, and was wrong.
 
 ### 4.4 Drift
 

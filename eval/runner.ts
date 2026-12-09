@@ -16,6 +16,7 @@ import type { Settings } from '../src/shared/settings.js';
 import type { ConversationFile, EvalCase } from './schema.js';
 import { goalLine, type Goals } from '../src/shared/goals.js';
 import { caseGoals } from './registry.js';
+import { NEW_SKILL_LINE } from '../src/prompt/behaviour.js';
 
 /** A fixed moment, so the time line of the prompt is the same from run to run. */
 export const NOW = new Date(2026, 10, 30, 10, 0, 0);
@@ -53,6 +54,11 @@ export interface Harness {
   abilities?: readonly Ability[];
   /** The registry for a case with canned results of its own (NAV-174). */
   withResults?: (results: Readonly<Record<string, string>>) => ToolRegistry;
+  /**
+   * As a new request in the app (emotions.md §4.3, "Skills she checks"): a case that expects a skill
+   * and has no behaviour line of its own gets `NEW_SKILL_LINE`, and she asks after settled actions.
+   */
+  checking?: boolean;
 }
 
 const ms = (nanoseconds: number | undefined): number | null =>
@@ -71,6 +77,8 @@ export interface TurnInput {
   apart?: string;
   /** The behaviour line for her per-turn block (`prompt/behaviour.ts`). */
   behaviour?: string;
+  /** She asks after settled actions (`checkAfter`). */
+  checkAfter?: boolean;
   registry?: ToolRegistry;
 }
 
@@ -143,6 +151,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       ...(input.memory ? { memory: input.memory } : {}),
       ...(input.apart ? { apart: input.apart } : {}),
       ...(input.behaviour ? { behaviour: input.behaviour } : {}),
+      ...(input.checkAfter ? { checkAfter: true } : {}),
       ...(harness.abilities ? { abilities: harness.abilities } : {}),
       ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
       events: { onText: (delta) => { streamed += delta; } },
@@ -155,7 +164,13 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
 
 export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
-  const memory = { ...(c.memory ? { memory: c.memory } : {}), ...(c.apart ? { apart: c.apart } : {}), ...(c.behaviour ? { behaviour: c.behaviour } : {}) };
+  const checking = harness.checking === true && typeof c.expect === 'object' && c.behaviour === undefined && c.goal === undefined;
+  const memory = {
+    ...(c.memory ? { memory: c.memory } : {}),
+    ...(c.apart ? { apart: c.apart } : {}),
+    ...(c.behaviour ? { behaviour: c.behaviour } : {}),
+    ...(checking ? { behaviour: NEW_SKILL_LINE, checkAfter: true } : {}),
+  };
   if (c.goal === undefined) {
     return runTurn(harness, { messages, ...memory, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
   }

@@ -121,8 +121,15 @@ describe('tricks', () => {
       const store = createTricksStore(dir, () => T0);
       expect(store.find('close all my windows')).toBeUndefined();
       store.learn(QUIT_ALL);
-      expect(createTricksStore(dir).find('close all my windows')).toBe(QUIT_ALL);
-      store.forget(QUIT_ALL);
+      expect(createTricksStore(dir).find('close all my windows')).toEqual({ text: QUIT_ALL, confirmed: false });
+      store.confirm(QUIT_ALL);
+      expect(createTricksStore(dir).find('close all my windows')).toEqual({ text: QUIT_ALL, confirmed: true });
+      // Done again exactly the same way, it stays confirmed; done differently, it is new.
+      store.learn(QUIT_ALL);
+      expect(createTricksStore(dir).find('close all my windows')?.confirmed).toBe(true);
+      store.learn('For "close all my windows" this worked: quit_app(name: everything).');
+      expect(createTricksStore(dir).find('close all my windows')?.confirmed).toBe(false);
+      store.forget('For "close all my windows" this worked: quit_app(name: everything).');
       expect(createTricksStore(dir).list()).toEqual([]);
     });
   });

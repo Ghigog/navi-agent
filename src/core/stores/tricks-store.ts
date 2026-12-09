@@ -5,13 +5,16 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { coerceTricks, forgetTrick, learnTrick, useTrick, type Trick } from '../../shared/tricks.js';
+import { coerceTricks, confirmTrick, forgetTrick, learnTrick, useTrick, type FoundTrick, type Trick } from '../../shared/tricks.js';
 
 export interface TricksStore {
   list(): readonly Trick[];
   /** The trick that fits this request, marked used; undefined when none is close enough. */
-  find(asked: string): string | undefined;
+  find(asked: string): FoundTrick | undefined;
+  /** Kept unconfirmed, or as confirmed as it was when it is the very same trick again. */
   learn(text: string): void;
+  /** They said it was what they wanted. */
+  confirm(text: string): void;
   forget(text: string): void;
 }
 
@@ -46,9 +49,10 @@ export function createTricksStore(dir: string, now: () => number = Date.now): Tr
       const used = useTrick(load(), asked, now());
       if (used === undefined) return undefined;
       save(used.tricks);
-      return used.text;
+      return { text: used.text, confirmed: used.confirmed };
     },
     learn: (text) => save(learnTrick(load(), text, now())),
+    confirm: (text) => save(confirmTrick(load(), text, now())),
     forget: (text) => save(forgetTrick(load(), text)),
   };
 }

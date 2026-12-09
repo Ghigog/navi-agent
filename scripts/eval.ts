@@ -33,6 +33,8 @@ const USAGE = `npm run eval -- --model <name> [options]
   --context <n>      Ollama num_ctx (default ${DEFAULTS.ollamaContext})
   --timeout <s>      longest a turn may take (default 180)
   --abilities <set>  what she is told she cannot do: fresh (a new install's list, default) | none
+  --checking         a case that expects a skill and has no behaviour line of its own gets the
+                     line a new request gets in the app (NEW_SKILL_LINE), and asks after settled actions
   --out <dir>        where results go (default eval/results)
 
 A hosted provider's key is read from its environment variable (${PROVIDERS.flatMap((p: ProviderEntry) => p.envKey ?? []).join(', ')}).`;
@@ -61,6 +63,7 @@ function options() {
       context: { type: 'string' },
       timeout: { type: 'string', default: '180' },
       abilities: { type: 'string', default: 'fresh' },
+      checking: { type: 'boolean', default: false },
       out: { type: 'string', default: 'eval/results' },
       help: { type: 'boolean', default: false },
     },
@@ -92,6 +95,7 @@ function options() {
     timeoutMs: wholeNumber('timeout', values.timeout) * 1000,
     out: values.out,
     abilities: values.abilities,
+    checking: values.checking,
   };
 }
 
@@ -362,6 +366,7 @@ async function main(): Promise<void> {
     settings,
     timeoutMs: opts.timeoutMs,
     withResults: (results) => evalRegistry(undefined, results),
+    ...(opts.checking ? { checking: true } : {}),
     // NAV-174: what a new install tells her she cannot do (NAV-167), so a case like "send an
     // email" is scored with the line she would really have read: no connectors, no speed check,
     // nothing denied yet.

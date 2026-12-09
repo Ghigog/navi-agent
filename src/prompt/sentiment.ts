@@ -66,9 +66,26 @@ export const FIT_INSTRUCTIONS =
  * once she has finished speaking, so they add nothing to the wait before her first word.
  */
 
-/** Did their message correct her? Asked with the last few lines in front of it. */
+/**
+ * How what she did appears in the lines the reads after her reply are shown (`recentExchange`):
+ * "Navi did: minimize_window(app: Terminal) - done". Without these the correction read saw only
+ * her words, and "you just minimized one, I wanted all of them" after "Done!" read as no
+ * correction (9 December 2026).
+ */
+export const DID_LEAD = 'Navi did:';
+
+/** Did their message correct her? Asked with the last few lines, and what she did, in front of it. */
 export const CORRECTS_INSTRUCTIONS =
-  'Read the conversation, then the new message. Reply "yes" only if the new message tells Navi she got it wrong: she misunderstood them, or said something untrue. Anything else, a new request or an answer included: reply "no". One word.';
+  `Read the conversation, then the new message. Lines starting "${DID_LEAD}" are what she actually did. Reply "yes" only if the new message tells Navi she got it wrong: she misunderstood them, said something untrue, or did not do what they asked. Anything else, a new request or an answer included: reply "no". One word.`;
+
+/**
+ * Their answer about something she did and was to check (emotions.md §4.3, "Skills she checks").
+ * Asked only on the message after such a turn. Three answers: "yes" confirms the skill, "no"
+ * drops it, and anything else, "none" included, leaves it unconfirmed and moves nothing. What
+ * counts as yes or no is the model's reading, not a list of words.
+ */
+export const ANSWER_INSTRUCTIONS =
+  `Navi did something for them (lines starting "${DID_LEAD}") and may have asked if it was right. Read their new message. Reply "yes" if it says what she did was right or what they wanted; thanks or praise for it count. Reply "no" only if it says it was wrong, only partly done, or did not work. Anything else, a greeting or a new topic included: reply "none". One word.`;
 
 /** Did her reply ask them what they meant? */
 export const ASKED_INSTRUCTIONS =

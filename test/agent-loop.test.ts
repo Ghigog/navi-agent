@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionMessageParam, Provider, StreamEvent } from '../src/agent/client.js';
-import { ANSWER_IN_WORDS, DEFAULT_MAX_ITERATIONS, parseToolArgs, run } from '../src/agent/loop.js';
+import { ANSWER_IN_WORDS, checkRequest, DEFAULT_MAX_ITERATIONS, parseToolArgs, run } from '../src/agent/loop.js';
 import { toOpenAITools } from '../src/agent/providers/chat-completions.js';
 import type { ToolSchema } from '../src/prompt/types.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
@@ -449,6 +449,23 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]!.tools).toEqual(calls[0]!.tools);
     expect(result.text).toBe('On it, one terminal coming up.');
+    expect(result.settled).toBe('A new Terminal window is open.');
+  });
+
+  it('when she is to check, asks one line after settled actions, with the same tools', async () => {
+    const both: StreamEvent[] = [...textChunks('Let me try.'), ...toolCallChunks('open_app', '{"name":"Terminal"}')];
+    const { provider, calls } = fakeProvider([both, textChunks('Is that the one you wanted?')]);
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open a terminal' }],
+      registry: registryWith(action({ content: 'A new Terminal window is open.', settled: true })),
+      announce: ['open_app'],
+      checkAfter: true,
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.tools).toEqual(calls[0]!.tools);
+    const note = calls[1]!.messages.at(-1) as { content: string };
+    expect(note.content).toBe(checkRequest(['A new Terminal window is open.']));
+    expect(result.text).toBe('Let me try. Is that the one you wanted?');
     expect(result.settled).toBe('A new Terminal window is open.');
   });
 

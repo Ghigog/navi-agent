@@ -36,7 +36,7 @@
  */
 
 import type { Provider } from './client.js';
-import { announcedInstructions, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
+import { announcedInstructions, ANSWER_INSTRUCTIONS, ASKED_INSTRUCTIONS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, REMEMBERED_MAX_CHARS, SENTIMENT_INSTRUCTIONS, sentimentPrompt, toldInstructions } from '../prompt/sentiment.js';
 import type { Sentiment, TurnOutcome } from '../shared/emotion.js';
 
 /**
@@ -290,6 +290,11 @@ export interface Afterwards {
   askedQuestion: boolean;
   /** Her reply said what went wrong or what she needs. */
   told: boolean;
+  /**
+   * Their answer about what she did last turn and was to check: "yes", "no", or null when it said
+   * neither, the read failed, or there was nothing to check.
+   */
+  answer?: 'yes' | 'no' | null;
 }
 
 export const NOTHING_AFTERWARDS: Afterwards = { corrected: false, askedQuestion: false, told: false };
@@ -301,6 +306,16 @@ export interface AfterReplyOptions extends Omit<ClassifyOptions, 'before'> {
   reply: string;
   /** Her unspoken needs in words, this turn's failures included. Empty, the told read is not asked. */
   needs?: readonly string[];
+  /** Her last turn did something she was to check. Then their message is read for an answer. */
+  checking?: boolean;
+}
+
+/** "yes", "no", or null for anything else ("none" included). */
+export function parseAnswer(raw: string | null): 'yes' | 'no' | null {
+  if (raw === null) return null;
+  const yes = /\byes\b/i.test(raw);
+  const no = /\bno\b/i.test(raw);
+  return yes === no ? null : yes ? 'yes' : 'no';
 }
 
 /** "yes" and not "no": the default is the answer that changes nothing. */
@@ -318,7 +333,8 @@ export async function afterReply(opts: AfterReplyOptions): Promise<Afterwards> {
   const before = opts.before ?? [];
   const reply = opts.reply.trim();
   const needs = opts.needs ?? [];
-  const [corrects, asked, told] = await Promise.all([
+  const checking = opts.checking === true && before.length > 0 && opts.message.trim() !== '';
+  const [corrects, asked, told, answer] = await Promise.all([
     before.length === 0 || opts.message.trim() === ''
       ? Promise.resolve(null)
       : ask(opts, CORRECTS_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS),
@@ -327,6 +343,12 @@ export async function afterReply(opts: AfterReplyOptions): Promise<Afterwards> {
     needs.length === 0 || reply === ''
       ? Promise.resolve(null)
       : ask(opts, toldInstructions(needs.join('; ')), sentimentPrompt(reply), FIT_MAX_TOKENS),
+    checking ? ask(opts, ANSWER_INSTRUCTIONS, sentimentPrompt(opts.message, before), FIT_MAX_TOKENS) : Promise.resolve(null),
   ]);
-  return { corrected: parseYes(corrects), askedQuestion: parseYes(asked), told: parseYes(told) };
+  return {
+    corrected: parseYes(corrects),
+    askedQuestion: parseYes(asked),
+    told: parseYes(told),
+    ...(checking ? { answer: parseAnswer(answer) } : {}),
+  };
 }

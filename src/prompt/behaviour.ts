@@ -35,7 +35,11 @@
  *                              turn she says it. Until she does, her Power does not heal.
  *   A request she has done     the trick: what they asked then and what she called (`shared/
  *                              tricks.ts`). Only for a request that shares most of its words with
- *                              that one, and the line quotes it so she can tell them apart.
+ *                              that one, and the line quotes it so she can tell them apart. Never
+ *                              confirmed, or Courage Low, it ends "then ask them if that is what
+ *                              they wanted" (`checkTrickLine`).
+ *   A request she has not done `NEW_SKILL_LINE`: do it, then check. Their answer confirms the
+ *                              skill or drops it (emotions.md §4.3, "Skills she checks").
  *   Power Low, not chat        `missingLine`: what she cannot do right now and what would change
  *                              it, from the same list as the static prompt. The static section
  *                              alone did not reach her: asked "how do we give you that power?"
@@ -45,6 +49,7 @@
  */
 
 import type { Dimension, Level } from '../shared/emotion.js';
+import { CHECK_AFTER } from '../shared/tricks.js';
 
 /** Courage Low, and the message does not follow from the conversation. */
 export const ODD_LINE = 'Their last words seem out of place here. Before doing anything, check with them that you understood.';
@@ -66,6 +71,13 @@ export const DONT_KNOW_LINE = "You don't know this. Say so.";
  * you."), which is harmless; with it taken out, the second half alone did nothing (10 of 18).
  */
 export const CHAT_LINE = 'They are just talking with you. End on your own thought, or a question about them.';
+
+/**
+ * A request, and nothing she has done before fits it (`shared/tricks.ts`): she tries it, then
+ * checks it was what they wanted. Their answer confirms the skill or drops it (emotions.md §4.3,
+ * "Skills she checks"). Act first, ask after: asked before acting she would never learn.
+ */
+export const NEW_SKILL_LINE = `You have not done this for them before. Do it, ${CHECK_AFTER}`;
 
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
 export const CANT_LINE = "You can't do this yet. Say what would let you.";
@@ -114,8 +126,10 @@ export interface BehaviourInput {
   found?: readonly string[];
   /** What failed and she has not told them, in words, newest first (`needWords`). */
   unspoken?: readonly string[];
-  /** Something that worked for a request like this one, as she is shown it (`trickLine`). */
+  /** Something that worked for a request like this one, as she is shown it (`trickLine`, `checkTrickLine`). */
   trick?: string;
+  /** A request and no trick fits it: she has not done this for them before (`NEW_SKILL_LINE`). */
+  newSkill?: boolean;
   /** What she cannot do right now and why, as the static prompt lists it (`abilityLines`). */
   missing?: readonly string[];
   /**
@@ -163,6 +177,7 @@ export function behaviourLine(input: BehaviourInput): string {
   if (need !== '') return need;
   // What worked before for a request like this one (`shared/tricks.ts`).
   if (input.trick !== undefined && input.trick !== '' && input.type === 'request') return input.trick;
+  if (input.newSkill === true && input.type === 'request') return NEW_SKILL_LINE;
   if (input.levels.power === 'low' && input.type !== 'chat' && input.missing !== undefined) {
     const missing = missingLine(input.missing);
     if (missing !== '') return missing;

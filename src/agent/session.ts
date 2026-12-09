@@ -75,6 +75,12 @@ export interface TurnOptions {
   goal?: string;
   /** This turn's behaviour line (emotions.md §7), chosen by the caller, for the per-turn block. */
   behaviour?: string;
+  /**
+   * She is to check what she did with them (emotions.md §4.3, "Skills she checks"). A turn that
+   * ends on settled actions, which would end with receipts and no words, gets one line from her
+   * asking whether that is what they wanted.
+   */
+  checkAfter?: boolean;
   /** The apps open on their computer as the message was sent. */
   openApps?: readonly string[];
   /** Time apart and how last time ended (`shared/apart.ts`), for the per-turn block. */
@@ -221,6 +227,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     registry: opts.registry,
     events,
     announce: [...APP_TOOLS, ...FILE_WRITES],
+    ...(opts.checkAfter === true ? { checkAfter: true } : {}),
     ...(opts.onStats ? { onStats: opts.onStats } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });

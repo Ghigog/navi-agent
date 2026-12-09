@@ -5,9 +5,9 @@ import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-p
 import { createConversation, KEPT_RESULT_CHARS, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
-import { NO_READING, NOTHING_AFTERWARDS, type Afterwards } from '../src/agent/sentiment.js';
+import { NO_READING, NOTHING_AFTERWARDS, type AfterReplyOptions, type Afterwards } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
-import { ODD_LINE } from '../src/prompt/behaviour.js';
+import { NEW_SKILL_LINE, ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
@@ -94,13 +94,13 @@ function setup(
     hang?: boolean;
     state?: EmotionState;
     /** What the reads after her reply say, given her reply and their message. Nothing by default. */
-    judge?: (reply: string, message: string) => Partial<Afterwards>;
+    judge?: (reply: string, message: string, opts: AfterReplyOptions) => Partial<Afterwards>;
     /** What the read on their return says. Absent, a test that reaches it fails. */
     announced?: boolean;
     /** Each element is one model call's events, in place of `replies`. */
     turns?: StreamEvent[][];
     tools?: Tool[];
-    tricks?: { find(asked: string): string | undefined; learn(text: string): void; forget(text: string): void };
+    tricks?: { find(asked: string): { text: string; confirmed: boolean } | undefined; learn(text: string): void; confirm(text: string): void; forget(text: string): void };
     moments?: () => string;
   } = {},
 ) {
@@ -126,7 +126,7 @@ function setup(
     ...(opts.moments ? { moments: opts.moments } : {}),
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
-    judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message) }),
+    judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message, o) }),
     announced: async () => {
       if (opts.announced === undefined) throw new Error('the reunion read was asked on an ordinary turn');
       return opts.announced;
@@ -897,12 +897,25 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     run: async () => ({ content: 'Quit everything.' }),
   };
   const TRICK = 'For "close all my windows" this worked: quit_app(name: all).';
-  function book(found?: string) {
+  function book(found?: { text: string; confirmed: boolean }) {
     const learned: string[] = [];
+    const confirmed: string[] = [];
     const forgotten: string[] = [];
     const asked: string[] = [];
-    return { learned, forgotten, asked, tricks: { find: (a: string) => { asked.push(a); return found; }, learn: (t: string) => { learned.push(t); }, forget: (t: string) => { forgotten.push(t); } } };
+    return {
+      learned, confirmed, forgotten, asked,
+      tricks: {
+        find: (a: string) => { asked.push(a); return found; },
+        learn: (t: string) => { learned.push(t); },
+        confirm: (t: string) => { confirmed.push(t); },
+        forget: (t: string) => { forgotten.push(t); },
+      },
+    };
   }
+  const lastSent = (bodies: Array<{ messages: unknown }>, i = 0): string =>
+    (bodies[i]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+  // Words with the call, so no announcement round is asked for (`agent/loop.ts`).
+  const doIt = [[textEvent('Let me try. '), toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done. Is that what you wanted?')]];
 
   it('learns from a request her tools carried out', async () => {
     const b = book();
@@ -911,7 +924,7 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     expect(b.learned).toEqual([TRICK]);
   });
 
-  it('learns nothing from chat, a failed skill, or a reply that had to ask', async () => {
+  it('learns nothing from chat, a failed skill, or a reply with no skill', async () => {
     const chat = book();
     await setup({ type: 'chat', tools: [quit], tricks: chat.tricks, turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')]] }).conversation.send('hi');
     expect(chat.learned).toEqual([]);
@@ -927,17 +940,125 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     expect(words.learned).toEqual([]);
   });
 
-  it('hands a trick back on a request like it, as something she found', async () => {
-    const b = book(TRICK);
+  it('keeps a skill she checked after doing: asking after is the check, not a reason to forget it', async () => {
+    const b = book();
+    const { conversation } = setup({ type: 'request', tools: [quit], tricks: b.tricks, turns: doIt, judge: () => ({ askedQuestion: true }) });
+    await conversation.send('close all my windows');
+    expect(b.learned).toEqual([TRICK]);
+  });
+
+  it('hands a confirmed trick back as something she found, and with Courage High does not ask her to check', async () => {
+    const b = book({ text: TRICK, confirmed: true });
     const { conversation, bodies, emotion } = setup({ type: 'request', tricks: b.tricks, replies: ['On it.'] });
     await conversation.send('close all my windows please');
-    const sent = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
-    expect(sent).toContain(`You have done this before. ${TRICK}`);
+    expect(lastSent(bodies)).toContain(`You have done this before. ${TRICK} If they are asking for the same thing, do that.`);
+    expect(lastSent(bodies)).not.toContain('ask them if that is what they wanted');
     expect(emotion.scored.at(-1)?.lookupsFound).toBe(1);
   });
 
-  it('takes a trick back when the next message corrects it', async () => {
+  it('asks her to do it and then check: something new, something never confirmed, or anything with Courage Low', async () => {
+    const fresh = setup({ type: 'request', tricks: book().tricks, replies: ['On it.'] });
+    await fresh.conversation.send('close all my windows');
+    expect(lastSent(fresh.bodies)).toContain(NEW_SKILL_LINE);
+
+    const once = setup({ type: 'request', tricks: book({ text: TRICK, confirmed: false }).tricks, replies: ['On it.'] });
+    await once.conversation.send('close all my windows');
+    expect(lastSent(once.bodies)).toContain(`they never said if it was right. ${TRICK}`);
+    expect(lastSent(once.bodies)).toContain('then ask them if that is what they wanted.');
+
+    const shy = setup({ type: 'request', tricks: book({ text: TRICK, confirmed: true }).tricks, replies: ['On it.'], state: { ...CALM, courage: -5, levels: { ...CALM.levels, courage: 'low' } } });
+    await shy.conversation.send('close all my windows');
+    expect(lastSent(shy.bodies)).toContain(`You have done this before. ${TRICK} If they are asking for the same thing, do that, then ask them if that is what they wanted.`);
+  });
+
+  it('a yes to something new confirms it: Courage and Power both rise', async () => {
     const b = book();
+    const { conversation, emotion } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks, turns: [...doIt, [textEvent('Yay!')]],
+      judge: (_r, message, o) => (o.checking === true && message === 'yes, perfect' ? { answer: 'yes' } : {}),
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('yes, perfect');
+    expect(b.confirmed).toEqual([TRICK]);
+    expect(emotion.scored.at(-1)?.skill).toBe('learned');
+    const names = evaluate(CALM, emotion.scored.at(-1)!).events.map((e) => e.name);
+    expect(names).toEqual(expect.arrayContaining(['skillConfirmed', 'skillLearned']));
+  });
+
+  it('a no drops it and lowers both, and a correction read of the same message is not counted twice', async () => {
+    const b = book();
+    const { conversation, emotion } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks, turns: [...doIt, [textEvent('Sorry. How should I do it?')]],
+      judge: (_r, message, o) => (o.checking === true && message.startsWith('no') ? { answer: 'no', corrected: true } : {}),
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('no, only half of them closed');
+    expect(b.forgotten).toEqual([TRICK]);
+    expect(b.confirmed).toEqual([]);
+    const names = evaluate(CALM, emotion.scored.at(-1)!).events.map((e) => e.name);
+    expect(names).toEqual(expect.arrayContaining(['skillRejected', 'skillWrong']));
+    expect(names).not.toContain('misunderstood');
+  });
+
+  it('no answer leaves it unconfirmed and moves nothing; the read is asked only once', async () => {
+    const b = book();
+    const checks: boolean[] = [];
+    const { conversation, emotion } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks, turns: [...doIt, [textEvent('Sure.')], [textEvent('Hi.')]],
+      judge: (_r, _m, o) => { checks.push(o.checking === true); return { answer: null }; },
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('what time is it?');
+    await conversation.send('hello');
+    expect(checks).toEqual([false, true, false]);
+    expect(b.confirmed).toEqual([]);
+    expect(b.forgotten).toEqual([]);
+    expect(emotion.scored.at(-2)?.skill).toBeUndefined();
+  });
+
+  it('a yes to a confirmed skill she checked on Low Courage reinforces it without a new power', async () => {
+    const b = book({ text: TRICK, confirmed: true });
+    const shy = { ...CALM, courage: -5, levels: { ...CALM.levels, courage: 'low' as const } };
+    const { conversation, emotion } = setup({
+      type: 'request', tools: [quit], tricks: b.tricks, state: shy, turns: [...doIt, [textEvent('Thanks!')]],
+      judge: (_r, _m, o) => (o.checking === true ? { answer: 'yes' } : {}),
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('yes thanks');
+    expect(emotion.scored.at(-1)?.skill).toBe('confirmed');
+    const names = evaluate(CALM, emotion.scored.at(-1)!).events.map((e) => e.name);
+    expect(names).toContain('skillConfirmed');
+    expect(names).not.toContain('skillLearned');
+  });
+
+  it('does not check a confirmed skill done on High Courage', async () => {
+    const checks: boolean[] = [];
+    const { conversation } = setup({
+      type: 'request', tools: [quit], tricks: book({ text: TRICK, confirmed: true }).tricks, turns: [...doIt, [textEvent('Ok.')]],
+      judge: (_r, _m, o) => { checks.push(o.checking === true); return {}; },
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('great');
+    expect(checks).toEqual([false, false]);
+  });
+
+  it('the reads after her reply see what she did, not only what she said', async () => {
+    const befores: string[][] = [];
+    const { conversation } = setup({
+      type: 'request', tools: [quit], tricks: book().tricks, turns: [...doIt, [textEvent('Oh.')]],
+      judge: (_r, _m, o) => { befores.push([...(o.before ?? [])]); return {}; },
+    });
+    await conversation.send('close all my windows');
+    await conversation.send('you only closed one');
+    expect(befores[1]).toEqual([
+      'User: close all my windows',
+      'Navi did: quit_app(name: all) - done',
+      'Navi: Let me try. Done. Is that what you wanted?',
+    ]);
+  });
+
+  it('takes a trick back when the next message corrects it', async () => {
+    const b = book({ text: TRICK, confirmed: true });
     const { conversation } = setup({
       type: 'request', tools: [quit], tricks: b.tricks,
       turns: [[toolCallEvent('quit_app', '{"name":"all"}')], [textEvent('Done.')], [textEvent('Sorry.')]],
