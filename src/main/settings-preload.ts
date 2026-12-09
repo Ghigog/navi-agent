@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),
   /** Hides every card listed so far. */
   clearDiagnostics: () => ipcRenderer.invoke('diagnostics:clear'),
+  /** The runs of touches she has felt since the app started, newest first (emotions.md §14). */
+  touches: () => ipcRenderer.invoke('touch:recent'),
   /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
   brainCheck: () => ipcRenderer.invoke('brain:check'),
   brainFacts: () => ipcRenderer.invoke('brain:facts'),

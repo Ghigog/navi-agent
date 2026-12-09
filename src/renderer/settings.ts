@@ -36,6 +36,7 @@ import { ollamaModelSuggestion } from '../shared/onboarding.js';
 import type { McpServerView } from '../shared/protocol.js';
 import type { SettingsView } from '../shared/settings.js';
 import { acceleratorFromKey } from '../shared/hotkey.js';
+import { describeEpisode, type TouchEpisode } from '../shared/touch.js';
 import { progress, TEST_CHECKLIST, UPDATED, type TestSection } from '../shared/test-checklist.js';
 
 declare global {
@@ -67,6 +68,7 @@ declare global {
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
       clearDiagnostics(): Promise<void>;
+      touches?(): Promise<TouchEpisode[]>;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
@@ -1058,10 +1060,35 @@ $('open-log').addEventListener('click', () => void window.naviSettings?.openLog(
 $('clear-diagnostics').addEventListener('click', () => {
   void window.naviSettings?.clearDiagnostics().then(() => loadDiagnostics());
 });
+// Touch (emotions.md §14): the runs of touches she has felt, newest first.
+const touchList = $('touch-list');
+async function loadTouches(): Promise<void> {
+  const episodes = (await window.naviSettings?.touches?.()) ?? [];
+  touchList.replaceChildren();
+  if (episodes.length === 0) {
+    const none = document.createElement('div');
+    none.className = 'note';
+    none.textContent = 'Nothing has touched her yet.';
+    touchList.append(none);
+    return;
+  }
+  for (const episode of episodes) {
+    const line = document.createElement('div');
+    line.className = 'note';
+    line.textContent = `${new Date(episode.startedAt).toLocaleTimeString()} · ${describeEpisode(episode)}`;
+    touchList.append(line);
+  }
+}
+$('refresh-touches').addEventListener('click', () => void loadTouches());
+
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void loadDiagnostics();
+  if (document.visibilityState === 'visible') {
+    void loadDiagnostics();
+    void loadTouches();
+  }
 });
 void loadDiagnostics();
+void loadTouches();
 // The hands-on test checklist. Ticks are kept in this window's own storage, by step id, so a
 // reworded step keeps its tick and a removed one simply drops out of the count.
 const TICKS_KEY = 'navi.test-checklist.ticks';

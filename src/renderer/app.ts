@@ -10,6 +10,7 @@ import { createFairy, emotionColor } from './fairy.js';
 import { createLoop } from './loop.js';
 import { DEFAULTS } from '../shared/settings.js';
 import type { WireEvent } from '../shared/protocol.js';
+import type { TouchSignal } from '../shared/touch.js';
 import { INITIAL_SKILL_LIGHT, reduceSkillLight, resolveLight, skillLight, skillLightExpiry, type SkillLightModel } from '../shared/skill-light.js';
 
 declare global {
@@ -27,6 +28,7 @@ declare global {
       onBody(fn: (event: WireEvent) => void): void;
       onLook(fn: (relative: { x: number; y: number } | null) => void): void;
       onSpeed?(fn: (pxPerSec: number) => void): void;
+      onTouch?(fn: (signal: TouchSignal) => void): void;
     };
   }
 }
@@ -117,6 +119,13 @@ window.navi?.onLook((relative) => {
 window.navi?.onSpeed?.((pxPerSec) => {
   fairy.setSpeed(pxPerSec);
   if (pxPerSec > 0) loop.markActive();
+});
+
+// Touched: her body answers at once, whatever she later makes of it (emotions.md §14).
+window.navi?.onTouch?.((signal) => {
+  if (signal.type === 'impact') fairy.impact(signal.direction, signal.force);
+  else if (signal.type === 'stroking') fairy.setStroked(signal.on);
+  loop.markActive(signal.type === 'stroking' && signal.on ? 6000 : undefined);
 });
 
 // A cursor arriving over the fairy is motion worth spending frames on.
