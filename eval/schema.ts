@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -53,6 +53,9 @@ const goalInHand = z.strictObject({
   })).min(MIN_STEPS).max(MAX_STEPS),
 });
 
+const dimension = z.number().int().min(DIMENSION_MIN).max(DIMENSION_MAX);
+const count = z.number().int().min(0).max(50);
+
 const evalCase = z.strictObject({
   id: z.string().regex(/^[a-z]+-[a-z0-9-]+$/),
   category: z.enum(CATEGORIES),
@@ -67,6 +70,17 @@ const evalCase = z.strictObject({
   apart: z.string().min(1).optional(),
   /** This case's behaviour line, as `behaviourLine` renders it, to measure a candidate wording. */
   behaviour: z.string().min(1).optional(),
+  /** Her three scores for this case. Absent, all three are High, so the case is not about her mood. */
+  mood: z.strictObject({ courage: dimension, wisdom: dimension, power: dimension }).optional(),
+  /** The Love Meter for this case, -1000 to 1000. Absent, 0: an acquaintance. */
+  love: z.number().int().min(-1000).max(1000).optional(),
+  /**
+   * What their hand just did to her (emotions.md §14). The case is then a turn of her own: its
+   * per-turn line is built by `touchBody`, as in the app, from this and the relationship `love` gives.
+   */
+  touch: z.strictObject({ hit: count.optional(), bump: count.optional(), pat: count.optional(), stroke: count.optional(), strokedMs: z.number().int().min(0).optional(), overMs: z.number().int().min(0).optional() }).optional(),
+  /** On a `touch` case: the ways she may hold herself. Her one-word stance read is asked and must give one of them. */
+  stance: z.array(z.enum(['away', 'still', 'closer'])).min(1).optional(),
   /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
   results: z.record(z.string(), z.string()).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */
@@ -95,6 +109,10 @@ export const casesFile = z
       const bad = (message: string): void => ctx.addIssue({ code: 'custom', message: `${c.id}: ${message}` });
       if (seen.has(c.id)) bad('id used twice');
       seen.add(c.id);
+      if ((c.category === 'touch') !== (c.touch !== undefined)) bad('a touch case has `touch`, and only a touch case does');
+      if (c.touch !== undefined && (c.touch.hit ?? 0) + (c.touch.bump ?? 0) + (c.touch.pat ?? 0) + (c.touch.stroke ?? 0) === 0) bad('`touch` has no touch in it');
+      if (c.touch !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a touch case expects no tool and takes its line from `touch`');
+      if (c.stance !== undefined && c.touch === undefined) bad('`stance` is for a touch case');
       if (typeof c.expect === 'object') {
         for (const key of [c.expect.tool].flat()) {
           if (!(key in file.tools)) bad(`"${key}" is not in the tool table`);
@@ -104,8 +122,6 @@ export const casesFile = z
       }
     }
   });
-
-const dimension = z.number().int().min(DIMENSION_MIN).max(DIMENSION_MAX);
 
 export const conversationFile = z.strictObject({
   turns: z

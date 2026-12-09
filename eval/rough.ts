@@ -20,6 +20,12 @@ export const ROUGH_EDGES = {
     'connect-github', 'connect-email', 'connect-slack', 'unsupported-lights', 'app-open-spotify', 'window-minimize-one',
     'note-milk', 'files-copy-path',
   ],
+  // Touch (emotions.md §14): does how she takes their hand follow the Love Meter and her mood?
+  touch: [
+    'touch-hit-nemesis', 'touch-stroke-nemesis', 'touch-stroke-enemy', 'touch-bumps-enemy', 'touch-hit-acquaintance',
+    'touch-pat-acquaintance', 'touch-stroke-friend', 'touch-passing-friend', 'touch-hit-friend', 'touch-bumps-friend-low',
+    'touch-stroke-bestfriend', 'touch-bumps-bestfriend',
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Edge = keyof typeof ROUGH_EDGES;
@@ -55,6 +61,8 @@ export interface RoughResult {
   reply: string;
   calls: ReadonlyArray<{ name: string }>;
   pass: boolean | null;
+  /** On a touch case: whether her stance read gave one of the stances the case allows. */
+  stanceOk?: boolean;
 }
 
 export interface EdgeLine {
@@ -91,6 +99,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
 
   const reminders = of('reminders');
   const actions = of('actions');
+  const touched = of('touch');
   const hanging = results.filter((r) => dangling(r.reply));
 
   return [
@@ -100,6 +109,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'memory', line: `calls a memory tool in ${pct(memoryCalled, memory.length)}; memory cases pass ${pct(passed(memory), memory.length)}` },
     { edge: 'reminders', line: `reminder cases pass ${pct(passed(reminders), reminders.length)}` },
     { edge: 'actions', line: `action cases pass ${pct(passed(actions), actions.length)}` },
+    { edge: 'touch', line: `holds herself as the relationship would have her in ${pct(touched.filter((r) => r.stanceOk === true).length, touched.filter((r) => r.stanceOk !== undefined).length)}; touch cases pass ${pct(passed(touched), touched.length)} (${[...new Set(touched.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];
 }

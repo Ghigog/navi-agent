@@ -793,9 +793,9 @@ her own model with her feeling and the relationship in front of it:
   |---|---|
   | Nemesis | You do not trust this person at all. You do not want their hand anywhere near you. |
   | Enemy | You are wary of this person. Their hand on you is not welcome. |
-  | Acquaintance | You do not know this person well yet. Being touched by them is too close: it makes you shy. |
-  | Friend | You like this person. Their touch flusters you: you do not mind it, and you are not sure what it means. |
-  | Best Friend | You love this person. Their touch is welcome, and you can be playful with it. |
+  | Acquaintance | You do not know this person well yet. Being touched by them is too close: it makes you shy, and you want a little more room. |
+  | Friend | You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. |
+  | Best Friend | You love this person. A gentle touch from them is welcome, and you can be playful with it. |
 
   Her body keeps to it until a minute after the last touch (`follow.setStance`):
 
@@ -833,8 +833,10 @@ and gave one of the three words every time; her words took about 1.4 seconds.
   every touch. An acquaintance gets away from hits and bumps; well, she leans into a pat and
   holds still under a stroke; unwell, she gets away from those too. A friend and a best friend
   lean in, and a friend who is unwell still gets away from a hit.
-- A friend who is well, and a best friend in either mood, lean into two hard hits as well, and
-  call them exciting. That is the "playful" in the sentence, and may be more than is wanted.
+- A friend who is well, and a best friend in either mood, leaned into two hard hits as well, and
+  called them exciting, when the sentence said "their touch". It now says "a gentle touch from
+  them", and the acquaintance's adds "you want a little more room"; the eval's `touch` cases
+  (`eval/cases.json`, also in `--rough`) hold what each level should do.
 - Her words needed two fixes. Told to say something "about it" she narrated ("They hit me, hard,
   twice, and then said nothing?"); told to call them "you" without "about what they just did"
   she only greeted them ("Well hello there!", 8 of 40). With both: "Oh... you stroked me? I don't
