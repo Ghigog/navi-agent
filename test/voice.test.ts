@@ -306,29 +306,16 @@ describe('cleanTranscript', () => {
 });
 
 describe('when piper cannot run', () => {
-  it('speaks in the fallback voice, tries piper only once, and reports nothing', async () => {
+  it('stays silent rather than speak in any other voice, and says why once a reply', async () => {
     const { runner, calls } = fakeRunner({ code: 127, stderr: "ERROR: The 'piper' Python module is not installed." });
-    const spoken: Array<{ text: string; speed: number }> = [];
-    const errors: string[] = [];
-    const speaker = createSpeaker({
-      runner,
-      paths: { piper: '/bin/piper', voice: '/voices/amy.onnx', scratch: (name) => `/tmp/${name}` },
-      play: async () => {},
-      onError: (m) => errors.push(m),
-      speed: 1.5,
-      fallback: async (text, { speed }) => {
-        spoken.push({ text, speed });
-      },
-    });
+    const { speaker, played, errors } = speakerWith(runner);
 
     speaker.push('Hello. How are you?');
     await speaker.finish();
 
-    expect(calls).toHaveLength(1);
-    expect(spoken).toEqual([
-      { text: 'Hello.', speed: 1.5 },
-      { text: 'How are you?', speed: 1.5 },
-    ]);
-    expect(errors).toEqual([]);
+    expect(calls.map((c) => c.command)).toEqual(['/bin/piper', '/bin/piper']);
+    expect(played).toEqual([]);
+    expect(errors).toHaveLength(1);
+
   });
 });

@@ -9,11 +9,11 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 
 /**
- * Talking to her on the phone, with the phone's own recogniser and voice: what is heard goes into
- * the chat's text box ([onHeard]), and a reply to something said aloud is read aloud ([speak]).
+ * Talking to her on the phone, with the phone's own recogniser: what is heard goes into the chat's
+ * text box ([onHeard]). She does not speak here. She speaks only in her own voice, which lives on
+ * the Mac, never in the phone's: her answers show as text (Nico, 10 Dec 2026).
  * Main thread only. Nothing is recorded or kept here; the recogniser is Android's.
  */
 class PhoneVoice(
@@ -22,13 +22,8 @@ class PhoneVoice(
     private val onHeard: (text: String, final: Boolean) -> Unit,
 ) {
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     var listening = false
         private set
-
-    /** Set when the last thing sent was said aloud: her answer to it is spoken. */
-    var answerAloud = false
 
     fun listen(on: Boolean) = if (on) start() else stop()
 
@@ -44,7 +39,6 @@ class PhoneVoice(
             onHeard("", true)
             return
         }
-        stopSpeaking()
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         r.setRecognitionListener(Listener())
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -66,24 +60,8 @@ class PhoneVoice(
         onListening(false)
     }
 
-    fun speak(text: String) {
-        if (text.isBlank()) return
-        val t = tts
-        if (t != null && ttsReady) {
-            t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "navi")
-            return
-        }
-        tts = TextToSpeech(context) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "navi")
-        }
-    }
-
-    fun stopSpeaking() { if (ttsReady) tts?.stop() }
-
     fun release() {
         recognizer?.destroy(); recognizer = null
-        tts?.shutdown(); tts = null; ttsReady = false
         listening = false
     }
 
@@ -93,9 +71,7 @@ class PhoneVoice(
         }
         override fun onResults(results: Bundle?) {
             ended()
-            val text = first(results).orEmpty()
-            answerAloud = text.isNotBlank()
-            onHeard(text, true)
+            onHeard(first(results).orEmpty(), true)
         }
         override fun onError(error: Int) {
             ended()

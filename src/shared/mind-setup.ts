@@ -25,6 +25,12 @@ export interface SetupFacts {
   voiceMissing?: boolean;
 }
 
+/** What of her voice is already here: the downloaded files, and piper to speak them with. */
+export interface VoiceParts {
+  files: boolean;
+  piper: boolean;
+}
+
 /** What is missing, in the order it has to happen. Empty means her mind is here. */
 export function setupPlan(f: SetupFacts): SetupStep[] {
   const steps: SetupStep[] = [];
@@ -65,6 +71,20 @@ export function setupAction(plan: readonly SetupStep[], platform: string): strin
 
 /** Her voice and hearing, offered in their own section. */
 export const VOICE_OFFER = 'Her voice to speak, and her hearing to listen. About 400 MB.';
+
+/**
+ * The voice offer for what is actually missing. Once the files are here, only piper is left to set
+ * up, and that is said, so the offer never reads as the same 400 MB download again.
+ */
+export function voiceOffer(parts: VoiceParts): string {
+  if (!parts.files) return VOICE_OFFER;
+  if (!parts.piper) return 'Her voice is downloaded. She still needs piper, the small program that speaks it, before she can talk.';
+  return '';
+}
+
+export function voiceAction(parts: VoiceParts): string {
+  return parts.files ? 'Set up her voice' : 'Download her voice';
+}
 
 /** Which part a press fetches: her mind (Ollama and the model) or her voice. */
 export type SetupScope = 'mind' | 'voice';

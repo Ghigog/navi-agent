@@ -12,6 +12,9 @@
  * The rule that shapes the error handling: **audio failures degrade to text**. Piper missing,
  * a voice model not downloaded, no microphone — none of it may cost the user their turn. The
  * same rule sentiment classification follows, for the same reason.
+ *
+ * She speaks only in her own voice. Without it she is silent and her words show as text: no
+ * system voice stands in for hers (Nico, 10 Dec 2026).
  */
 
 import { createSentenceStream, type SentenceStream } from '../shared/speech.js';
@@ -71,12 +74,6 @@ export interface SpeakerDeps {
   clipMs?(file: string): Promise<number | null>;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */
   speed?: number;
-  /**
-   * Speaks a sentence aloud some other way (macOS: the system's own `say`), for when piper cannot
-   * run at all. Piper is tried once per speaker; after it fails, every sentence goes here, so a
-   * missing piper costs her voice's character, not her voice.
-   */
-  fallback?(text: string, opts: { signal?: AbortSignal; speed: number }): Promise<void>;
 }
 
 export interface Speaker {
@@ -102,8 +99,8 @@ export interface Speaker {
 export const MAX_SPOKEN_CHARS = 600;
 
 /**
- * A guess at how long a sentence takes to say, for when the clip cannot say so itself (the
- * system voice): about 170 words a minute at speed 1, a little under `say`'s own 180.
+ * A guess at how long a sentence takes to say, for when the clip cannot say so itself: about
+ * 170 words a minute at speed 1.
  */
 export function estimateSpeechMs(text: string, speed = 1): number {
   const words = text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
@@ -122,8 +119,6 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   // One message per reply, not one per sentence: a missing piper binary fails on every sentence
   // and would otherwise fill the chat window with the same line twenty times.
   let reported = false;
-  /** Piper failed to run: the fallback speaks from now on. */
-  let piperBroken = false;
   /** Waiting for her to be heard: told when a clip starts, or when there is nothing to hear. */
   let waiters: Array<() => void> = [];
   const heard = (): void => {
@@ -141,7 +136,6 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   /** A sentence turned into something playable, without having played any of it yet. */
   type Prepared =
     | { kind: 'file'; file: string; text: string }
-    | { kind: 'fallback'; text: string }
     /** Could not be made: nothing is heard, but it still counts as one of the reply's sentences. */
     | { kind: 'failed' };
 
@@ -152,7 +146,6 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
    */
   const prepare = async (text: string): Promise<Prepared | null> => {
     const signal = controller?.signal;
-    if (piperBroken) return { kind: 'fallback', text };
     const file = deps.paths.scratch(`navi-speech-${Date.now()}-${clip++}.wav`);
 
     // Piper's length_scale is time per unit of speech, so it is the reciprocal of rate: a speed
@@ -176,10 +169,6 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     if (signal?.aborted === true) return null;
 
     if (result.code !== 0) {
-      if (deps.fallback) {
-        piperBroken = true;
-        return { kind: 'fallback', text };
-      }
       fail(
         `Navi could not speak: piper exited ${result.code}. ` +
           (result.stderr.trim() === '' ? 'Check bin/piper and the voice model.' : result.stderr.trim()),
@@ -196,12 +185,6 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
     const speed = deps.speed !== undefined && deps.speed > 0 ? deps.speed : 1;
     const index = said++;
     if (p.kind === 'failed') return;
-    if (p.kind === 'fallback') {
-      deps.onSentence?.(index, estimateSpeechMs(p.text, speed));
-      heard();
-      await deps.fallback?.(p.text, signal ? { signal, speed } : { speed });
-      return;
-    }
     const ms = (await deps.clipMs?.(p.file).catch(() => null)) ?? estimateSpeechMs(p.text, speed);
     if (signal?.aborted === true) {
       await deps.cleanup?.(p.file).catch(() => {});

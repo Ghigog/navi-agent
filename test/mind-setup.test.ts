@@ -75,3 +75,15 @@ describe('her voice, fetched on its own', () => {
     expect(setupAction(['voice'], 'darwin')).toBe('Download her voice');
   });
 });
+
+describe('the voice offer', () => {
+  it('offers the download only while the files are missing, and piper on its own once they are here', async () => {
+    const { voiceOffer, voiceAction, VOICE_OFFER } = await import('../src/shared/mind-setup.js');
+    expect(voiceOffer({ files: false, piper: false })).toBe(VOICE_OFFER);
+    expect(voiceAction({ files: false, piper: true })).toBe('Download her voice');
+    expect(voiceOffer({ files: true, piper: false })).toMatch(/already|downloaded/);
+    expect(voiceOffer({ files: true, piper: false })).not.toMatch(/MB/);
+    expect(voiceAction({ files: true, piper: false })).toBe('Set up her voice');
+    expect(voiceOffer({ files: true, piper: true })).toBe('');
+  });
+});

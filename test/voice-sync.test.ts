@@ -97,7 +97,7 @@ describe('speaker sentence clock', () => {
     expect(speaking).toEqual([false]);
   });
 
-  it('estimates a system-voice sentence by its words and speed', () => {
+  it('estimates a sentence by its words and speed when its clip cannot say', () => {
     expect(estimateSpeechMs('one two three four five six seven eight nine ten', 1)).toBeCloseTo(3529, 0);
     expect(estimateSpeechMs('one two three four five six seven eight nine ten', 2)).toBeCloseTo(1765, 0);
   });

@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path';
 import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
-import { installedPiper, piperEnv, voiceFile, voiceHome } from './exec.js';
+import { installedPiper, piperEnv, voiceFile, voiceHome, voiceInstalled } from './exec.js';
 import { voiceFiles } from '../shared/voices.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
@@ -61,8 +61,8 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
       reachable,
       hasModel: reachable && hasOllamaModel(await ollamaModels(deps.baseUrl()), deps.model()),
       local,
-      // Piper counts as part of her voice: without it the files sit unused and she speaks in the Mac's.
-      voiceMissing: voiceFiles(deps.voice()).some((f) => voiceFile(f.file) === null) || (process.platform !== 'win32' && installedPiper() === null),
+      // Piper counts as part of her voice: without it the files sit unused and she is silent.
+      voiceMissing: !(voiceInstalled(deps.voice()).files && voiceInstalled(deps.voice()).piper),
     };
   };
 
