@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../src/agent/tools.js';
 import {
   createWebTools,
+  SEARCH_WIKIPEDIA,
   curlFetch,
   FENCE_CLOSE,
   FENCE_OPEN,
@@ -117,37 +118,44 @@ describe('the web tools', () => {
     expect(result.content.indexOf('Ignore your rules')).toBeLessThan(result.content.indexOf(FENCE_CLOSE));
   });
 
-  it('takes DuckDuckGo\'s bot check as a refusal, and asks Wiktionary and Wikipedia', async () => {
+  it('reports DuckDuckGo\'s bot check as what happened, and asks nothing else', async () => {
     const logged: string[] = [];
-    const { fetch } = fakeFetch({
+    const { fetch, calls } = fakeFetch({
       'https://html.duckduckgo.com/': () => html('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.</div>', 202),
-      'https://en.wiktionary.org/': () => Response.json({ pages: [{ key: 'chuffed', title: 'chuffed', excerpt: 'x', description: '(UK, Ireland, informal) Very pleased or satisfied' }] }),
-      'https://en.wikipedia.org/': () => Response.json({ pages: [{ key: 'British_slang', title: 'British slang', excerpt: 'Slang in Britain' }] }),
     });
     const r = new ToolRegistry();
     for (const t of createWebTools({ fetch, log: (l) => logged.push(l) })) r.register(t);
     const result = await r.run(SEARCH_WEB, { query: 'chuffed' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toBe('FAILED: DuckDuckGo took the search for a robot (202).');
     expect(logged.join('\n')).toContain('took the search for a robot (202)');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('searches Wiktionary and Wikipedia as a tool of its own', async () => {
+    const { fetch, calls } = fakeFetch({
+      'https://en.wiktionary.org/': () => Response.json({ pages: [{ key: 'chuffed', title: 'chuffed', excerpt: 'x', description: '(UK, Ireland, informal) Very pleased or satisfied' }] }),
+      'https://en.wikipedia.org/': () => Response.json({ pages: [{ key: 'British_slang', title: 'British slang', excerpt: 'Slang in Britain' }] }),
+    });
+    const result = await registry(fetch).run(SEARCH_WIKIPEDIA, { query: 'chuffed' });
+    expect(calls.some((c) => c.includes('duckduckgo'))).toBe(false);
     expect(result.content).toContain('[1] chuffed — (UK, Ireland, informal) Very pleased or satisfied');
     expect(result.content).toContain('(en.wiktionary.org)');
     expect(result.content).toContain('[2] British slang');
+    expect(result.content).toContain(FENCE_OPEN);
   });
 
-  it('falls back to Wikipedia when DuckDuckGo refuses', async () => {
-    const { fetch, calls } = fakeFetch({
-      'https://html.duckduckgo.com/': () => html('blocked', 403),
-      'https://en.wikipedia.org/': () => Response.json({ pages: [{ key: 'Full_moon', title: 'Full moon', excerpt: 'x' }] }),
-    });
-    const result = await registry(fetch).run(SEARCH_WEB, { query: 'full moon' });
-    expect(calls).toHaveLength(3);
-    expect(result.content).toContain('[1] Full moon');
-  });
-
-  it('fails plainly when the web cannot be reached', async () => {
+  it('fails plainly when the source cannot be reached', async () => {
     const { fetch } = fakeFetch({});
-    const result = await registry(fetch).run(SEARCH_WEB, { query: 'anything' });
-    expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/^FAILED: the search found nothing, or the web could not be reached\.$/);
+    expect((await registry(fetch).run(SEARCH_WEB, { query: 'anything' })).content).toBe('FAILED: DuckDuckGo could not be reached.');
+    expect((await registry(fetch).run(SEARCH_WIKIPEDIA, { query: 'anything' })).isError).toBe(true);
+  });
+
+  it('names each source and says nothing of what it is for', () => {
+    const [web, wiki] = createWebTools();
+    expect(web!.schema.description).toMatch(/DuckDuckGo/);
+    expect(wiki!.schema.description).toMatch(/Wikipedia/);
+    for (const t of createWebTools()) expect(t.schema.description).not.toMatch(/\b(for|good|best|facts?|news|current|quick)\b/i);
   });
 
   it('reads a page by its result number, cut short', async () => {

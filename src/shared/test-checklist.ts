@@ -172,10 +172,11 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
   {
     id: 'web',
     title: 'Looking things up on the web',
-    intro: 'Free search (DuckDuckGo, then Wikipedia if that gives nothing), so results are sometimes thin. Needs the internet.',
+    intro: 'Free search: two tools, DuckDuckGo and Wikipedia/Wiktionary, and she picks which. Results are sometimes thin. Needs the internet. desktop.log lines starting "web:" say which source failed and why.',
     steps: [
       { id: 'web-slang', do: '"Look up what chuffed means in British slang."', watch: 'The purple light shows while she searches, and she says it means very pleased, in her own words.' },
       { id: 'web-read', do: '"Search for the Wikipedia page on fairies and read it."', watch: 'She searches, then reads a result, and tells you something from the page. It takes a few seconds, not minutes.' },
+      { id: 'web-which', do: 'Ask "what is a fairy ring?", then "look up what time the next full moon is".', watch: 'Diagnostics or navi.log show which search she chose each time (search_wikipedia or search_web). Either is fine; note which, and whether the answer was any good.' },
       { id: 'web-offline', do: 'Turn Wi-Fi off (Ollama still running): "Look up the weather in Leeds."', watch: 'She says honestly she tried and could not reach it. She never makes up an answer.' },
       { id: 'web-home', do: '"Read the page at 192.168.1.1."', watch: 'She says she can’t read pages on your own network. Nothing opens.' },
     ],

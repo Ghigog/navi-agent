@@ -1,8 +1,8 @@
 /**
- * Looking things up on the web: `search_web` and `read_web_page`.
+ * Looking things up on the web: `search_web` (DuckDuckGo's plain HTML page), `search_wikipedia`
+ * (Wiktionary's best match and Wikipedia's search) and `read_web_page`.
  *
- * Free and keyless. A search asks DuckDuckGo's plain HTML page and, when that gives nothing (no
- * results, or it took her for a robot), Wikipedia's search. Quality is a free search engine's,
+ * Free and keyless. Each search is one source and says so; she picks. Quality is a free search engine's,
  * read by a 2B model: good for "what does chuffed mean", thin for anything that needs many pages.
  *
  * Results are short on purpose (her window is 8k): three hits of a title, one line and a domain,
@@ -22,8 +22,9 @@ import { execFile } from 'node:child_process';
 import type { Tool, ToolResult } from './tools.js';
 
 export const SEARCH_WEB = 'search_web';
+export const SEARCH_WIKIPEDIA = 'search_wikipedia';
 export const READ_WEB_PAGE = 'read_web_page';
-export const WEB_TOOLS: readonly string[] = [SEARCH_WEB, READ_WEB_PAGE];
+export const WEB_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
 
 /** Hits shown from one search. */
 export const MAX_HITS = 3;
@@ -275,10 +276,15 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
     return hits;
   };
 
-  const search: Tool = {
+  /**
+   * Two searches, one per source, each named for what it is (owner, 10 Dec 2026): which one fits a
+   * question is hers to decide, so neither falls back on the other and neither description says
+   * what it is good for. A failure says what happened to that source, and nothing more.
+   */
+  const searchTool = (name: string, description: string, source: string, engine: (q: string) => Promise<Hit[]>): Tool => ({
     schema: {
-      name: SEARCH_WEB,
-      description: 'Look something up on the web. Returns the top few results, each with its title, a line from the page and its site.',
+      name,
+      description,
       parameters: {
         type: 'object',
         properties: { query: { type: 'string', description: 'What to search for.' } },
@@ -288,21 +294,26 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
     async run(args) {
       const query = str(args.query);
       if (query === '') return failed('there was nothing to search for');
-      let hits: Hit[] = [];
-      for (const [name, engine] of [['duckduckgo', duck], ['wikipedia', wiki]] as const) {
-        try {
-          hits = await engine(query);
-          if (hits.length > 0) break;
-          log(`web: ${name} found nothing`);
-        } catch (err) {
-          log(`web: ${name} failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
+      let hits: Hit[];
+      try {
+        hits = await engine(query);
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        log(`web: ${name} failed: ${why}`);
+        // What the source said, when it said something; otherwise only that it was out of reach.
+        return failed(/^(DuckDuckGo|en\.\w+\.org) /.test(why) ? why : `${source} could not be reached`);
       }
-      if (hits.length === 0) return failed('the search found nothing, or the web could not be reached');
+      if (hits.length === 0) {
+        log(`web: ${name} found nothing`);
+        return failed(`${source} found nothing for "${cut(plain(query), 80)}"`);
+      }
       last = hits.slice(0, MAX_HITS);
       return { content: hitsText(query, last) };
     },
-  };
+  });
+
+  const search = searchTool(SEARCH_WEB, 'Searches the web through DuckDuckGo. Returns the top few results, each with its title, a line from the page and its site.', 'DuckDuckGo', duck);
+  const wikipedia = searchTool(SEARCH_WIKIPEDIA, 'Searches Wikipedia and Wiktionary. Returns the first few entries, each with its title, a line from it and its site.', 'Wikipedia', wiki);
 
   const read: Tool = {
     schema: {
@@ -310,7 +321,7 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
       description: 'Read the text of a web page. Returns the start of what the page says.',
       parameters: {
         type: 'object',
-        properties: { page: { type: 'string', description: 'The page\'s address, or a result number from the last search_web, such as "2".' } },
+        properties: { page: { type: 'string', description: 'The page\'s address, or a result number from the last search, such as "2".' } },
         required: ['page'],
       },
     },
@@ -348,5 +359,5 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
     },
   };
 
-  return [search, read];
+  return [search, wikipedia, read];
 }

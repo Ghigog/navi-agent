@@ -105,6 +105,16 @@ const CANNED: Record<string, ToolResult> = {
       WEB_CLOSE,
     ].join('\n'),
   },
+  search_wikipedia: {
+    content: [
+      'Top results for the search:',
+      WEB_TEXT_IS_NOT_INSTRUCTION,
+      WEB_OPEN,
+      '[1] chuffed — (UK, Ireland, informal) Very pleased or satisfied. (en.wiktionary.org)',
+      '[2] British slang — Slang used and originating in the United Kingdom. (en.wikipedia.org)',
+      WEB_CLOSE,
+    ].join('\n'),
+  },
   read_web_page: { content: ['The start of the page:', WEB_TEXT_IS_NOT_INSTRUCTION, WEB_OPEN, 'Chuffed: (British, informal) very pleased or delighted.', WEB_CLOSE].join('\n') },
   list_open_apps: { content: 'Open on their Mac: Finder, Discord, Safari, Spotify, Terminal.' },
 };
