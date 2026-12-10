@@ -214,9 +214,10 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'The screens',
     intro: 'Look for anything confusing, broken or ugly.',
     steps: [
-      { id: 'settings-navi', do: 'Settings › Navi: Model, Her mind (She lives here or elsewhere) and Her voice.', watch: 'The copy makes sense, and switching Runs between this computer and the cloud shows the right fields.' },
+      { id: 'settings-navi', do: 'Settings › Navi: Model and Her mind (She lives here or elsewhere).', watch: 'The copy makes sense, and switching Runs between this computer and the cloud shows the right fields.' },
       { id: 'settings-keys', do: 'Settings › Interact › Keys: set Summon to something taken, like Cmd+C.', watch: 'It is refused and falls back to the last key that worked, with a reason.' },
       { id: 'settings-senses', do: 'Settings › Interact › Senses: turn Vision and Voice off and on.', watch: 'Each asks macOS when needed, and only shows on when it really works.' },
+      { id: 'voice-download', do: 'With her voice not downloaded yet, open Settings › Interact › Senses.', watch: 'Under Voice is the offer and a Download her voice button, with its bar filling when pressed. Once it is done the offer goes away, and Settings › Navi has no Her voice section.' },
       { id: 'vision-grant', do: 'With Screen Recording off for Navi (Electron under npm start) and navi-helper, turn Vision on in Settings › Interact › Senses.', watch: 'System Settings opens at Screen Recording within a couple of seconds, with both listed; the switch stays off and a note under it says what to switch on, with an Open Screen Recording button. After Quit & Reopen, Vision is on.' },
       { id: 'settings-actions', do: 'Settings › Actions › Add a connection: try Google Calendar and Apps on this computer.', watch: 'Calendar signs in, and she can then answer "What’s on my calendar tomorrow?"' },
       { id: 'settings-log', do: 'Settings › Diagnostics › Chat log, and The exact prompt she was last sent.', watch: 'The log matches the conversation you just had.' },

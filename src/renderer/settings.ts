@@ -25,7 +25,7 @@ declare const __NAVI_COMMIT__: string | undefined;
 const buildLine = document.getElementById('build-commit');
 if (buildLine) buildLine.textContent = `Build ${typeof __NAVI_COMMIT__ === 'string' ? __NAVI_COMMIT__ : 'from source'}`;
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
-import { VOICE_OFFER, VOICE_READY, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
+import { VOICE_OFFER, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
 import { entries, factTokens, FACT_BUDGET, MAX_EPISODES, type MemoryView } from '../shared/memory.js';
@@ -654,7 +654,6 @@ document.addEventListener('click', disarmMemory);
 
 const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
-const voiceNote = $('voice-note');
 const visionNote = $('vision-note');
 const nuzzleSwitch = $<HTMLInputElement>('nuzzle');
 
@@ -1262,7 +1261,7 @@ interface MindStatus {
   hotkey: string;
 }
 
-/** One download section on the Navi page: her mind, or her voice. Each has its own bar and button. */
+/** One download section: her mind (Navi page) or her voice (under Interact › Voice). Each has its own bar and button. */
 function setupPart(scope: SetupScope, prefix: string) {
   const part = {
     scope,
@@ -1295,17 +1294,6 @@ const voicePart = setupPart('voice', 'voice');
 async function renderMind(): Promise<void> {
   const status = await window.naviSettings?.mindStatus?.().catch(() => null);
   if (!status || active) return;
-  // Voice switched on with her voice not here yet: Interact says where it comes from.
-  voiceNote.replaceChildren();
-  if (status.voiceMissing && voiceOn.checked) {
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'btn small';
-    go.textContent = 'Get her voice';
-    go.addEventListener('click', () => showPage('navi'));
-    voiceNote.append('Her voice isn’t on this computer yet. ', go);
-  }
-
   const missing = status.plan.length > 0;
   mindPart.section.hidden = !missing;
   if (missing) {
@@ -1315,8 +1303,9 @@ async function renderMind(): Promise<void> {
     mindPart.bar.hidden = status.running !== 'mind';
   }
 
-  voicePart.offer.textContent = status.voiceMissing ? VOICE_OFFER : VOICE_READY;
-  voicePart.go.hidden = !status.voiceMissing;
+  // Her voice sits under the Voice switch, and only while it still has to be fetched.
+  voicePart.section.hidden = !status.voiceMissing;
+  voicePart.offer.textContent = VOICE_OFFER;
   voicePart.go.disabled = status.running !== null;
   voicePart.bar.hidden = status.running !== 'voice';
 }
