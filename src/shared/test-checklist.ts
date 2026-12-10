@@ -271,6 +271,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'phone-tilt', do: 'Hold the phone still for a few seconds, then tip its right edge down, then tip its top away from you.', watch: 'She rolls right, then up, faster the further you tip, and stops at the screen edge. Held still in any position she stays put; a held tilt slowly stops pulling her.' },
       { id: 'phone-type', do: 'Type to her and send.', watch: 'Her answer appears under the box. Back or a tap outside closes it.' },
       { id: 'phone-voice', do: 'Tap the mic and say something.', watch: 'The mic turns red, your words appear in the same box as you speak, and they are sent when you stop. Her answer shows as text; the phone never reads it aloud in its own voice.' },
+      { id: 'phone-quit', do: 'Press Quit on her notification. Then open the Navi app, press Save and start Navi, and this time press Quit Navi.', watch: 'Each time she, her bubble and her notification go away and stay gone, even after swiping the app away. Starting her again brings back one fairy whose chat opens on one tap.' },
       { id: 'phone-follow', do: 'Tap a button or a link in another app.', watch: 'She flies to just beside what you tapped, without covering it.' },
     ],
   },

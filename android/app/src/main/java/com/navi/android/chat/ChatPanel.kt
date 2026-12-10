@@ -56,18 +56,21 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
     private val onEvent: (Event) -> Unit = { e -> bridge.onEvent(e) }
     private val onLink: (LinkState, String?) -> Unit = { s, _ -> main.post { link(s) } }
     private val onFairy: (Vec) -> Unit = { fairy = it }
+    private val onSummon: () -> Unit = { main.post { if (!state.isOpen) open() } }
 
     fun start() {
         app.onEvent(onEvent)
         app.onLinkState(onLink)
         app.onFairyPosition(onFairy)
-        app.onSummon { main.post { if (!state.isOpen) open() } }
+        app.onSummon(onSummon)
         state.onLink(app.linkState)
     }
 
     fun stop() {
         app.removeEventListener(onEvent)
         app.removeLinkListener(onLink)
+        app.removeSummonListener(onSummon)
+        app.removePositionListener(onFairy)
         main.post {
             voice.release()
             web?.let { runCatching { windowManager.removeView(it) }; it.destroy() }

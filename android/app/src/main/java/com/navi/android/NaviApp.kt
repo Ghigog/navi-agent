@@ -69,6 +69,8 @@ class NaviApp : Application() {
 
     /** Her window's top-left in screen pixels, each time it moves. */
     fun onFairyPosition(listener: (Vec) -> Unit) { positionListeners += listener }
+    fun removeTapListener(listener: () -> Unit) { tapListeners -= listener }
+    fun removePositionListener(listener: (Vec) -> Unit) { positionListeners -= listener }
 
     /** Ease her aside by the smallest move that clears `rect`; null lets her go back. */
     fun avoid(rect: Box?) { avoidHandler?.invoke(rect) }
@@ -83,6 +85,7 @@ class NaviApp : Application() {
 
     /** The phone was raised screen-down and brought back: the compact chat opens. */
     fun onSummon(listener: () -> Unit) { summonListeners += listener }
+    fun removeSummonListener(listener: () -> Unit) { summonListeners -= listener }
     internal fun publishSummon() = summonListeners.forEach { it() }
 
     /** Tilt's pull on her, in screen pixels per second. */
@@ -95,6 +98,7 @@ class NaviApp : Application() {
     fun onLinkState(listener: (LinkState, String?) -> Unit) { stateListeners += listener }
     fun removeEventListener(listener: (Event) -> Unit) { eventListeners -= listener }
     fun removeLinkListener(listener: (LinkState, String?) -> Unit) { stateListeners -= listener }
+    fun removeRemarkListener(listener: (Remark) -> Unit) { remarkListeners -= listener }
 
     /** Send a frame to core; dropped while the link is not live. */
     fun send(frame: SurfaceFrame) { link?.send(frame) }
