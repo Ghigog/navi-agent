@@ -91,6 +91,7 @@ import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/setting
 import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
+import { joinOverlaySpace } from './overlay-space.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -369,6 +370,15 @@ app.whenReady().then(() => {
     setImmediate(() => {
       if (!w.isDestroyed() && w.isVisibleOnAllWorkspaces()) holdStill(w);
     });
+    // In her own space above the desktops, so a swipe slides them under her (overlay-space.ts).
+    // A window gets its number when first shown, so it joins then, once.
+    let joined = false;
+    const join = (): void => {
+      if (joined || w.isDestroyed() || !w.isVisibleOnAllWorkspaces()) return;
+      joined = joinOverlaySpace(w);
+    };
+    setImmediate(join);
+    w.on('show', () => setImmediate(join));
   });
 
   // First run: she starts in the envelope the guide opens on, and is let out when it is opened.
