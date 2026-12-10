@@ -179,6 +179,8 @@ export interface HelperHandle {
   windowAction(id: string, action: 'minimize' | 'restore' | 'close' | 'fullscreen'): Promise<void>;
   /** Asks macOS for trust with the prompt option, which is what adds the helper to the Accessibility list. */
   requestTrust(): Promise<{ trusted: boolean }>;
+  /** Asks macOS for Screen Recording for the helper itself, which is what lists it under Screen Recording. */
+  requestCapture(): Promise<{ granted: boolean }>;
   /** The element under a point and its labelled neighbours. Rejects `app_denied` over a denied app. */
   elementAt(query: ElementAtQuery): Promise<ElementAtResult>;
   /** The text in an image file or a screen region, recognised on this machine. */
@@ -342,6 +344,9 @@ export function startHelper(): HelperHandle {
     },
     async requestTrust() {
       return (await call('request_trust')) as { trusted: boolean };
+    },
+    async requestCapture() {
+      return (await call('request_capture')) as { granted: boolean };
     },
     async dockItems() {
       return parseDockItems(await call('dock_items'));

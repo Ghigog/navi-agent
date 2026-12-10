@@ -29,7 +29,7 @@ import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
 import { needsFrom, PAGE_PIECE, triforceLevels, type Piece } from '../shared/triforce.js';
 import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
-import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
+import { helperAccessibilityStatus, openPane, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
@@ -1024,7 +1024,7 @@ app.whenReady().then(() => {
   ipcMain.handle('onboarding:request', (_e, kind: unknown) => {
     const kinds: PermissionKind[] = ['screen', 'accessibility', 'microphone', 'helperAccessibility'];
     if (typeof kind !== 'string' || !kinds.includes(kind as PermissionKind)) return 'unknown';
-    return request(kind as PermissionKind, helper?.requestTrust);
+    return request(kind as PermissionKind, helper?.requestTrust, helper?.requestCapture);
   });
   ipcMain.handle('onboarding:open', (_e, url: unknown) => {
     // Only the two links the guide offers. An IPC channel that opens any URL the renderer names
@@ -1049,11 +1049,13 @@ app.whenReady().then(() => {
   // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
   ipcMain.handle('settings:access', () => {
     const p = permissions();
-    return { screen: p.screen, microphone: p.microphone };
+    // Run from `npm start`, macOS lists her under the name of the Electron binary, not hers.
+    return { screen: p.screen, microphone: p.microphone, appName: app.isPackaged ? app.getName() : 'Electron' };
   });
   ipcMain.handle('settings:request', (_e, kind: unknown) => {
+    if (kind === 'open-screen') return openPane('screen');
     if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
-    return request(kind, helper?.requestTrust);
+    return request(kind, helper?.requestTrust, helper?.requestCapture);
   });
 
   ipcMain.on('settings:open', () => settings?.show());
@@ -1346,7 +1348,7 @@ app.whenReady().then(() => {
   // both Navi's own trust and the helper's, since she cannot act in apps without either.
   const permissionTool = createPermissionTool({
     request: async (permission) => {
-      const state = await request(permission, helper?.requestTrust);
+      const state = await request(permission, helper?.requestTrust, helper?.requestCapture);
       if (permission === 'accessibility') await request('helperAccessibility', helper?.requestTrust);
       return state;
     },

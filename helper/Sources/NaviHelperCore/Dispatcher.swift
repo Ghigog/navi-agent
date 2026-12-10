@@ -31,6 +31,9 @@ public final class Dispatcher {
     case "request_trust":
       return .success(request.id, .object(["trusted": .bool(requestProcessTrust())]))
 
+    case "request_capture":
+      return .success(request.id, .object(["granted": .bool(requestCaptureAccess())]))
+
     case "list_windows":
       return .success(request.id, .object(["windows": toJSONValue(windows.listWindows())]))
 

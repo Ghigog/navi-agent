@@ -54,9 +54,27 @@ describe("request('screen')", () => {
     expect(desktopCapturer.getSources.mock.invocationCallOrder[0]).toBeLessThan(shell.openExternal.mock.invocationCallOrder[0]!);
   });
 
+  it('opens the pane even when the capture never settles, as Electron does while refused', async () => {
+    vi.useFakeTimers();
+    desktopCapturer.getSources.mockReturnValueOnce(new Promise(() => {}));
+    const done = request('screen');
+    await vi.advanceTimersByTimeAsync(1500);
+    await done;
+    vi.useRealTimers();
+    expect(shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('Privacy_ScreenCapture'));
+  });
+
+  it('asks navi-helper for its own Screen Recording too, and survives an older helper', async () => {
+    const requestCapture = vi.fn().mockRejectedValue(new Error('unknown_op'));
+    await request('screen', undefined, requestCapture);
+    expect(requestCapture).toHaveBeenCalledOnce();
+    expect(shell.openExternal).toHaveBeenCalledOnce();
+  });
+
   it('does not capture when already allowed', async () => {
-    systemPreferences.getMediaAccessStatus.mockReturnValueOnce('granted').mockReturnValueOnce('granted');
+    systemPreferences.getMediaAccessStatus.mockReturnValueOnce('granted');
     expect(await request('screen')).toBe('granted');
     expect(desktopCapturer.getSources).not.toHaveBeenCalled();
+    expect(shell.openExternal).not.toHaveBeenCalled();
   });
 });

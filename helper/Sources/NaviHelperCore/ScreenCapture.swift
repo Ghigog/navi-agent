@@ -38,6 +38,12 @@ func onScreenWindows() -> [ScreenWindow] {
   }
 }
 
+/// Asks macOS for Screen Recording for this process, which is what puts navi-helper in the list.
+/// Raises the system prompt only the first time; after that it answers without asking.
+func requestCaptureAccess() -> Bool {
+  CGRequestScreenCaptureAccess()
+}
+
 func captureScreen(_ rect: CGRect) throws -> [Picture] {
   // Asks without prompting. Without the grant macOS hands back wallpaper, which would read as an
   // empty screen — a wrong answer rather than a refusal.

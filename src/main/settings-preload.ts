@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   },
   /** Asks macOS for the microphone or screen recording, as voice or Vision turns on. */
   request: (kind: 'screen' | 'microphone') => ipcRenderer.invoke('settings:request', kind),
+  /** Opens System Settings at Screen Recording, for the Vision note's button. */
+  openScreenPane: () => ipcRenderer.invoke('settings:request', 'open-screen'),
   /** What macOS allows right now, so a switch is only on when it works. */
   access: () => ipcRenderer.invoke('settings:access'),
   /** Her mind on this computer: what is missing, and fetching it on the person's yes. */

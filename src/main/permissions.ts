@@ -80,6 +80,7 @@ export async function helperAccessibilityStatus(query?: () => Promise<{ trusted:
 export async function request(
   kind: PermissionKind,
   requestTrust?: () => Promise<{ trusted: boolean }>,
+  requestCapture?: () => Promise<{ granted: boolean }>,
 ): Promise<PermissionState> {
   if (!GATED) return 'not-required';
 
@@ -112,15 +113,18 @@ export async function request(
     return 'unknown';
   }
 
+  if (mediaAccess('screen') === 'granted') return 'granted';
   // macOS lists an app under Screen Recording only once it has tried to capture, so try (a tiny
-  // capture, thrown away) before opening the pane, or Navi is not there to switch on.
-  if (mediaAccess('screen') !== 'granted') {
-    try {
-      await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } });
-    } catch {
-      // Refused is the expected answer; the attempt is what puts her in the list.
-    }
-  }
+  // capture, thrown away) before opening the pane, or Navi is not there to switch on. The attempt
+  // is not awaited to the end: while the permission is missing, Electron's `getSources` neither
+  // resolves nor rejects (electron/electron#42143), and awaiting it is what left the pane unopened
+  // and the Vision switch flipping back off with nothing to say why. navi-helper reads the screen
+  // too (its OCR) and needs its own row, so it asks for itself the same way.
+  const attempt = desktopCapturer
+    .getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
+    .catch(() => undefined); // Refused is the expected answer; the attempt is what lists her.
+  const helperAsk = (requestCapture?.() ?? Promise.resolve()).catch(() => undefined);
+  await Promise.race([Promise.all([attempt, helperAsk]), new Promise((r) => setTimeout(r, 1500))]);
   openPane(kind);
   return mediaAccess('screen');
 }
