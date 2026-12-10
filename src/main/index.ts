@@ -406,7 +406,7 @@ app.whenReady().then(() => {
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
-        void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs }).catch(() => undefined);
+        void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs, force: signal.touch.force }).catch(() => undefined);
         if (signal.touch.kind === 'pat' || signal.touch.kind === 'stroke') maybeNuzzle();
         return;
       }
