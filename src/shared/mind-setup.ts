@@ -13,22 +13,6 @@ export const OLLAMA_DOWNLOAD_PAGE = 'https://ollama.com/download';
 
 export type SetupStep = 'app' | 'start' | 'model' | 'voice';
 
-/**
- * Her voice and her hearing: chosen by us, not the person, and fetched with her mind. Paths are
- * relative to the voice folder, laid out as `bin/` is, so either place resolves the same way.
- */
-export const VOICE_FILES: ReadonlyArray<{ file: string; url: string }> = [
-  { file: 'ggml-base.en.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin' },
-  {
-    file: 'voices/en_US-hfc_female-medium.onnx',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx',
-  },
-  {
-    file: 'voices/en_US-hfc_female-medium.onnx.json',
-    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json',
-  },
-];
-
 export interface SetupFacts {
   /** Only macOS is installed for them; elsewhere the download page is opened instead. */
   platform: string;

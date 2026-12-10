@@ -38,6 +38,8 @@ export interface SpeakerPaths {
    * folder, its config still only bundled in `bin/`. Passed explicitly so that split is fine.
    */
   config?: string;
+  /** Which speaker in a many-speaker model; left out for a single-speaker one. */
+  speaker?(): number;
   /** Where a synthesised clip is written before it is played. Given a unique name per clip. */
   scratch(name: string): string;
 }
@@ -163,6 +165,7 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
       [
         '--model', deps.paths.voice,
         ...(deps.paths.config ? ['--config', deps.paths.config] : []),
+        ...(deps.paths.speaker ? ['--speaker', String(deps.paths.speaker())] : []),
         '--output_file', file,
         '--length_scale', String(lengthScale),
         text,

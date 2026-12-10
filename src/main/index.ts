@@ -557,7 +557,7 @@ app.whenReady().then(() => {
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
       runner,
-      paths: speakerPaths(s.voiceName),
+      paths: speakerPaths(s.voice),
       play,
       cleanup: (file) => unlink(file).catch(() => undefined),
       onError: (message) => fail('voice_failed', message),
@@ -627,6 +627,7 @@ app.whenReady().then(() => {
     baseUrl: () => load().ollamaBaseUrl,
     model: () => String(load().ollamaModel),
     local: () => brainHome(load().coreUrl) === 'here' && load().provider === 'ollama',
+    voice: () => load().voice,
     progress: (p) => {
       // Checked afresh next time: a finished download is her voice or her mind, and only one connects her.
       if (p.step === 'done') mindKnown = false;

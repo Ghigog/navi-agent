@@ -25,6 +25,7 @@ declare const __NAVI_COMMIT__: string | undefined;
 const buildLine = document.getElementById('build-commit');
 if (buildLine) buildLine.textContent = `Build ${typeof __NAVI_COMMIT__ === 'string' ? __NAVI_COMMIT__ : 'from source'}`;
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
+import { VOICES } from '../shared/voices.js';
 import { VOICE_OFFER, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { BRAIN_ANSWERS, brainChoicePatch, modelFieldsReadOnly, MODEL_SET_ELSEWHERE_COPY, MOVING_COPY, type BrainFacts } from '../shared/brain.js';
 import { cloudProviderToSelect, PROVIDERS, providerById, type ProviderId } from '../shared/providers.js';
@@ -701,7 +702,19 @@ function renderInteract(view: SettingsView): void {
   $('talk-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
   nuzzleSwitch.checked = s.nuzzle;
+  for (const b of voicePickButtons) b.setAttribute('aria-pressed', String(b.dataset['voice'] === s.voice));
 }
+
+// Which voice she speaks in. A voice not downloaded yet shows the download under it.
+const voicePickButtons = VOICES.map((v) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset['voice'] = v.id;
+  b.textContent = v.label;
+  b.addEventListener('click', () => void save({ voice: v.id }).then(() => renderMind()));
+  return b;
+});
+$('voice-pick').append(...voicePickButtons);
 
 voiceOn.addEventListener('change', async () => {
   const on = voiceOn.checked;

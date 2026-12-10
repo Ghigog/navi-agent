@@ -7,11 +7,12 @@
  */
 
 import { app } from 'electron';
-import { copyFileSync, existsSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRunner } from './runner.js';
 import { femaleSystemVoice } from '../shared/system-voice.js';
+import { speakerNumber, voiceById } from '../shared/voices.js';
 import type { Runner, SpeakerPaths } from './voice.js';
 
 export { createRunner };
@@ -59,9 +60,10 @@ export function installedPiper(): string | null {
   return existsSync(piper) ? piper : null;
 }
 
-export function speakerPaths(voiceName: string): SpeakerPaths {
+export function speakerPaths(voiceId: string): SpeakerPaths {
   const dir = binDir();
-  const voice = `voices/${voiceName}.onnx`;
+  const chosen = voiceById(voiceId);
+  const voice = `voices/${chosen.model}.onnx`;
   const config = `${voice}.json`;
   return {
     // Looked up each time, so piper installed after she started is used.
@@ -85,6 +87,23 @@ export function speakerPaths(voiceName: string): SpeakerPaths {
     get config() {
       return voiceFile(config) ?? join(dir, config);
     },
+    // Read once, from the config the model came with: which speaker in it is hers.
+    speaker: (() => {
+      let n: number | null = null;
+      return () => {
+        if (n !== null) return n;
+        const file = voiceFile(config);
+        let json: string | null = null;
+        try {
+          json = file ? readFileSync(file, 'utf8') : null;
+        } catch {
+          json = null;
+        }
+        const found = speakerNumber(chosen, json);
+        if (json !== null) n = found;
+        return found;
+      };
+    })(),
     scratch: (name) => join(tmpdir(), name),
   };
 }

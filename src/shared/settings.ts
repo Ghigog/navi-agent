@@ -3,6 +3,7 @@
  * this is testable without a running app.
  */
 
+import { DEFAULT_VOICE, VOICES } from './voices.js';
 import { PROVIDERS, type ProviderEntry, type ProviderId } from './providers.js';
 import { coerceMcpConfig, type McpServerConfig } from '../core/mcp/config.js';
 
@@ -84,8 +85,8 @@ export interface Settings {
    * and the overlay is click-through and never has focus (ADR 0001).
    */
   voiceHotkey: string;
-  /** Piper voice, by the stem of its `.onnx` file in `bin/voices`. */
-  voiceName: string;
+  /** Which of `shared/voices.ts`' voices she speaks in. */
+  voice: string;
   /** 1.0 is the voice's own pace; 1.5 is half again as fast. */
   voiceSpeed: number;
   /** Whisper model, by filename in `bin`. */
@@ -183,7 +184,7 @@ export const DEFAULTS: Settings = {
   voiceOutput: false,
   voiceInput: false,
   voiceHotkey: 'Shift+Command+V',
-  voiceName: 'en_US-hfc_female-medium',
+  voice: DEFAULT_VOICE,
   voiceSpeed: 1,
   speechModel: 'ggml-base.en.bin',
   onboarded: false,
@@ -271,6 +272,8 @@ export function coerce(stored: unknown): Settings {
   out.voiceSpeed = Number.isFinite(out.voiceSpeed)
     ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, out.voiceSpeed))
     : DEFAULTS.voiceSpeed;
+
+  if (!VOICES.some((v) => v.id === out.voice)) out.voice = DEFAULT_VOICE;
 
   out.mcpServers = coerceMcpConfig(out.mcpServers);
   out.quietHoursStart = minuteOfDay(out.quietHoursStart, DEFAULTS.quietHoursStart);
