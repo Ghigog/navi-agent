@@ -168,6 +168,15 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       a !== null && typeof a === 'object' && typeof a.name === 'string' && typeof a.pid === 'number' && a.pid !== selfPid);
   }
 
+  /**
+   * Is the app still running a moment after its last window closed? Some quit with it (System
+   * Settings), many do not (Discord, Slack). False when it cannot be told.
+   */
+  async function outlives(name: string): Promise<boolean> {
+    await new Promise((r) => setTimeout(r, 600));
+    return running().then((open) => open.some((a) => a.name === name), () => false);
+  }
+
   return {
     async openApps() {
       if (!mac) return [];
@@ -235,7 +244,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
             return { ok: false, idle: true, reason: windows.length === 0 ? `${name} is open but has no window to ${action}.` : `Every ${name} window is already minimized.` };
           }
           for (const w of targets) await one(desk, w, action, approach, name);
-          return { ok: true, name, count: targets.length };
+          return { ok: true, name, count: targets.length, ...(action === 'close' && await outlives(name) ? { running: true } : {}) };
         }
 
         const w = chooseWindow(windows, title);
@@ -244,7 +253,8 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
         if (action === 'minimize' && w.minimized) return { ok: false, reason: `The ${name} window is already minimized.` };
         if (action === 'maximize' && w.fullScreen && !w.minimized) return { ok: false, reason: `The ${name} window is already full screen.` };
         await one(desk, w, action, approach, name);
-        return { ok: true, name, count: 1 };
+        const last = action === 'close' && windows.length === 1;
+        return { ok: true, name, count: 1, ...(last && await outlives(name) ? { running: true } : {}) };
       } catch (err) {
         return { ok: false, reason: `The ${name} window would not ${action}: ${err instanceof Error ? err.message : String(err)}` };
       }

@@ -45,7 +45,8 @@ const ACTION_OF: Record<string, WindowAction> = {
  * an app that was already open to the front.
  */
 export type AppOutcome =
-  | { ok: true; name: string; was?: 'new-window' | 'already-open'; count?: number }
+  /** `running`: after closing its last window the app was seen still running (Discord does). */
+  | { ok: true; name: string; was?: 'new-window' | 'already-open'; count?: number; running?: boolean }
   /** `idle`: nothing was wrong, there was only nothing to do (no window, or all already minimized). */
   | { ok: false; reason: string; idle?: true };
 
@@ -98,9 +99,7 @@ export function windowText(action: WindowAction, name: string, count = 1): strin
   if (action === 'maximize') return `${which} full screen.`;
   if (action === 'front') return `The ${name} window is in front now.`;
   const asked = count === 1 ? `The ${name} window was` : `All ${count} ${name} windows were`;
-  // Many apps (Discord, Slack, Spotify) keep running with no window. Told so, "it's still open"
-  // gets a quit rather than her deciding she cannot close things (10 December 2026).
-  return `${asked} asked to close. If one has unsaved work it will ask them first. ${name} itself may still be running; if they want it gone, quit_app quits it.`;
+  return `${asked} asked to close. If one has unsaved work it will ask them first.`;
 }
 
 const nameArg = { type: 'string', description: 'The app, as they called it, e.g. "Spotify".' };
@@ -160,7 +159,10 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         const all = args['all'] === true && action !== 'front';
         const out = await deps.port.window(said, action, deps.approach, title, all);
         if (!out.ok) return { content: out.reason, isError: true };
-        return { content: windowText(action, out.name, out.count ?? 1), settled: true };
+        // What happened, as seen: an app that outlives its last window is a fact she is told, not a
+        // hint about what to do. Without it "it's still open" read as her having failed (10 Dec 2026).
+        const after = out.running ? ` ${out.name} is still running, with no window open.` : '';
+        return { content: windowText(action, out.name, out.count ?? 1) + after, settled: true };
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
@@ -239,7 +241,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: QUIT_APP,
-        description: 'Quit an app on their Mac, several, or every open one, when they ask you to close or quit it ("close Discord"). Closing its window can leave an app running; this ends it.',
+        description: 'Quit an app on their Mac, several, or every open one, when they ask you to close it.',
         parameters: { type: 'object', properties: { name: setArg }, required: ['name'] },
       },
       run: (args) => run(QUIT_APP, args),
@@ -247,7 +249,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     },
     windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, all of its windows, or every window of every app, when they ask.", true),
     windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
-    windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask for a window to close. \"Close Discord\" means the app: that is quit_app.", true),
+    windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
     windowTool(SWITCH_TO_WINDOW, "Bring one of an app's windows to the front, so what you type or paste next goes there.", false),
   ];
 

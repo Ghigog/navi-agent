@@ -53,6 +53,17 @@ function fakePort(): AppPort & { calls: string[] } {
   };
 }
 
+describe('a window closed on an app that runs on', () => {
+  it('is told as what happened, with no instruction in it', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const port: AppPort = { ...fakePort(), window: async () => ({ ok: true, name: 'Discord', count: 1, running: true }) };
+    const close = createAppTools({ port, gate }).find((t) => t.schema.name === 'close_window')!;
+    const { content } = await close.run({ name: 'discord' });
+    expect(content).toContain('Discord is still running, with no window open.');
+    expect(content).not.toMatch(/quit_app/);
+  });
+});
+
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
     expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
@@ -302,9 +313,7 @@ describe('arranging windows', () => {
     expect(await byName('minimize_window').run({ name: 'godot' })).toEqual({ content: 'The Godot window is minimized.', settled: true });
     expect((await byName('maximize_window').run({ name: 'godot' })).content).toBe('The Godot window is full screen.');
     expect((await byName('close_window').run({ name: 'godot' })).content).toMatch(/asked to close/);
-    // Discord, 10 Dec 2026: the window closed, the app ran on, and she decided she could not close things.
-    expect((await byName('close_window').run({ name: 'godot' })).content).toMatch(/may still be running.*quit_app/);
-    expect(port.calls).toEqual(['minimize godot', 'maximize godot', 'close godot', 'close godot']);
+    expect(port.calls).toEqual(['minimize godot', 'maximize godot', 'close godot']);
     expect(asked).toBe(0);
   });
 
