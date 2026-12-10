@@ -91,7 +91,7 @@ import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/setting
 import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
-import { joinOverlaySpace } from './overlay-space.js';
+import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -526,6 +526,9 @@ app.whenReady().then(() => {
       const seen = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisibleOnAllWorkspaces())
         .map((w) => `${w.id}${w === win ? ' (her)' : ''} ${behaviourOf(w) ?? '?'}`);
       console.log(`stationary: desktop changed; windows ${seen.join(', ')}`);
+      // macOS puts a window shown on every desktop back on the new one: take it off again.
+      const left = BrowserWindow.getAllWindows().map((w) => [w.id, keepInOverlaySpace(w)] as const).filter(([, ids]) => ids.length > 0);
+      if (left.length > 0) console.log(`space: after the switch, ${left.map(([id, ids]) => `window ${id} left ${ids.join(', ')}`).join('; ')}`);
       if (win && !win.isDestroyed() && win.isVisible()) win.webContents.invalidate();
       chat?.restoreGlass();
     });

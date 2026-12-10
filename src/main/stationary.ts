@@ -13,6 +13,7 @@
  */
 
 import type { BrowserWindow } from 'electron';
+import { keepInOverlaySpace } from './overlay-space.js';
 
 /** NSWindowCollectionBehaviorManaged, 1 << 2. */
 export const MANAGED = 4n;
@@ -82,6 +83,8 @@ export function holdStill(win: BrowserWindow): boolean {
   let told = false;
   win.setVisibleOnAllWorkspaces = (...args: Parameters<BrowserWindow['setVisibleOnAllWorkspaces']>) => {
     original(...args);
+    // Moving her calls this, and it may put her back on the desktop's own space.
+    keepInOverlaySpace(win);
     const now = behaviourOf(win);
     if (now === null || (now & STATIONARY) !== 0n) return;
     if (!told) console.log(`stationary: window ${win.id} lost it after setVisibleOnAllWorkspaces (behaviour ${now}), setting it again`);
