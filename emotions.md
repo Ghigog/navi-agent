@@ -889,9 +889,16 @@ her own model with her feeling and the relationship in front of it:
 
   | Stance | Her body |
   |---|---|
-  | away | Keeps 240px from the cursor and backs off when it comes for her. She can be chased. |
+  | away | Stops following and stays where she is. Only if the cursor comes within 240px does she back off to that distance. She can be chased, but not led. |
   | still | Stays where she is. A touch does not carry her. |
   | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. |
+
+  When she is going to speak of the touch she speaks first, and the read is given what she said
+  ("You said to them: \"...\""), so her body agrees with her words. Asked apart, a fresh
+  acquaintance said a pat was nice and fled in the same breath (10 Dec 2026). While her body is
+  still answering a deliberate touch (a minute after the last), each reply she gives in chat
+  asks the read again with what they said and what she answered, so "do you mind?" / "not
+  really" can bring her back.
 
   One careless bump alone does not ask it; two within a minute do, or any other touch. At most
   every 30 seconds, except for a hit. She keeps a stance for a minute after the last touch that

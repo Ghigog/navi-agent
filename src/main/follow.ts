@@ -124,7 +124,8 @@ export interface Follow {
   knock(direction: Point, pxPerSec: number): void;
   /**
    * How she holds herself toward the cursor for now, which is hers to decide (emotions.md §14), or
-   * null for her usual self. `away`: she keeps well clear and backs off when it comes for her.
+   * null for her usual self. `away`: she stops following, stays where she is, and backs off only
+   * when it comes nearer than `AWAY_PX`.
    * `still`: she stays where she is and a touch does not carry her. `closer`: she comes right up
    * to it and a touch barely moves her.
    */
@@ -162,6 +163,11 @@ const KNOCK_REST = 4;
 
 /** Her starting distance, before anything has told `setRadius` what the Love Meter says. */
 const DEFAULT_RADIUS = 100;
+
+/** Where she rests while keeping away: where she is, unless the cursor is nearer than `distance`. */
+export function keepAway(body: Point, cursor: Point, distance: number): Point {
+  return Math.hypot(body.x - cursor.x, body.y - cursor.y) >= distance ? { ...body } : standOff(body, cursor, distance);
+}
 
 const finite = (p: Point): boolean => Number.isFinite(p.x) && Number.isFinite(p.y);
 
@@ -228,8 +234,10 @@ export function createFollow(opts: FollowOptions): Follow {
 
     // A flight outranks a pause. Pointing at something is most useful exactly when the chat
     // window is open, which is the pause that would otherwise swallow it.
+    // Keeping away she does not follow: she stays where she is, and only backs off when the
+    // pointer comes nearer than she will have it (Dylan, 10 Dec 2026).
     const resting =
-      stance === 'away' ? standOff(body, cursorPoint, Math.max(radius, AWAY_PX))
+      stance === 'away' ? keepAway(body, cursorPoint, Math.max(radius, AWAY_PX))
       : leashTarget(body, cursorPoint, stance === 'closer' ? Math.min(radius, CLOSER_PX) : radius);
     const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(resting, bounds) : null;
     if (target === null || flight !== null) knocked = { x: 0, y: 0 };

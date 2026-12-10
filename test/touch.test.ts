@@ -71,6 +71,27 @@ describe('stepTouch', () => {
     expect(touches(signals)[0]?.force).toBeGreaterThan(1);
   });
 
+  it('does not take two samples a millisecond apart for a blow', () => {
+    // A slow hand resting on her, and a timer that caught up after a stall: one pointer step of
+    // 8px lands between samples 1ms apart. That is not 8000 px/s.
+    let state = INITIAL_TOUCH;
+    const signals: TouchSignal[] = [];
+    const feed = (x: number, t: number): void => {
+      const out = stepTouch(state, { cursor: { x, y: 400 }, body: BODY, t });
+      state = out.state;
+      signals.push(...out.signals);
+    };
+    let t = 0;
+    for (let x = 540; x <= 584; x += 4) feed(x, (t += TICK));
+    feed(592, (t += 1));
+    feed(588, (t += TICK));
+    feed(596, (t += 1));
+    for (let i = 0; i < 6; i++) feed(596, (t += TICK));
+    for (let x = 590; x >= 500; x -= 6) feed(x, (t += TICK));
+    for (let i = 0; i < 10; i++) feed(500, (t += TICK));
+    expect(touches(signals).map((x) => x.kind)).not.toContain('hit');
+  });
+
   it('feels a slow arrival that stops on her as a pat', () => {
     const { signals } = play([...run(500, 596, 8), ...rest({ x: 596, y: 400 }, 6), ...run(596, 500, -8), ...rest({ x: 500, y: 400 }, 8)]);
     expect(touches(signals).map((t) => t.kind)).toEqual(['pat']);

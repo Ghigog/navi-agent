@@ -46,6 +46,11 @@ export function attachTouch(opts: TouchSenseOptions): TouchSense {
     state = out.state;
     for (const signal of out.signals) {
       if (signal.type === 'touch') open = addTouch(open, signal.touch);
+      // Hits she did not expect were the hardest thing to explain from the log alone.
+      if (signal.type === 'touch' && signal.touch.kind === 'hit') {
+        const h = signal.touch;
+        console.log(`touch: hit, ${Math.round(h.speed)} px/s, force ${h.force.toFixed(2)}, ${h.reversals} turns over ${Math.round(h.durationMs)} ms`);
+      }
       opts.onSignal(signal);
     }
     if (open !== null && state.contact === null && episodeOver(open, t)) {
