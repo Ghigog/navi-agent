@@ -302,7 +302,9 @@ describe('arranging windows', () => {
     expect(await byName('minimize_window').run({ name: 'godot' })).toEqual({ content: 'The Godot window is minimized.', settled: true });
     expect((await byName('maximize_window').run({ name: 'godot' })).content).toBe('The Godot window is full screen.');
     expect((await byName('close_window').run({ name: 'godot' })).content).toMatch(/asked to close/);
-    expect(port.calls).toEqual(['minimize godot', 'maximize godot', 'close godot']);
+    // Discord, 10 Dec 2026: the window closed, the app ran on, and she decided she could not close things.
+    expect((await byName('close_window').run({ name: 'godot' })).content).toMatch(/may still be running.*quit_app/);
+    expect(port.calls).toEqual(['minimize godot', 'maximize godot', 'close godot', 'close godot']);
     expect(asked).toBe(0);
   });
 

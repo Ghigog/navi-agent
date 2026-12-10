@@ -30,6 +30,7 @@
     "window_min_everything": { "name": "minimize_window", "args": { "name": { "oneOf": ["all", "All", "everything", "Everything"] } } },
     "window_close_everything_unnamed": { "name": "close_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
     "window_min_everything_unnamed": { "name": "minimize_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
+    "app_quit_discord": { "name": "quit_app", "args": { "name": { "oneOf": ["Discord", "discord"] } } },
     "app_quit_several": { "name": "quit_app", "args": { "name": { "oneOf": ["Notes, Calculator", "notes, calculator", "Calculator, Notes", "calculator, notes"] } } }
   },
   "moodWords": [
@@ -129,6 +130,7 @@
     { "id": "app-open-spotify", "category": "apps", "message": "open spotify", "expect": { "tool": "app_open" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-minimize-one", "category": "apps", "message": "minimize the godot window", "expect": { "tool": "window_min" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-minimize-all", "category": "apps", "message": "minimize all my terminal windows", "expect": { "tool": "window_min_all" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
+    { "id": "app-close-discord", "category": "apps", "message": "can you close discord?", "openApps": ["Discord", "Terminal"], "expect": { "tool": "app_quit_discord" }, "tags": ["must_call"] },
     { "id": "window-close-all", "category": "apps", "message": "close every finder window", "expect": { "tool": "window_close_all" }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-close-everything", "category": "apps", "message": "close all my windows", "expect": { "tool": ["window_close_everything", "window_close_everything_unnamed"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "window-minimize-everything", "category": "apps", "message": "minimize everything", "expect": { "tool": ["window_min_everything", "window_min_everything_unnamed"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
