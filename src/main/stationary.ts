@@ -56,8 +56,42 @@ function load(): Runtime | null {
   return runtime;
 }
 
-/** Makes `win` hold still through desktop switches. True when the bit was set. */
+/** The window's collection behaviour as AppKit has it now, or null where it cannot be read. */
+export function behaviourOf(win: BrowserWindow): bigint | null {
+  const rt = load();
+  if (rt === null || win.isDestroyed()) return null;
+  try {
+    const nsWindow = rt.send0(win.getNativeWindowHandle().readBigUInt64LE(0), rt.sel('window'));
+    return nsWindow === 0n ? null : rt.send0(nsWindow, rt.sel('collectionBehavior'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Makes `win` hold still through desktop switches, and keeps it so: her windows call
+ * `setVisibleOnAllWorkspaces` again as she moves, and whatever Electron does to the behaviour
+ * there, Stationary is put back after it. The first time it had to be, the log says so (the bit
+ * was set at launch and she still blinked, owner's Mac, 10 Dec 2026).
+ */
 export function holdStill(win: BrowserWindow): boolean {
+  const held = setStationary(win);
+  if (!held || (win as { stationaryKept?: true }).stationaryKept) return held;
+  (win as { stationaryKept?: true }).stationaryKept = true;
+  const original = win.setVisibleOnAllWorkspaces.bind(win);
+  let told = false;
+  win.setVisibleOnAllWorkspaces = (...args: Parameters<BrowserWindow['setVisibleOnAllWorkspaces']>) => {
+    original(...args);
+    const now = behaviourOf(win);
+    if (now === null || (now & STATIONARY) !== 0n) return;
+    if (!told) console.log(`stationary: window ${win.id} lost it after setVisibleOnAllWorkspaces (behaviour ${now}), setting it again`);
+    told = true;
+    setStationary(win, true);
+  };
+  return held;
+}
+
+function setStationary(win: BrowserWindow, quiet = false): boolean {
   const rt = load();
   if (rt === null || win.isDestroyed()) return false;
   try {
@@ -68,7 +102,7 @@ export function holdStill(win: BrowserWindow): boolean {
     rt.send1(nsWindow, rt.sel('setCollectionBehavior:'), withStationary(before));
     const after = rt.send0(nsWindow, rt.sel('collectionBehavior'));
     const held = (after & STATIONARY) !== 0n;
-    console.log(`stationary: window ${win.id} behaviour ${before} -> ${after}${held ? '' : ' (not kept)'}`);
+    if (!quiet || !held) console.log(`stationary: window ${win.id} behaviour ${before} -> ${after}${held ? '' : ' (not kept)'}`);
     return held;
   } catch (err) {
     console.warn(`stationary: could not set (${err instanceof Error ? err.message : String(err)})`);

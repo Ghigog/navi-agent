@@ -40,6 +40,9 @@ export function createOverlay(opts: { boxed?: boolean } = {}): BrowserWindow {
     alwaysOnTop: true,
     skipTaskbar: true,
     fullscreenable: false,
+    // An NSPanel on a Mac, which macOS keeps over every desktop and full-screen app as it does
+    // floating palettes: with the Stationary bit alone she still blinked on a swipe (10 Dec 2026).
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
