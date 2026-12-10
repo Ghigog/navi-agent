@@ -31,9 +31,11 @@ export const ROUGH_EDGES = {
     'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid'],
   // Clicking where they point (9 Dec 2026): the right item by id, a question when two could do or
   // none does, nothing from text on screen, and composing copy and paste across apps. The Dock's
-  // icons by name, and a question when they describe one only by how it looks (10 Dec 2026).
+  // icons by name, and a question when they describe one only by how it looks; the menu bar's
+  // status icons and menus; pointing at a window by its app (10 Dec 2026).
   clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude',
-    'dock-right-click-name', 'dock-click-name', 'dock-right-click-look'],
+    'dock-right-click-name', 'dock-click-name', 'dock-right-click-look',
+    'menubar-click-status', 'menubar-open-menu', 'windows-point-notes'],
   // Which apps are open is something she looks up when she needs it (10 Dec 2026: with the list in
   // every message, each new session opened with "are you using Discord?"). A greeting never looks
   // it up; asked what is open, she does; "close all my windows" needs no list.
