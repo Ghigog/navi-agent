@@ -197,6 +197,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   };
 
   const isOpen = (): boolean => !win.isDestroyed() && win.isVisible();
+  let bubbleUp = false;
 
   const show = (anchor: BrowserWindow, at?: Point): void => {
     if (win.isDestroyed()) return;
@@ -245,7 +246,18 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       win.focus();
       win.webContents.send('chat:summon');
     },
-    setSpeechGlass: (glass) => pane?.update(win, glass),
+    setSpeechGlass: (glass) => {
+      // Her bubble coming and going, in desktop.log: a reply heard but never seen can be checked
+      // against whether the bubble was up, and whether its window was showing at the time.
+      const up = glass !== null && glass.opacity > 0;
+      if (up !== bubbleUp) {
+        bubbleUp = up;
+        console.log(up
+          ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)} (window ${isOpen() ? 'showing' : 'hidden'})`
+          : 'chat: her bubble is gone');
+      }
+      pane?.update(win, glass);
+    },
     restoreGlass: () => pane?.restore(win),
     her: (body) => {
       if (isOpen()) sendHer(body);

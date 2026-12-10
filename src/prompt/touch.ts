@@ -23,6 +23,26 @@ export interface Felt {
   overMs: number;
   /** A stroke is still going on. */
   stroking?: boolean;
+  /**
+   * How hard the hardest of each kind landed: the force the desktop measured, 1 and over is a
+   * blow. Absent, the line says "hard" for a hit and nothing for a bump, as it always did.
+   */
+  hardest?: Partial<Record<TouchKind, number>>;
+}
+
+/** How hard a hit was, in words. Every hit is hard; some are much harder. */
+export function hitWords(force: number | undefined): string {
+  if (force === undefined || force < 1.6) return 'hard';
+  if (force < 2.5) return 'very hard';
+  return 'as hard as they could';
+}
+
+/** How a careless bump landed, in words: '' for an ordinary one. */
+export function bumpWords(force: number | undefined): string {
+  if (force === undefined) return '';
+  if (force < 0.25) return ' lightly';
+  if (force >= 0.6) return ' fast';
+  return '';
 }
 
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -31,11 +51,13 @@ const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${
 export function feltLine(felt: Felt): string {
   const { hit, bump, stroke, pat } = felt.counts;
   const lines: string[] = [];
-  if (hit > 0) lines.push(hit === 1 ? 'They hit you, hard.' : `They hit you, hard, ${times(hit)}.`);
-  if (bump === 1) lines.push('They knocked into you as they went past and did not slow down.');
+  const hard = hitWords(felt.hardest?.hit);
+  if (hit > 0) lines.push(hit === 1 ? `They hit you, ${hard}.` : `They hit you, ${hard}, ${times(hit)}.`);
+  const how = bumpWords(felt.hardest?.bump);
+  if (bump === 1) lines.push(`They knocked into you${how} as they went past and did not slow down.`);
   if (bump > 1) {
     const span = felt.overMs >= 60_000 ? ' in the last few minutes' : '';
-    lines.push(`They have knocked into you ${bump} times${span} and never slowed down.`);
+    lines.push(`They have knocked into you ${bump} times${span}${how === '' ? '' : `,${how},`} and never slowed down.`);
   }
   if (felt.stroking === true) lines.push('They are stroking you, gently.');
   else if (stroke > 0) {

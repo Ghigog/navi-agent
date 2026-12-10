@@ -25,6 +25,12 @@ export const CLOSE_WINDOW = 'close_window';
 export const SWITCH_TO_WINDOW = 'switch_to_window';
 export const WINDOW_TOOLS: readonly string[] = [MINIMIZE_WINDOW, MAXIMIZE_WINDOW, CLOSE_WINDOW, SWITCH_TO_WINDOW];
 export const APP_TOOLS: readonly string[] = [OPEN_APP, QUIT_APP, ...WINDOW_TOOLS];
+/**
+ * Which apps are open, when she wants to know (10 December 2026). It used to ride along with every
+ * message, and with nothing else concrete in front of her she talked about it: every new session
+ * opened with "are you using Discord?". Now it is something she looks up, like the screen.
+ */
+export const LIST_OPEN_APPS = 'list_open_apps';
 
 /**
  * What a window tool does to the window. Maximize is full screen, as the green button does. Front
@@ -251,6 +257,20 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
     windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
     windowTool(SWITCH_TO_WINDOW, "Bring one of an app's windows to the front, so what you type or paste next goes there.", false),
+    {
+      schema: {
+        name: LIST_OPEN_APPS,
+        description: 'List the apps open on their Mac, by name.',
+        parameters: { type: 'object', properties: {}, required: [] },
+      },
+      run: async () => {
+        const open = await deps.port.openApps?.().catch(() => [] as string[]) ?? [];
+        return open.length === 0
+          ? { content: 'the open apps could not be listed', isError: true }
+          : { content: `Open on their Mac: ${open.join(', ')}.` };
+      },
+      changes: () => false,
+    },
   ];
 
   function windowTool(name: string, description: string, many: boolean): Tool {

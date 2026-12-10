@@ -66,7 +66,7 @@ describe('a window closed on an app that runs on', () => {
 
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
-    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
+    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'list_open_apps', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
   });
 
   it('open through the gate, which spends the turn budget without asking', async () => {
@@ -286,6 +286,15 @@ describe('a set of apps in one call', () => {
   it('says so when the open apps cannot be listed', async () => {
     const port: AppPort = { ...desk(), openApps: async () => [] };
     expect(await stand(port).run('close_window', { name: 'all' })).toMatchObject({ isError: true });
+    expect(await stand(port).run('list_open_apps', {})).toEqual({ content: 'the open apps could not be listed', isError: true });
+  });
+
+  it('lists the open apps when she asks, without the gate', async () => {
+    const port = desk();
+    const s = stand(port);
+    expect(await s.run('list_open_apps', {})).toEqual({ content: 'Open on their Mac: Finder, Terminal, Telegram, Google Chrome.' });
+    expect(s.gate.attempts).toBe(0);
+    expect(decide({ name: 'list_open_apps' }, { ...INITIAL_POLICY, writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(true);
   });
 
   it('words a set result by what was done', () => {

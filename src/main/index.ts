@@ -167,21 +167,14 @@ let link: CoreLink | null = null;
 /** Opening, quitting and arranging apps on this Mac; also what tells her which apps are open. */
 let appPort: AppPort | null = null;
 
-/** How long a message waits on the list of open apps before it goes without one. */
-const OPEN_APPS_WAIT_MS = 700;
-
 /**
- * Sends a message to her with what she needs to see of this moment: where the cursor is (sampled
- * first, the instant the message is accepted, so a crop is centred where it was when they asked,
- * NAV-99) and which apps are open, so she can see what she could act on.
+ * Sends a message to her with where the cursor is, sampled the instant the message is accepted, so
+ * a crop is centred where it was when they asked (NAV-99). Which apps are open is not sent: she
+ * looks that up with `list_open_apps` when she wants it (10 December 2026).
  */
 async function sendToHer(text: string): Promise<void> {
   const at = cursor?.current() ?? screen.getCursorScreenPoint();
-  const openApps = await Promise.race([
-    appPort?.openApps?.().catch(() => [] as string[]) ?? Promise.resolve([] as string[]),
-    new Promise<string[]>((r) => setTimeout(() => r([]), OPEN_APPS_WAIT_MS)),
-  ]);
-  link?.send(text, { cursor: at, ...(openApps.length > 0 ? { openApps } : {}) });
+  link?.send(text, { cursor: at });
 }
 let core: ResolvedCore | null = null;
 let coreStopped = false;
@@ -413,7 +406,7 @@ app.whenReady().then(() => {
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
-        void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs }).catch(() => undefined);
+        void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs, force: signal.touch.force }).catch(() => undefined);
         if (signal.touch.kind === 'pat' || signal.touch.kind === 'stroke') maybeNuzzle();
         return;
       }

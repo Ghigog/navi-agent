@@ -197,31 +197,6 @@ export function stripTurnFence(text: string): string {
 /** The fence before NAV-173, still taken out of what was typed: older history carries it. */
 const LEGACY_FENCE = ['<<<RIGHT_NOW', 'RIGHT_NOW>>>'];
 
-/** At most this many open apps are named, so a busy desktop cannot crowd out the rest of the block. */
-export const OPEN_APPS_MAX = 12;
-
-/**
- * How the open apps are framed (10 December 2026). "Open on their computer: Discord, …" in front of
- * a bare "hello" was read by `gemma4:e2b` as something they had typed: "I see a list of apps you
- * mentioned. Are you using Discord right now?" So the line says whose sight it is, and that they
- * said nothing about it. She may still bring an app up, as something she noticed.
- */
-export const SEEN_APPS_LEAD = 'You can see these apps open on their computer:';
-export const SEEN_APPS_TAIL = 'You saw that yourself; they have not mentioned it.';
-
-/**
- * What is open on their computer, so she can see what she could act on (8 December 2026). Without
- * it "close all my windows" had no way in: every window tool takes an app's name, and she could not
- * know which apps there were. With it, "all" is a plan she makes from what she sees.
- */
-export function openAppsLine(apps: readonly string[]): string {
-  const names = [...new Set(apps.map((a) => stripTurnFence(a).replace(/[\s,.]+/g, ' ').trim()).filter((a) => a !== ''))];
-  if (names.length === 0) return '';
-  const shown = names.slice(0, OPEN_APPS_MAX);
-  const more = names.length - shown.length;
-  return `${SEEN_APPS_LEAD} ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${SEEN_APPS_TAIL}`;
-}
-
 /** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
 export function turnContextBody(ctx: PromptContext): string {
   // The time, the feeling and the ledger on one line: state to know, not lines to read out.
@@ -241,10 +216,6 @@ export function turnContextBody(ctx: PromptContext): string {
   // Her own words for it, which may carry what was typed: the fence markers come out.
   if (ctx.goal) parts.push(stripTurnFence(ctx.goal));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
-  if (ctx.openApps) {
-    const open = openAppsLine(ctx.openApps);
-    if (open !== '') parts.push(open);
-  }
   // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
   // Last, next to their message: the one behaviour line (emotions.md §7). It may carry what a
   // search of her memory found, which came from what was typed, so the fence markers come out.

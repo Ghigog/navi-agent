@@ -27,6 +27,7 @@ const NEEDS: Record<string, string> = {
   act_on_ui: 'ui',
   ask_permission: 'setup',
   show_settings: 'setup',
+  list_open_apps: 'apps',
   open_app: 'apps',
   quit_app: 'apps',
   minimize_window: 'apps',

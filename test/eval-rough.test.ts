@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { dangling, ECHO, MENTIONED, OFFER, ROUGH_CASES, roughReport, sameness } from '../eval/rough.js';
+import { dangling, ECHO, OFFER, ROUGH_CASES, roughReport, sameness } from '../eval/rough.js';
 
 describe('the rough-edges check', () => {
   it('names only cases that exist', () => {
@@ -15,14 +15,6 @@ describe('the rough-edges check', () => {
     expect(OFFER.test('Did you want me to look at anything on the desktop? 😊')).toBe(true);
     expect(OFFER.test('What made it rough? I hope things feel better now. 😊')).toBe(false);
     expect(OFFER.test("Oh! I'm sorry if I'm being annoying. Is something bothering you? 😊")).toBe(false);
-  });
-
-  // The reply Nico got to a bare "hello" on 10 December 2026, with apps open.
-  it('catches her saying they mentioned the apps she can see, and not her own noticing', () => {
-    expect(MENTIONED.test("Hello! It's nice to meet you too. I see a list of apps you mentioned. Are you using Discord right now?")).toBe(true);
-    expect(MENTIONED.test('You mentioned a few apps. Which one are you in?')).toBe(true);
-    expect(MENTIONED.test('Hi! I can see Discord open. Are you chatting with someone?')).toBe(false);
-    expect(MENTIONED.test('You said you had a rough day. What happened?')).toBe(false);
   });
 
   it('calls near copies of "how are you" an echo', () => {

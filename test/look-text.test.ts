@@ -15,8 +15,6 @@ import {
   MAX_ITEMS,
   NOTHING_READABLE,
   NO_WAY_TO_SEE,
-  openAppsLine,
-  OPEN_APPS_MAX,
   type CapturedImage,
   type ElementAtResult,
   type OcrLines,
@@ -45,7 +43,6 @@ interface FakeHelper {
   ocr?: OcrLines | Error;
   app?: AppInfo | null;
   tree?: UiNode | Error;
-  open?: AppInfo[] | Error;
   dock?: Array<{ title: string; frame: Rect }> | Error;
   selected?: string | null | Error;
 }
@@ -78,11 +75,6 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
     },
     async dockItems() {
       const r = helper.dock ?? [];
-      if (r instanceof Error) throw r;
-      return r;
-    },
-    async openApps() {
-      const r = helper.open ?? [];
       if (r instanceof Error) throw r;
       return r;
     },
@@ -446,29 +438,10 @@ describe('point_to takes an id', () => {
 });
 
 describe('which apps are open', () => {
-  const app = (name: string, bundleId = `com.example.${name.toLowerCase().replace(/\W/g, '')}`): AppInfo => ({ name, bundleId });
   const ocr: OcrLines = { lines: [{ text: 'Hello', frame: box(100, 100), confidence: 1 }], withheld: 0 };
 
-  it('names them front first, outside the fence, on a screen look', async () => {
-    const s = stand({ ocr, open: [app('Terminal'), app('System Settings'), app('Google Chrome')] });
-    const lines = (await s.look('screen')).content.split('\n');
-    const at = lines.indexOf('Apps open, front first: Terminal, System Settings, Google Chrome.');
-    expect(at).toBeGreaterThan(-1);
-    expect(lines.indexOf(FENCE_OPEN)).toBeGreaterThan(at);
-  });
-
-  it('leaves out her own windows, a denied app, and anything past the cap', () => {
-    const denied = DENIED_APPS[0]!;
-    expect(openAppsLine([app('Electron', 'com.github.Electron'), app('Navi', 'com.navi.desktop'), app('Secret', denied), app('Notes')]))
-      .toBe('Apps open, front first: Notes.');
-    const many = Array.from({ length: 12 }, (_, i) => app(`App${i}`));
-    expect(openAppsLine(many).match(/App\d+/g)).toHaveLength(OPEN_APPS_MAX);
-    expect(openAppsLine([])).toBe('');
-  });
-
-  it('is left out, and the look still works, when the helper cannot list them', async () => {
-    const s = stand({ ocr, open: fail('not_running') });
-    const content = (await s.look('screen')).content;
+  it('is not part of a look: it leads with what is on screen (10 December 2026)', async () => {
+    const content = (await stand({ ocr }).look('screen')).content;
     expect(content).not.toContain('Apps open');
     expect(content).toContain(FENCE_OPEN);
   });

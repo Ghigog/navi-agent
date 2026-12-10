@@ -341,9 +341,8 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
     reading = null;
     const state = emotion.load();
     current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
-    const apps = await port.openApps!();
     const started = performance.now();
-    await conversation.send(said, [], { openApps: apps });
+    await conversation.send(said, []);
     current.ms = Math.round(performance.now() - started);
     // Set inside `classify`, which TypeScript cannot see happen.
     const read = reading as Appraisal | null;

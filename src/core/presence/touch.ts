@@ -50,10 +50,6 @@ export function worthAStance(felt: Felt): boolean {
 }
 /** She does not speak about touch more often than this. */
 export const SPEAK_GAP_MS = 60_000;
-/** A single gentle touch is worth a word only this long after the last time she spoke of touch. */
-export const PAT_SPEAK_GAP_MS = 5 * 60_000;
-/** This many careless bumps and she says something. */
-export const BUMPS_TO_SPEAK = 3;
 /** How she took it moves the Love Meter at most this often, each way. */
 export const LOVE_GAP_MS = 3 * 60_000;
 /** The same sizes as a kind and a mean message (emotions.md §5). */
@@ -70,9 +66,9 @@ const clip = (text: string): string => {
 /** What she said, put in front of her body. */
 export const youSaid = (said: string): string => `You said to them: "${clip(said)}"`;
 
-interface FeltTouch { kind: TouchKind; at: number; durationMs: number }
+interface FeltTouch { kind: TouchKind; at: number; durationMs: number; force: number }
 
-export interface TouchReport { kind: TouchKind; durationMs: number; ongoing: boolean }
+export interface TouchReport { kind: TouchKind; durationMs: number; ongoing: boolean; force: number }
 
 const KINDS: readonly string[] = ['bump', 'pat', 'stroke', 'hit'];
 
@@ -84,14 +80,36 @@ export function readTouch(report: unknown): TouchReport | null {
   if (typeof kind !== 'string' || !KINDS.includes(kind)) return null;
   const d = r['durationMs'];
   const durationMs = typeof d === 'number' && Number.isFinite(d) && d >= 0 ? Math.min(d, 10 * 60_000) : 0;
-  return { kind: kind as TouchKind, durationMs, ongoing: r['ongoing'] === true };
+  const f = r['force'];
+  // An older desktop sends no force: a hit is taken as plainly hard and anything else as gentle.
+  const force = typeof f === 'number' && Number.isFinite(f) && f >= 0 ? Math.min(f, 10) : kind === 'hit' ? 1 : 0.3;
+  return { kind: kind as TouchKind, durationMs, ongoing: r['ongoing'] === true, force };
 }
 
-/** Whether what she has felt is worth a word from her now. */
-export function worthSaying(felt: Felt, sinceSpokeMs: number): boolean {
-  if (sinceSpokeMs < SPEAK_GAP_MS) return false;
-  if (felt.counts.hit > 0 || felt.counts.stroke > 0 || felt.counts.bump >= BUMPS_TO_SPEAK) return true;
-  return felt.counts.pat > 0 && sinceSpokeMs >= PAT_SPEAK_GAP_MS;
+/**
+ * How much there was to one touch, 0 to 1: how likely it alone is to get a word out of her. More
+ * the harder or longer it was (Dylan, 10 Dec 2026): a light nudge almost never, a long stroke or a
+ * fast hit almost always. First guesses.
+ */
+export function touchWeight(kind: TouchKind, force: number, durationMs: number): number {
+  const f = Number.isFinite(force) ? Math.max(0, force) : 0;
+  switch (kind) {
+    case 'hit': return Math.min(1, 0.7 + 0.3 * Math.max(0, f - 1));
+    case 'stroke': return Math.min(0.95, 0.15 + durationMs / 10_000);
+    case 'pat': return Math.min(0.5, 0.08 + 0.4 * f);
+    case 'bump': return Math.min(0.4, 0.04 + 0.35 * f);
+  }
+}
+
+/**
+ * The chance she says something about what she has felt: each touch a separate chance to get a
+ * word out of her, so touches that keep coming add up. Her Courage moves it: bold, she speaks up
+ * more; low, she keeps it to herself more often. Never certain, never nothing for a real blow.
+ */
+export function chanceToSpeak(weights: readonly number[], courage: number): number {
+  const none = weights.reduce((p, w) => p * (1 - Math.min(1, Math.max(0, w))), 1);
+  const c = Number.isFinite(courage) ? Math.max(-10, Math.min(10, courage)) : 0;
+  return Math.min(0.97, (1 - none) * (1 + c / 20));
 }
 
 export interface TouchFeltDeps {
@@ -102,6 +120,8 @@ export interface TouchFeltDeps {
     /** How she took a touch moved the Love Meter by this much. */
     touched(loveDelta: number): void;
   };
+  /** 0 to 1, for whether she speaks. Math.random unless a test says otherwise. */
+  random?(): number;
   /** One short read by her model (`Runtime.word`). */
   word(system: string, user: string): Promise<string | null>;
   /** A turn of her own (`Runtime.think`). Resolves with what she said, '' for nothing. */
@@ -132,6 +152,8 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let busy = false;
   let again = false;
   let stanceAt = -Infinity;
+  /** Touches up to here have had their chance to get a word out of her. */
+  let weighedAt = -Infinity;
   let spokeAt = -Infinity;
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
@@ -163,12 +185,14 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   const summary = (now: number): Felt => {
     const counts: Record<TouchKind, number> = { bump: 0, pat: 0, stroke: 0, hit: 0 };
     let strokedMs = 0;
+    const hardest: Partial<Record<TouchKind, number>> = {};
     for (const t of touches) {
       counts[t.kind] += 1;
       if (t.kind === 'stroke') strokedMs += t.durationMs;
+      hardest[t.kind] = Math.max(hardest[t.kind] ?? 0, t.force);
     }
     const first = touches[0]?.at ?? now;
-    return { counts, strokedMs, overMs: now - first, ...(stroking ? { stroking: true } : {}) };
+    return { counts, strokedMs, overMs: now - first, hardest, ...(stroking ? { stroking: true } : {}) };
   };
 
   async function settle(): Promise<void> {
@@ -193,7 +217,13 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       // same breath (Dylan, 10 Dec 2026). Words wait for a stroke to end, the pause switch and
       // the night.
       const s = deps.settings();
-      const speaking = !stroking && !s.ambientPaused && !inQuietHours(quietHoursFrom(s), now) && worthSaying(felt, now - spokeAt);
+      const free = !stroking && !s.ambientPaused && !inQuietHours(quietHoursFrom(s), now) && now - spokeAt >= SPEAK_GAP_MS;
+      // Only what is new since she last weighed it gets a chance: the same pat must not get a
+      // fresh roll every time another touch settles.
+      const fresh = touches.filter((t) => t.at > weighedAt);
+      weighedAt = now;
+      const speaking = free && fresh.length > 0 &&
+        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage);
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
       if (said !== '') {
         spokeAt = clock.now();
@@ -239,7 +269,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       }
       if (touch.kind === 'stroke') stroking = false;
       if (touch.kind !== 'bump' && heldFor !== null) heldFor = { ...heldFor, at: now };
-      touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs });
+      touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs, force: touch.force });
       if (touch.kind !== 'bump') deps.noticed();
       schedule(touch.kind === 'hit' ? 0 : SETTLE_MS);
     },
