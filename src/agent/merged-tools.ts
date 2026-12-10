@@ -282,7 +282,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Look at the user\'s screen. Use first whenever they ask about something on it ("what\'s this?", an error, an app) or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s app icons, "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons (apps, folders, the Bin), "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },
