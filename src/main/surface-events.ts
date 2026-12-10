@@ -49,7 +49,7 @@ export interface SurfaceEventsDeps {
    */
   onFeelings?(levels: TriforceLevels): void;
   /** How she holds herself toward their hand for now (emotions.md §14). */
-  onStance?(stance: 'away' | 'still' | 'closer'): void;
+  onStance?(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
   /** A sound she chose to make (`shared/babble.ts`): played as it comes, whatever her voice. */
   onSound?(noise: Noise): void;
   /**

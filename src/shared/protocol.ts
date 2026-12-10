@@ -60,7 +60,7 @@ export type WireEvent =
   /** She has come close and wants their attention, before she says anything (emotions.md §13). */
   | { type: 'near' }
   /** How she holds herself toward their hand for now (emotions.md §14). Sent to the desktop only. */
-  | { type: 'stance'; stance: 'away' | 'still' | 'closer' }
+  | { type: 'stance'; stance: 'away' | 'still' | 'closer' | 'push' | 'hit' }
   /** A sound she chose to make, wordless (`shared/babble.ts`). Sent to the desktop only, which plays it. */
   | { type: 'sound'; sound: Sound; loud: boolean; long: boolean }
   /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */

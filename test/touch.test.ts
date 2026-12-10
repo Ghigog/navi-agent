@@ -121,7 +121,7 @@ describe('stepTouch', () => {
   });
 
   it('feels a fast arrival that stops on her as a hit', () => {
-    const { signals } = play([...run(100, 580, 96), ...rest({ x: 580, y: 400 }, 6), ...run(580, 300, -20), ...rest({ x: 300, y: 400 }, 8)]);
+    const { signals } = play([...run(112, 592, 96), ...rest({ x: 592, y: 400 }, 6), ...run(592, 300, -20), ...rest({ x: 300, y: 400 }, 8)]);
     const [touch] = touches(signals);
     expect(touch?.kind).toBe('hit');
     expect(touch?.force).toBeGreaterThanOrEqual(1);
