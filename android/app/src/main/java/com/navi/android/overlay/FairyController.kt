@@ -25,6 +25,7 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
     private var wasDrawing = true
     private var lastPos: Vec? = null
     private var screenOn = true
+    private var steering = false
 
     private val longPress = Runnable { gestures?.longPressDue(clock()) }
     private val frame = object : Runnable {
@@ -62,9 +63,18 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
         app.avoidHandler = { box -> main.post { m.avoid(box) } }
         app.flyToHandler = { point -> main.post { m.flyTo(point) } }
         app.pointerHandler = { rel -> window.pointer(rel) }
+        app.steerHandler = { v -> main.post { steer(m, v) } }
         app.overlayMetrics = OverlayMetrics(w.toFloat(), h.toFloat(), size, window.context.resources.displayMetrics.density)
         running = true
         main.post(frame)
+    }
+
+    /** Tilt's pull; a pull while her frames idle wakes them at once instead of on the next slow tick. */
+    private fun steer(m: FairyMotion, v: Vec) {
+        val was = steering
+        steering = v.x != 0f || v.y != 0f
+        m.steer(v)
+        if (steering && !was && running) { main.removeCallbacks(frame); main.post(frame) }
     }
 
     /** Screen on/off pauses her frames; it never wakes her while she is hidden. */
@@ -79,6 +89,7 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
         app.avoidHandler = null
         app.flyToHandler = null
         app.pointerHandler = null
+        app.steerHandler = null
         app.overlayMetrics = null
         window.hide()
     }

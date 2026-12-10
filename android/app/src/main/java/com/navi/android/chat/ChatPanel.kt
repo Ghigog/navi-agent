@@ -24,8 +24,9 @@ import com.navi.android.voice.PhoneVoice
 
 /**
  * The compact chat: chat.html in a WebView on its own overlay window, at the top of the screen at
- * phone width, where the keyboard never covers it. The window exists from the first tap but is not
- * touchable and not focusable until open. Open, it is focusable so the keyboard works, but never
+ * phone width, where the keyboard never covers it. It opens on the summon (the phone raised screen
+ * down and brought back, see [com.navi.android.motion.SummonGesture]). The window exists from the
+ * first summon but is not touchable and not focusable until open. Open, it is focusable so the keyboard works, but never
  * touch-modal: a touch outside it goes to the app underneath and puts the pill away, and the
  * window is only as tall as the glass the page says is showing. All logic lives in [ChatState]
  * and [ChatBridge]; she answers nothing here, every reply is core's.
@@ -55,20 +56,20 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
     private val onEvent: (Event) -> Unit = { e -> bridge.onEvent(e) }
     private val onLink: (LinkState, String?) -> Unit = { s, _ -> main.post { link(s) } }
     private val onFairy: (Vec) -> Unit = { fairy = it }
-    private val onTap: () -> Unit = { main.post { toggle() } }
+    private val onSummon: () -> Unit = { main.post { if (!state.isOpen) open() } }
 
     fun start() {
         app.onEvent(onEvent)
         app.onLinkState(onLink)
         app.onFairyPosition(onFairy)
-        app.onTap(onTap)
+        app.onSummon(onSummon)
         state.onLink(app.linkState)
     }
 
     fun stop() {
         app.removeEventListener(onEvent)
         app.removeLinkListener(onLink)
-        app.removeTapListener(onTap)
+        app.removeSummonListener(onSummon)
         app.removePositionListener(onFairy)
         main.post {
             voice.release()
@@ -76,8 +77,6 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
             web = null
         }
     }
-
-    private fun toggle() = if (state.isOpen) close() else open()
 
     private fun open() {
         state.open()
@@ -87,7 +86,7 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
         view.visibility = View.VISIBLE
         windowManager.updateViewLayout(view, lp)
         view.requestFocus()
-        // The page opens the pill; on the first tap it is still loading, and opens it once ready.
+        // The page opens the pill; on the first summon it is still loading, and opens it once ready.
         if (ready) call("focus", "") else focusWhenReady = true
         avoidPanel()
     }

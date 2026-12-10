@@ -15,4 +15,6 @@
     <string name="state_connecting">Connecting to core…</string>
     <string name="state_live">Connected to core</string>
     <string name="state_reconnecting">Core is away; retrying</string>
+    <string name="setup_share_motion_log">Share motion log</string>
+    <string name="setup_motion_log_empty">No summons or near misses logged yet</string>
 </resources>

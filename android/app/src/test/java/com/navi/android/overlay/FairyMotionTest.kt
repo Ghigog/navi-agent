@@ -102,4 +102,18 @@ class FairyMotionTest {
         m.dragStart(Vec(m.position.x + 5, m.position.y + 5))
         assertTrue(frame().active)
     }
+
+    @Test fun tiltRollsHerAcrossTheScreenAndStopsAtTheEdge() {
+        run(500)
+        val start = m.position
+        m.steer(Vec(-1000f, 0f))
+        val f = frame()
+        assertTrue("steering keeps frames fast", f.active)
+        run(500)
+        assertTrue(m.position.x < start.x - 300)
+        run(3000)
+        m.steer(Vec(0f, 0f))
+        run(2000)
+        assertTrue("held on screen", m.position.x >= 0f && m.position.x < 10f)
+    }
 }

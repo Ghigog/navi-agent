@@ -26,6 +26,7 @@ import com.navi.android.core.Presence
 import com.navi.android.core.RemarkAction
 import com.navi.android.core.LinkState
 import com.navi.android.fairy.FairyWindow
+import com.navi.android.motion.PhoneMotion
 import com.navi.android.overlay.FairyController
 
 /** Foreground service that keeps the fairy on screen and feeds her core's events and link state. */
@@ -37,6 +38,7 @@ class NaviService : Service() {
     private lateinit var bubbleWindow: BubbleWindow
     private lateinit var bubble: BubbleController
     private lateinit var presence: PresenceReporter
+    private lateinit var motion: PhoneMotion
     private val onEvent: (Event) -> Unit = { e ->
         window.event(e.eventJson)
         if (e.type == "emotion") org.json.JSONObject(e.eventJson).optJSONObject("tint")?.let {
@@ -52,7 +54,9 @@ class NaviService : Service() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            controller.screenOn(intent.action == Intent.ACTION_SCREEN_ON)
+            val on = intent.action == Intent.ACTION_SCREEN_ON
+            controller.screenOn(on)
+            if (on) motion.start() else motion.stop()
         }
     }
 
@@ -74,6 +78,8 @@ class NaviService : Service() {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         controller.start()
+        motion = PhoneMotion(this, window.screenSize().first * STEER_SCREENS_PER_S, onSummon = app::publishSummon, onSteer = app::steer)
+        motion.start()
         chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
         app.onRemark(onRemark)
@@ -97,6 +103,7 @@ class NaviService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(screen)
+        motion.stop()
         app.removeEventListener(onEvent)
         app.removeLinkListener(onState)
         app.removeRemarkListener(onRemark)
@@ -146,6 +153,8 @@ class NaviService : Service() {
 
     companion object {
         private const val CHANNEL = "navi"
+        /** Full tilt rolls her across the screen's width in under a second. */
+        private const val STEER_SCREENS_PER_S = 1.2f
         const val ACTION_QUIT = "com.navi.android.QUIT"
         private const val ACTION_TOGGLE_SIGHT = "com.navi.android.TOGGLE_SIGHT"
         private const val ACTION_PAUSE = "com.navi.android.PAUSE"

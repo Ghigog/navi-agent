@@ -54,12 +54,14 @@ class NaviApp : Application() {
     private var link: CoreLink? = null
 
     private val tapListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val summonListeners = CopyOnWriteArrayList<() -> Unit>()
     private val positionListeners = CopyOnWriteArrayList<(Vec) -> Unit>()
 
     /** Set by the overlay while it runs; null otherwise. Use [avoid] and [flyTo]. */
     @Volatile internal var avoidHandler: ((Box?) -> Unit)? = null
     @Volatile internal var flyToHandler: ((Vec) -> Unit)? = null
     @Volatile internal var pointerHandler: ((Vec?) -> Unit)? = null
+    @Volatile internal var steerHandler: ((Vec) -> Unit)? = null
     @Volatile internal var overlayMetrics: OverlayMetrics? = null
 
     /** She was tapped: the compact chat subscribes. */
@@ -80,6 +82,14 @@ class NaviApp : Application() {
     fun pointer(relative: Vec?) { pointerHandler?.invoke(relative) }
 
     internal fun publishTap() = tapListeners.forEach { it() }
+
+    /** The phone was raised screen-down and brought back: the compact chat opens. */
+    fun onSummon(listener: () -> Unit) { summonListeners += listener }
+    fun removeSummonListener(listener: () -> Unit) { summonListeners -= listener }
+    internal fun publishSummon() = summonListeners.forEach { it() }
+
+    /** Tilt's pull on her, in screen pixels per second. */
+    fun steer(velocity: Vec) { steerHandler?.invoke(velocity) }
     internal fun publishFairyPosition(p: Vec) = positionListeners.forEach { it(p) }
 
     fun onEvent(listener: (Event) -> Unit) { eventListeners += listener }
