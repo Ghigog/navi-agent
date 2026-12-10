@@ -9,6 +9,7 @@
  */
 
 import type { EventFrame, WireEvent } from '../shared/protocol.js';
+import type { TriforceLevels } from '../shared/triforce.js';
 import { EMOJI_TRACK_START, trackEmoji } from '../shared/emoji.js';
 import { bodyState, INITIAL_BODY, isBodyEvent, reduceBody, type BodyModel } from '../shared/body.js';
 
@@ -41,8 +42,11 @@ export interface SurfaceEventsDeps {
    */
   onAsleep?(asleep: boolean): void;
   onLooking?(looking: boolean): void;
-  /** The Love Meter changed (0..1, `triforceLevels`'s own unit): how close she keeps (NAV-182). */
-  onLove?(love: number): void;
+  /**
+   * Her feelings or the Love Meter changed (each 0..1, `triforceLevels`'s own unit): how close she
+   * keeps (NAV-182) and how fast she moves.
+   */
+  onFeelings?(levels: TriforceLevels): void;
   /** How she holds herself toward their hand for now (emotions.md §14). */
   onStance?(stance: 'away' | 'still' | 'closer'): void;
   /**
@@ -130,7 +134,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
         // A kind message brightens her briefly and a mean one dims her (§9.1).
         if (event.reaction) deps.fairy.send('glow', event.reaction);
         if (tracked.char !== null) deps.fairy.send('emoji', tracked.char);
-        if (event.triforce) deps.onLove?.(event.triforce.love);
+        if (event.triforce) deps.onFeelings?.(event.triforce);
         break;
       }
       case 'start':
