@@ -72,6 +72,13 @@ export function attachTouch(opts: TouchSenseOptions): TouchSense {
   };
 }
 
+/**
+ * Touched on purpose while she holds no stance, she stops in her tracks until she has made up her
+ * mind (`follow.startle`): at most this long, if her mind never answers. Her read waits a second
+ * and a half for touches to settle, and sometimes for her to speak first.
+ */
+export const STARTLE_MS = 8000;
+
 /** How long she holds a stance after the last touch before she is her usual self again. */
 export const STANCE_HOLD_MS = 60_000;
 

@@ -440,13 +440,21 @@ before "You don't know this": told that instead, she answered "how do I give you
 **Open:** the read says a message is a request, but not which skill it needs. The code cannot yet
 tell before she replies that she lacks the skill, so the last row has no trigger.
 
-**Her pace.** How fast she moves follows her mood (`paceFor` in `shared/emotion.ts`, Nico, 10 Dec
-2026): half the Love Meter, half the average of her three feelings. A middling mood is her usual
-pace; at the bottom of both she moves at 0.45 of it, at the top 1.7, geometric either side so every
-step of mood changes her pace by the same ratio. It is continuous, so she slows and quickens as her
-feelings drift. Following, flying to point at something and backing off all go at it, and her wings
-beat with her speed, so a sad Navi also flutters lazily. Knocks and the nuzzle are reflexes and keep
-their own speed. A new Navi, a little afraid, moves at about 0.95.
+**Her pace.** How fast she moves follows the Love Meter (`paceFor` in `shared/emotion.ts`, Nico, 10
+Dec 2026; it used to be half the meter, half her three feelings): sadder slower, happier faster. The
+middle of the meter is her usual pace; at the bottom she moves at 0.45 of it, at the top 1.7,
+geometric either side so every step changes her pace by the same ratio. It is continuous, so she
+slows and quickens as the meter drifts. Following, flying to point at something and backing off all
+go at it, and her wings beat with her speed, so a sad Navi also flutters lazily. Knocks and the nuzzle
+are reflexes and keep their own speed. A new Navi, on an untouched meter, moves at her usual pace.
+
+**She follows willingly, not on a leash** (`notice` and `stride` in `shared/motion.ts`, Nico, 10 Dec
+2026). She used to be eased toward the pointer at a speed that grew with the distance, so a shaken
+mouse swung her round like a dog on a lead. Now she takes in where the pointer went a moment late
+(0.3 s at her usual pace), so quick jiggles cancel out before she has noticed them; she flies there
+no faster than 650 px/s; and she gathers and sheds speed as a body does, gliding to a stop. All
+three scale with her pace. Keeping away from the pointer she minds where it really is, without the
+moment's delay. Flights to point at something still ease straight there.
 
 **No in-band tags.** She does not report her own stance in her reply. This was tested on
 `gemma4:e2b` on 1 December 2026: a four-field tag was fully correct in 18 of 60 runs, and the
@@ -872,6 +880,12 @@ carried the way the cursor was going, at about a third of its speed, and slows t
 squashes against it and springs back. Under a stroke she rocks and glows a little brighter. With
 reduced motion she is still carried but does not squash or rock. This is sensation, not a choice
 of hers, which is why it is in code.
+
+**Taken aback.** Touched on purpose (a pat, a stroke, a hit) while she holds no stance, she stops
+following and stays where she is until her stance read answers, or eight seconds if it never does
+(`follow.startle`, `STARTLE_MS`). The read waits for touches to settle and sometimes for her words,
+and in that time she used to trail after the hand that had touched her and only then back away
+(Nico, 10 Dec 2026). A knock still carries her.
 
 **What she makes of it is hers** (`src/core/presence/touch.ts`, `src/prompt/touch.ts`). Each
 touch is reported to core once it has a name, and a stroke as soon as it is one. Touches settle

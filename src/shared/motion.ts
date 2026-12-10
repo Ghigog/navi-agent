@@ -88,6 +88,69 @@ export function ease(from: Point, to: Point, dtMs: number, speed = LERP_SPEED): 
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
 }
 
+/**
+ * Her own pace while following or keeping away (Nico, 10 Dec 2026): she was on a leash, eased
+ * towards the pointer at a speed that grew with the distance, so a shaken mouse whipped her round
+ * after it like a dog on a lead. Now she flies under her own steam: she notices where the pointer
+ * has gone a moment late (`notice`), and goes there no faster than she can fly, gathering and
+ * losing speed as a body does (`stride`). All three scale with her pace (`paceFor`, the Love
+ * Meter): a sad Navi notices late and drifts after you, a happy one is quick to see and darts.
+ *
+ * Flights to point at something keep `ease`: she is showing you a place, and should get there.
+ */
+/** Her top speed at her usual pace, px/s. */
+export const CRUISE_PX_S = 650;
+/** How quickly she gathers or sheds speed at her usual pace, px/s². */
+export const ACCEL_PX_S2 = 2400;
+/**
+ * Near where she is going she slows: this many px/s for each px still to go, at her usual pace.
+ * Times her top speed it must stay under `ACCEL_PX_S2`, or she cannot brake in time and overshoots.
+ */
+export const ARRIVE_GAIN = 3.5;
+/** How long it takes her to take in where the pointer went, at her usual pace, seconds. */
+export const NOTICE_S = 0.3;
+
+/** Where she is and how she is moving. */
+export interface Gait {
+  pos: Point;
+  vel: Point;
+}
+
+const pacing = (pace: number): number => (Number.isFinite(pace) && pace > 0 ? pace : 1);
+/** A dropped frame must not become one long leap. */
+const stepSeconds = (dtMs: number): number => Math.min(Math.max(0, dtMs), 100) / 1000;
+
+/**
+ * Where she believes the pointer is: following it, a moment behind. Quick jiggles cancel out
+ * before she has taken them in, so shaking the mouse does not shake her.
+ */
+export function notice(seen: Point, cursor: Point, dtMs: number, pace = 1): Point {
+  if (Math.hypot(cursor.x - seen.x, cursor.y - seen.y) < 0.25) return { ...cursor };
+  const t = 1 - Math.exp((-pacing(pace) * stepSeconds(dtMs)) / NOTICE_S);
+  return { x: seen.x + (cursor.x - seen.x) * t, y: seen.y + (cursor.y - seen.y) * t };
+}
+
+/** One step of her flying towards `target` under her own steam, never faster than her pace allows. */
+export function stride(g: Gait, target: Point, dtMs: number, pace = 1): Gait {
+  const p = pacing(pace);
+  const dt = stepSeconds(dtMs);
+  const dx = target.x - g.pos.x;
+  const dy = target.y - g.pos.y;
+  const dist = Math.hypot(dx, dy);
+  const want = Math.min(CRUISE_PX_S * p, dist * ARRIVE_GAIN * p);
+  const desired = dist > 0 ? { x: (dx / dist) * want, y: (dy / dist) * want } : { x: 0, y: 0 };
+  let ax = desired.x - g.vel.x;
+  let ay = desired.y - g.vel.y;
+  const change = Math.hypot(ax, ay);
+  const most = ACCEL_PX_S2 * p * dt;
+  if (change > most) {
+    ax *= most / change;
+    ay *= most / change;
+  }
+  const vel = { x: g.vel.x + ax, y: g.vel.y + ay };
+  return { pos: { x: g.pos.x + vel.x * dt, y: g.pos.y + vel.y * dt }, vel };
+}
+
 /** Whether she has arrived, within a rounding error. */
 export function settled(a: Point, b: Point, epsilon = SETTLE_PX): boolean {
   return Math.abs(a.x - b.x) < epsilon && Math.abs(a.y - b.y) < epsilon;

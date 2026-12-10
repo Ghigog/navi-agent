@@ -728,21 +728,18 @@ suite('colour and logs', () => {
     expect(settleRadius(2)).toBe(settleRadius(1));
   });
 
-  it('moves slowly when unhappy and quickly when connected, by degrees rather than in steps', () => {
-    const at = (feel: number, love: number) => paceFor({ courage: feel, wisdom: feel, power: feel, love });
-    expect(at(0, 0)).toBeCloseTo(PACE_MIN);
-    expect(at(1, 1)).toBeCloseTo(PACE_MAX);
-    expect(at(0.5, 0.5)).toBeCloseTo(1);
-    // A new Navi, a little afraid, moves at about her usual pace.
-    expect(paceFor(triforceLevels(NEW_NAVI))).toBeGreaterThan(0.85);
-    expect(paceFor(triforceLevels(NEW_NAVI))).toBeLessThan(1);
-    // Love and feelings each move it, and it never jumps: a tiny change is a tiny change.
-    expect(at(0.5, 0.9)).toBeGreaterThan(at(0.5, 0.5));
-    expect(at(0.2, 0.5)).toBeLessThan(at(0.5, 0.5));
-    for (let m = 0; m < 1; m += 0.01) expect(Math.abs(at(m + 0.01, m + 0.01) - at(m, m))).toBeLessThan(0.03);
+  it('moves slowly when the Love Meter is low and quickly when it is high, by degrees rather than in steps', () => {
+    expect(paceFor(0)).toBeCloseTo(PACE_MIN);
+    expect(paceFor(1)).toBeCloseTo(PACE_MAX);
+    expect(paceFor(0.5)).toBeCloseTo(1);
+    // A new Navi, a stranger on an untouched meter, moves at her usual pace.
+    expect(paceFor(triforceLevels(NEW_NAVI).love)).toBeCloseTo(1);
+    expect(paceFor(0.9)).toBeGreaterThan(paceFor(0.5));
+    expect(paceFor(0.2)).toBeLessThan(paceFor(0.5));
+    for (let m = 0; m < 1; m += 0.01) expect(Math.abs(paceFor(m + 0.01) - paceFor(m))).toBeLessThan(0.03);
     // Out of range or not a number, nothing runs away.
-    expect(at(5, 5)).toBeCloseTo(PACE_MAX);
-    expect(Number.isFinite(paceFor({ courage: Number.NaN, wisdom: 0.5, power: 0.5, love: 0.5 }))).toBe(true);
+    expect(paceFor(5)).toBeCloseTo(PACE_MAX);
+    expect(paceFor(Number.NaN)).toBe(1);
   });
 });
 
