@@ -27,7 +27,7 @@ import type { SendImage } from '../shared/protocol.js';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { takeTurn, type TurnContexts } from '../agent/session.js';
 import { DEFAULT_MAX_ITERATIONS } from '../agent/loop.js';
-import { afterReply, appraise, askWord, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
+import { afterReply, appraise, askPicture, askWord, NO_READING, readOutcome, wasAnnounced, type Appraisal } from '../agent/sentiment.js';
 
 /** How long a read nobody is waiting on may take: a local model may be busy with her last reply. */
 export const WORD_TIMEOUT_MS = 6000;
@@ -317,6 +317,8 @@ export interface Conversation {
    * Null when there is no provider or no reading. Never throws.
    */
   word(system: string, user: string): Promise<string | null>;
+  /** `word`, of a picture (PNG, base64). Null when the model cannot see or there was no reading. */
+  picture(system: string, user: string, png: string): Promise<string | null>;
   /** Stops the turn in flight. Harmless when there is none. */
   cancel(): void;
   busy(): boolean;
@@ -893,6 +895,17 @@ export function createConversation(deps: ConversationDeps): Conversation {
       }
       const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
       return askWord({ provider, model, timeoutMs: WORD_TIMEOUT_MS }, system, user);
+    },
+
+    async picture(system, user, png) {
+      const settings = deps.settings();
+      let provider: Provider;
+      try {
+        provider = deps.createProvider(settings);
+      } catch {
+        return null;
+      }
+      return askPicture({ provider, model: provider.model, timeoutMs: WORD_TIMEOUT_MS }, system, user, png);
     },
 
     approve(liked) {

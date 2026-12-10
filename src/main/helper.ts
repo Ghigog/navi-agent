@@ -135,11 +135,42 @@ export function parseOpenApps(result: unknown): AppInfo[] {
   return apps;
 }
 
-const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema })) });
-export type DockItem = z.infer<typeof dockSchema>['items'][number];
+const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema, kind: z.literal('menu item').nullable().optional(), path: z.string().nullable().optional() })) });
+/** One Dock entry: an icon, or (with `kind`) an item of the menu open on one. */
+export interface DockItem { title: string; frame: Frame; kind?: 'menu item'; path?: string }
 
 /** The Dock's icons, in order: what macOS calls each and where it is. */
-export const parseDockItems = (result: unknown): DockItem[] => parseResult('dock_items', dockSchema, result).items;
+export const parseDockItems = (result: unknown): DockItem[] =>
+  parseResult('dock_items', dockSchema, result).items.map((d) => ({ title: d.title, frame: d.frame, ...(d.kind ? { kind: d.kind } : {}), ...(d.path ? { path: d.path } : {}) }));
+
+const appSchema = z.object({ bundleId: z.string(), name: z.string() });
+
+const menuBarSchema = z.object({ items: z.array(z.object({ kind: z.enum(['menu', 'status', 'menu item']), title: z.string(), app: appSchema, frame: frameSchema })) });
+export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
+
+/** The menu bar: the app in front's menus, then every app's status icons (`menu_bar_items`). */
+export const parseMenuBarItems = (result: unknown): MenuBarItem[] => parseResult('menu_bar_items', menuBarSchema, result).items;
+
+const windowsSchema = z.object({ windows: z.array(z.object({ id: z.string(), app: appSchema, title: z.string(), frame: frameSchema, focused: z.boolean(), pid: z.number().nullable().optional() })) });
+export interface ScreenWindow {
+  /** A handle `windowTree` reads, good until the window closes. */
+  id: string;
+  app: AppInfo;
+  title: string;
+  frame: Frame;
+  focused: boolean;
+  pid: number | null;
+}
+
+/** Every window on screen, front first: whose it is, its title and where it is (`list_windows`). */
+export const parseWindows = (result: unknown): ScreenWindow[] =>
+  parseResult('list_windows', windowsSchema, result).windows.map((w) => ({ id: w.id, app: w.app, title: w.title, frame: w.frame, focused: w.focused, pid: w.pid ?? null }));
+
+const notificationsSchema = z.object({ banners: z.array(z.object({ texts: z.array(z.string()), frame: frameSchema })) });
+
+/** The notification banners on screen now (`notifications`). */
+export const parseNotifications = (result: unknown): Array<{ texts: string[]; frame: Frame }> =>
+  parseResult('notifications', notificationsSchema, result).banners.map((b) => ({ texts: b.texts, frame: b.frame }));
 
 const buttonSchema = frameSchema.nullable().optional();
 const appWindowsSchema = z.object({
@@ -168,6 +199,14 @@ export interface HelperHandle {
   openApps(): Promise<AppInfo[]>;
   /** The Dock's icons (`dock_items`). A helper built before this op rejects with `unknown_op`. */
   dockItems(): Promise<DockItem[]>;
+  /** The menu bar's menus and status icons (`menu_bar_items`). An older helper rejects with `unknown_op`. */
+  menuBarItems(): Promise<MenuBarItem[]>;
+  /** Every window on screen, front first, with its title and frame (`list_windows`). */
+  windows(): Promise<ScreenWindow[]>;
+  /** The notification banners on screen now (`notifications`). An older helper rejects with `unknown_op`. */
+  notifications(): Promise<Array<{ texts: string[]; frame: Frame }>>;
+  /** One window's accessibility tree, by its handle from `windows` (`dump_tree`). */
+  windowTree(id: string, maxDepth: number): Promise<UiNode>;
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
   appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
   /**
@@ -350,6 +389,18 @@ export function startHelper(): HelperHandle {
     },
     async dockItems() {
       return parseDockItems(await call('dock_items'));
+    },
+    async menuBarItems() {
+      return parseMenuBarItems(await call('menu_bar_items'));
+    },
+    async windows() {
+      return parseWindows(await call('list_windows'));
+    },
+    async notifications() {
+      return parseNotifications(await call('notifications'));
+    },
+    async windowTree(id, maxDepth) {
+      return ((await call('dump_tree', { windowId: id, maxDepth })) as { root: UiNode }).root;
     },
     async appWindows(pid, reach) {
       return parseAppWindows(await call('app_windows', { pid, reach }));

@@ -97,6 +97,14 @@ describe('a window closed on an app that runs on', () => {
     expect((await close(runsOn).run({ name: 'discord' })).settled).toBeUndefined();
     expect((await close(gone).run({ name: 'notes' })).settled).toBe(true);
   });
+
+  it('does not end her turn on bringing a window forward: typing or pasting there comes next (10 Dec 2026)', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const port: AppPort = { ...fakePort(), window: async () => ({ ok: true, name: 'Claude', count: 1 }) };
+    const out = await createAppTools({ port, gate }).find((t) => t.schema.name === 'switch_to_window')!.run({ name: 'claude' });
+    expect(out.isError).toBeFalsy();
+    expect(out.settled).toBeUndefined();
+  });
 });
 
 describe('the tools', () => {

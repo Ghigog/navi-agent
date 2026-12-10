@@ -288,6 +288,36 @@ export async function askWeighed(opts: Omit<ClassifyOptions, 'message' | 'before
   }
 }
 
+/**
+ * One short read of a picture (`prompt/icon.ts`): the same model, streamed with the image and no
+ * tools, bounded in time. Null when the model cannot see, or there was no reading. Never throws.
+ */
+export async function askPicture(opts: Omit<ClassifyOptions, 'message' | 'before'>, system: string, user: string, png: string): Promise<string | null> {
+  const timer = new AbortController();
+  const timeout = setTimeout(() => timer.abort(), opts.timeoutMs ?? TIMEOUT_MS);
+  const onOuterAbort = (): void => timer.abort();
+  opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
+  try {
+    if ((await opts.provider.acceptsImages?.(timer.signal)) === false) return null;
+    let text = '';
+    for await (const ev of opts.provider.stream({
+      system,
+      messages: [{ role: 'user', content: [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:image/png;base64,${png}` } }] }],
+      tools: [],
+      signal: timer.signal,
+    })) {
+      if (ev.type === 'text') text += ev.text;
+      if (text.length > 200) break;
+    }
+    return text.trim() === '' ? null : text;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    opts.signal?.removeEventListener('abort', onOuterAbort);
+  }
+}
+
 /** One short completion, bounded in time; null when it failed, timed out or was cancelled. */
 /** One short read of anything, for a caller with its own question (`prompt/touch.ts`). Null when there was no reading. Never throws. */
 export function askWord(opts: Omit<ClassifyOptions, 'message' | 'before'>, system: string, user: string): Promise<string | null> {

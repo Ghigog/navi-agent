@@ -63,7 +63,12 @@ export type Noticing =
    * What her glance at the window they are in made of it (`prompt/glance.ts`): something she does
    * not understand, something she could be doing for them, or something of their own life.
    */
-  | { kind: 'unknown' | 'could' | 'personal'; app: string; title: string };
+  | { kind: 'unknown' | 'could' | 'personal'; app: string; title: string }
+  /**
+   * A notification banner that came in (10 December 2026): what it said, in order. `app` is empty:
+   * a banner is on screen whatever app is in front, and its first line is usually its app's name.
+   */
+  | { kind: 'notification'; app: ''; texts: readonly string[] };
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 /** The local day, sortable: "2026-12-09". */

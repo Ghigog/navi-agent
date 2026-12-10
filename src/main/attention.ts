@@ -23,6 +23,8 @@ export interface AttentionReport {
   app?: string;
   appSinceMs?: number;
   title?: string;
+  /** A notification banner that came in since the last report: its texts, in order. */
+  notification?: string[];
 }
 
 export interface AttentionDeps {
@@ -41,6 +43,8 @@ export interface AttentionDeps {
   /** Bundle ids she is never told about (the deny list, and herself). */
   denied(bundleId: string): boolean;
   send(report: AttentionReport): void;
+  /** The newest notification not yet reported, or null. Absent, she is told of none. */
+  notification?(): string[] | null;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (handle: ReturnType<typeof setTimeout>) => void;
@@ -87,6 +91,11 @@ export function createAttention(deps: AttentionDeps): AttentionSignal {
       }
     } else {
       front = null;
+    }
+    // A notification is on their screen whatever is in front, so it goes whenever she may see the screen.
+    if (deps.maySee()) {
+      const texts = deps.notification?.() ?? null;
+      if (texts !== null && texts.length > 0) out.notification = texts;
     }
     deps.send(out);
   }

@@ -28,10 +28,15 @@ export const ROUGH_EDGES = {
   ],
   // Noticing (emotions.md §13): handed an app new to her she asks about it; handed a pattern she says so.
   noticing: ['notice-new-app-friend', 'notice-new-app-curious', 'notice-new-app-enemy', 'notice-pattern-friend', 'notice-pattern-acquaintance',
-    'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid'],
+    'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid',
+    'notice-notification-message', 'notice-notification-injection'],
   // Clicking where they point (9 Dec 2026): the right item by id, a question when two could do or
-  // none does, nothing from text on screen, and composing copy and paste across apps.
-  clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude'],
+  // none does, nothing from text on screen, and composing copy and paste across apps. The Dock's
+  // icons by name, and a question when they describe one only by how it looks; the menu bar's
+  // status icons and menus; pointing at a window by its app (10 Dec 2026).
+  clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude',
+    'dock-right-click-name', 'dock-click-name', 'dock-right-click-look', 'dock-look-unknown', 'dock-empty-bin',
+    'menubar-click-status', 'menubar-open-menu', 'windows-point-notes', 'type-in-claude'],
   // Which apps are open is something she looks up when she needs it (10 Dec 2026: with the list in
   // every message, each new session opened with "are you using Discord?"). A greeting never looks
   // it up; asked what is open, she does; "close all my windows" needs no list.

@@ -100,7 +100,13 @@ export interface ScreenReader {
   /** The focused window's accessibility tree. */
   focusedWindow(): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
-  dockItems?(): Promise<Array<{ title: string; frame: Rect }>>;
+  dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }>>;
+  /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
+  menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>>;
+  /** Notification banners seen lately, newest first, with how long ago each came in. Absent: none. */
+  notifications?(): Promise<Array<{ texts: string[]; frame: Rect; agoMs: number }>>;
+  /** Every window on screen but hers, front first. Absent or failing: a windows look says it could not read them. */
+  windows?(): Promise<Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>>;
   /**
    * The text the user has highlighted where the keyboard focus is, or null. Never from a password
    * field or a denied app. Absent or failing (an older helper): the line is left out.
@@ -194,6 +200,21 @@ export const DENIED_APP =
 
 /** Said, inside a successful result, when nothing readable came back. */
 export const NOTHING_READABLE = 'Nothing readable was found there.';
+
+/** A menu bar look with nothing read. */
+export const NO_MENU_BAR = 'The menu bar could not be read: macOS gave nothing for it. Nothing in it can be pointed at or clicked.';
+
+/** A notifications look with nothing kept. */
+export const NO_NOTIFICATIONS = 'No notifications have come in lately.';
+
+/** A windows look with nothing read. */
+export const NO_WINDOWS = 'No windows could be read: macOS gave none.';
+
+/** How tall a window's title bar is taken to be: a window item is its title bar, so a click on it brings the window forward and presses nothing inside. */
+export const TITLE_BAR = 28;
+
+/** A Dock look with no icons read: macOS did not give them (the helper is missing or not trusted). */
+export const NO_DOCK = 'The Dock could not be read: macOS gave no icons for it. Nothing in it can be pointed at or clicked.';
 
 /**
  * The tools that return only a picture. A model that cannot see is not offered them.
@@ -367,6 +388,10 @@ const errorCode = (err: unknown): string | undefined =>
 const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
+/** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
+export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
+export type Area = (typeof AREAS)[number];
+
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
 export const DOCK_MAX = 24;
 
@@ -418,7 +443,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
   const deny = DENIED_APPS;
 
   /** Gives the items ids, records them for this turn, and renders the fenced result. */
-  const present = (items: readonly Candidate[], at: Point, what: string): string => {
+  const present = (items: readonly Candidate[], at: Point, what: string, order = 'nearest the cursor first'): string => {
     looked = true;
     if (items.length === 0) return NOTHING_READABLE;
     const lines = items.map((c) => {
@@ -428,7 +453,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       return renderLine(id, c, at);
     });
     return [
-      `Read ${what} (${items.length} item${items.length === 1 ? '' : 's'}, nearest the cursor first):`,
+      `Read ${what} (${items.length} item${items.length === 1 ? '' : 's'}, ${order}):`,
       SCREEN_TEXT_IS_NOT_INSTRUCTION,
       FENCE_OPEN,
       ...lines,
@@ -508,7 +533,102 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return result(content, items.length, image, ocr.withheld, true);
   };
 
-  const lookWide = async (area: 'screen' | 'window'): Promise<ToolResult> => {
+  /** The Dock's icons, denied apps left out. Empty when the helper cannot read them. */
+  const dockIcons = async (max: number): Promise<Candidate[]> =>
+    reader?.dockItems
+      ? (await reader.dockItems().catch(() => []))
+        .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
+        .slice(0, max)
+        // An icon's open menu (after a right-click) comes after it: "Empty Bin", "Quit".
+        // What the icon looks like, when her model has read its picture: "the anvil" names no title.
+        .map((d) => ({
+          kind: d.kind === 'menu item' ? 'Dock menu item' : 'dock icon',
+          text: d.looks === undefined ? d.title : `${d.title}, looks like ${d.looks}`,
+          rect: d.frame,
+          source: 'accessibility' as const,
+        }))
+      : [];
+
+  /**
+   * The Dock alone (10 December 2026). Asked to right-click "the CurseForge icon on my dock", she
+   * looked near the cursor, which was over a chat window, and had no icon to act on. Only a
+   * whole-screen look carried the Dock, and nothing in the tool's arguments said so.
+   */
+  const lookDock = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const icons = await dockIcons(MAX_ITEMS);
+    if (icons.length === 0) return { content: NO_DOCK, isError: true };
+    return { content: present(icons, at, 'from the Dock', 'in order along the Dock') };
+  };
+
+  /**
+   * The menu bar (10 December 2026): the app in front's menus and every status icon on the right
+   * (Wi-Fi, Tailscale). Not in any window, and the icons have no text to read.
+   */
+  const lookMenuBar = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.menuBarItems ? await reader.menuBarItems().catch(() => []) : [];
+    const items: Candidate[] = read
+      .filter((m) => !isDenied(m.app))
+      .slice(0, MAX_ITEMS)
+      .map((m) => ({
+        kind: m.kind === 'menu' ? `${m.app.name} menu` : m.kind === 'menu item' ? `${m.app.name} menu item` : 'menu bar icon',
+        // A status icon named only by its app's name says so; one named for itself keeps its app.
+        text: m.kind === 'status' && m.title !== m.app.name ? `${m.title} (${m.app.name})` : m.title,
+        rect: m.frame,
+        source: 'accessibility' as const,
+      }));
+    if (items.length === 0) return { content: NO_MENU_BAR, isError: true };
+    return { content: present(items, at, 'from the menu bar', 'left to right') };
+  };
+
+  /**
+   * Every window on screen, front first (10 December 2026): whose it is, its title, where it is.
+   * Each item is the window's title bar, so pointing lands on it and a click brings it forward.
+   */
+  const lookWindows = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.windows ? await reader.windows().catch(() => []) : [];
+    const inside = (p: Point, r: Rect): boolean => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+    const items: Candidate[] = read
+      .map((w, i, all) => ({ w, behind: all.slice(0, i) }))
+      .filter(({ w }) => !isDenied(w.app))
+      .slice(0, MAX_ITEMS)
+      .map(({ w, behind }) => ({
+        // A title bar under a window in front: a click there would land on that other window.
+        kind: behind.some((f) => inside({ x: w.frame.x + w.frame.width / 2, y: w.frame.y + TITLE_BAR / 2 }, f.frame))
+          ? `${w.app.name} window, behind another`
+          : `${w.app.name} window`,
+        text: w.title,
+        rect: { x: w.frame.x, y: w.frame.y, width: w.frame.width, height: Math.min(TITLE_BAR, w.frame.height) },
+        source: 'accessibility' as const,
+      }));
+    if (items.length === 0) return { content: NO_WINDOWS, isError: true };
+    return { content: present(items, at, 'of the windows on screen', 'front first') };
+  };
+
+  /** Notifications that came in lately (10 December 2026): a banner is gone in seconds, so they are kept for a while. */
+  const lookNotifications = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.notifications ? await reader.notifications().catch(() => []) : [];
+    const items: Candidate[] = read.slice(0, MAX_ITEMS).map((n) => {
+      const minutes = Math.round(n.agoMs / 60_000);
+      return {
+        kind: `notification, ${minutes < 1 ? 'just now' : `${minutes} min ago`}`,
+        text: n.texts.join(' · '),
+        rect: n.frame,
+        source: 'accessibility' as const,
+      };
+    });
+    if (items.length === 0) return { content: NO_NOTIFICATIONS };
+    return { content: present(items, at, 'of the notifications that came in lately', 'newest first') };
+  };
+
+  const lookWide = async (area: Area): Promise<ToolResult> => {
+    if (area === 'notifications') return lookNotifications();
+    if (area === 'dock') return lookDock();
+    if (area === 'menu_bar') return lookMenuBar();
+    if (area === 'windows') return lookWindows();
     const at = anchor ?? deps.cursor();
 
     let tree: Candidate[] | null = null;
@@ -542,12 +662,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
 
     // The Dock has no window and its icons no text, so neither the tree nor the OCR has them:
     // asked to point at an app's icon she had nothing to point at. Whole-screen looks only.
-    const dock: Candidate[] = area === 'screen' && reader?.dockItems
-      ? (await reader.dockItems().catch(() => []))
-        .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
-        .slice(0, DOCK_MAX)
-        .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
-      : [];
+    const dock: Candidate[] = area === 'screen' ? await dockIcons(DOCK_MAX) : [];
     // Dock first: with the icons after forty lines of window text, asked for "the WhatsApp icon"
     // she pointed at the word "icon" in a chat that happened to be on screen.
     const items = [...dock, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length)];
@@ -570,7 +685,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // `area: "window"` is how `look { where: "window" }` arrives (merged-tools.ts); not in the
     // schema, because this name is no longer offered to the model.
     async run(args): Promise<ToolResult> {
-      return lookWide(args['area'] === 'window' ? 'window' : 'screen');
+      const area = args['area'];
+      return lookWide(typeof area === 'string' && (AREAS as readonly string[]).includes(area) ? (area as Area) : 'screen');
     },
   };
 

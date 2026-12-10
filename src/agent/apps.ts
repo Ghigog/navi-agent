@@ -173,7 +173,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         const after = out.running ? ` ${out.name} is still running, with no window open.` : '';
         // Not settled when it runs on: the receipt would end her turn before she had seen that
         // (10 Dec 2026, "close the discord app"). What she does with it is hers to decide.
-        return { content: windowText(action, out.name, out.count ?? 1) + after, ...(out.running ? {} : { settled: true }) };
+        // Nor is bringing a window forward: it is how typing or pasting there starts, and ending the
+        // turn on its receipt left "type a message in Claude" at the switch (10 Dec 2026).
+        return { content: windowText(action, out.name, out.count ?? 1) + after, ...(out.running || action === 'front' ? {} : { settled: true }) };
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };

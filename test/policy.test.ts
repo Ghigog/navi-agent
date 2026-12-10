@@ -119,9 +119,14 @@ describe('a click she was asked for, on an item from her look', () => {
     expect(decide(asked, { ...state(), writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
   });
 
-  it('does not stretch to typing or keys, which still ask', () => {
-    expect(decide({ ...asked, name: 'type_text' }, state()).allowed).toBe(false);
+  it('types without a card too (owner, 10 Dec 2026), but keys still ask', () => {
+    expect(decide({ name: 'type_text', app: 'com.anthropic.claudefordesktop' }, state())).toMatchObject({ allowed: true, confirmable: false });
     expect(decide({ ...asked, name: 'press_key' }, state()).allowed).toBe(false);
+  });
+
+  it('never types into a password field or a denied app, card or not', () => {
+    expect(decide({ name: 'type_text', app: 'com.apple.safari', secureField: true }, state(), true).allowed).toBe(false);
+    expect(decide({ name: 'type_text', app: 'com.1password.1password' }, state(), true).allowed).toBe(false);
   });
 
   it('opens Terminal, Finder and System Settings like any other app (owner, 9 Dec 2026)', () => {

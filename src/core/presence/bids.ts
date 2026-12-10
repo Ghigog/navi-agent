@@ -36,7 +36,7 @@ export const NOTICE_AGAIN_MS = 6 * 60 * 60_000;
 export const GLANCE_GAP_MS = 5 * 60_000;
 
 /** The value each thing she can notice is about: what dips as she asks, and what their answer pays into. */
-const ABOUT: Record<Exclude<Noticing['kind'], 'pattern'>, Dimension> = {
+const ABOUT: Record<Exclude<Noticing['kind'], 'pattern' | 'notification'>, Dimension> = {
   newApp: 'wisdom',
   unknown: 'wisdom',
   could: 'power',
@@ -113,12 +113,16 @@ export function readAttention(report: unknown, now: number): Attention | null {
   const app = text(r['app'], 80);
   const title = text(r['title'], 200);
   const since = r['appSinceMs'];
+  const banner = Array.isArray(r['notification'])
+    ? r['notification'].flatMap((t) => (text(t, 200) === undefined ? [] : [text(t, 200)!])).slice(0, 6)
+    : [];
   return {
     at: now,
     idleMs,
     ...(app !== undefined ? { app } : {}),
     ...(app !== undefined && typeof since === 'number' && Number.isFinite(since) && since >= 0 ? { appSinceMs: since } : {}),
     ...(app !== undefined && title !== undefined ? { title } : {}),
+    ...(banner.length > 0 ? { notification: banner } : {}),
   };
 }
 
@@ -163,9 +167,11 @@ export function createBids(deps: BidsDeps): Bids {
     const spokeAt = deps.emotion.spokeAt();
     const stuck = deps.emotion.checkIn?.() ?? null;
     // What she noticed goes stale: they have moved on to something else, or it was a while ago.
-    if (noticing !== null && (now - noticing.at > NOTICE_FRESH_MS || attention?.app !== noticing.what.app)) noticing = null;
-    // All but a pattern open a question, and she only has so many of those in her (`shared/wonder.ts`).
-    const noticed = noticing !== null && (noticing.what.kind === 'pattern' || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
+    // A notification is not tied to the app in front, only to the time.
+    if (noticing !== null && (now - noticing.at > NOTICE_FRESH_MS || (noticing.what.kind !== 'notification' && attention?.app !== noticing.what.app))) noticing = null;
+    // All but a pattern or a notification open a question, and she only has so many of those in her (`shared/wonder.ts`).
+    const remark = noticing !== null && (noticing.what.kind === 'pattern' || noticing.what.kind === 'notification');
+    const noticed = noticing !== null && (remark || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
     const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null });
     if (want === 'nothing') {
       near = false;
@@ -183,7 +189,7 @@ export function createBids(deps: BidsDeps): Bids {
     const skill = want === 'checkIn' ? deps.unconfirmed?.() : undefined;
     const about = want === 'notice' ? noticed : null;
     // Not knowing costs her a little, taken now that she may actually ask; the answer gives back more.
-    const dips = about !== null && about.kind !== 'pattern' ? ABOUT[about.kind] : null;
+    const dips = about !== null && about.kind !== 'pattern' && about.kind !== 'notification' ? ABOUT[about.kind] : null;
     const wondering = dips !== null && deps.emotion.wonder !== undefined;
     if (dips !== null) deps.emotion.wonder?.(dips);
     const thought = about !== null
@@ -230,6 +236,10 @@ export function createBids(deps: BidsDeps): Bids {
       if (read === null) return;
       attention = read;
       watching = watch(watching, read);
+      // A notification that came in. It does not push aside something she already has to say.
+      if (read.notification !== undefined && noticing === null) {
+        noticing = { what: { kind: 'notification', app: '', texts: read.notification }, at: read.at };
+      }
       // An app they have settled in goes into what she knows of their habits, and may be worth a word.
       if (read.app !== undefined && (read.appSinceMs ?? 0) >= SEEN_AFTER_MS && deps.habits !== undefined) {
         const what = deps.habits.seen(read.app);
