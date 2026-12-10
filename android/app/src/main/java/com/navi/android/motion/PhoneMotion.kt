@@ -37,6 +37,9 @@ class PhoneMotion(
     private var lastKept = 0L
     private var running = false
 
+    /** `Display.getRotation()`, kept current by the service so readings follow the picture. */
+    @Volatile var rotation = 0
+
     fun start() {
         if (running) return
         running = true
@@ -64,7 +67,7 @@ class PhoneMotion(
         } else raw.copyInto(smooth, 0, 0, 3)
         val n = sqrt(smooth[0] * smooth[0] + smooth[1] * smooth[1] + smooth[2] * smooth[2])
         if (n < 1f) return
-        val gx = smooth[0] / n; val gy = smooth[1] / n; val gz = smooth[2] / n
+        val (gx, gy, gz) = ScreenAxes.toScreen(rotation, smooth[0] / n, smooth[1] / n, smooth[2] / n)
         val at = SystemClock.uptimeMillis()
         keep(at, gx, gy, gz)
         when (val o = summon.sample(gx, gy, gz, at)) {
@@ -81,7 +84,7 @@ class PhoneMotion(
     private fun keep(at: Long, gx: Float, gy: Float, gz: Float) {
         if (at - lastKept < KEEP_EVERY_MS) return
         lastKept = at
-        history.addLast("  t=$at g=(${f(gx)}, ${f(gy)}, ${f(gz)}) lin=(${f(lin[0])}, ${f(lin[1])}, ${f(lin[2])})")
+        history.addLast("  t=$at r=$rotation g=(${f(gx)}, ${f(gy)}, ${f(gz)}) lin=(${f(lin[0])}, ${f(lin[1])}, ${f(lin[2])})")
         while (history.size > HISTORY) history.removeFirst()
     }
 

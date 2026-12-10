@@ -20,8 +20,8 @@ data class Frame(val x: Float, val y: Float, val alpha: Float, val drawing: Bool
  */
 class FairyMotion(
     private val clock: () -> Long,
-    private val screenW: Float,
-    private val screenH: Float,
+    private var screenW: Float,
+    private var screenH: Float,
     private val size: Float,
 ) {
     private enum class Mode { IDLE, DRAG, SETTLE, FADE_OUT, HIDDEN }
@@ -53,6 +53,15 @@ class FairyMotion(
     }
 
     fun avoid(rect: Box?) { avoidBox = rect }
+
+    /** The screen turned: she keeps her place in proportion to its width and height. */
+    fun resize(w: Float, h: Float) {
+        if (w == screenW && h == screenH) return
+        val oldW = screenW; val oldH = screenH
+        screenW = w; screenH = h
+        fun scaled(p: Vec) = clampToScreen(Vec((p.x + size / 2) / oldW * w - size / 2, (p.y + size / 2) / oldH * h - size / 2))
+        pos = scaled(pos); anchor = scaled(anchor); dragTarget = scaled(dragTarget); settleTo = scaled(settleTo); settleOver = settleTo
+    }
 
     /** Fly so that her body (the window's centre) lands on `point`; used by pointing. */
     fun flyTo(point: Vec) {
@@ -203,8 +212,10 @@ class FairyMotion(
         }
     }
 
-    private fun clampY(y: Float) = y.coerceIn(0f, screenH - size)
-    private fun clampToScreen(v: Vec) = Vec(v.x.coerceIn(0f, screenW - size), clampY(v.y))
+    /** Her window may hang off the screen by the empty margin around her body, so she reaches every edge. */
+    private val reach get() = size * OVERHANG
+    private fun clampY(y: Float) = y.coerceIn(-reach, screenH - size + reach)
+    private fun clampToScreen(v: Vec) = Vec(v.x.coerceIn(-reach, screenW - size + reach), clampY(v.y))
     private fun dist(a: Vec, b: Vec) = max(abs(a.x - b.x), abs(a.y - b.y))
     private fun lerp(a: Vec, b: Vec, t: Float) = Vec(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     private fun easeOutCubic(t: Float) = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -227,6 +238,8 @@ class FairyMotion(
         const val BOB_PERIOD_MS = 1600.0
         const val AVOID_MARGIN_PX = 16f
         const val ACTIVE_PX = 2f
+        /** The share of her window that is empty margin on each side of her body. */
+        const val OVERHANG = 0.25f
         const val ARRIVE_PX = 1f
         /** A stalled frame must not teleport her: cap what one step integrates. */
         const val MAX_DT_MS = 50L

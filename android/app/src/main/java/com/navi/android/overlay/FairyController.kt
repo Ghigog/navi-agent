@@ -77,6 +77,15 @@ class FairyController(private val app: NaviApp, private val window: FairyWindow)
         if (steering && !was && running) { main.removeCallbacks(frame); main.post(frame) }
     }
 
+    /** The screen turned: her bounds and the pointing metrics follow it. */
+    fun resize() {
+        val m = motion ?: return
+        val (w, h) = window.screenSize()
+        m.resize(w.toFloat(), h.toFloat())
+        app.overlayMetrics = app.overlayMetrics?.copy(screenW = w.toFloat(), screenH = h.toFloat())
+        if (running) { main.removeCallbacks(frame); main.post(frame) }
+    }
+
     /** Screen on/off pauses her frames; it never wakes her while she is hidden. */
     fun screenOn(on: Boolean) {
         screenOn = on

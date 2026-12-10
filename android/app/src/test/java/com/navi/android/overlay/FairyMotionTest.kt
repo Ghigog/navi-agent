@@ -114,6 +114,16 @@ class FairyMotionTest {
         run(3000)
         m.steer(Vec(0f, 0f))
         run(2000)
-        assertTrue("held on screen", m.position.x >= 0f && m.position.x < 10f)
+        // Her window hangs off by its empty margin, so her body reaches the edge.
+        assertTrue("held at the edge", m.position.x >= -size * FairyMotion.OVERHANG && m.position.x < -size * FairyMotion.OVERHANG + 10f)
+    }
+
+    @Test fun turningTheScreenKeepsHerPlaceInProportion() {
+        run(500)
+        m.resize(h, w)
+        run(2000)
+        val cx = m.position.x + size / 2
+        assertTrue("still near the right edge", cx > h * 0.8f)
+        assertTrue("on screen", m.position.y + size / 2 in 0f..w)
     }
 }
