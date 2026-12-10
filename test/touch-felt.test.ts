@@ -167,6 +167,19 @@ describe('createTouchFelt', () => {
     expect(seen.reads).toEqual([]);
     expect(seen.stances).toEqual([]);
     expect(seen.love).toEqual([]);
+    // Nor does she say anything about it: three in five minutes is not them knocking into her.
+    expect(seen.thoughts).toEqual([]);
+  });
+
+  it('says nothing of bumps spread over a few minutes, even two close together', async () => {
+    const { touch, seen, advance } = setup('still');
+    touch.felt({ kind: 'bump', durationMs: 0 });
+    await advance(90_000);
+    touch.felt({ kind: 'bump', durationMs: 0 });
+    await advance(20_000);
+    touch.felt({ kind: 'bump', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.thoughts).toEqual([]);
   });
 
   it('getting away from a hit still costs', async () => {
