@@ -214,7 +214,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'The screens',
     intro: 'Look for anything confusing, broken or ugly.',
     steps: [
-      { id: 'settings-navi', do: 'Settings › Navi: Model and Her mind (She lives here or elsewhere).', watch: 'The copy makes sense, and switching Runs between this computer and the cloud shows the right fields.' },
+      { id: 'settings-navi', do: 'Settings › Navi: Model and Her mind (She lives here or elsewhere).', watch: 'The copy makes sense, and switching Runs between this computer and the cloud shows the right fields. Opened from the green piece, the whole page fits without scrolling.' },
       { id: 'settings-keys', do: 'Settings › Interact › Keys: set Summon to something taken, like Cmd+C.', watch: 'It is refused and falls back to the last key that worked, with a reason.' },
       { id: 'settings-senses', do: 'Settings › Interact › Senses: turn Vision and Voice off and on.', watch: 'Each asks macOS when needed, and only shows on when it really works.' },
       { id: 'voice-download', do: 'With her voice not downloaded yet, open Settings › Interact › Senses.', watch: 'Under Voice is the offer and a Download her voice button, with its bar filling when pressed. Once it is done the offer goes away, and Settings › Navi has no Her voice section.' },
