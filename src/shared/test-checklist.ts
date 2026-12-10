@@ -199,6 +199,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'touch-nuzzle-cold', do: 'At acquaintance or lower, stroke her.', watch: 'She never moves the pointer.' },
       { id: 'touch-passing', do: 'Work normally for a while, letting the pointer cross her now and then, more than a minute apart.', watch: 'She stays her usual distance. Two crossings inside a minute may send her off for a minute; after that she comes back even if the pointer crosses her again, and Settings shows her Love Meter did not drop for it.' },
       { id: 'touch-flick-past', do: 'Flick the pointer fast straight through her and stop a few centimetres beyond.', watch: 'She is knocked along and settles. Diagnostics › Touch lists a bump, not a hit, and she does not cry out or back away.' },
+      { id: 'touch-fullscreen', do: 'Make another app full screen (green button), work in it for a few minutes moving the mouse fast, then swipe back to the desktop.', watch: 'She is not visible over the full-screen app, says nothing about being touched, and Diagnostics › Touch lists nothing from that time. Back on the desktop she is felt again within a second or two.' },
       { id: 'touch-through', do: 'Click and drag things that are under her.', watch: 'Clicks and drags still go through her to what is underneath.' },
     ],
   },

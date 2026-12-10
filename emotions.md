@@ -841,6 +841,11 @@ arriving on her body, worked out from the cursor samples the app already takes.
   sample; being on her now and off her before is enough. First run on a real machine (9 December
   2026): a gentle push went unfelt and a violent rubbing was taken as a gentle stroke. Both are
   fixed in the detector; the speeds are still guesses.
+- **Out of sight, she is not touched.** She is not drawn over another app's full-screen window
+  (macOS gives it a desktop of its own; NAV-96 wants her left behind there), but her window still
+  follows the pointer. While the window in front fills its whole display, nothing is felt and she
+  does not nuzzle (`src/shared/out-of-sight.ts`). Looked at on every change of desktop and every
+  20 s. Before 10 Dec 2026 she was hit and cried out while nobody could see her.
 - **Being knocked into the pointer is not a touch.** A touch sends her the way the hand was going.
   For 0.4 s after the hand arrives, "on her" means on the place she was touched, so a fast pass
   that stops a little further on is a bump. Before 10 Dec 2026 it found her flying into the resting
