@@ -13,6 +13,7 @@ import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createUiTools } from '../agent/ui.js';
+import { createWebTools, SEARCH_WEB } from '../agent/web.js';
 import type { ToolSchema } from '../prompt/types.js';
 
 const never = (): never => { throw new Error('runs on the desktop, not in core'); };
@@ -38,6 +39,8 @@ const NEEDS: Record<string, string> = {
   open_folder: 'apps',
   copy_to_clipboard: 'apps',
   paste: 'apps',
+  // On the desktop, so DuckDuckGo's check can be shown to them in a window with the same cookies.
+  search_web: 'web',
 };
 
 const tools = [
@@ -48,6 +51,7 @@ const tools = [
   createSettingsHintTool(stub()),
   ...createAppTools(stub()),
   ...createFileTools(stub()),
+  ...createWebTools().filter((t) => t.schema.name === SEARCH_WEB),
 ];
 
 export const DESKTOP_TOOLS: Array<{ schema: ToolSchema; needs: string }> = tools.map((t) => ({

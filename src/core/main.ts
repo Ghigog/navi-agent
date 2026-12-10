@@ -11,7 +11,7 @@ import { createProvider } from '../agent/client.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
-import { createWebTools } from '../agent/web.js';
+import { createWebTools, SEARCH_WEB } from '../agent/web.js';
 import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
@@ -324,7 +324,12 @@ async function main(): Promise<void> {
     if (FILE_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => FILE_WRITES.includes(schema.name) });
   }
   // Searching the web and reading a page (agent/web.ts): run here in core, change nothing, last.
-  for (const tool of createWebTools({ log })) registry.register(tool);
+  // search_web runs on the desktop (main/web-check.ts), where a person can pass DuckDuckGo's check.
+  for (const tool of createWebTools({ log })) {
+    if (tool.schema.name !== SEARCH_WEB) { registry.register(tool); continue; }
+    const desk = DESKTOP_TOOLS.find((t) => t.schema.name === SEARCH_WEB)!;
+    registry.register({ ...runtime.routedTool(desk.schema, desk.needs), changes: () => false });
+  }
 
   reminders = createReminders({
     read: notesStore.load,

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../src/agent/tools.js';
 import {
+  checkUrl,
   createWebTools,
   SEARCH_WIKIPEDIA,
   curlFetch,
@@ -130,6 +131,25 @@ describe('the web tools', () => {
     expect(result.content).toBe('FAILED: DuckDuckGo took the search for a robot (202).');
     expect(logged.join('\n')).toContain('took the search for a robot (202)');
     expect(calls).toHaveLength(1);
+  });
+
+  it('shows DuckDuckGo\'s check to them where it can, and says only that', async () => {
+    const shown: string[] = [];
+    const { fetch, calls } = fakeFetch({ 'https://html.duckduckgo.com/': () => html('<div class="anomaly-modal">bots</div>', 202) });
+    const r = new ToolRegistry();
+    for (const t of createWebTools({ fetch, showCheck: async (url) => { shown.push(url); return true; } })) r.register(t);
+    const result = await r.run(SEARCH_WEB, { query: 'next full moon' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toBe('FAILED: DuckDuckGo stopped the search to check that a person is searching. Its check is open in a window on their screen.');
+    expect(shown).toEqual([checkUrl('next full moon')]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports the check plainly when the window cannot be shown', async () => {
+    const { fetch } = fakeFetch({ 'https://html.duckduckgo.com/': () => html('<div class="anomaly-modal">bots</div>', 202) });
+    const r = new ToolRegistry();
+    for (const t of createWebTools({ fetch, showCheck: async () => false })) r.register(t);
+    expect((await r.run(SEARCH_WEB, { query: 'x' })).content).toBe('FAILED: DuckDuckGo took the search for a robot (202).');
   });
 
   it('searches Wiktionary and Wikipedia as a tool of its own', async () => {
