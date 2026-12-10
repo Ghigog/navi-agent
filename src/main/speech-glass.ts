@@ -44,7 +44,10 @@ export function createSpeechPane(): SpeechPane {
       backgroundColor: '#00000000',
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
-    w.setAlwaysOnTop(true, 'screen-saver');
+    // One level below the chat window, so the words are always drawn over their glass. Ordering
+    // the two at the same level is not enough: joining her space (overlay-space.ts) happens just
+    // after the pane is first shown and puts it on top, frosting over the words she is saying.
+    w.setAlwaysOnTop(true, 'screen-saver', -1);
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     w.setIgnoreMouseEvents(true);
     w.loadURL('data:text/html,<body style="margin:0;background:transparent">');
@@ -80,7 +83,6 @@ export function createSpeechPane(): SpeechPane {
       pane.setOpacity(Math.min(1, Math.max(0, glass.opacity)));
       if (!pane.isVisible()) {
         pane.showInactive();
-        // Same level as the chat window: putting the chat back on top keeps the words above the glass.
         chat.moveTop();
       }
     },
