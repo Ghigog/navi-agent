@@ -47,7 +47,7 @@ class SetupActivity : Activity() {
             addView(TextView(context).apply { text = getString(R.string.setup_title); textSize = 22f })
             addView(address); addView(token); addView(save)
         })
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO), 1)
     }
 
     private fun saveAndStart() {

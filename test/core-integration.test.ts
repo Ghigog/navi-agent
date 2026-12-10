@@ -134,6 +134,16 @@ async function connect(id = 'phone', kind = 'android', v = PROTOCOL_VERSION) {
 }
 
 describe('navi-core runtime over a socket', () => {
+  it('lists what is connected, and forgets what leaves', async () => {
+    const { runtime } = await startCore();
+    const phone = await connect('my-phone', 'android');
+    await phone.until(() => runtime.connected().length === 1);
+    expect(runtime.connected()).toEqual([expect.objectContaining({ kind: 'android', id: 'my-phone', address: expect.stringContaining('127.0.0.1') })]);
+    phone.ws.close();
+    await phone.until(() => runtime.connected().length === 0);
+    expect(runtime.connected()).toEqual([]);
+  });
+
   it('streams the same ChatEvents as a direct turn, in frames with increasing seq', async () => {
     const direct = await directStream();
     await startCore();

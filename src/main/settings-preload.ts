@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   brainFacts: () => ipcRenderer.invoke('brain:facts'),
   /** What to type into the Navi app on the phone: this Mac's Tailscale address, the port, the token. */
   phoneDetails: () => ipcRenderer.invoke('phone:details'),
+  /** Everything connected to her right now: this computer, the phone, another computer. */
+  devices: () => ipcRenderer.invoke('devices:list'),
   /** What she cannot do right now (NAV-167). */
   abilities: () => ipcRenderer.invoke('abilities:list'),
   wake: () => ipcRenderer.invoke('diagnostics:wake'),

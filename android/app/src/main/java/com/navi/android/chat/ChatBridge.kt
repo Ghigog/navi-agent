@@ -19,6 +19,12 @@ class ChatBridge(
     /** Pushes a wire event (JSON) into the page. */
     private val deliver: (String) -> Unit,
     private val hide: () -> Unit,
+    /** The mic in the pill was pressed: listen, or stop listening. */
+    private val listen: (Boolean) -> Unit = {},
+    /** How tall the glass is now, in CSS px from the top of the page. */
+    private val resize: (Float) -> Unit = {},
+    /** Something was sent, typed or said. */
+    private val sent: (String) -> Unit = {},
 ) {
     private var lastProvider: String? = null
     private var lastEmotion: String? = null
@@ -38,11 +44,13 @@ class ChatBridge(
         val m = try { JSONObject(json) } catch (_: JSONException) { return }
         when (m.optString("t")) {
             "ready" -> { lastProvider?.let(deliver); lastEmotion?.let(deliver) }
-            "send" -> m.optString("text").takeIf { it.isNotBlank() }?.let { send(Send(it)) }
+            "send" -> m.optString("text").takeIf { it.isNotBlank() }?.let { sent(it); send(Send(it)) }
             "cancel" -> send(Cancel())
             "approve" -> send(Feedback(lastTurn, m.optBoolean("liked")))
             "confirm" -> send(Answer(m.optInt("id"), m.optBoolean("said")))
             "hide" -> hide()
+            "listen" -> listen(m.optBoolean("on"))
+            "size" -> resize(m.optDouble("height", 0.0).toFloat())
         }
     }
 }

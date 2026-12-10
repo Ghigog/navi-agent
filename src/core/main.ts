@@ -276,6 +276,7 @@ async function main(): Promise<void> {
       brain: { createProvider, telegram: () => telegramOn },
       abilities: abilityState,
       goals,
+      devices: () => runtime.connected(),
     }),
     // What she has on a question, searched for her before she replies (emotions.md §7, memory.md).
     lookUp: (message) => {

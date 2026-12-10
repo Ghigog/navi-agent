@@ -17,6 +17,7 @@ import type { McpManager } from './mcp/index.js';
 import { mergeSave, toViews } from './mcp/view.js';
 import { coerceCache } from '../shared/calendar.js';
 import { muteActivity, unmuteActivity, unmuteSubject } from '../shared/outcome-log.js';
+import type { ConnectedDevice } from '../shared/protocol.js';
 import type { CalendarCacheStore, DiagnosticsStore, EmotionStore, McpStore, MemoryStore, NotesStore, OutcomeLogStore, SessionStore, SettingsStore } from './stores/index.js';
 
 /** The only settings a surface may change through `presence:settings`. */
@@ -54,9 +55,11 @@ export interface QueryStores {
   abilities?: AbilityState;
   /** Optional: a core without it answers no `goals:` queries. */
   goals?: Pick<GoalKeeper, 'checklist' | 'drop'>;
+  /** Optional: the surfaces connected right now, for `devices:list`. */
+  devices?: () => ConnectedDevice[];
 }
 
-export function createQueries({ memory, sessions, live, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, sessions, live, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals, devices }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   /** The memory viewer's data: the stores, and the kept sessions beside them (NAV-171). */
   const view = (): MemoryView => ({ ...memory.load(), ...(sessions ? { sessions: sessions.list().map(sessionView).reverse() } : {}) });
@@ -149,6 +152,7 @@ export function createQueries({ memory, sessions, live, notes, emotion, diagnost
       // Her model as this core has it. Built field by field in `modelInfoOf`: never a key.
       case 'model:info': return modelInfoOf(needPresence().settings.load());
       // What else the statement of what leaves the computer depends on.
+      case 'devices:list': return devices?.() ?? [];
       case 'brain:info': return { telegram: brain?.telegram?.() ?? false };
       case 'brain:check': {
         if (!brain) throw new Error('This core cannot check its speed.');
