@@ -175,9 +175,11 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   }).register();
   // Opening and quitting apps sit outside the ten and are registered last, as core does.
   for (const { schema } of DESKTOP_TOOLS) {
-    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => true });
+    // Settled, as the app's are when they work: that is what ends her turn on the receipt, and with
+    // --checking what she is asked to check after (`checkRequest`).
+    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => ({ settled: true, ...answer(schema.name) }), changes: () => true });
     if (schema.name === LIST_OPEN_APPS) registry.register({ schema, run: async () => answer(schema.name), changes: () => false });
-    if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => FILE_WRITES.includes(schema.name) });
+    if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => (FILE_WRITES.includes(schema.name) ? { settled: true, ...answer(schema.name) } : answer(schema.name)), changes: () => FILE_WRITES.includes(schema.name) });
   }
   for (const { schema } of createWebTools()) registry.register({ schema, run: async () => answer(schema.name) });
   return registry;
