@@ -66,8 +66,8 @@ export interface UiPort {
 /** The part of `main/gate.ts`'s `Gate` that `act_on_ui` needs — duck-typed so this file does not import `main/gate.js`. */
 export interface UiGate {
   attempt(action: Action): Promise<{ proceed: boolean; decision: { reason: string } }>;
-  /** The kill switch, read again after she hovers: a stop said while she hovers wins. */
-  halted?(): boolean;
+  /** How many times the stop key has gone down, read before and after she moves: a stop while she moves cancels this action. */
+  stops?(): number;
 }
 
 export interface UiToolsDeps {
@@ -305,12 +305,13 @@ async function runOnItems(
   const { proceed, decision } = await deps.gate.attempt(action);
   if (!proceed) return { content: decision.reason, isError: true };
 
+  const stopsBefore = deps.gate.stops?.();
   const steering = await deps.port.glide(points[0]!, DWELL_MS);
   if (!steering.arrived) {
     deps.felt?.(steering);
     return { content: TAKEN_BACK, isError: true };
   }
-  if (deps.gate.halted?.() === true) return { content: 'Nothing was done: they stopped you.', isError: true };
+  if (deps.gate.stops?.() !== stopsBefore) return { content: 'Nothing was done: they stopped you.', isError: true };
   const after = await appsAt();
   if (!after.every((a) => idOf(a) === idOf(first))) {
     return { content: 'Nothing was done: what was there changed before you clicked. Look again.', isError: true };

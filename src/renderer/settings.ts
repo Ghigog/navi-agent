@@ -57,8 +57,6 @@ declare global {
       memoryReset(): Promise<MemoryView>;
       notes(): Promise<Notes>;
       noteDelete(id: string): Promise<Notes>;
-      policyHalted(): Promise<boolean>;
-      policyResume(): Promise<boolean>;
       calendarStatus(): Promise<CalendarStatus>;
       calendarConnect(): Promise<CalendarStatus>;
       calendarDisconnect(): Promise<void>;
@@ -752,27 +750,12 @@ document.addEventListener('visibilitychange', () => {
 void refreshAccess();
 
 // ---------------------------------------------------------------------------
-// Actions: her connections, in one list, and the stop key's undo when it has been pressed
+// Actions: her connections, in one list
 // ---------------------------------------------------------------------------
-
-async function loadHalted(): Promise<void> {
-  const halted = (await window.naviSettings?.policyHalted()) ?? false;
-  // Starting her again is deliberately its own act rather than something the stop key toggles:
-  // the moment you need the stop key is not a moment to be one keystroke from undoing it.
-  $('halted-group').hidden = !halted;
-  $('halted-state').textContent = halted ? 'Stopped. She won’t touch anything until you start her again.' : '';
-}
-
-$('resume').addEventListener('click', async () => {
-  await window.naviSettings?.policyResume();
-  void loadHalted();
-  flashSaved();
-});
 
 let calendar: CalendarStatus | null = null;
 
 async function loadActions(): Promise<void> {
-  void loadHalted();
   calendar = (await window.naviSettings?.calendarStatus()) ?? null;
   renderConnections();
 }

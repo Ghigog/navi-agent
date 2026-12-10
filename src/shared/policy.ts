@@ -144,11 +144,9 @@ export interface PolicyState {
   allowedApps: readonly string[];
   /** Writes already performed this turn. */
   writesThisTurn: number;
-  /** The kill switch. While true nothing acts, including something already confirmed. */
-  halted: boolean;
 }
 
-export const INITIAL_POLICY: PolicyState = { allowedApps: [], writesThisTurn: 0, halted: false };
+export const INITIAL_POLICY: PolicyState = { allowedApps: [], writesThisTurn: 0 };
 
 const normalise = (app: string): string => app.trim().toLowerCase();
 
@@ -182,15 +180,6 @@ export function tierOf(action: Action): ActionTier {
  */
 export function decide(action: Action, state: PolicyState, confirmed = false): Decision {
   const tier = tierOf(action);
-
-  if (state.halted) {
-    return {
-      tier,
-      allowed: false,
-      confirmable: false,
-      reason: 'Navi is stopped. Everything is halted until the user starts her again.',
-    };
-  }
 
   if (tier === 'forbidden') {
     const why =

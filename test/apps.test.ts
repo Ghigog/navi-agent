@@ -38,8 +38,7 @@ describe('the policy for opening and quitting', () => {
     expect(d).toMatchObject({ tier: 'write', allowed: true });
   });
 
-  it('stops with the kill switch and at the turn budget', () => {
-    expect(decide({ name: 'quit_app' }, { ...INITIAL_POLICY, halted: true }).allowed).toBe(false);
+  it('stops at the turn budget', () => {
     expect(decide({ name: 'quit_app' }, { ...INITIAL_POLICY, writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
   });
 });
@@ -72,13 +71,13 @@ describe('the tools', () => {
     expect(gate.log().map((e) => e.verdict)).toContain('refused');
   });
 
-  it('do nothing while she is stopped', async () => {
+  it('still work after the stop key: nothing stays stopped', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
-    gate.halt();
+    gate.stop();
     const port = fakePort();
-    const [, quit] = createAppTools({ port, gate });
-    expect((await quit!.run({ name: 'Safari' })).isError).toBe(true);
-    expect(port.calls).toEqual([]);
+    const [open] = createAppTools({ port, gate });
+    expect((await open!.run({ name: 'spotify' })).content).toBe('Spotify is open.');
+    expect(port.calls).toEqual(['open spotify']);
   });
 
   it('settle a plain open, and leave "already open" for her to say', async () => {

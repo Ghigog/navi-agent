@@ -424,7 +424,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       case 'query': return void answerQuery(surface, frame.id, frame.name, frame.args);
       case 'answer': return void confirming.get(frame.id)?.(frame.yes, surface.hello.surface.id);
       case 'cancel':
-        if (frame.halt === true) gate.halt();
+        if (frame.halt === true) gate.stop();
         abandonWait?.();
         return conversation.cancel();
       case 'feedback': conversation.approve(frame.up); return;
