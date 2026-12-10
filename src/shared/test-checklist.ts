@@ -196,6 +196,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'touch-creep', do: 'Move the pointer onto her very slowly and rest it there.', watch: 'She gives a small jolt as it arrives, and Diagnostics › Touch lists a pat.' },
       { id: 'touch-nuzzle', do: 'At friend or best friend, stroke her gently until she leans in (she comes closer to the pointer), then rest the pointer on her or stroke again.', watch: 'The pointer moves a few pixels away from her middle and she bobs toward it. No more than once every couple of seconds, and never while a mouse button is held. Moving the mouse right after feels normal, with no dead moment. With "Touch" off in Settings › Senses she never moves it.' },
       { id: 'touch-nuzzle-cold', do: 'At acquaintance or lower, stroke her.', watch: 'She never moves the pointer.' },
+      { id: 'touch-passing', do: 'Work normally for a while, letting the pointer cross her now and then, more than a minute apart.', watch: 'She stays her usual distance. Two crossings inside a minute may send her off for a minute; after that she comes back even if the pointer crosses her again, and Settings shows her Love Meter did not drop for it.' },
       { id: 'touch-through', do: 'Click and drag things that are under her.', watch: 'Clicks and drags still go through her to what is underneath.' },
     ],
   },

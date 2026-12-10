@@ -380,7 +380,10 @@ app.whenReady().then(() => {
     cursor,
     bounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
     onSignal: (signal) => {
-      stanceHold?.touched();
+      // A stance she is holding lasts longer when she is touched again, but not for the pointer
+      // passing through her: keeping away puts her where it crosses her, and each crossing used to
+      // keep her away another minute.
+      if (signal.type === 'stroking' || (signal.type === 'touch' && signal.touch.kind !== 'bump')) stanceHold?.touched();
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
