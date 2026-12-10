@@ -149,12 +149,20 @@ export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
 /** The menu bar: the app in front's menus, then every app's status icons (`menu_bar_items`). */
 export const parseMenuBarItems = (result: unknown): MenuBarItem[] => parseResult('menu_bar_items', menuBarSchema, result).items;
 
-const windowsSchema = z.object({ windows: z.array(z.object({ app: appSchema, title: z.string(), frame: frameSchema, focused: z.boolean(), pid: z.number().nullable().optional() })) });
-export interface ScreenWindow { app: AppInfo; title: string; frame: Frame; focused: boolean; pid: number | null }
+const windowsSchema = z.object({ windows: z.array(z.object({ id: z.string(), app: appSchema, title: z.string(), frame: frameSchema, focused: z.boolean(), pid: z.number().nullable().optional() })) });
+export interface ScreenWindow {
+  /** A handle `windowTree` reads, good until the window closes. */
+  id: string;
+  app: AppInfo;
+  title: string;
+  frame: Frame;
+  focused: boolean;
+  pid: number | null;
+}
 
 /** Every window on screen, front first: whose it is, its title and where it is (`list_windows`). */
 export const parseWindows = (result: unknown): ScreenWindow[] =>
-  parseResult('list_windows', windowsSchema, result).windows.map((w) => ({ app: w.app, title: w.title, frame: w.frame, focused: w.focused, pid: w.pid ?? null }));
+  parseResult('list_windows', windowsSchema, result).windows.map((w) => ({ id: w.id, app: w.app, title: w.title, frame: w.frame, focused: w.focused, pid: w.pid ?? null }));
 
 const buttonSchema = frameSchema.nullable().optional();
 const appWindowsSchema = z.object({
@@ -187,6 +195,8 @@ export interface HelperHandle {
   menuBarItems(): Promise<MenuBarItem[]>;
   /** Every window on screen, front first, with its title and frame (`list_windows`). */
   windows(): Promise<ScreenWindow[]>;
+  /** One window's accessibility tree, by its handle from `windows` (`dump_tree`). */
+  windowTree(id: string, maxDepth: number): Promise<UiNode>;
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
   appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
   /**
@@ -375,6 +385,9 @@ export function startHelper(): HelperHandle {
     },
     async windows() {
       return parseWindows(await call('list_windows'));
+    },
+    async windowTree(id, maxDepth) {
+      return ((await call('dump_tree', { windowId: id, maxDepth })) as { root: UiNode }).root;
     },
     async appWindows(pid, reach) {
       return parseAppWindows(await call('app_windows', { pid, reach }));

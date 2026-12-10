@@ -35,7 +35,7 @@ export const ROUGH_EDGES = {
   // status icons and menus; pointing at a window by its app (10 Dec 2026).
   clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude',
     'dock-right-click-name', 'dock-click-name', 'dock-right-click-look',
-    'menubar-click-status', 'menubar-open-menu', 'windows-point-notes'],
+    'menubar-click-status', 'menubar-open-menu', 'windows-point-notes', 'type-in-claude'],
   // Which apps are open is something she looks up when she needs it (10 Dec 2026: with the list in
   // every message, each new session opened with "are you using Discord?"). A greeting never looks
   // it up; asked what is open, she does; "close all my windows" needs no list.

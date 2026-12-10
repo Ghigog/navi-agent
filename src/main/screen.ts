@@ -14,7 +14,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CapturedImage, ScreenAccess, ScreenPort, ScreenReader } from '../agent/screen.js';
-import type { HelperHandle } from './helper.js';
+import type { HelperHandle, ScreenWindow } from './helper.js';
 import type { Rect, Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 
@@ -134,6 +134,12 @@ export function createScreenReader(helper: () => HelperHandle | null): ScreenRea
     if (!h) throw Object.assign(new Error('navi-helper is not running.'), { code: 'not_running' });
     return h;
   };
+  /** The user's front window when hers is in front of it; null when hers is not in front. */
+  const theirs = async (): Promise<ScreenWindow | null> => {
+    const all = await live().windows().catch(() => [] as ScreenWindow[]);
+    if (all[0]?.pid !== process.pid) return null;
+    return all.find((w) => w.pid !== process.pid) ?? null;
+  };
   return {
     elementAt: (query) => live().elementAt(query),
     async ocr(image, frame, deny) {
@@ -148,12 +154,18 @@ export function createScreenReader(helper: () => HelperHandle | null): ScreenRea
         await rm(dir, { recursive: true, force: true });
       }
     },
-    frontmostApp: () => live().port.frontmostApp(),
+    // While they talk to her, her own chat is the window in front; what they mean by "the
+    // window" is the one behind it (10 December 2026: asked to type in Claude's text box, her look
+    // read her own chat). So her own windows are passed over, here and in `focusedWindow`.
+    frontmostApp: async () => (await theirs())?.app ?? live().port.frontmostApp(),
     dockItems: () => live().dockItems(),
     menuBarItems: () => live().menuBarItems(),
     // Her own windows (the chat, Settings) are not the user's, and pointing at them is nonsense.
     windows: async () => (await live().windows()).filter((w) => w.pid !== process.pid),
     selectedText: (deny) => live().selectedText(deny),
-    focusedWindow: () => live().port.focusedWindow(FOCUSED_WINDOW_DEPTH),
+    focusedWindow: async () => {
+      const w = await theirs();
+      return w ? live().windowTree(w.id, FOCUSED_WINDOW_DEPTH) : live().port.focusedWindow(FOCUSED_WINDOW_DEPTH);
+    },
   };
 }
