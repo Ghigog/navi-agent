@@ -12,7 +12,8 @@
  *
  * Requests go through the system's curl, falling back to Node's fetch where there is none: on
  * 10 Dec 2026 DuckDuckGo answered Node's fetch with its bot check (202, "anomaly") and curl, with
- * the same headers, with real results. It tells them apart by the connection, not the headers.
+ * the same headers, with real results. curl must send the header names in their usual capitals:
+ * a lower-case "content-type" gets the bot check too.
  *
  * Runs in core, plain Node: the transport is injected so tests never touch the network.
  */
@@ -58,10 +59,12 @@ const MARK = '\n<<navi-curl>>';
  * there is no curl.
  */
 export const curlFetch: Fetch = (url, init = {}) => new Promise((resolve, reject) => {
-  const headers = new Headers(init.headers);
+  // Names as given, not lower-cased by `Headers`: DuckDuckGo answers "content-type:" with its bot check.
+  const given = init.headers;
+  const headers: Array<[string, string]> = given instanceof Headers ? [...given.entries()] : Array.isArray(given) ? given.map(([k, v]) => [k!, v!]) : Object.entries(given ?? {});
   const args = ['-sS', '-L', '--max-redirs', '5', '--proto', '=http,https', '--proto-redir', '=http,https', '--compressed',
     '--max-time', String(Math.ceil(WEB_TIMEOUT_MS / 1000)), '--max-filesize', String(BYTES_MAX * 2)];
-  headers.forEach((value, key) => { args.push(key.toLowerCase() === 'user-agent' ? '-A' : '-H', key.toLowerCase() === 'user-agent' ? value : `${key}: ${value}`); });
+  headers.forEach(([key, value]) => { args.push(key.toLowerCase() === 'user-agent' ? '-A' : '-H', key.toLowerCase() === 'user-agent' ? value : `${key}: ${value}`); });
   const body = typeof init.body === 'string' ? init.body : undefined;
   if (body !== undefined) args.push('--data-binary', '@-');
   if (init.method && init.method !== 'GET' && init.method !== 'POST') args.push('-X', init.method);
@@ -275,7 +278,7 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
   const search: Tool = {
     schema: {
       name: SEARCH_WEB,
-      description: 'Search the web. Returns the top few results, each with its title, a line from the page and its site.',
+      description: 'Look something up on the web. Returns the top few results, each with its title, a line from the page and its site.',
       parameters: {
         type: 'object',
         properties: { query: { type: 'string', description: 'What to search for.' } },
