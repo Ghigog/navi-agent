@@ -7,6 +7,8 @@ import { DEFAULTS } from '../src/shared/settings.js';
 import { NEW_NAVI, type EmotionState } from '../src/shared/emotion.js';
 import { standOff } from '../src/shared/motion.js';
 import { createStanceHold } from '../src/main/touch.js';
+import { parseSound, soundInstructions } from '../src/prompt/sound.js';
+import { SOUNDS, type Noise } from '../src/shared/babble.js';
 
 const felt = (counts: Partial<Felt['counts']>, more: Partial<Felt> = {}): Felt =>
   ({ counts: { bump: 0, pat: 0, stroke: 0, hit: 0, ...counts }, strokedMs: 0, overMs: 0, ...more });
@@ -142,6 +144,68 @@ function setup(answer: string | null, state: EmotionState = NEW_NAVI, roll: numb
   });
   return { ...c, seen, touch };
 }
+
+describe('the sound read', () => {
+  function withSound(answers: { sound: string | null; stance: string | null }) {
+    const c = fakeClock();
+    const seen = { sounds: [] as Noise[], reads: [] as string[] };
+    const touch = createTouchFelt({
+      clock: c.clock,
+      settings: () => DEFAULTS,
+      emotion: { load: () => NEW_NAVI, touched: () => {} },
+      random: () => 0.99,
+      word: async (system) => {
+        const sound = system.includes('wordless sounds');
+        seen.reads.push(sound ? 'sound' : 'stance');
+        return sound ? answers.sound : answers.stance;
+      },
+      think: async () => '',
+      stance: () => {},
+      sound: (n) => void seen.sounds.push(n),
+      noticed: () => {},
+    });
+    return { ...c, seen, touch };
+  }
+
+  it('asks her first, and plays only what she picks', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'yelp loud short', stance: 'away' });
+    touch.felt({ kind: 'hit', durationMs: 0, force: 1.2 });
+    await advance(0);
+    expect(seen.reads).toEqual(['sound', 'stance']);
+    expect(seen.sounds).toEqual([{ sound: 'yelp', loud: true, long: false }]);
+  });
+  it('makes no sound when she says quiet', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'quiet', stance: 'still' });
+    touch.felt({ kind: 'pat', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.reads[0]).toBe('sound');
+    expect(seen.sounds).toEqual([]);
+  });
+  it('is not asked over one careless bump', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'squeak', stance: 'still' });
+    touch.felt({ kind: 'bump', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.reads).toEqual([]);
+  });
+  it('is asked once as a stroke begins', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'coo soft long', stance: 'closer' });
+    touch.felt({ kind: 'stroke', durationMs: 0, ongoing: true });
+    await advance(0);
+    expect(seen.sounds).toEqual([{ sound: 'coo', loud: false, long: true }]);
+  });
+  it('tells her the sounds she can make, and not which to make', () => {
+    const text = soundInstructions('happy', 'friend');
+    for (const s of SOUNDS) expect(text).toContain(s);
+    expect(text).toContain('You are feeling happy.');
+  });
+  it('reads one sound, soft and short unless she said otherwise', () => {
+    expect(parseSound('Squeak.')).toEqual({ sound: 'squeak', loud: false, long: false });
+    expect(parseSound('giggle, loud, long')).toEqual({ sound: 'giggle', loud: true, long: true });
+    expect(parseSound('quiet')).toBeNull();
+    expect(parseSound('yelp or gasp')).toBeNull();
+    expect(parseSound(null)).toBeNull();
+  });
+});
 
 describe('createTouchFelt', () => {
   it('asks her how she holds herself, tells her body, and lets her speak of a stroke', async () => {

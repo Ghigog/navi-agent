@@ -37,6 +37,7 @@ import { createDesktopSurface } from './desktop-surface.js';
 import type { Presence } from './presence/index.js';
 import type { Resume, Surface } from './server.js';
 import type { DiagnosticsStore } from './stores/diagnostics-store.js';
+import type { Noise } from '../shared/babble.js';
 
 /** Sends waiting behind the running turn. A fourth is refused. */
 export const MAX_QUEUED = 3;
@@ -114,6 +115,8 @@ export interface Runtime {
   picture(system: string, user: string, png: string): Promise<string | null>;
   /** How she holds herself toward their hand, told to the desktop, which is where her body is. */
   stance(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
+  /** A sound she chose to make, told to the desktop, which plays it. */
+  sound(noise: Noise): void;
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
@@ -620,6 +623,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     picture,
     stance(stance) {
       const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event: { type: 'stance' as const, stance } };
+      for (const s of surfaces) if (s.hello.surface.kind === 'desktop') s.send(frame);
+    },
+    sound(noise) {
+      const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event: { type: 'sound' as const, ...noise } };
       for (const s of surfaces) if (s.hello.surface.kind === 'desktop') s.send(frame);
     },
     endSession: () => conversation.endSession(),

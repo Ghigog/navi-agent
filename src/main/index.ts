@@ -16,7 +16,7 @@ import { brainChoicePatch, brainHome, modelInfoOf, type BrainCheckResult, type B
 import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
-import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
+import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
@@ -89,6 +89,9 @@ import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagn
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, whisperPaths } from './exec.js';
+import { babble, BABBLE_RATE, noise, voiceMood, type Noise } from '../shared/babble.js';
+import { isBabble } from '../shared/voices.js';
+import type { TriforceLevels } from '../shared/triforce.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
@@ -181,6 +184,8 @@ let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
+/** Her feelings as last heard from core: Babble and her sounds take their pitch and pace from them. */
+let feelingsNow: TriforceLevels | null = null;
 /** Her voice is on and her own voice is here to speak with. Otherwise she is silent and her words show as text. */
 const voiceOn = (): boolean => {
   const s = load();
@@ -674,8 +679,30 @@ app.whenReady().then(() => {
    */
   const runner = createRunner();
   const play = createPlayer(runner);
+  /** A clip made in code (Babble, or one of her sounds) into a wav file. */
+  const writeClip = (file: string, samples: Float32Array): Promise<void> =>
+    // A sentence with nothing to babble is a breath of silence, not an empty file a player may refuse.
+    writeFile(file, encodeWav(samples.length > 0 ? samples : new Float32Array(BABBLE_RATE / 50), BABBLE_RATE));
+  /**
+   * A sound she chose to make (squeak, yelp, coo…). Always Babble's synth, whatever voice she
+   * speaks in, and heard over whatever she is saying: it is her body, not a sentence.
+   */
+  const makeNoise = async (n: Noise): Promise<void> => {
+    const file = join(tmpdir(), `navi-noise-${Date.now()}-${n.sound}.wav`);
+    try {
+      await writeClip(file, noise(n, voiceMood(feelingsNow)));
+      await play(file);
+    } catch (err) {
+      console.error(`sound: could not play ${n.sound}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      await unlink(file).catch(() => undefined);
+    }
+  };
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
+      ...(isBabble(s.voice)
+        ? { render: (text: string, file: string) => writeClip(file, babble(text, voiceMood(feelingsNow), s.voiceSpeed)) }
+        : {}),
       runner,
       paths: speakerPaths(s.voice),
       play,
@@ -719,11 +746,13 @@ app.whenReady().then(() => {
     // How close she settles while following, and how fast she moves, both ride on the Love Meter
     // (NAV-182; Nico, 10 Dec 2026).
     onFeelings: (levels) => {
+      feelingsNow = levels;
       follow?.setRadius(settleRadius(levels.love));
       follow?.setPace(paceFor(levels.love));
       loveNow = levels.love;
     },
     onStance: (stance) => stanceHold?.take(stance),
+    onSound: (n) => void makeNoise(n),
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
     onOwnTurn: () => {
       if (win) chat?.speak(win);
@@ -783,8 +812,8 @@ app.whenReady().then(() => {
       offer: setupOffer(plan, model, facts.platform),
       action: setupAction(plan, facts.platform),
       voiceMissing: all.includes('voice'),
-      voiceOffer: voiceOffer(voiceInstalled(s.voice)),
-      voiceAction: voiceAction(voiceInstalled(s.voice)),
+      voiceOffer: voiceOffer(voiceInstalled(s.voice), isBabble(s.voice)),
+      voiceAction: voiceAction(voiceInstalled(s.voice), isBabble(s.voice)),
       running: mindSetup.running(),
       hotkey: s.hotkey,
     };

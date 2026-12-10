@@ -11,7 +11,7 @@ import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRunner } from './runner.js';
-import { speakerNumber, voiceById, voiceFiles } from '../shared/voices.js';
+import { isBabble, speakerNumber, voiceById, voiceFiles } from '../shared/voices.js';
 import type { Runner, SpeakerPaths } from './voice.js';
 
 export { createRunner };
@@ -62,12 +62,14 @@ export function installedPiper(): string | null {
 export function voiceInstalled(voiceId: string): { files: boolean; piper: boolean } {
   return {
     files: voiceFiles(voiceId).every((f) => voiceFile(f.file) !== null),
-    piper: process.platform === 'win32' || installedPiper() !== null,
+    // Babble is made in code: there is no piper to need.
+    piper: process.platform === 'win32' || isBabble(voiceId) || installedPiper() !== null,
   };
 }
 
 /** Her own voice can speak here. Without it she is silent: no other voice stands in for hers. */
 export function voiceReady(voiceId: string): boolean {
+  if (isBabble(voiceId)) return true;
   // Her hearing is in voiceFiles too; speaking needs only the voice's own model and config.
   const own = voiceFiles(voiceId).filter((f) => f.file.startsWith('voices/'));
   return own.every((f) => voiceFile(f.file) !== null) && voiceInstalled(voiceId).piper;

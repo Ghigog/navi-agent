@@ -1038,3 +1038,20 @@ pointer and re-associates the mouse at once, so there is no dead moment after. "
 Until 10 Dec 2026 the only touch back was a nuzzle that jumped the pointer 3 to 8 px in one go,
 which Nico never noticed. All the numbers here are first guesses.
 
+
+### Her sounds
+
+Besides words, her voice can make wordless sounds, the way an animal does: squeak, gasp, hum,
+yelp, coo, giggle, whimper, sigh, each soft or loud and short or long (Nico, 10 December 2026).
+When a touch settles, before her words and her stance, she is asked one more short read
+(`src/prompt/sound.ts`): how she feels, who they are, what they just did, the sounds she can make,
+and "quiet" for none. Nothing maps a touch to a sound; a hit may get a yelp, a giggle or nothing.
+The read is skipped for one careless bump, and is not asked again within 4 seconds unless she is
+hit. A stroke gets one read as it begins.
+
+Core sends what she picked to the desktop (`sound` event), which plays it at once. The sound is
+always made by Babble's synth (`src/shared/babble.ts`), whatever voice she speaks in, and in her
+current mood: braver and fonder she is higher, with more energy quicker, happier brighter. It
+plays even with Voice off: it is her body, not speech. Babble is also a voice choice of its own,
+beside British and American: each syllable of a sentence becomes a chirp on its vowel. Nothing
+is recorded or downloaded; every sound is made from a few harmonics on the spot.
