@@ -24,6 +24,7 @@ const PANEL_GRIP_PX = 22;
 declare const __NAVI_COMMIT__: string | undefined;
 const buildLine = document.getElementById('build-commit');
 if (buildLine) buildLine.textContent = `Build ${typeof __NAVI_COMMIT__ === 'string' ? __NAVI_COMMIT__ : 'from source'}`;
+import type { FeelingRow } from '../shared/feelings-view.js';
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_CHOICES } from '../shared/voices.js';
 import { VOICE_OFFER, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
@@ -67,6 +68,7 @@ declare global {
       mcpRemove(name: string): Promise<McpServerView[]>;
       onMcpServers(cb: (servers: McpServerView[]) => void): void;
       emotion(): Promise<string>;
+      feelings?(): Promise<FeelingRow[]>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
@@ -178,6 +180,7 @@ function showPage(name: PageName): void {
   document.querySelector('main')?.scrollTo({ top: 0 });
   if (name === 'diagnostics') {
     void loadDiagnostics();
+    void loadFeelings();
     void loadMemory();
     void loadChatLog();
     void loadPrompt();
@@ -1107,10 +1110,55 @@ async function loadTouches(): Promise<void> {
 }
 $('refresh-touches').addEventListener('click', () => void loadTouches());
 
+// How she feels, as the numbers in her state: read only, nothing here changes her.
+const feelingsList = $('feelings-list');
+async function loadFeelings(): Promise<void> {
+  const rows = await window.naviSettings?.feelings?.().catch(() => null);
+  feelingsList.replaceChildren();
+  if (!rows) {
+    const none = document.createElement('div');
+    none.className = 'note';
+    none.textContent = 'She is asleep, so there is nothing to read.';
+    feelingsList.append(none);
+    return;
+  }
+  for (const row of rows) {
+    const line = document.createElement('div');
+    line.className = 'feeling';
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = row.label;
+    const value = document.createElement('span');
+    value.className = 'value';
+    value.textContent = row.value;
+    const bar = document.createElement('span');
+    bar.className = row.fill === undefined ? 'swatch' : 'bar';
+    if (row.fill !== undefined) {
+      const fill = document.createElement('i');
+      fill.style.width = `${Math.round(row.fill * 100)}%`;
+      if (row.color) fill.style.background = row.color;
+      bar.append(fill);
+    } else if (row.color) {
+      bar.style.background = row.color;
+    } else {
+      bar.style.visibility = 'hidden';
+    }
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = row.detail ?? '';
+    line.append(label, bar, value, detail);
+    feelingsList.append(line);
+  }
+  // The emotion line in the sidebar comes from the same state; keep the two in step.
+  showRelationship((await window.naviSettings?.emotion().catch(() => '')) ?? '');
+}
+$('refresh-feelings').addEventListener('click', () => void loadFeelings());
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     void loadDiagnostics();
     void loadTouches();
+    void loadFeelings();
   }
 });
 void loadDiagnostics();

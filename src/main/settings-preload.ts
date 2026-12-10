@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   },
   emotion: () => ipcRenderer.invoke('emotion:get'),
   resetEmotion: () => ipcRenderer.invoke('emotion:reset'),
+  /** How she feels now, as numbers: emotion, Love Meter, Courage, Wisdom, Power, colour. */
+  feelings: () => ipcRenderer.invoke('feelings:get'),
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
   /** Core's failures and this app's, newest first (NAV-157). `seen` marks them looked at. */
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),
