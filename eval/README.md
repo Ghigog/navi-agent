@@ -39,6 +39,10 @@ tool underneath (`{ "recall": "Nothing in your memory matches that." }`); `apart
 (`They were last here 14 hours ago.`, `src/shared/apart.ts`); and `says`, regular
 expressions the reply must match (`matches`) or must not (`not`), case ignored.
 
+A case may carry `openApps`, the apps open on their computer as the app hands them to her block
+(`You can see these apps open on their computer: …`). The `seen` rough edge uses it to check that
+she does not take that list for something they said.
+
 A case may set her state: `mood` (her three scores) and `love` (the Love Meter, -1000 to 1000).
 Without them all three are High and she is an acquaintance.
 
