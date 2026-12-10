@@ -27,6 +27,8 @@ type Sky = {
   setLevel(cid: number, space: bigint, level: number): void;
   show(cid: number, spaces: bigint): void;
   add(cid: number, windows: bigint, spaces: bigint): void;
+  spacesOf(cid: number, mask: number, windows: bigint): bigint;
+  remove(cid: number, windows: bigint, spaces: bigint): void;
   msg0(self: bigint, sel: string): bigint;
   msg1(self: bigint, sel: string, arg: bigint): bigint;
   cls(name: string): bigint;
@@ -52,12 +54,16 @@ function load(): Sky | null {
     const setLevel = lib.func('void SLSSpaceSetAbsoluteLevel(int cid, uint64_t space, int level)');
     const show = lib.func('void SLSShowSpaces(int cid, uint64_t spaces)');
     const add = lib.func('void SLSAddWindowsToSpaces(int cid, uint64_t windows, uint64_t spaces)');
+    const spacesOf = lib.func('uint64_t SLSCopySpacesForWindows(int cid, int mask, uint64_t windows)');
+    const remove = lib.func('void SLSRemoveWindowsFromSpaces(int cid, uint64_t windows, uint64_t spaces)');
     sky = {
       cid: Number(main()),
       create: (cid, flag, options) => BigInt(create(cid, flag, options)),
       setLevel: (cid, s, level) => { setLevel(cid, s, level); },
       show: (cid, spaces) => { show(cid, spaces); },
       add: (cid, windows, spaces) => { add(cid, windows, spaces); },
+      spacesOf: (cid, mask, windows) => BigInt(spacesOf(cid, mask, windows)),
+      remove: (cid, windows, spaces) => { remove(cid, windows, spaces); },
       msg0: (self, name) => BigInt(send0(self, BigInt(sel(name)))),
       msg1: (self, name, arg) => BigInt(send1(self, BigInt(sel(name)), arg)),
       cls: (name) => BigInt(getClass(name)),
@@ -86,7 +92,45 @@ function overlaySpace(s: Sky): bigint | null {
   return space;
 }
 
-/** Puts `win` in her space above the desktops. True when it was added. */
+/** Window numbers in her space, by BrowserWindow id. */
+const members = new Map<number, bigint>();
+
+/** The ids in an NSArray of NSNumbers. */
+function idsIn(s: Sky, array: bigint): bigint[] {
+  if (array === 0n) return [];
+  const n = Number(s.msg0(array, 'count'));
+  const out: bigint[] = [];
+  for (let i = 0; i < n; i++) out.push(s.msg0(s.msg1(array, 'objectAtIndex:', BigInt(i)), 'longLongValue'));
+  s.msg0(array, 'release');
+  return out;
+}
+
+/**
+ * Takes `win` off every space but hers. A window that is also on the desktops' own spaces leaves
+ * with them during a swipe (owner's Mac, 10 Dec 2026: joined, still vanished), and macOS puts a
+ * window shown on every desktop back on each new one, so this is done again after every switch.
+ * Returns the spaces it was taken off.
+ */
+export function keepInOverlaySpace(win: BrowserWindow): bigint[] {
+  const s = load();
+  const number = members.get(win.id);
+  if (s === null || space === null || number === undefined || win.isDestroyed()) return [];
+  try {
+    const windows = oneNumber(s, number);
+    // 0x7: the user's, full-screen and system spaces the window is on.
+    const others = idsIn(s, s.spacesOf(s.cid, 0x7, windows)).filter((id) => id !== space);
+    if (others.length === 0) return [];
+    const list = s.msg0(s.cls('NSMutableArray'), 'array');
+    for (const id of others) s.msg1(list, 'addObject:', s.msg1(s.cls('NSNumber'), 'numberWithLongLong:', id));
+    s.remove(s.cid, windows, list);
+    return others;
+  } catch (err) {
+    console.warn(`space: window ${win.id} could not leave the desktops' spaces (${err instanceof Error ? err.message : String(err)})`);
+    return [];
+  }
+}
+
+/** Puts `win` in her space above the desktops, and only there. True when it was added. */
 export function joinOverlaySpace(win: BrowserWindow): boolean {
   const s = load();
   if (s === null || win.isDestroyed()) return false;
@@ -103,7 +147,10 @@ export function joinOverlaySpace(win: BrowserWindow): boolean {
     // A window that has never been on screen has no number yet; it joins when it is first shown.
     if (number === 0n || number > 0x7fffffffn) return false;
     s.add(s.cid, oneNumber(s, number), oneNumber(s, target));
-    console.log(`space: window ${win.id} (number ${number}) joined her space`);
+    members.set(win.id, number);
+    win.once('closed', () => members.delete(win.id));
+    const left = keepInOverlaySpace(win);
+    console.log(`space: window ${win.id} (number ${number}) joined her space${left.length > 0 ? ` and left ${left.join(', ')}` : ''}`);
     return true;
   } catch (err) {
     console.warn(`space: window ${win.id} could not join (${err instanceof Error ? err.message : String(err)})`);
