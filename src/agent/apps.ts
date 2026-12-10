@@ -238,7 +238,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: OPEN_APP,
-        description: 'Open an app on their Mac, or bring it to the front, when they ask. Several at once: list them. Not for a folder or file: that is find_files.',
+        description: 'Launches an app on their Mac, or brings it to the front if it is already running. Several at once: list them. It opens apps only, not folders or files.',
         parameters: { type: 'object', properties: { name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` } }, required: ['name'] },
       },
       run: (args) => run(OPEN_APP, args),
@@ -247,16 +247,16 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: QUIT_APP,
-        description: 'Quit an app on their Mac, several, or every open one, when they ask you to close it.',
+        description: 'Quits an app, as Cmd-Q does: all of its windows close and the app stops running. One app, several, or every open one.',
         parameters: { type: 'object', properties: { name: setArg }, required: ['name'] },
       },
       run: (args) => run(QUIT_APP, args),
       changes: () => true,
     },
-    windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, all of its windows, or every window of every app, when they ask.", true),
-    windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
-    windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
-    windowTool(SWITCH_TO_WINDOW, "Bring one of an app's windows to the front, so what you type or paste next goes there.", false),
+    windowTool(MINIMIZE_WINDOW, "Minimizes an app's window to the Dock, all of its windows, or every window of every app. The app keeps running.", true),
+    windowTool(MAXIMIZE_WINDOW, "Makes one of an app's windows full screen, as its green button does.", false),
+    windowTool(CLOSE_WINDOW, "Closes an app's window, as its red button does: one window, all of an app's windows, or every window of every app. The app itself is not quit, and some apps keep running with no window.", true),
+    windowTool(SWITCH_TO_WINDOW, "Brings one of an app's windows to the front, so what is typed or pasted next goes there.", false),
     {
       schema: {
         name: LIST_OPEN_APPS,
@@ -278,7 +278,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     return {
       schema: {
         name,
-        description: `${description} Finds the window itself, even on another desktop or full screen: no need to look first.`,
+        description: `${description} It finds the window itself, even on another desktop or full screen.`,
         parameters: {
           type: 'object',
           properties: {
