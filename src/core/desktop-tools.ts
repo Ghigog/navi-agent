@@ -29,7 +29,7 @@ const NEEDS: Record<string, string> = {
   show_settings: 'setup',
   list_open_apps: 'apps',
   open_app: 'apps',
-  quit_app: 'apps',
+  close_app: 'apps',
   minimize_window: 'apps',
   maximize_window: 'apps',
   close_window: 'apps',

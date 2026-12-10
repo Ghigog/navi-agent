@@ -33,8 +33,8 @@
     "window_min_everything": { "name": "minimize_window", "args": { "name": { "oneOf": ["all", "All", "everything", "Everything"] } } },
     "window_close_everything_unnamed": { "name": "close_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
     "window_min_everything_unnamed": { "name": "minimize_window", "args": { "name": { "absent": true }, "all": { "equals": true } } },
-    "app_quit": { "name": "quit_app", "args": { "name": { "oneOf": ["Discord", "discord"] } } },
-    "app_quit_several": { "name": "quit_app", "args": { "name": { "oneOf": ["Notes, Calculator", "notes, calculator", "Calculator, Notes", "calculator, notes"] } } }
+    "app_quit": { "name": "close_app", "args": { "name": { "oneOf": ["Discord", "discord"] } } },
+    "app_quit_several": { "name": "close_app", "args": { "name": { "oneOf": ["Notes, Calculator", "notes, calculator", "Calculator, Notes", "calculator, notes"] } } }
   },
   "moodWords": [
     "curiosity", "curious", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",

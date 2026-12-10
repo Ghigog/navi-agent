@@ -39,7 +39,7 @@ describe('the policy for opening and quitting', () => {
   });
 
   it('stops at the turn budget', () => {
-    expect(decide({ name: 'quit_app' }, { ...INITIAL_POLICY, writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
+    expect(decide({ name: 'close_app' }, { ...INITIAL_POLICY, writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
   });
 });
 
@@ -60,7 +60,7 @@ describe('a window closed on an app that runs on', () => {
     const close = createAppTools({ port, gate }).find((t) => t.schema.name === 'close_window')!;
     const { content } = await close.run({ name: 'discord' });
     expect(content).toContain('Discord is still running, with no window open.');
-    expect(content).not.toMatch(/quit_app/);
+    expect(content).not.toMatch(/close_app/);
   });
 
   it('does not end her turn, so she sees it before she answers', async () => {
@@ -75,7 +75,7 @@ describe('a window closed on an app that runs on', () => {
 
 describe('the tools', () => {
   it('are desktop tools that need the apps capability', () => {
-    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'list_open_apps', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
+    expect(DESKTOP_TOOLS.filter((t) => t.needs === 'apps').map((t) => t.schema.name)).toEqual(['open_app', 'close_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window', 'list_open_apps', 'find_files', 'open_folder', 'copy_to_clipboard', 'paste']);
   });
 
   it('open through the gate, which spends the turn budget without asking', async () => {
@@ -129,7 +129,7 @@ describe('the tools', () => {
 
   it('leave a receipt', () => {
     expect(receiptFor('open_app', true).label).toBe('opened an app');
-    expect(receiptFor('quit_app', false)).toEqual({ label: 'quit an app', struck: true });
+    expect(receiptFor('close_app', false)).toEqual({ label: 'closed an app', struck: true });
   });
 });
 
@@ -286,7 +286,7 @@ describe('a set of apps in one call', () => {
   it('quits all but the Finder, opens several, and never opens "all"', async () => {
     const port = desk();
     const { run } = stand(port);
-    expect((await run('quit_app', { name: 'all' })).content).toBe('Asked to quit: Terminal, Telegram, Google Chrome. If one has unsaved work it will ask them first.');
+    expect((await run('close_app', { name: 'all' })).content).toBe('Asked to quit: Terminal, Telegram, Google Chrome. If one has unsaved work it will ask them first.');
     expect((await run('open_app', { name: 'Notes, Spotify' })).content).toBe('Opened: Notes, Spotify.');
     expect(await run('open_app', { name: 'all' })).toEqual({ content: 'say which apps to open', isError: true });
     expect(await run('maximize_window', { name: 'Terminal, Notes' })).toMatchObject({ isError: true });

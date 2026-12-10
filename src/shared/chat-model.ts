@@ -46,7 +46,7 @@ const RECEIPT_WORDS: Record<string, string> = {
   ask_permission: 'asked macOS',
   show_settings: 'showed you where',
   open_app: 'opened an app',
-  quit_app: 'quit an app',
+  close_app: 'closed an app',
   minimize_window: 'minimized a window',
   maximize_window: 'made a window full screen',
   close_window: 'closed a window',

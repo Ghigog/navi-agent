@@ -18,7 +18,8 @@ import type { Action } from '../shared/policy.js';
 import type { Tool, ToolResult } from './tools.js';
 
 export const OPEN_APP = 'open_app';
-export const QUIT_APP = 'quit_app';
+/** Named close_app, not quit_app (owner, 10 Dec 2026): on gemma4:e2b "close the discord app" went to close_window 2/2 under every description, and a tool's name outweighs its description. It still quits, as Cmd-Q does. */
+export const QUIT_APP = 'close_app';
 export const MINIMIZE_WINDOW = 'minimize_window';
 export const MAXIMIZE_WINDOW = 'maximize_window';
 export const CLOSE_WINDOW = 'close_window';
