@@ -25,6 +25,8 @@ class ChatBridge(
     private val resize: (Float) -> Unit = {},
     /** Something was sent, typed or said. */
     private val sent: (String) -> Unit = {},
+    /** The text box was touched: raise the keyboard. */
+    private val keyboard: () -> Unit = {},
 ) {
     private var lastProvider: String? = null
     private var lastEmotion: String? = null
@@ -50,6 +52,7 @@ class ChatBridge(
             "confirm" -> send(Answer(m.optInt("id"), m.optBoolean("said")))
             "hide" -> hide()
             "listen" -> listen(m.optBoolean("on"))
+            "keyboard" -> keyboard()
             "size" -> resize(m.optDouble("height", 0.0).toFloat())
         }
     }

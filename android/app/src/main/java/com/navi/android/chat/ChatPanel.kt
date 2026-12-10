@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.navi.android.NaviApp
@@ -34,6 +35,7 @@ import com.navi.android.voice.PhoneVoice
 class ChatPanel(private val context: Context, private val app: NaviApp) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
+    private val keyboard = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     private val state = ChatState()
     private val voice = PhoneVoice(
         context,
@@ -46,6 +48,7 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
         hide = { main.post { close() } },
         listen = { on -> main.post { voice.listen(on) } },
         resize = { h -> main.post { fit(h) } },
+        keyboard = { main.post { showKeyboard() } },
     )
     private var ready = false
     private var focusWhenReady = false
@@ -87,8 +90,23 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
         windowManager.updateViewLayout(view, lp)
         view.requestFocus()
         // The page opens the pill; on the first summon it is still loading, and opens it once ready.
-        if (ready) call("focus", "") else focusWhenReady = true
+        if (ready) { call("focus", ""); showKeyboard() } else focusWhenReady = true
         avoidPanel()
+    }
+
+    /**
+     * A WebView will not raise the keyboard for a caret its page placed, so the panel asks for it.
+     * The window only takes focus a frame or two after it turns focusable; until it has, wait.
+     */
+    private fun showKeyboard(tries: Int = 20) {
+        val view = web ?: return
+        if (!state.isOpen) return
+        if (!view.hasWindowFocus() && tries > 0) {
+            main.postDelayed({ showKeyboard(tries - 1) }, 25)
+            return
+        }
+        view.requestFocus()
+        keyboard.showSoftInput(view, 0)
     }
 
     /** Ease her aside if the panel would sit on her. */
@@ -115,6 +133,7 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
         state.close()
         val view = web ?: return
         val lp = params ?: return
+        keyboard.hideSoftInputFromWindow(view.windowToken, 0)
         view.clearFocus()
         voice.listen(false)
         focusWhenReady = false
@@ -183,7 +202,7 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
             if (json.contains("\"ready\"")) main.post {
                 ready = true
                 link(state.link)
-                if (focusWhenReady && state.isOpen) { focusWhenReady = false; call("focus", "") }
+                if (focusWhenReady && state.isOpen) { focusWhenReady = false; call("focus", ""); showKeyboard() }
             }
         }
     }

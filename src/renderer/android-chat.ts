@@ -28,6 +28,8 @@ export type BridgeMessage =
   | { t: 'confirm'; id: number; said: boolean }
   | { t: 'hide' }
   | { t: 'listen'; on: boolean }
+  /** The text box was touched: the phone's keyboard should come up. */
+  | { t: 'keyboard' }
   /** How tall the glass is, in CSS px from the top of the page, so the window can fit it. */
   | { t: 'size'; height: number };
 
@@ -194,6 +196,12 @@ if (typeof document !== 'undefined') {
     e.preventDefault();
     e.stopPropagation();
     post({ t: 'listen', on: !listening });
+  });
+
+  // A WebView does not always raise the keyboard for a box that already has the caret, so a
+  // touch on it asks Kotlin to.
+  input.addEventListener('pointerup', () => {
+    if (!input.disabled) post({ t: 'keyboard' });
   });
 
   // While the chat is up, tell Kotlin how much of the page is glass whenever that changes.

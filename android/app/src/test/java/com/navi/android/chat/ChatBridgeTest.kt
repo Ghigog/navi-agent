@@ -30,6 +30,14 @@ class ChatBridgeTest {
         assertEquals(listOf<SurfaceFrame>(Send("hi")), sent)
     }
 
+    @Test fun aTouchOnTheBoxAsksForTheKeyboard() {
+        var asked = 0
+        val b = ChatBridge({ sent += it }, { delivered += it }, { hidden++ }, keyboard = { asked++ })
+        b.onMessage("""{"t":"keyboard"}""")
+        assertEquals(1, asked)
+        assertTrue(sent.isEmpty())
+    }
+
     @Test fun blankSendsAreDropped() {
         bridge.onMessage("""{"t":"send","text":"  "}""")
         assertTrue(sent.isEmpty())
