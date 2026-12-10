@@ -29,7 +29,7 @@ import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
 import { needsFrom, PAGE_PIECE, triforceLevels, type Piece } from '../shared/triforce.js';
 import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
-import { helperAccessibilityStatus, openPane, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
+import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
 import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '../shared/onboarding.js';
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
@@ -1040,11 +1040,9 @@ app.whenReady().then(() => {
   // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
   ipcMain.handle('settings:access', () => {
     const p = permissions();
-    // Run from `npm start`, macOS lists her under the name of the Electron binary, not hers.
-    return { screen: p.screen, microphone: p.microphone, appName: app.isPackaged ? app.getName() : 'Electron' };
+    return { screen: p.screen, microphone: p.microphone };
   });
   ipcMain.handle('settings:request', (_e, kind: unknown) => {
-    if (kind === 'open-screen') return openPane('screen');
     if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
     return request(kind, helper?.requestTrust, helper?.requestCapture);
   });

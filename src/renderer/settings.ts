@@ -73,8 +73,7 @@ declare global {
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
-      access?(): Promise<{ screen: string; microphone: string; appName?: string }>;
-      openScreenPane?(): Promise<void>;
+      access?(): Promise<{ screen: string; microphone: string }>;
       onPage?(cb: (page: string) => void): void;
       mindStatus?(): Promise<MindStatus>;
       mindSetup?(scope: SetupScope): Promise<boolean>;
@@ -652,7 +651,6 @@ document.addEventListener('click', disarmMemory);
 
 const voiceOn = $<HTMLInputElement>('voice-on');
 const seeScreen = $<HTMLInputElement>('seeScreen');
-const visionNote = $('vision-note');
 const nuzzleSwitch = $<HTMLInputElement>('nuzzle');
 
 /**
@@ -660,7 +658,7 @@ const nuzzleSwitch = $<HTMLInputElement>('nuzzle');
  * asks macOS, which opens the System Settings pane where it is granted, and the switch comes on by
  * itself once it is.
  */
-let access: { screen: string; microphone: string; appName?: string } = { screen: 'granted', microphone: 'granted' };
+let access: { screen: string; microphone: string } = { screen: 'granted', microphone: 'granted' };
 const allowed = (state: string): boolean => state === 'granted' || state === 'not-required';
 let interactView: SettingsView | null = null;
 
@@ -702,27 +700,7 @@ function renderInteract(view: SettingsView): void {
   voiceOn.checked = voiceWanted && allowed(access.microphone);
   $('talk-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
-  renderVisionNote(s.seeScreen && !allowed(access.screen));
   nuzzleSwitch.checked = s.nuzzle;
-}
-
-/**
- * Vision wanted but not allowed: say what to switch on and where, instead of a switch that just
- * flips back off. macOS only lets an app see the screen after it restarts, hence Quit & Reopen.
- */
-function renderVisionNote(show: boolean): void {
-  visionNote.hidden = !show;
-  if (!show) return;
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'btn small';
-  open.textContent = 'Open Screen Recording';
-  open.addEventListener('click', () => void window.naviSettings?.openScreenPane?.());
-  const name = access.appName ?? 'Navi';
-  visionNote.replaceChildren(
-    `Vision needs Screen Recording. In Privacy & Security › Screen Recording, switch on ${name} and navi-helper, then choose Quit & Reopen. `,
-    open,
-  );
 }
 
 voiceOn.addEventListener('change', async () => {
@@ -733,8 +711,11 @@ voiceOn.addEventListener('change', async () => {
 });
 
 seeScreen.addEventListener('change', async () => {
-  await save({ seeScreen: seeScreen.checked });
-  if (seeScreen.checked) await ask('screen');
+  // Read before saving: the save re-renders, and a switch whose permission is missing renders off,
+  // which used to skip the ask below, so System Settings never opened.
+  const on = seeScreen.checked;
+  await save({ seeScreen: on });
+  if (on) await ask('screen');
   else void refreshAccess();
 });
 
