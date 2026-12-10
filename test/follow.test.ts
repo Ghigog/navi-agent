@@ -540,7 +540,7 @@ describe('what reaches the window is always a place Electron will take', () => {
   });
 
   it('a knock or a distance that is not a number leaves her where she is', () => {
-    const cursor = fakeCursor({ x: 300, y: 300 });
+    const cursor = fakeCursor({ x: 330, y: 300 });
     const w = strictWindow({ x: 250, y: 250 });
     const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
     cursor.tick(2);
@@ -562,10 +562,11 @@ describe('her own pace, not a leash (Nico, 10 Dec 2026)', () => {
     createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
     cursor.tick(60);
 
-    // Shaken hard, 300px side to side several times a second.
+    // Shaken hard, 300px side to side several times a second, past her rather than through her:
+    // through her would be hitting her.
     const xs: number[] = [];
     for (let i = 0; i < 24; i++) {
-      cursor.moveTo({ x: i % 2 === 0 ? 450 : 750, y: 400 });
+      cursor.moveTo({ x: i % 2 === 0 ? 450 : 750, y: 520 });
       cursor.tick(4);
       xs.push(w.body().x);
     }
@@ -592,7 +593,8 @@ describe('her own pace, not a leash (Nico, 10 Dec 2026)', () => {
   });
 
   it('stops in her tracks when startled, until she knows how she holds herself, then keeps away at once', () => {
-    const cursor = fakeCursor({ x: 600, y: 400 });
+    // The pointer beside her, not on her middle: her core is solid, and it would push her off.
+    const cursor = fakeCursor({ x: 650, y: 400 });
     const w = fakeWindow(windowFor({ x: 600, y: 400 }));
     const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
     cursor.tick(2);
@@ -612,7 +614,8 @@ describe('her own pace, not a leash (Nico, 10 Dec 2026)', () => {
   });
 
   it('gets over a startle on her own if her mind never answers', () => {
-    const cursor = fakeCursor({ x: 600, y: 400 });
+    // The pointer beside her, not on her middle: her core is solid, and it would push her off.
+    const cursor = fakeCursor({ x: 650, y: 400 });
     const w = fakeWindow(windowFor({ x: 600, y: 400 }));
     const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
     cursor.tick(2);

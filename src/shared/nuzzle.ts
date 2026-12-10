@@ -1,46 +1,73 @@
 /**
- * The nuzzle: when she has chosen to lean into their hand, she presses back, and the pointer
- * moves a few pixels (emotions.md §14).
+ * Touching back (emotions.md §14): she reaches for their pointer and moves it. A nuzzle when she
+ * has chosen to come closer, a push when she has chosen to push their hand back, a hit when she
+ * has chosen to hit it back.
  *
- * Whether she leans in is hers (the stance read). This only says when a body that is leaning in
- * pushes, how hard, and how seldom: a nuzzle is felt, never fought. It is small enough that a
- * click aimed before it still lands, and the helper refuses it while a button is down.
+ * Which of them, if any, is hers: the stance read. This only says how often a body holding that
+ * stance reaches out, and how far it moves the pointer. How far a hit carries it answers how hard
+ * she was hit, a little more from someone she dislikes and a little less from someone she likes
+ * (Nico, 10 Dec 2026), and never across the screen. The helper refuses any of it while a button
+ * is down, so a drag is never pulled out of their hand.
  *
  * Pure: the clock goes in. Every number is a first guess.
  */
 
-import type { Point } from './geometry.js';
+/** How she reaches for the pointer. */
+export type ReachKind = 'nuzzle' | 'push' | 'hit';
 
-/** The pointer must be this close to her middle for her to reach it. */
-export const NUZZLE_REACH_PX = 48;
-/** How far a nuzzle moves the pointer: more when the hand is right on her, less at her edge. */
-export const NUZZLE_MIN_PX = 3;
-export const NUZZLE_MAX_PX = 8;
-/** Never two nuzzles closer than this. */
-export const NUZZLE_GAP_MS = 2500;
+/** Which reach a stance makes, if any. */
+export function reachFor(stance: string | null): ReachKind | null {
+  return stance === 'closer' ? 'nuzzle' : stance === 'push' ? 'push' : stance === 'hit' ? 'hit' : null;
+}
+
+/** Never two reaches closer together than this, by kind: a hit can come again sooner, as blows do. */
+export const REACH_GAP_MS: Record<ReachKind, number> = { nuzzle: 2500, push: 2000, hit: 1200 };
 /** At most this many in any minute. */
-export const NUZZLES_A_MINUTE = 6;
+export const REACHES_A_MINUTE = 6;
 
-/** When she last nuzzled, newest last, for the last minute. */
-export type NuzzleState = readonly number[];
-export const NO_NUZZLES: NuzzleState = [];
+/** Holding such a stance, she goes for the pointer when it comes nearer than this, px. */
+export const MEET_PX = 60;
+
+/** How far a nuzzle and a push move the pointer, px. */
+export const NUZZLE_PX = 14;
+export const PUSH_PX = 20;
+/** A hit moves it this far for a blow of force 0, and this much more per unit of force. */
+export const HIT_BASE_PX = 30;
+export const HIT_PER_FORCE_PX = 45;
+/** The furthest any hit moves the pointer. */
+export const HIT_MAX_PX = 120;
 
 /**
- * She is leaning in and their hand is on her. Where the pointer goes, as an offset, or null when
- * it is out of reach or she has nuzzled enough for now. She pushes away from her middle, the way
- * a head pushes into a palm; with the pointer dead centre there is no "away", so she pushes up.
+ * How far she moves the pointer. `force` is how hard the hardest recent touch was (1 is a hard
+ * blow); `love` is the Love Meter, 0 to 1: a quarter more at the bottom, a fifth less at the top.
  */
-export function nuzzle(state: NuzzleState, at: { cursor: Point; body: Point; now: number }): { state: NuzzleState; push: Point | null } {
-  const recent = state.filter((t) => at.now - t < 60_000);
+export function reachPx(kind: ReachKind, force: number, love: number): number {
+  if (kind === 'nuzzle') return NUZZLE_PX;
+  if (kind === 'push') return PUSH_PX;
+  const f = Number.isFinite(force) ? Math.max(0, Math.min(2, force)) : 1;
+  const l = Number.isFinite(love) ? Math.max(0, Math.min(1, love)) : 0.5;
+  return Math.round(Math.min(HIT_MAX_PX, (HIT_BASE_PX + HIT_PER_FORCE_PX * f) * (1.25 - 0.45 * l)));
+}
+
+/** When she last reached out, newest last, for the last minute. */
+export type ReachState = readonly number[];
+export const NO_REACHES: ReachState = [];
+
+/** Whether she may reach out now; if so, the state that remembers it. */
+export function mayReach(state: ReachState, kind: ReachKind, now: number): { state: ReachState; ok: boolean } {
+  const recent = state.filter((t) => now - t < 60_000);
   const last = recent.at(-1);
-  const dx = at.cursor.x - at.body.x;
-  const dy = at.cursor.y - at.body.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance > NUZZLE_REACH_PX || recent.length >= NUZZLES_A_MINUTE || (last !== undefined && at.now - last < NUZZLE_GAP_MS)) {
-    return { state: recent, push: null };
-  }
-  const px = NUZZLE_MIN_PX + (NUZZLE_MAX_PX - NUZZLE_MIN_PX) * (1 - distance / NUZZLE_REACH_PX);
-  const ux = distance < 1 ? 0 : dx / distance;
-  const uy = distance < 1 ? -1 : dy / distance;
-  return { state: [...recent, at.now], push: { x: Math.round(ux * px), y: Math.round(uy * px) } };
+  if (recent.length >= REACHES_A_MINUTE || (last !== undefined && now - last < REACH_GAP_MS[kind])) return { state: recent, ok: false };
+  return { state: [...recent, now], ok: true };
+}
+
+/** The helper moves the pointer at most this far in one go (`nudge_cursor`), points. */
+export const NUDGE_MAX = 12;
+
+/** A move of the pointer, in pieces the helper will take. */
+export function inPieces(dx: number, dy: number): { dx: number; dy: number }[] {
+  const d = Math.hypot(dx, dy);
+  if (!(d > 0) || !Number.isFinite(d)) return [];
+  const n = Math.ceil(d / NUDGE_MAX);
+  return Array.from({ length: n }, () => ({ dx: dx / n, dy: dy / n }));
 }

@@ -19,6 +19,9 @@ import { whole, type Point } from '../shared/geometry.js';
 
 export { whole };
 import { lookDirection } from '../shared/body-motion.js';
+import type { ReachKind } from '../shared/nuzzle.js';
+export type { ReachKind };
+import { brushesWing, CORE_PX, onBody, press, WING_SHARE } from '../shared/contact.js';
 import { centreOn, ease, leashTarget, LERP_SPEED, notice, settled, standOff, stride } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
 
@@ -144,6 +147,16 @@ export interface Follow {
    * for the second or two her model took, and only then backed away (Nico, 10 Dec 2026).
    */
   startle(ms: number): void;
+  /**
+   * She reaches for the pointer and moves it (emotions.md §14): flies at it, meets it with her
+   * core and carries it `px` further the way she was going, with `shove` called for each bit of
+   * that so the real pointer can be moved with her. `nuzzle` is slow and soft, `push` firmer,
+   * `hit` a dart and a bounce back. False, and nothing happens, when the pointer is out of her
+   * reach or she is flying somewhere or holding still.
+   */
+  reach(kind: ReachKind, px: number, shove: (dx: number, dy: number) => void): boolean;
+  /** She is moving the pointer herself, or has only just: what the pointer does now is her doing, not a touch. */
+  pushing(): boolean;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -162,13 +175,32 @@ interface Flight {
   resolve: () => void;
 }
 
-export type FollowStance = 'away' | 'still' | 'closer';
+export type FollowStance = 'away' | 'still' | 'closer' | 'push' | 'hit';
+
+/**
+ * How each reach goes: how far off the pointer can be for her to go for it, px; how fast she flies
+ * at it and how fast she then carries it, px/s; and how fast she bounces off it after, px/s.
+ */
+export const REACH: Record<ReachKind, { reach: number; approach: number; carry: number; recoil: number }> = {
+  nuzzle: { reach: 70, approach: 160, carry: 70, recoil: 0 },
+  push: { reach: 100, approach: 260, carry: 160, recoil: 120 },
+  hit: { reach: 180, approach: 1100, carry: 1000, recoil: 450 },
+};
+/**
+ * Pushed or thrown by the pointer, she stays where it left her this long before she follows again:
+ * a gentle press is how to move her out of the way of something on the screen (Nico, 10 Dec 2026).
+ */
+export const PUSHED_HOLD_MS = 4000;
+/** A reach that has not met the pointer in this long is given up. */
+export const REACH_GIVE_UP_MS = 1500;
+/** After a reach, this long before the pointer is felt again: her own push must not come back as a touch. */
+export const REACH_SETTLE_MS = 250;
 /** Keeping away, she stays at least this far from the cursor, px. */
 export const AWAY_PX = 240;
 /** Leaning in, she settles this close to it, px: nearer than any Love Meter level puts her. */
 export const CLOSER_PX = 30;
 /** How much of a knock she takes, by how she holds herself. */
-const KNOCK_TAKEN: Record<FollowStance, number> = { away: 1, still: 0, closer: 0.25 };
+const KNOCK_TAKEN: Record<FollowStance, number> = { away: 1, still: 0, closer: 0.25, push: 0.6, hit: 0.6 };
 
 /** How quickly a knock dies away, per second: at 6 she travels a sixth of her starting speed in px. */
 export const KNOCK_DRAG = 6;
@@ -204,6 +236,20 @@ export function createFollow(opts: FollowOptions): Follow {
   /** Taken aback by a touch: for this long, or until she knows how she holds herself. */
   let startleMs = 0;
   let startledUntil: number | null = null;
+  /** The pointer's last sample, for how it moved into her. Null when there is none to trust. */
+  let lastCursor: Point | null = null;
+  /** A wing was being brushed on the last tick: a brush knocks her once, not every tick it lasts. */
+  let brushing = false;
+  /** She is reaching for the pointer. */
+  let reaching: {
+    kind: ReachKind; left: number; dir: Point | null; startedAt: number | null;
+    shove: (dx: number, dy: number) => void;
+  } | null = null;
+  /** Until when she stays where the pointer pushed her. */
+  let pushedUntil = -Infinity;
+  /** Until when what the pointer does is still her own push. */
+  let settlingUntil = -Infinity;
+  let clock = 0;
 
   // The sub-pixel position, kept separately from the window's own integer bounds. Rounding
   // every frame and easing from the rounded value is what made the Godot build jitter, and is
@@ -244,7 +290,12 @@ export function createFollow(opts: FollowOptions): Follow {
 
     const dt = last === null ? 0 : t - last;
     last = t;
+    clock = t;
+    const pointerFrom = lastCursor;
+    lastCursor = { ...cursorPoint };
     if (dt <= 0) return;
+    if (reaching !== null && (flight !== null || paused.size > 0)) reaching = null;
+    if (reaching !== null) return reachTick(cursorPoint, t, dt, bounds);
 
     // Her body, not the window's corner: a 100px window is mostly transparent aura, and both the
     // leash and the look direction are about where she visibly is.
@@ -270,7 +321,7 @@ export function createFollow(opts: FollowOptions): Follow {
     if (startledUntil !== null && t >= startledUntil) startledUntil = null;
     const toward = seen ?? cursorPoint;
     const resting =
-      startledUntil !== null ? body
+      startledUntil !== null || t < pushedUntil ? body
       // Keeping away she minds where the hand really is, not where she last took it to be: a
       // hand coming for her is the one thing she does not take her time over.
       : stance === 'away' ? keepAway(body, cursorPoint, Math.max(radius, AWAY_PX))
@@ -293,11 +344,39 @@ export function createFollow(opts: FollowOptions): Follow {
     }
     // A knock carries her on top of the leash: inside it nothing pulls her back, so she stays
     // where the blow left her, and past it the leash wins as the knock dies away.
-    const carried = knocked.x !== 0 || knocked.y !== 0;
-    const next = carried ? { x: eased.x + (knocked.x * dt) / 1000, y: eased.y + (knocked.y * dt) / 1000 } : eased;
+    let carried = knocked.x !== 0 || knocked.y !== 0;
+    let next = carried ? { x: eased.x + (knocked.x * dt) / 1000, y: eased.y + (knocked.y * dt) / 1000 } : eased;
     if (carried) {
       const keep = Math.exp((-KNOCK_DRAG * dt) / 1000);
       knocked = Math.hypot(knocked.x, knocked.y) * keep < KNOCK_REST ? { x: 0, y: 0 } : { x: knocked.x * keep, y: knocked.y * keep };
+    }
+    // The pointer meets her (`shared/contact.ts`): her core is solid, so it pushes her out of its
+    // way, as hard as it was moving; her wings it only brushes. Never while she is flying
+    // somewhere, nor just after she moved the pointer herself.
+    if (flight === null && pointerFrom !== null && t >= settlingUntil && finite(next)) {
+      const half = { x: bounds.width / 2, y: bounds.height / 2 };
+      const her = { x: next.x + half.x, y: next.y + half.y };
+      const give = stance === null ? 1 : KNOCK_TAKEN[stance];
+      const out = press(her, knocked, pointerFrom, cursorPoint, dt, give);
+      if (out.hit) {
+        pushedUntil = t + PUSHED_HOLD_MS;
+        next = { x: out.body.x - half.x, y: out.body.y - half.y };
+        knocked = out.vel;
+        carried = true;
+        // Her own flying into the pointer stops against it.
+        const nx = out.body.x - cursorPoint.x;
+        const ny = out.body.y - cursorPoint.y;
+        const nd = Math.hypot(nx, ny) || 1;
+        const into = (vel.x * nx + vel.y * ny) / nd;
+        if (into < 0) vel = { x: vel.x - (nx / nd) * into, y: vel.y - (ny / nd) * into };
+      } else if (brushesWing(pointerFrom, cursorPoint, her)) {
+        if (!brushing) {
+          const share = (WING_SHARE * give * 1000) / Math.max(dt, 16);
+          knocked = { x: knocked.x + (cursorPoint.x - pointerFrom.x) * share, y: knocked.y + (cursorPoint.y - pointerFrom.y) * share };
+          carried = true;
+        }
+        brushing = true;
+      } else brushing = onBody(cursorPoint, her);
     }
     // Whatever went wrong upstream, a place that is not a number must never reach the window:
     // Electron throws on it, from a timer, and that takes the whole app down. She stays put,
@@ -343,6 +422,60 @@ export function createFollow(opts: FollowOptions): Follow {
         if (flight.arrivedAt === null) flight.arrivedAt = t;
         if (t - flight.arrivedAt >= flight.hold) land();
       }
+    }
+  };
+
+  /** One tick of reaching for the pointer: flying at it, then carrying it. */
+  const reachTick = (cursorPoint: Point, t: number, dt: number, bounds: { x: number; y: number; width: number; height: number }): void => {
+    const r = reaching!;
+    const how = REACH[r.kind];
+    const half = { x: bounds.width / 2, y: bounds.height / 2 };
+    const her = { x: pos!.x + half.x, y: pos!.y + half.y };
+    const seconds = Math.min(dt, 100) / 1000;
+    if (r.startedAt === null) r.startedAt = t;
+    let next: Point;
+    if (r.dir === null) {
+      const dx = cursorPoint.x - her.x;
+      const dy = cursorPoint.y - her.y;
+      const d = Math.hypot(dx, dy);
+      if (t - r.startedAt > REACH_GIVE_UP_MS || d > how.reach * 1.5) {
+        reaching = null;
+        return;
+      }
+      const step = Math.min(Math.max(0, d - CORE_PX), how.approach * seconds);
+      next = d > 0 ? { x: her.x + (dx / d) * step, y: her.y + (dy / d) * step } : her;
+      // She has met it: from here she carries it the way she came.
+      if (d - step <= CORE_PX + 0.5) r.dir = d > 0 ? { x: dx / d, y: dy / d } : { x: 0, y: -1 };
+    } else {
+      const m = Math.min(r.left, how.carry * seconds);
+      r.left -= m;
+      next = { x: her.x + r.dir.x * m, y: her.y + r.dir.y * m };
+      if (m > 0) r.shove(r.dir.x * m, r.dir.y * m);
+      if (r.left <= 0) {
+        // Done: she bounces off it, and for a moment what the pointer does is still her doing.
+        knocked = { x: -r.dir.x * how.recoil, y: -r.dir.y * how.recoil };
+        vel = { x: 0, y: 0 };
+        settlingUntil = t + REACH_SETTLE_MS;
+        reaching = null;
+      }
+    }
+    if (!finite(next)) {
+      reaching = null;
+      return;
+    }
+    const moved = Math.hypot(next.x - her.x, next.y - her.y);
+    pos = { x: next.x - half.x, y: next.y - half.y };
+    if (moved > 0) {
+      moving = true;
+      opts.onSpeed?.((moved * 1000) / dt);
+    }
+    const x = whole(pos.x);
+    const y = whole(pos.y);
+    if (applied === null || x !== applied.x || y !== applied.y) {
+      win.setPosition(x, y);
+      win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+      applied = { x, y };
+      opts.onMove?.({ x: x + half.x, y: y + half.y });
     }
   };
 
@@ -398,6 +531,19 @@ export function createFollow(opts: FollowOptions): Follow {
     startle(ms) {
       if (Number.isFinite(ms) && ms > 0 && flight === null && paused.size === 0) startleMs = ms;
     },
+    reach(kind, px, shove) {
+      if (flight !== null || paused.size > 0 || reaching !== null || !(px > 0) || !Number.isFinite(px)) return false;
+      if (win.isDestroyed()) return false;
+      const b = win.getBounds();
+      const her = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      const at = cursor.current();
+      if (!finite(at) || Math.hypot(at.x - her.x, at.y - her.y) > REACH[kind].reach) return false;
+      reaching = { kind, left: px, dir: null, startedAt: null, shove };
+      knocked = { x: 0, y: 0 };
+      startledUntil = null;
+      return true;
+    },
+    pushing: () => reaching !== null || clock < settlingUntil,
     abort: land,
     stop() {
       unsubscribe();

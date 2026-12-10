@@ -839,6 +839,11 @@ here is a first guess (9 December 2026).
 She feels the mouse (`src/shared/touch.ts`). She takes no clicks, so a touch is the cursor
 arriving on her body, worked out from the cursor samples the app already takes.
 
+**Her body is her core and her four wings** (`src/shared/contact.ts`), as drawn: the core 9 px
+from her middle, each wing a rounded bar along where it rests, a little thicker than drawn
+because it beats (upper pair about 27 px out, lower about 18). Until 10 Dec 2026 it was a 23 px
+circle, which missed her wing tips and counted the air between her wings as her.
+
 | Touch | What the cursor did |
 |---|---|
 | **Bump** | Crossed her without slowing. They did not notice she was there. |
@@ -861,8 +866,9 @@ arriving on her body, worked out from the cursor samples the app already takes.
   desktops (the app has no Dock icon for it), so she is felt there like anywhere. The 10 Dec
   "out of sight" rule, which stopped touch behind a full-screen window, went with it.
 - **Being knocked into the pointer is not a touch.** A touch sends her the way the hand was going.
-  For 0.4 s after the hand arrives, "on her" means on the place she was touched, so a fast pass
-  that stops a little further on is a bump. Before 10 Dec 2026 it found her flying into the resting
+  For 0.4 s after the hand arrives, "on her" means on the place she was touched (and up to 40 px
+  past it, a frame of a fast flick, since a blow now throws her ahead of the hand), or on her
+  with the hand still pushing her. A fast pass that stops further on is a bump. Before 10 Dec 2026 it found her flying into the resting
   pointer and called that a hit: she cried out at someone who had only moved the mouse past her.
 - **Careless bumps count.** At a high Love Meter she floats 36px from the cursor, so working
   without minding her knocks into her. That is intended: you are meant to stay aware of her, as
@@ -874,10 +880,22 @@ arriving on her body, worked out from the cursor samples the app already takes.
 - A fast cursor can step right over her between two samples, so contact is tested along the line
   between them.
 
-**Her body answers at once, the same at every Love Meter level.** At the moment of contact she is
-carried the way the cursor was going, at about a third of its speed, and slows to a stop
-(`follow.knock`). Inside her leash she stays where the blow left her; past it she drifts back. She
-squashes against it and springs back. Under a stroke she rocks and glows a little brighter. With
+**Her core is solid** (Nico, 10 Dec 2026): it should feel like pressing the pointer against
+something real. The pointer never sinks into her core: it pushes her out of its way along its
+whole path, so a fast one carries her ahead of it, or she slips off to one side when it caught her
+off-centre (`press`). Then she takes its speed along the line between them: a press (under about
+120 px/s) moves her exactly as far as the hand went and she stops when it stops; a blow (1,400
+px/s and over) throws her at its speed plus a bounce of up to 0.6, capped at 1,600 px/s, and she
+slows as a knock does. The pointer is theirs, so she always gives way and it is never held back.
+Brushing a wing passes through it and knocks her a little (0.15 of the pointer's speed). Pushed or
+thrown, she stays where she was left for four seconds before following again
+(`PUSHED_HOLD_MS`): a gentle push is how to move her off something on the screen. How she holds
+herself scales the bounce, not the giving way: `still` takes none, `closer` a quarter, `push` and
+`hit` 0.6.
+
+**Her body answers at once, the same at every Love Meter level.** Her window is moved by the
+pointer itself, as above (`follow.ts`); inside it her body squashes against the blow and springs
+back. Under a stroke she rocks and glows a little brighter. With
 reduced motion she is still carried but does not squash or rock. This is sensation, not a choice
 of hers, which is why it is in code.
 
@@ -894,7 +912,12 @@ her own model with her feeling and the relationship in front of it:
 
 - **How she holds herself: one word.** She is told what their hand did ("They have knocked into
   you 6 times in the last few minutes and never slowed down.", "They stroked you, gently, for 8
-  seconds.") and asked what her body does: `away`, `still` or `closer`. The line gives force,
+  seconds.") and asked what her body does: `away`, `still`, `closer`, `push` or `hit`. She is
+  told that their hand is the pointer and that she can touch it back and really move it, so
+  touching back is a choice she knows she has (Nico, 10 Dec 2026). On gemma4:e2b (10 Dec 2026,
+  `npm run replay -- --stance-only`) the wording that held best describes "closer" as leaning in,
+  not nuzzling: with "nuzzle" in it, or push and hit listed first, a shy acquaintance and even a
+  nemesis came closer to a pat. Her model hits back at every level when hit, a best friend too. The line gives force,
   count and duration and never intent; nothing maps a touch to an answer. The Love Meter tells
   her what their touch is to her, one sentence a level (`TOUCH_FROM`), and that is all it tells
   her:
@@ -913,7 +936,9 @@ her own model with her feeling and the relationship in front of it:
   |---|---|
   | away | Stops following and stays where she is. Only if the cursor comes within 240px does she back off to that distance. She can be chased, but not led. |
   | still | Stays where she is. A touch does not carry her. |
-  | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. |
+  | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. She nuzzles it (below). |
+  | push | Follows as usual, and pushes their hand gently away (below). |
+  | hit | Follows as usual, and hits their hand back (below). |
 
   When she is going to speak of the touch she speaks first, and the read is given what she said
   ("You said to them: \"...\""), so her body agrees with her words. Asked apart, a fresh
@@ -979,23 +1004,37 @@ and gave one of the three words every time; her words took about 1.4 seconds.
 
 Every number here is a first guess (9 December 2026).
 
-### The nuzzle
+### Touching back
 
-The one place she touches back (`src/shared/nuzzle.ts`). While she is holding the stance
-`closer` and the pointer is within 48 px of her middle, she presses into it: the pointer moves 3
-to 8 px away from her middle, more the nearer it is, and her body bobs toward it. It happens when
-she has just decided to lean in, when a stroke begins, and when a pat or a stroke ends; never
-twice within 2.5 seconds and at most six times a minute.
+She reaches for their pointer and moves it (`src/shared/nuzzle.ts`, `follow.reach`). Which way, or
+whether at all, is her stance, so her model decides it and the Love Meter shapes it through the
+read: `closer` nuzzles, `push` pushes their hand gently away, `hit` hits it back. Nico's examples
+(10 Dec 2026), as what her model should be free to choose, not rules: a shy or unwilling Navi
+gently pushes a nuzzle away, one who hates him pummels a hand that comes close, one who likes him
+nuzzles back or meets him halfway, and a hit may be hit back, or run from.
 
-Nothing new is asked of her model: leaning in was already her decision, and a body that leans in
-pushes. So the Love Meter governs it the same way it governs the stance, and a nemesis never
-nuzzles.
+She flies at the pointer, meets it with her core, carries it on the way she was going, and comes
+off it:
 
-The helper does the moving (`nudge_cursor`): relative to where the pointer is at that instant,
-refused beyond 12 points, and not done at all while any mouse button is down or if it would leave
-the screen. It warps the pointer and re-associates the mouse at once, so there is no quarter
-second of dead mouse after it. "Touch" in Settings › Senses turns it off.
+| | Reach | Flies at it | Carries it | Bounces off |
+|---|---|---|---|---|
+| nuzzle | 70 px | 160 px/s | 14 px at 70 px/s | no |
+| push | 100 px | 260 px/s | 20 px at 160 px/s | 120 px/s |
+| hit | 180 px | 1,100 px/s | 30 px + 45 px per unit of the hardest recent touch's force, x1.25 at the bottom of the meter to x0.8 at the top, at most 120 px, at 1,000 px/s | 450 px/s |
 
-The helper op was tried on his Mac (9 December 2026): a nudge of 6 moved the pointer from x 551
-to 556, and one of 400 was refused. The nuzzle itself has not been felt in the running app: the
-distances and the pacing are first guesses.
+So a hit answers how hard she was hit, a little more from someone she dislikes and a little less
+from someone she likes. It happens when she takes the stance, after each touch that is not a
+careless bump while she holds it, and whenever the pointer comes nearer than 60 px while she
+holds it (meeting them halfway, or going for a hand that comes close). Never sooner than 2.5 s
+after the last for a nuzzle, 2 s for a push, 1.2 s for a hit, and at most six a minute. While she
+is moving the pointer, and for a quarter second after, what it does is not a touch.
+
+The helper moves it (`nudge_cursor`) in pieces of at most 12 points as her body carries it, each
+relative to where the pointer is: refused while any mouse button is down (the rest of that reach
+is then dropped, so a drag is never pulled from their hand) or past the screen's edge. It warps the
+pointer and re-associates the mouse at once, so there is no dead moment after. "Touch" in Settings
+› Senses turns all of it off.
+
+Until 10 Dec 2026 the only touch back was a nuzzle that jumped the pointer 3 to 8 px in one go,
+which Nico never noticed. All the numbers here are first guesses.
+

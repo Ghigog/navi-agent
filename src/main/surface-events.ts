@@ -48,7 +48,7 @@ export interface SurfaceEventsDeps {
    */
   onFeelings?(levels: TriforceLevels): void;
   /** How she holds herself toward their hand for now (emotions.md §14). */
-  onStance?(stance: 'away' | 'still' | 'closer'): void;
+  onStance?(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
   /**
    * She has started speaking on her own (a touch, a bid): her bubble lives in the chat window,
    * which is closed when nobody asked her anything, so it must come up to say it in. Never focuses.

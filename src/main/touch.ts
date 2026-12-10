@@ -24,6 +24,8 @@ export interface TouchSenseOptions {
   onSignal(signal: TouchSignal): void;
   /** A run of touches has ended. */
   onEpisode?(episode: TouchEpisode): void;
+  /** She is moving the pointer herself: what it does now is not a touch. */
+  numb?(): boolean;
 }
 
 export interface TouchSense {
@@ -42,6 +44,12 @@ export function attachTouch(opts: TouchSenseOptions): TouchSense {
   const unsubscribe = opts.cursor.subscribe((cursor, t) => {
     const b = opts.bounds();
     if (b === null) return;
+    if (opts.numb?.() === true) {
+      // Her own push is not their hand. Whatever touch was going on is over without a name.
+      if (state.contact?.stroking) opts.onSignal({ type: 'stroking', on: false });
+      state = { ...state, previous: { cursor, t }, contact: null };
+      return;
+    }
     const out = stepTouch(state, { cursor, body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, t });
     state = out.state;
     for (const signal of out.signals) {

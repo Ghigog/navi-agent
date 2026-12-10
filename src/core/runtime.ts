@@ -113,7 +113,7 @@ export interface Runtime {
   /** One short read of a picture by her model (`Conversation.picture`). Null while she is asleep or in a turn. */
   picture(system: string, user: string, png: string): Promise<string | null>;
   /** How she holds herself toward their hand, told to the desktop, which is where her body is. */
-  stance(stance: 'away' | 'still' | 'closer'): void;
+  stance(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
