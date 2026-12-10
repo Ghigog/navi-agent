@@ -44,7 +44,7 @@ interface FakeHelper {
   ocr?: OcrLines | Error;
   app?: AppInfo | null;
   tree?: UiNode | Error;
-  dock?: Array<{ title: string; frame: Rect; kind?: 'menu item' }> | Error;
+  dock?: Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }> | Error;
   menuBar?: Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>;
   windows?: Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>;
   notifications?: Array<{ texts: string[]; frame: Rect; agoMs: number }>;
@@ -487,6 +487,11 @@ describe('the Dock', () => {
     const s = stand({ ocr, dock: [{ title: 'Bin', frame: box(900, 815) }, { title: 'Open', frame: box(880, 700, 120, 22), kind: 'menu item' }, { title: 'Empty Bin', frame: box(880, 724, 120, 22), kind: 'menu item' }] });
     const lines = fenced((await s.look('dock')).content).map((l) => l.split(' — ')[0]);
     expect(lines).toEqual(['e1 dock icon "Bin"', 'e2 Dock menu item "Open"', 'e3 Dock menu item "Empty Bin"']);
+  });
+
+  it('says what an icon looks like, when that has been read, so "the anvil" names one', async () => {
+    const s = stand({ ocr, dock: [{ title: 'CurseForge', frame: box(700, 815), looks: 'a black anvil' }] });
+    expect(fenced((await s.look('dock')).content)[0]).toContain('dock icon "CurseForge, looks like a black anvil"');
   });
 
   it('says so when the Dock gives no icons, rather than an empty look', async () => {

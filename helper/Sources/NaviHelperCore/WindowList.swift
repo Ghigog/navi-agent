@@ -81,7 +81,8 @@ public final class WindowList {
         guard let title = axString(item, kAXTitleAttribute), !title.isEmpty else { continue }
         let frame = axFrame(item)
         guard frame.width > 0, frame.height > 0 else { continue }
-        out.append(DockItem(title: title, frame: frame))
+        let path = (axCopy(item, kAXURLAttribute) as? URL).flatMap { $0.isFileURL ? $0.path : nil }
+        out.append(DockItem(title: title, frame: frame, path: path))
         // A right-click opens the icon's menu as its child; its items are what she picks next
         // ("Empty Bin", "Quit"). Shown only while it is open.
         out.append(contentsOf: Self.menuItems(of: item))

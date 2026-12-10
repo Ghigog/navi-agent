@@ -100,7 +100,7 @@ export interface ScreenReader {
   /** The focused window's accessibility tree. */
   focusedWindow(): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
-  dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item' }>>;
+  dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }>>;
   /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
   menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>>;
   /** Notification banners seen lately, newest first, with how long ago each came in. Absent: none. */
@@ -540,7 +540,13 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
         .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
         .slice(0, max)
         // An icon's open menu (after a right-click) comes after it: "Empty Bin", "Quit".
-        .map((d) => ({ kind: d.kind === 'menu item' ? 'Dock menu item' : 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
+        // What the icon looks like, when her model has read its picture: "the anvil" names no title.
+        .map((d) => ({
+          kind: d.kind === 'menu item' ? 'Dock menu item' : 'dock icon',
+          text: d.looks === undefined ? d.title : `${d.title}, looks like ${d.looks}`,
+          rect: d.frame,
+          source: 'accessibility' as const,
+        }))
       : [];
 
   /**

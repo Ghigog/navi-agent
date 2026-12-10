@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { CapturedImage, ScreenAccess, ScreenPort, ScreenReader } from '../agent/screen.js';
 import type { HelperHandle, ScreenWindow } from './helper.js';
 import type { KeptBanner } from './notifications.js';
+import type { IconLooks } from './icon-looks.js';
 import type { Rect, Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 
@@ -129,7 +130,7 @@ export function createScreenPort(): ScreenPort {
 /** The same depth `observe_ui` reads to. */
 const FOCUSED_WINDOW_DEPTH = 12;
 
-export function createScreenReader(helper: () => HelperHandle | null, notifications?: () => KeptBanner[]): ScreenReader {
+export function createScreenReader(helper: () => HelperHandle | null, notifications?: () => KeptBanner[], icons?: IconLooks): ScreenReader {
   const live = (): HelperHandle => {
     const h = helper();
     if (!h) throw Object.assign(new Error('navi-helper is not running.'), { code: 'not_running' });
@@ -159,7 +160,16 @@ export function createScreenReader(helper: () => HelperHandle | null, notificati
     // window" is the one behind it (10 December 2026: asked to type in Claude's text box, her look
     // read her own chat). So her own windows are passed over, here and in `focusedWindow`.
     frontmostApp: async () => (await theirs())?.app ?? live().port.frontmostApp(),
-    dockItems: () => live().dockItems(),
+    async dockItems() {
+      const items = await live().dockItems();
+      const paths = items.flatMap((d) => (d.path !== undefined && d.kind === undefined ? [d.path] : []));
+      // After the look, not in it: the ones not yet known are read in the background.
+      icons?.learn(paths);
+      return items.map(({ path, ...d }) => {
+        const looks = path === undefined ? undefined : icons?.look(path);
+        return looks === undefined ? d : { ...d, looks };
+      });
+    },
     menuBarItems: () => live().menuBarItems(),
     ...(notifications ? { notifications: async () => notifications().map((n) => ({ texts: n.texts, frame: n.frame, agoMs: Date.now() - n.at })) } : {}),
     // Her own windows (the chat, Settings) are not the user's, and pointing at them is nonsense.

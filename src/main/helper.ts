@@ -135,13 +135,13 @@ export function parseOpenApps(result: unknown): AppInfo[] {
   return apps;
 }
 
-const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema, kind: z.literal('menu item').nullable().optional() })) });
+const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema, kind: z.literal('menu item').nullable().optional(), path: z.string().nullable().optional() })) });
 /** One Dock entry: an icon, or (with `kind`) an item of the menu open on one. */
-export interface DockItem { title: string; frame: Frame; kind?: 'menu item' }
+export interface DockItem { title: string; frame: Frame; kind?: 'menu item'; path?: string }
 
 /** The Dock's icons, in order: what macOS calls each and where it is. */
 export const parseDockItems = (result: unknown): DockItem[] =>
-  parseResult('dock_items', dockSchema, result).items.map((d) => ({ title: d.title, frame: d.frame, ...(d.kind ? { kind: d.kind } : {}) }));
+  parseResult('dock_items', dockSchema, result).items.map((d) => ({ title: d.title, frame: d.frame, ...(d.kind ? { kind: d.kind } : {}), ...(d.path ? { path: d.path } : {}) }));
 
 const appSchema = z.object({ bundleId: z.string(), name: z.string() });
 

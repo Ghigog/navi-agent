@@ -146,7 +146,11 @@ public struct DockItem: Codable, Equatable {
   public var frame: Frame
   /// Absent for an icon; "menu item" for an entry of the menu open on one.
   public var kind: String?
-  public init(title: String, frame: Frame, kind: String? = nil) { self.title = title; self.frame = frame; self.kind = kind }
+  /// The file the icon stands for (an app, a folder), when the Dock says: what its picture is drawn from.
+  public var path: String?
+  public init(title: String, frame: Frame, kind: String? = nil, path: String? = nil) {
+    self.title = title; self.frame = frame; self.kind = kind; self.path = path
+  }
 }
 
 /// One thing in the menu bar: an app menu ("File") or a status icon ("Wi-Fi"), and whose it is.
