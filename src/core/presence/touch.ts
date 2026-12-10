@@ -28,10 +28,25 @@ export const FELT_FOR_MS = 5 * 60_000;
 /** She is not asked how she holds herself more often than this, unless she is hit. */
 export const STANCE_GAP_MS = 30_000;
 
-/** Whether what she has felt is enough to ask how she holds herself: one careless bump alone is not. */
-export function worthAStance(felt: Felt): boolean {
-  const { hit, stroke, pat, bump } = felt.counts;
-  return hit > 0 || stroke > 0 || pat > 0 || felt.stroking === true || bump >= 2;
+/**
+ * Careless bumps only add up to something while they keep coming: two inside this long. She floats
+ * beside the pointer all day, so it crosses her now and then in ordinary work; two crossings
+ * minutes apart are not them knocking into her, and must not send her off.
+ */
+export const BUMPS_WITHIN_MS = 60_000;
+
+/** Whether what she has felt was meant, or at least was more than the pointer passing through her. */
+export function deliberate(felt: Felt): boolean {
+  const { hit, stroke, pat } = felt.counts;
+  return hit > 0 || stroke > 0 || pat > 0 || felt.stroking === true;
+}
+
+/**
+ * Whether what she has felt is enough to ask how she holds herself: one careless bump alone is
+ * not. `recentBumps` is how many came within `BUMPS_WITHIN_MS`.
+ */
+export function worthAStance(felt: Felt, recentBumps: number = felt.counts.bump): boolean {
+  return deliberate(felt) || recentBumps >= 2;
 }
 /** She does not speak about touch more often than this. */
 export const SPEAK_GAP_MS = 60_000;
@@ -130,7 +145,8 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const line = feltLine(felt);
       if (line === '') return;
 
-      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
+      const recentBumps = touches.filter((t) => t.kind === 'bump' && now - t.at <= BUMPS_WITHIN_MS).length;
+      if (worthAStance(felt, recentBumps) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
         stanceAt = now;
         const state = deps.emotion.load();
         const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), line));
@@ -140,7 +156,11 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
           if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
             leanedAt = at;
             deps.emotion.touched(LOVE_LEANED);
-          } else if (stance === 'away' && at - shrankAt >= LOVE_GAP_MS) {
+          } else if (stance === 'away' && deliberate(felt) && at - shrankAt >= LOVE_GAP_MS) {
+            // Getting out of the way of careless bumps costs nothing. It used to cost what a mean
+            // message does, every three minutes, for the pointer passing through her: the Love
+            // Meter fell, she floated further off, and she kept away from someone who had not
+            // touched her.
             shrankAt = at;
             deps.emotion.touched(LOVE_SHRANK);
           }

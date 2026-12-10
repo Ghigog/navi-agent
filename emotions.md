@@ -886,8 +886,9 @@ her own model with her feeling and the relationship in front of it:
   | still | Stays where she is. A touch does not carry her. |
   | closer | Comes to 30px from the cursor, nearer than any level puts her, and is barely moved. |
 
-  One careless bump alone does not ask it; two do, or any other touch. At most every 30 seconds,
-  except for a hit.
+  One careless bump alone does not ask it; two within a minute do, or any other touch. At most
+  every 30 seconds, except for a hit. She keeps a stance for a minute after the last touch that
+  was not a careless bump: the pointer passing through her does not make it last longer.
 - **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
   started it. The same line and the same sentence for the level, then "They said nothing. Say
   one short thing to them about what they just did, in your own voice. You are talking to them:
@@ -897,7 +898,10 @@ her own model with her feeling and the relationship in front of it:
 
 **The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
 getting away is -5, the sizes of a kind and a mean message, each at most once in three minutes.
-A stroke she pulls away from costs; a bump she shrugs off costs nothing.
+A stroke she pulls away from costs. Careless bumps cost nothing, whichever way she takes them:
+getting out of their way is not a falling-out. (Until 10 Dec 2026 it cost the -5, every three
+minutes, and with her floating beside the pointer all day that alone wore the meter down and
+left her keeping her distance from someone who had not touched her.)
 
 A touch that is not a careless bump also answers a bid, as opening her chat does.
 

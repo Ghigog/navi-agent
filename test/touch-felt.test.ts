@@ -152,9 +152,29 @@ describe('createTouchFelt', () => {
     touch.felt({ kind: 'bump', durationMs: 0 });
     await advance(SETTLE_MS);
     expect(seen.stances).toEqual(['away']);
-    expect(seen.love).toEqual([LOVE_SHRANK]);
+    // Getting out of the way of careless bumps is not a falling-out.
+    expect(seen.love).toEqual([]);
     expect(seen.thoughts).toHaveLength(1);
     expect(seen.thoughts[0]).toContain('They have knocked into you 3 times');
+  });
+
+  it('does not make anything of the pointer crossing her now and then', async () => {
+    const { touch, seen, advance } = setup('away');
+    for (let i = 0; i < 4; i++) {
+      touch.felt({ kind: 'bump', durationMs: 0 });
+      await advance(70_000);
+    }
+    expect(seen.reads).toEqual([]);
+    expect(seen.stances).toEqual([]);
+    expect(seen.love).toEqual([]);
+  });
+
+  it('getting away from a hit still costs', async () => {
+    const { touch, seen, advance } = setup('away');
+    touch.felt({ kind: 'hit', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.stances).toEqual(['away']);
+    expect(seen.love).toEqual([LOVE_SHRANK]);
   });
 
   it('answers a hit at once', async () => {
