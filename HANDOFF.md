@@ -12,6 +12,20 @@ before the section "Where to start".
 
 ---
 
+## Her windows through a desktop swipe — settled 2026-12-10
+
+**Works, confirmed by the owner by eye on his Mac (macOS 26.7.3).** Swiping between full-screen
+apps, she stays on the glass while the desktops slide under her. How: `src/main/overlay-space.ts`
+uses SkyLight (private) to make one space at absolute level Int32.max, adds every all-desktops
+window to it when first shown, and takes each window off every other space at join, after every
+`setVisibleOnAllWorkspaces` (the wrapper in `stationary.ts`), and after every desktop change. The
+second half is what made it work (#238): joined but still on the desktops' spaces, she left with
+them (#235). What did not help on its own: `NSWindowCollectionBehaviorStationary` (#227, #229; it
+is about Mission Control) and `type: 'panel'`. Private API: a macOS update may break it; failures
+log `space: …` and leave her blinking, nothing worse.
+
+---
+
 ## Current state — 2026-12-01
 
 **Branch `one-brain`. Local only: it is not pushed and there is no pull request.** `npm test`
