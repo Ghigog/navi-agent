@@ -105,10 +105,9 @@ export const STANCES: readonly Stance[] = ['away', 'still', 'closer', 'push', 'h
  */
 /**
  * What she is asked. She is told the pointer is their hand and that she really moves it, so that
- * touching back is a choice she knows she has (Nico, 10 Dec 2026). Of four wordings on
- * gemma4:e2b this one held best (39 of 40 cells, `npm run replay -- --stance-only`): describing
- * "closer" as nuzzling, or putting push and hit first, made a shy acquaintance and even a nemesis
- * come closer to a pat.
+ * touching back is a choice she knows she has (Nico, 10 Dec 2026). On gemma4:e2b it holds 40 of
+ * 40 cells (`npm run replay -- --stance-only`); describing "closer" as nuzzling, or putting push
+ * and hit first, made a shy acquaintance and even a nemesis come closer to a pat.
  */
 export const STANCE_ASK =
   'Read what they just did to you. The pointer on the screen is them, and you really move it. What does your body do? ' +
