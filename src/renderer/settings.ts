@@ -1270,8 +1270,8 @@ async function renderPhone(livesHere: boolean): Promise<void> {
   $('phone-note').textContent = !details
     ? 'Lets your phone or another computer reach her here, over Tailscale.'
     : details.address
-      ? `On the other device, enter ${details.address}:${details.port} (on another computer: ✦ › Connect to another Navi, with ws://${details.address}:${details.port}) and this token. Takes effect the next time she starts, and only while this Mac is awake.`
-      : `Tailscale isn’t connected on this Mac. Once it is, she can be reached on port ${details.port}. Takes effect the next time she starts.`;
+      ? `Connect with ws://${details.address}:${details.port} and this token.`
+      : `Turn on Tailscale on this Mac first.`;
 }
 
 /** Everything connected to her right now, this computer first. */
