@@ -11,7 +11,7 @@
  * follows. The system draws the corners, so they are macOS's radius, not the page's.
  */
 
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, screen } from 'electron';
 import { speechPaneBounds, wholeBounds, type SpeechGlass } from '../shared/geometry.js';
 
 export interface SpeechPane {
@@ -24,6 +24,8 @@ export interface SpeechPane {
 
 export function createSpeechPane(): SpeechPane {
   let pane: BrowserWindow | null = null;
+  /** The screen the pane was last on. */
+  let shownOn: number | null = null;
 
   const make = (): BrowserWindow => {
     const w = new BrowserWindow({
@@ -68,6 +70,11 @@ export function createSpeechPane(): SpeechPane {
       if (bounds === null || glass === null) return hide();
       if (!pane || pane.isDestroyed()) pane = make();
       pane.setBounds(wholeBounds(bounds));
+      // Carried onto another screen, macOS can leave the pane clear, the words with no glass under
+      // them, as it can after a change of desktop: its frost is put back.
+      const on = screen.getDisplayMatching(bounds).id;
+      if (shownOn !== null && on !== shownOn) pane.setVibrancy('popover');
+      shownOn = on;
       // Moving can take it off the other desktops (follow.ts, `FollowWindow`).
       pane.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       pane.setOpacity(Math.min(1, Math.max(0, glass.opacity)));

@@ -128,6 +128,10 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   });
 
   win.on('blur', () => opts.onBlur?.());
+  // Taking the keyboard (you clicked her bubble, or the summon key brought the pill back) makes it yours.
+  win.on('focus', () => {
+    speakingOnly = false;
+  });
 
   /**
    * The pill's box on screen, and which edge of it the pill is pinned to. Set on open, then only
@@ -174,6 +178,9 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     sendPlacement();
     const fairy = anchor.getBounds();
     sendHer({ x: fairy.x + fairy.width / 2, y: fairy.y + fairy.height / 2 });
+    // The glass is its own window: moved with this one now, not on the page's next report, which
+    // never comes if her bubble sits at the same spot in the new window.
+    if (bubbleUp) pane?.update(win, lastGlass);
   };
 
   let dragging: { cursor: Point; at: Point } | null = null;
@@ -198,9 +205,18 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
 
   const isOpen = (): boolean => !win.isDestroyed() && win.isVisible();
   let bubbleUp = false;
+  /** The last report of her bubble's box, so the glass can be put back under it when the window moves. */
+  let lastGlass: SpeechGlass | null = null;
+  /**
+   * Up for her bubble alone (`speak`), not opened by you: then nothing on it is yours, and the
+   * window can go to whichever screen she flies to. With the pill open it stays where the pill is.
+   */
+  let speakingOnly = false;
+  let speaker: BrowserWindow | null = null;
 
   const show = (anchor: BrowserWindow, at?: Point): void => {
     if (win.isDestroyed()) return;
+    speakingOnly = false;
     place(anchor, at);
     // Transparent air, not a panel: clicks pass through until the pointer is over the glass.
     win.setIgnoreMouseEvents(true, { forward: true });
@@ -219,13 +235,22 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
 
   const speak = (anchor: BrowserWindow): void => {
     if (win.isDestroyed() || isOpen()) return;
+    speakingOnly = true;
+    speaker = anchor;
+    // Beside her, on her screen: the pill's last place may be on another one.
+    if (!sameScreen(anchor.getBounds())) placed = null;
     place(anchor);
     win.setIgnoreMouseEvents(true, { forward: true });
     win.showInactive();
   };
 
+  /** Whether a box is on the screen this window covers. */
+  const sameScreen = (box: Electron.Rectangle): boolean =>
+    screen.getDisplayMatching(box).id === screen.getDisplayMatching(win.getBounds()).id;
+
   const hide = (): void => {
     if (win.isDestroyed()) return;
+    speakingOnly = false;
     win.hide();
     opts.onVisibility?.(false);
   };
@@ -256,11 +281,19 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
           ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)} (window ${isOpen() ? 'showing' : 'hidden'})`
           : 'chat: her bubble is gone');
       }
+      lastGlass = glass;
       pane?.update(win, glass);
     },
     restoreGlass: () => pane?.restore(win),
     her: (body) => {
-      if (isOpen()) sendHer(body);
+      if (!isOpen()) return;
+      // Speaking on her own and carried onto another screen: her words go with her, glass and all.
+      if (speakingOnly && speaker && !speaker.isDestroyed() && !sameScreen({ x: Math.round(body.x), y: Math.round(body.y), width: 1, height: 1 })) {
+        placed = null;
+        place(speaker);
+        return;
+      }
+      sendHer(body);
     },
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
