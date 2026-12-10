@@ -135,15 +135,17 @@ export function parseOpenApps(result: unknown): AppInfo[] {
   return apps;
 }
 
-const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema })) });
-export type DockItem = z.infer<typeof dockSchema>['items'][number];
+const dockSchema = z.object({ items: z.array(z.object({ title: z.string(), frame: frameSchema, kind: z.literal('menu item').nullable().optional() })) });
+/** One Dock entry: an icon, or (with `kind`) an item of the menu open on one. */
+export interface DockItem { title: string; frame: Frame; kind?: 'menu item' }
 
 /** The Dock's icons, in order: what macOS calls each and where it is. */
-export const parseDockItems = (result: unknown): DockItem[] => parseResult('dock_items', dockSchema, result).items;
+export const parseDockItems = (result: unknown): DockItem[] =>
+  parseResult('dock_items', dockSchema, result).items.map((d) => ({ title: d.title, frame: d.frame, ...(d.kind ? { kind: d.kind } : {}) }));
 
 const appSchema = z.object({ bundleId: z.string(), name: z.string() });
 
-const menuBarSchema = z.object({ items: z.array(z.object({ kind: z.enum(['menu', 'status']), title: z.string(), app: appSchema, frame: frameSchema })) });
+const menuBarSchema = z.object({ items: z.array(z.object({ kind: z.enum(['menu', 'status', 'menu item']), title: z.string(), app: appSchema, frame: frameSchema })) });
 export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
 
 /** The menu bar: the app in front's menus, then every app's status icons (`menu_bar_items`). */

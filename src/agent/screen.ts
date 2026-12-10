@@ -100,9 +100,9 @@ export interface ScreenReader {
   /** The focused window's accessibility tree. */
   focusedWindow(): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
-  dockItems?(): Promise<Array<{ title: string; frame: Rect }>>;
+  dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item' }>>;
   /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
-  menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status'; title: string; app: AppInfo; frame: Rect }>>;
+  menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>>;
   /** Every window on screen but hers, front first. Absent or failing: a windows look says it could not read them. */
   windows?(): Promise<Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>>;
   /**
@@ -534,7 +534,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       ? (await reader.dockItems().catch(() => []))
         .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
         .slice(0, max)
-        .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
+        // An icon's open menu (after a right-click) comes after it: "Empty Bin", "Quit".
+        .map((d) => ({ kind: d.kind === 'menu item' ? 'Dock menu item' : 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
       : [];
 
   /**
@@ -560,7 +561,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       .filter((m) => !isDenied(m.app))
       .slice(0, MAX_ITEMS)
       .map((m) => ({
-        kind: m.kind === 'menu' ? `${m.app.name} menu` : 'menu bar icon',
+        kind: m.kind === 'menu' ? `${m.app.name} menu` : m.kind === 'menu item' ? `${m.app.name} menu item` : 'menu bar icon',
         // A status icon named only by its app's name says so; one named for itself keeps its app.
         text: m.kind === 'status' && m.title !== m.app.name ? `${m.title} (${m.app.name})` : m.title,
         rect: m.frame,

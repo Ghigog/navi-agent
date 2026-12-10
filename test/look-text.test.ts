@@ -44,8 +44,8 @@ interface FakeHelper {
   ocr?: OcrLines | Error;
   app?: AppInfo | null;
   tree?: UiNode | Error;
-  dock?: Array<{ title: string; frame: Rect }> | Error;
-  menuBar?: Array<{ kind: 'menu' | 'status'; title: string; app: AppInfo; frame: Rect }>;
+  dock?: Array<{ title: string; frame: Rect; kind?: 'menu item' }> | Error;
+  menuBar?: Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>;
   windows?: Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>;
   selected?: string | null | Error;
 }
@@ -477,6 +477,12 @@ describe('the Dock', () => {
     expect(lines.map((l) => l.split(' — ')[0])).toEqual(['e1 dock icon "Finder"', 'e2 dock icon "WhatsApp"', 'e3 dock icon "CurseForge"']);
     expect(result.content).not.toContain('Hello');
     expect(s.captures).toHaveLength(0);
+  });
+
+  it('carries the menu open on an icon, after it, so "Empty Bin" can be picked by id', async () => {
+    const s = stand({ ocr, dock: [{ title: 'Bin', frame: box(900, 815) }, { title: 'Open', frame: box(880, 700, 120, 22), kind: 'menu item' }, { title: 'Empty Bin', frame: box(880, 724, 120, 22), kind: 'menu item' }] });
+    const lines = fenced((await s.look('dock')).content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 dock icon "Bin"', 'e2 Dock menu item "Open"', 'e3 Dock menu item "Empty Bin"']);
   });
 
   it('says so when the Dock gives no icons, rather than an empty look', async () => {

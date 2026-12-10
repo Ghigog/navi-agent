@@ -144,7 +144,9 @@ public struct WindowInfo: Codable, Equatable {
 public struct DockItem: Codable, Equatable {
   public var title: String
   public var frame: Frame
-  public init(title: String, frame: Frame) { self.title = title; self.frame = frame }
+  /// Absent for an icon; "menu item" for an entry of the menu open on one.
+  public var kind: String?
+  public init(title: String, frame: Frame, kind: String? = nil) { self.title = title; self.frame = frame; self.kind = kind }
 }
 
 /// One thing in the menu bar: an app menu ("File") or a status icon ("Wi-Fi"), and whose it is.

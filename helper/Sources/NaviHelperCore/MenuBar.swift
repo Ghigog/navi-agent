@@ -23,6 +23,10 @@ public final class MenuBar {
           let frame = axFrame(item)
           guard frame.width > 0, frame.height > 0 else { continue }
           out.append(MenuBarItem(kind: "menu", title: title, app: info, frame: frame))
+          // An open menu's items, so "open the File menu, then New Window" can be done by id.
+          for entry in WindowList.menuItems(of: item) {
+            out.append(MenuBarItem(kind: "menu item", title: entry.title, app: info, frame: entry.frame))
+          }
         }
       }
     }
@@ -39,6 +43,9 @@ public final class MenuBar {
           .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
           .first { !$0.isEmpty }
         out.append(MenuBarItem(kind: "status", title: named ?? info.name, app: info, frame: frame))
+        for entry in WindowList.menuItems(of: item) {
+          out.append(MenuBarItem(kind: "menu item", title: entry.title, app: info, frame: entry.frame))
+        }
       }
     }
     return out
