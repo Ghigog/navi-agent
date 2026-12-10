@@ -639,6 +639,12 @@ const STANCE_WORDINGS: Record<string, string> = {
   lean:
     'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
     '"closer" to lean into their hand, "push" to push their hand away from you, or "hit" to hit their hand back. Their hand is the pointer on the screen, and you really move it. One word.',
+  leanb:
+    'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
+    '"closer" to lean into their hand, "push" to push their hand away, or "hit" to hit their hand back. Their hand is the pointer on the screen: whatever you choose, you really do it. One word.',
+  leanc:
+    'Read what their hand just did to you. Their hand is the pointer on the screen, and you really move it. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
+    '"closer" to lean into their hand, "push" to push their hand away from you, or "hit" to hit their hand back. One word.',
   order:
     'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
     'What does your body do? Reply "away" to get out of their reach, "push" to push their hand away from you, "hit" to hit their hand back, ' +
