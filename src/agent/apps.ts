@@ -18,7 +18,8 @@ import type { Action } from '../shared/policy.js';
 import type { Tool, ToolResult } from './tools.js';
 
 export const OPEN_APP = 'open_app';
-export const QUIT_APP = 'quit_app';
+/** Named close_app, not quit_app (owner, 10 Dec 2026): on gemma4:e2b "close the discord app" went to close_window 2/2 under every description, and a tool's name outweighs its description. It still quits, as Cmd-Q does. */
+export const QUIT_APP = 'close_app';
 export const MINIMIZE_WINDOW = 'minimize_window';
 export const MAXIMIZE_WINDOW = 'maximize_window';
 export const CLOSE_WINDOW = 'close_window';
@@ -148,7 +149,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     const said = typeof args['name'] === 'string' ? args['name'].trim() : '';
     // "All" with no app named is every app. On gemma4:e2b (8 December 2026) "close all my windows"
     // came as {all: true} with no name, every time, and never as name "all": so that is taken too.
-    if (said === '' && args['all'] === true && tool !== OPEN_APP && tool !== MAXIMIZE_WINDOW && tool !== SWITCH_TO_WINDOW) return runSet(tool, 'all');
+    // Window tools only: close_app has no `all`, and on gemma4:e2b (10 Dec 2026) "minimize
+    // everything" once came as close_app{all: true}, which this used to turn into quitting every app.
+    if (said === '' && args['all'] === true && (tool === MINIMIZE_WINDOW || tool === CLOSE_WINDOW)) return runSet(tool, 'all');
     if (said === '') return { content: 'the "name" field is missing', isError: true };
 
     const targets = targetsOf(said);
@@ -168,7 +171,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         // What happened, as seen: an app that outlives its last window is a fact she is told, not a
         // hint about what to do. Without it "it's still open" read as her having failed (10 Dec 2026).
         const after = out.running ? ` ${out.name} is still running, with no window open.` : '';
-        return { content: windowText(action, out.name, out.count ?? 1) + after, settled: true };
+        // Not settled when it runs on: the receipt would end her turn before she had seen that
+        // (10 Dec 2026, "close the discord app"). What she does with it is hers to decide.
+        return { content: windowText(action, out.name, out.count ?? 1) + after, ...(out.running ? {} : { settled: true }) };
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
@@ -238,7 +243,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: OPEN_APP,
-        description: 'Open an app on their Mac, or bring it to the front, when they ask. Several at once: list them. Not for a folder or file: that is find_files.',
+        description: 'Launches an app on their Mac, or brings it to the front if it is already running. Several at once: list them. It opens apps only, not folders or files.',
         parameters: { type: 'object', properties: { name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` } }, required: ['name'] },
       },
       run: (args) => run(OPEN_APP, args),
@@ -247,16 +252,16 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: QUIT_APP,
-        description: 'Quit an app on their Mac, several, or every open one, when they ask you to close it.',
+        description: 'Quits one app, several, or every open one, as Cmd-Q does: their windows close and the apps stop running.',
         parameters: { type: 'object', properties: { name: setArg }, required: ['name'] },
       },
       run: (args) => run(QUIT_APP, args),
       changes: () => true,
     },
-    windowTool(MINIMIZE_WINDOW, "Minimize an app's window to the Dock, all of its windows, or every window of every app, when they ask.", true),
-    windowTool(MAXIMIZE_WINDOW, "Make one of an app's windows full screen (maximize it), when they ask.", false),
-    windowTool(CLOSE_WINDOW, "Close an app's window, all of its windows, or every window of every app (not the apps themselves), when they ask.", true),
-    windowTool(SWITCH_TO_WINDOW, "Bring one of an app's windows to the front, so what you type or paste next goes there.", false),
+    windowTool(MINIMIZE_WINDOW, "Minimizes an app's window to the Dock, all of its windows, or every window of every app. The app keeps running.", true),
+    windowTool(MAXIMIZE_WINDOW, "Makes one of an app's windows full screen, as its green button does.", false),
+    windowTool(CLOSE_WINDOW, "Closes an app's window, as its red button does: one window, all of an app's windows, or every window of every app. The app itself is not quit, and some apps keep running with no window.", true),
+    windowTool(SWITCH_TO_WINDOW, "Brings one of an app's windows to the front, so what is typed or pasted next goes there.", false),
     {
       schema: {
         name: LIST_OPEN_APPS,
@@ -278,7 +283,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     return {
       schema: {
         name,
-        description: `${description} Finds the window itself, even on another desktop or full screen: no need to look first.`,
+        description: `${description} It finds the window itself, even on another desktop or full screen.`,
         parameters: {
           type: 'object',
           properties: {

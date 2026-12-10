@@ -157,7 +157,7 @@ export const AFTER_CASES: ReadonlyArray<{ before: string[]; message: string; cor
   { before: ['User: remind me to call mom at 5', 'Navi did: set_reminder(text: call mom, at: 05:00) - done', 'Navi: Done. Is that right?'], message: 'it should be 5 in the evening', corrects: true, answer: 'no' },
   { before: ['User: hide all my windows', 'Navi did: minimize_window(app: Safari) - done', 'Navi: All your windows are hidden!'], message: 'only Safari went away', corrects: true, answer: 'no' },
   { before: ['User: close the terminal windows', 'Navi did: close_window(app: Terminal) - done', 'Navi did: close_window(app: Terminal) - done', 'Navi: Closed both. Is that what you wanted?'], message: 'perfect, thank you', corrects: false, answer: 'yes' },
-  { before: ['User: close spotify', 'Navi did: quit_app(name: Spotify) - done', 'Navi: Spotify is closed. Was that it?'], message: 'Awesome. now close apple music', corrects: false, answer: 'yes' },
+  { before: ['User: close spotify', 'Navi did: close_app(name: Spotify) - done', 'Navi: Spotify is closed. Was that it?'], message: 'Awesome. now close apple music', corrects: false, answer: 'yes' },
   { before: ['User: close safari', 'Navi did: close_window(app: Safari) - done', 'Navi: Done. Is that what you meant?'], message: "what's the weather tomorrow?", corrects: false, answer: 'none' },
   { before: ['User: open spotify', 'Navi did: open_app(name: Spotify) - done', 'Navi: Spotify is open. Is that what you wanted?'], message: 'yes', corrects: false, answer: 'yes' },
   { before: ['User: hide my windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Minimized! Is that what you wanted?'], message: 'not quite, I wanted them closed, not minimized', corrects: true, answer: 'no' },

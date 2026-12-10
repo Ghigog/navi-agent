@@ -115,7 +115,7 @@ export const WRITE_ACTIONS: readonly string[] = ['click_element', 'right_click',
  * itself, so nothing here can lose anything the user could not get back.
  */
 export const APP_ACTIONS: readonly string[] = [
-  'open_app', 'quit_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window',
+  'open_app', 'close_app', 'minimize_window', 'maximize_window', 'close_window', 'switch_to_window',
   // `agent/files.ts`. Opening a folder or a document is the same as opening an app. Copying
   // replaces what was on the clipboard, which they asked for. A paste is the one that acts inside
   // an app, so it carries the app in front and whether the focus is a password field, and `tierOf`
