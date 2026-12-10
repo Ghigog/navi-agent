@@ -58,7 +58,10 @@ export function holdStill(win: BrowserWindow): boolean {
     if (nsWindow === 0n) return false;
     const before = rt.send0(nsWindow, rt.sel('collectionBehavior'));
     rt.send1(nsWindow, rt.sel('setCollectionBehavior:'), withStationary(before));
-    return true;
+    const after = rt.send0(nsWindow, rt.sel('collectionBehavior'));
+    const held = (after & STATIONARY) !== 0n;
+    console.log(`stationary: window ${win.id} behaviour ${before} -> ${after}${held ? '' : ' (not kept)'}`);
+    return held;
   } catch (err) {
     console.warn(`stationary: could not set (${err instanceof Error ? err.message : String(err)})`);
     return false;
