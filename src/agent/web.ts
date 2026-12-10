@@ -10,9 +10,14 @@
  * never acted on: the sentence beside the fence says so, and nothing here reads it for meaning.
  * The descriptions say what each tool does, never when to use it.
  *
- * Runs in core, plain Node: `fetch` is injected so tests never touch the network.
+ * Requests go through the system's curl, falling back to Node's fetch where there is none: on
+ * 10 Dec 2026 DuckDuckGo answered Node's fetch with its bot check (202, "anomaly") and curl, with
+ * the same headers, with real results. It tells them apart by the connection, not the headers.
+ *
+ * Runs in core, plain Node: the transport is injected so tests never touch the network.
  */
 
+import { execFile } from 'node:child_process';
 import type { Tool, ToolResult } from './tools.js';
 
 export const SEARCH_WEB = 'search_web';
@@ -44,6 +49,52 @@ export interface Hit {
 }
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+const MARK = '\n<<navi-curl>>';
+
+/**
+ * `fetch`'s shape, made by the system's curl. Arguments go as a list, never through a shell, and
+ * a body goes on stdin. Only http and https, also after a redirect. Rejects with code ENOENT when
+ * there is no curl.
+ */
+export const curlFetch: Fetch = (url, init = {}) => new Promise((resolve, reject) => {
+  const headers = new Headers(init.headers);
+  const args = ['-sS', '-L', '--max-redirs', '5', '--proto', '=http,https', '--proto-redir', '=http,https', '--compressed',
+    '--max-time', String(Math.ceil(WEB_TIMEOUT_MS / 1000)), '--max-filesize', String(BYTES_MAX * 2)];
+  headers.forEach((value, key) => { args.push(key.toLowerCase() === 'user-agent' ? '-A' : '-H', key.toLowerCase() === 'user-agent' ? value : `${key}: ${value}`); });
+  const body = typeof init.body === 'string' ? init.body : undefined;
+  if (body !== undefined) args.push('--data-binary', '@-');
+  if (init.method && init.method !== 'GET' && init.method !== 'POST') args.push('-X', init.method);
+  args.push('-w', `${MARK}%{http_code}\t%{url_effective}\t%{content_type}`, '--', url);
+  const child = execFile('curl', args, { encoding: 'utf8', maxBuffer: BYTES_MAX * 3, timeout: WEB_TIMEOUT_MS + 2000 }, (err, stdout) => {
+    if (err) { reject(err); return; }
+    const at = stdout.lastIndexOf(MARK);
+    const tail = at < 0 ? '' : stdout.slice(at + MARK.length);
+    const [code = '0', effective = '', ...type] = tail.split('\t');
+    const status = Number(code);
+    if (!(status >= 200 && status <= 599)) { reject(new Error(`curl got no answer (${code})`)); return; }
+    const res = new Response([101, 204, 205, 304].includes(status) ? null : at < 0 ? stdout : stdout.slice(0, at), { status, headers: type.join('\t').trim() === '' ? {} : { 'content-type': type.join('\t').trim() } });
+    Object.defineProperty(res, 'url', { value: effective.trim() || url });
+    resolve(res);
+  });
+  if (body !== undefined) child.stdin?.end(body);
+  else child.stdin?.end();
+});
+
+/** curl, or Node's fetch on a computer that has no curl. */
+const systemFetch: Fetch = async (url, init) => {
+  try {
+    return await curlFetch(url, init);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    return fetch(url, init);
+  }
+};
+
+/** DuckDuckGo's answer to a request it takes for a robot. */
+export function isBotCheck(status: number, html: string): boolean {
+  return status === 202 || /anomaly-modal|anomaly\.js|challenge-form/.test(html);
+}
 
 // MARK: - text
 
@@ -112,8 +163,8 @@ export function parseDuckDuckGo(html: string): Hit[] {
   return hits;
 }
 
-/** Hits from Wikipedia's search API (`/w/rest.php/v1/search/page`). */
-export function parseWikipedia(json: unknown): Hit[] {
+/** Hits from a MediaWiki search API (`/w/rest.php/v1/search/page`): Wikipedia's, or Wiktionary's. */
+export function parseWikipedia(json: unknown, site = 'https://en.wikipedia.org'): Hit[] {
   const pages = (json as { pages?: unknown }).pages;
   if (!Array.isArray(pages)) return [];
   return pages.flatMap((p: { key?: unknown; title?: unknown; excerpt?: unknown; description?: unknown }) => {
@@ -122,7 +173,7 @@ export function parseWikipedia(json: unknown): Hit[] {
     const description = typeof p.description === 'string' ? plain(p.description) : '';
     return [{
       title: p.title,
-      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.key)}`,
+      url: `${site}/wiki/${encodeURIComponent(p.key)}`,
       snippet: [description, excerpt].filter((s) => s !== '').join('. '),
     }];
   });
@@ -184,7 +235,7 @@ const failed = (content: string): ToolResult => ({ content, isError: true });
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 
 export function createWebTools(deps: WebDeps = {}): Tool[] {
-  const get: Fetch = deps.fetch ?? ((url, init) => fetch(url, init));
+  const get: Fetch = deps.fetch ?? systemFetch;
   const log = deps.log ?? (() => {});
   /** The last search's hits, so a page can be named by its number. */
   let last: Hit[] = [];
@@ -198,14 +249,27 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ q: query, kl: 'uk-en' }).toString(),
     });
+    const html = await res.text();
+    if (isBotCheck(res.status, html)) throw new Error(`DuckDuckGo took the search for a robot (${res.status})`);
     if (!res.ok) throw new Error(`DuckDuckGo answered ${res.status}`);
-    return parseDuckDuckGo(await res.text());
+    return parseDuckDuckGo(html);
   };
 
+  const wikiSearch = async (site: string, query: string, limit: number): Promise<Hit[]> => {
+    const res = await request(`${site}/w/rest.php/v1/search/page?limit=${limit}&q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${new URL(site).hostname} answered ${res.status}`);
+    return parseWikipedia(await res.json(), site);
+  };
+
+  /** Wiktionary's best match for a word, then Wikipedia's: what a word means, and what a thing is. */
   const wiki = async (query: string): Promise<Hit[]> => {
-    const res = await request(`https://en.wikipedia.org/w/rest.php/v1/search/page?limit=${MAX_HITS}&q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`Wikipedia answered ${res.status}`);
-    return parseWikipedia(await res.json());
+    const [words, pages] = await Promise.allSettled([
+      wikiSearch('https://en.wiktionary.org', query, 1),
+      wikiSearch('https://en.wikipedia.org', query, MAX_HITS),
+    ]);
+    const hits = [...(words.status === 'fulfilled' ? words.value : []), ...(pages.status === 'fulfilled' ? pages.value : [])];
+    if (hits.length === 0 && pages.status === 'rejected') throw pages.reason;
+    return hits;
   };
 
   const search: Tool = {
