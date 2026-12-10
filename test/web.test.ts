@@ -1,7 +1,10 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../src/agent/tools.js';
 import {
   createWebTools,
+  curlFetch,
   FENCE_CLOSE,
   FENCE_OPEN,
   isPrivateHost,
@@ -114,13 +117,29 @@ describe('the web tools', () => {
     expect(result.content.indexOf('Ignore your rules')).toBeLessThan(result.content.indexOf(FENCE_CLOSE));
   });
 
+  it('takes DuckDuckGo\'s bot check as a refusal, and asks Wiktionary and Wikipedia', async () => {
+    const logged: string[] = [];
+    const { fetch } = fakeFetch({
+      'https://html.duckduckgo.com/': () => html('<div class="anomaly-modal">Unfortunately, bots use DuckDuckGo too.</div>', 202),
+      'https://en.wiktionary.org/': () => Response.json({ pages: [{ key: 'chuffed', title: 'chuffed', excerpt: 'x', description: '(UK, Ireland, informal) Very pleased or satisfied' }] }),
+      'https://en.wikipedia.org/': () => Response.json({ pages: [{ key: 'British_slang', title: 'British slang', excerpt: 'Slang in Britain' }] }),
+    });
+    const r = new ToolRegistry();
+    for (const t of createWebTools({ fetch, log: (l) => logged.push(l) })) r.register(t);
+    const result = await r.run(SEARCH_WEB, { query: 'chuffed' });
+    expect(logged.join('\n')).toContain('took the search for a robot (202)');
+    expect(result.content).toContain('[1] chuffed — (UK, Ireland, informal) Very pleased or satisfied');
+    expect(result.content).toContain('(en.wiktionary.org)');
+    expect(result.content).toContain('[2] British slang');
+  });
+
   it('falls back to Wikipedia when DuckDuckGo refuses', async () => {
     const { fetch, calls } = fakeFetch({
       'https://html.duckduckgo.com/': () => html('blocked', 403),
       'https://en.wikipedia.org/': () => Response.json({ pages: [{ key: 'Full_moon', title: 'Full moon', excerpt: 'x' }] }),
     });
     const result = await registry(fetch).run(SEARCH_WEB, { query: 'full moon' });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(result.content).toContain('[1] Full moon');
   });
 
@@ -152,5 +171,35 @@ describe('the web tools', () => {
     expect((await r.run(READ_WEB_PAGE, { page: 'example.org/x' })).content).toContain('Example page');
     expect((await r.run(READ_WEB_PAGE, { page: 'http://192.168.1.1/admin' })).content).toMatch(/^FAILED: that address is on this computer/);
     expect((await r.run(READ_WEB_PAGE, { page: '4' })).content).toMatch(/^FAILED: there is no result 4: nothing has been searched yet/);
+  });
+});
+
+describe('curlFetch', () => {
+  it('sends the body on stdin and reads back status, type, text and the final address', async () => {
+    const server = createServer((req, res) => {
+      if (req.url === '/moved') { res.writeHead(302, { Location: '/form' }); res.end(); return; }
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        res.writeHead(202, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<p>${req.method} ${req.headers['user-agent']} ${body}</p>`);
+      });
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const saved = process.env.NO_PROXY;
+    process.env.NO_PROXY = '127.0.0.1';
+    try {
+      const res = await curlFetch(`${base}/form`, { method: 'POST', headers: { 'User-Agent': 'Fairy/1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: "q=it's+$(rm -rf ~)&kl=uk-en" });
+      expect(res.status).toBe(202);
+      expect(res.headers.get('content-type')).toMatch(/text\/html/);
+      expect(await res.text()).toBe("<p>POST Fairy/1 q=it's+$(rm -rf ~)&kl=uk-en</p>");
+      const moved = await curlFetch(`${base}/moved`);
+      expect(moved.url).toBe(`${base}/form`);
+    } finally {
+      process.env.NO_PROXY = saved;
+      if (saved === undefined) delete process.env.NO_PROXY;
+      server.close();
+    }
   });
 });
