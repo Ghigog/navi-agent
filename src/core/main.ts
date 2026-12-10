@@ -339,6 +339,8 @@ async function main(): Promise<void> {
 
   const server = await createCoreServer({
     ...(process.env.NAVI_CORE_HOST ? { host: process.env.NAVI_CORE_HOST } : {}),
+    // The phone (ADR 0003) reaches the Mac's own core here; the Mac keeps loopback.
+    ...(process.env.NAVI_CORE_ALSO_HOST ? { alsoHost: process.env.NAVI_CORE_ALSO_HOST } : {}),
     port: resolvePort(process.env.NAVI_CORE_PORT),
     token,
     onSurface: runtime.onSurface,

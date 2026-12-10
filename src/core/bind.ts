@@ -22,10 +22,26 @@ function isWildcard(address: string): boolean {
   return /^0+(\.0+){3}$/.test(address) || (address.includes(':') && /^[0:]+$/.test(address));
 }
 
-/** The first IPv4 of tailscale0, or null while the interface is down or has none. */
+/** Tailscale hands out 100.64.0.0/10 (the CGNAT range); nothing else on a Mac uses it. */
+const isTailscaleIPv4 = (address: string): boolean => {
+  const [a, b] = address.split('.').map(Number);
+  return a === 100 && b !== undefined && b >= 64 && b <= 127;
+};
+
+/**
+ * The first IPv4 of tailscale0, or null while the interface is down or has none. macOS has no
+ * tailscale0 (Tailscale sits on a utun interface), so there it is the first address in Tailscale's
+ * 100.64.0.0/10 range on any interface.
+ */
 export function tailscaleAddress(interfaces: Interfaces = networkInterfaces()): string | null {
-  const found = interfaces[TAILSCALE_INTERFACE]?.find((i) => i.family === 'IPv4');
-  return found ? found.address : null;
+  const named = interfaces[TAILSCALE_INTERFACE]?.find((i) => i.family === 'IPv4');
+  if (named) return named.address;
+  if (interfaces[TAILSCALE_INTERFACE]) return null;
+  for (const list of Object.values(interfaces)) {
+    const found = list?.find((i) => i.family === 'IPv4' && !i.internal && isTailscaleIPv4(i.address));
+    if (found) return found.address;
+  }
+  return null;
 }
 
 export interface BindOptions {
@@ -49,7 +65,7 @@ export async function resolveBindHost(setting: string | undefined, opts: BindOpt
     for (;;) {
       const address = tailscaleAddress(interfaces());
       if (address) return address;
-      if (!warned) log(`navi-core: ${TAILSCALE_INTERFACE} has no IPv4 yet; retrying every ${retryMs / 1000} s`);
+      if (!warned) log(`navi-core: no Tailscale address yet; retrying every ${retryMs / 1000} s`);
       warned = true;
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(done, retryMs);

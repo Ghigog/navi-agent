@@ -7,6 +7,7 @@
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import pkg from '../../package.json';
 import {
@@ -37,6 +38,12 @@ export interface Surface {
 export interface CoreServerOptions {
   /** An IP address, or `tailscale`. Default 127.0.0.1. */
   host?: string;
+  /**
+   * A second address on the same port, same token: the Mac's own core is reached on loopback by
+   * this computer and on Tailscale by the phone. Waited for in the background (Tailscale may come
+   * up later); a failure here is logged and never stops core.
+   */
+  alsoHost?: string;
   /** 0 picks an ephemeral port. */
   port: number;
   token: string;
@@ -53,6 +60,8 @@ export interface CoreServerOptions {
 export interface CoreServer {
   host: string;
   port: number;
+  /** Where the second listener ended up: its address, or null when there is none or it failed. */
+  also: Promise<string | null>;
   close(): Promise<void>;
 }
 
@@ -89,7 +98,7 @@ export async function createCoreServer(opts: CoreServerOptions): Promise<CoreSer
   const boundPort = (wss.address() as { port: number }).port;
   log(`navi-core: listening on ${host}:${boundPort}`);
 
-  wss.on('connection', (ws, req) => {
+  const onConnection = (ws: WebSocket, req: IncomingMessage): void => {
     const address = req.socket.remoteAddress ?? 'unknown';
     const refuse = (reason: string, code: number, closeReason: string, delayMs = 0) => {
       log(`navi-core: refused ${address}: ${reason}`);
@@ -167,16 +176,43 @@ export async function createCoreServer(opts: CoreServerOptions): Promise<CoreSer
       const resume = onSurface(surface);
       surface.send({ t: 'hello_ok', v: Math.min(frame.v, PROTOCOL_VERSION), core: version, ...resume });
     });
-  });
+  };
+  wss.on('connection', onConnection);
+
+  let extra: WebSocketServer | null = null;
+  const also = opts.alsoHost === undefined || opts.alsoHost.trim() === ''
+    ? Promise.resolve(null)
+    : resolveBindHost(opts.alsoHost, { log, signal: stop.signal, ...opts.bind }).then(async (alsoHost) => {
+      if (stop.signal.aborted || alsoHost === host) return null;
+      const second = new WebSocketServer({ host: alsoHost, port: boundPort, maxPayload: MAX_FRAME_BYTES });
+      await new Promise<void>((resolve, reject) => {
+        second.once('listening', resolve);
+        second.once('error', reject);
+      });
+      if (stop.signal.aborted) { second.close(); return null; }
+      extra = second;
+      second.on('error', (err) => log(`navi-core: socket error: ${err.message}`));
+      second.on('connection', onConnection);
+      log(`navi-core: also listening on ${alsoHost}:${boundPort}`);
+      return alsoHost;
+    }).catch((err: unknown) => {
+      if (!stop.signal.aborted) log(`navi-core: could not also listen on ${opts.alsoHost}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    });
+
+  const shut = (server: WebSocketServer) =>
+    new Promise<void>((resolve) => {
+      for (const c of server.clients as Set<WebSocket>) c.terminate();
+      server.close(() => resolve());
+    });
 
   return {
     host,
     port: boundPort,
-    close: () =>
-      new Promise<void>((resolve) => {
-        stop.abort();
-        for (const c of wss.clients as Set<WebSocket>) c.terminate();
-        wss.close(() => resolve());
-      }),
+    also,
+    close: async () => {
+      stop.abort();
+      await Promise.all([shut(wss), ...(extra ? [shut(extra)] : [])]);
+    },
   };
 }

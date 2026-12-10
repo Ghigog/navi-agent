@@ -43,6 +43,7 @@ import { createFollow, whole, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
 import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from './core-link.js';
 import { resolveCore, type ResolvedCore } from './local-core.js';
+import { tailscaleAddress } from '../core/bind.js';
 import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
 import { createWebCheck } from './web-check.js';
@@ -53,6 +54,7 @@ import { createMindSetup } from './mind-setup.js';
 import { scopePlan, setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
+import { randomBytes } from 'node:crypto';
 import { createCalendarConnection } from './calendar-connection.js';
 import { createCalendarTokenStore } from './calendar-store.js';
 import { createCalendarSync, type CalendarSync } from './calendar-sync.js';
@@ -295,6 +297,15 @@ const pendingConfirmations = new Map<number, (said: boolean) => void>();
 let nextConfirmation = -1;
 /** Where core's own loopback fallback listens when the configured one is unreachable. */
 const LOCAL_CORE_PORT = 7420;
+
+/** The phone's token: made once, the first time it is needed, then kept in settings. */
+function phoneToken(): string {
+  const saved = load().phoneToken;
+  if (saved !== '') return saved;
+  const made = randomBytes(24).toString('hex');
+  save({ phoneToken: made });
+  return made;
+}
 const PROBE_TIMEOUT_MS = 2000;
 let surfaceEvents: SurfaceEvents | null = null;
 /** The turn of the latest event: what a thumbs-up or down is about. */
@@ -1132,6 +1143,13 @@ app.whenReady().then(() => {
     };
   });
 
+  // The Navi app on the phone (ADR 0003): what to type into it. The token is shown here on purpose,
+  // because a person has to copy it to the phone; it is made the first time it is asked for.
+  ipcMain.handle('phone:details', () => {
+    if (!load().phoneAccess) return null;
+    return { address: tailscaleAddress(), port: LOCAL_CORE_PORT, token: phoneToken() };
+  });
+
   ipcMain.handle('mcp:list', () => askCore('mcp:list'));
   ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));
   ipcMain.handle('mcp:remove', (_e, name: string) => askCore('mcp:remove', name));
@@ -1526,6 +1544,7 @@ app.whenReady().then(() => {
     port: LOCAL_CORE_PORT,
     dataDir: join(app.getPath('userData'), 'core'),
     logDir: LOG_DIR,
+    ...(current.phoneAccess && brainHome(current.coreUrl) === 'here' ? { phone: { token: phoneToken() } } : {}),
   }).then((resolved) => {
     core = resolved;
     if (coreStopped) return resolved.stop();

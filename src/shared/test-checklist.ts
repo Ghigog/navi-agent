@@ -245,6 +245,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'vision-grant', do: 'With Screen Recording off for Navi (Electron under npm start) and navi-helper, turn Vision on in Settings › Interact › Senses.', watch: 'System Settings opens at Screen Recording within a couple of seconds, with both listed; the switch stays off with no note under it. After you switch both on and choose Quit & Reopen, Vision is on.' },
       { id: 'settings-actions', do: 'Settings › Actions › Add a connection: try Google Calendar and Apps on this computer.', watch: 'Calendar signs in, and she can then answer "What’s on my calendar tomorrow?"' },
       { id: 'settings-log', do: 'Settings › Diagnostics › Chat log, and The exact prompt she was last sent.', watch: 'The log matches the conversation you just had.' },
+      { id: 'settings-phone', do: 'With Tailscale on the Mac and the phone: Settings › Navi › Your phone on, quit and start her again, then enter the address and token it shows into the Navi app on the phone.', watch: 'The fairy appears on the phone and answers in its chat with the same mood as on the Mac. Turned off and restarted, the phone can no longer connect.' },
       { id: 'settings-first-run', do: 'Only after a fresh install from the .dmg: go through first run.', watch: 'Where does Navi’s brain live?, its speed check, and What leaves this computer all read well.' },
     ],
   },

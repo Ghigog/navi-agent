@@ -55,6 +55,27 @@ async function attempt(frame: unknown) {
 }
 
 describe('createCoreServer', () => {
+  // 127.0.0.2 is loopback on Linux (CI) but not on a Mac.
+  it.skipIf(process.platform !== 'linux')('also listens on a second address, same port and token', async () => {
+    const { lines, server } = await start({ alsoHost: '127.0.0.2' });
+    expect(await server.also).toBe('127.0.0.2');
+    expect(lines).toContain(`navi-core: also listening on 127.0.0.2:${server.port}`);
+    const ws = new WebSocket(`ws://127.0.0.2:${server.port}`);
+    sockets.push(ws);
+    const reply = new Promise<unknown>((r) => ws.once('message', (d) => r(JSON.parse(d.toString()))));
+    await new Promise<void>((r) => ws.once('open', () => r()));
+    ws.send(JSON.stringify(hello()));
+    expect(await reply).toMatchObject({ t: 'hello_ok' });
+  });
+
+  it('logs a second address it cannot take and keeps the first', async () => {
+    const { lines, server } = await start({ alsoHost: '192.0.2.1' });
+    expect(await server.also).toBeNull();
+    expect(lines.some((l) => l.startsWith('navi-core: could not also listen on 192.0.2.1'))).toBe(true);
+    const c = connect();
+    await c.opened;
+  });
+
   it('listens on 127.0.0.1 by default and logs one line with the address and port', async () => {
     const { lines, server } = await start();
     expect(server.host).toBe('127.0.0.1');
@@ -173,6 +194,18 @@ describe('resolveBindHost', () => {
     expect(tailscaleAddress({ tailscale0: [
       { address: 'fd7a::1', family: 'IPv6' }, { address: '100.1.2.3', family: 'IPv4' }, { address: '100.9.9.9', family: 'IPv4' },
     ] } as never)).toBe('100.1.2.3');
+  });
+
+  it('finds Tailscale on a Mac, where it is a utun interface, and nothing else', () => {
+    expect(tailscaleAddress({
+      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+      en0: [{ address: '192.168.1.20', family: 'IPv4', internal: false }],
+      utun4: [{ address: '100.101.102.103', family: 'IPv4', internal: false }],
+    } as never)).toBe('100.101.102.103');
+    expect(tailscaleAddress({
+      en0: [{ address: '192.168.1.20', family: 'IPv4', internal: false }],
+      utun2: [{ address: '100.200.1.1', family: 'IPv4', internal: false }],
+    } as never)).toBeNull();
   });
 
   it('waits for tailscale0 to come up and never falls back', async () => {
