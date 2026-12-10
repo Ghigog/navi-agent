@@ -442,6 +442,12 @@ describe('her speed, for her wings', () => {
     cursor.tick(600);
     expect(w.body().x).toBeLessThan(450 - 230);
 
+    // Keeping away she does not follow: the cursor going off leaves her where she is.
+    const kept = w.body();
+    cursor.moveTo({ x: 1400, y: 700 });
+    cursor.tick(600);
+    expect(w.body()).toEqual(kept);
+
     follow.setStance(null);
     cursor.moveTo({ x: 900, y: 400 });
     cursor.tick(600);

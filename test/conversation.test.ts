@@ -857,11 +857,15 @@ describe('a turn she starts herself (emotions.md §13)', () => {
     expect(sent.content).toContain(THOUGHT);
     expect(sent.content.endsWith('(They have not said anything.)')).toBe(true);
     expect(kinds(events)).toContain('done');
+    // Marked as hers, so the desktop brings her bubble up with the chat closed.
+    expect(events).toContainEqual({ type: 'start', own: true });
     // Not an exchange: nothing is scored until they answer.
     expect(emotion.scored).toEqual([]);
 
     // When they answer, she can see what she said.
+    events.length = 0;
     await conversation.send('aw, I missed you too');
+    expect(events).toContainEqual({ type: 'start' });
     const next = bodies[1]?.['messages'] as Array<{ role: string; content: string }>;
     expect(next.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
     expect(next[2]?.content).toBe('I missed you.');

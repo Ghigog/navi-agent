@@ -60,6 +60,16 @@ export const LOVE_GAP_MS = 3 * 60_000;
 export const LOVE_LEANED = 2;
 export const LOVE_SHRANK = -5;
 
+/** How long after a deliberate touch a word with them can still change how she holds herself: her body's hold. */
+export const HELD_FOR_MS = 60_000;
+
+const clip = (text: string): string => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 200 ? `${flat.slice(0, 200)}…` : flat;
+};
+/** What she said, put in front of her body. */
+export const youSaid = (said: string): string => `You said to them: "${clip(said)}"`;
+
 interface FeltTouch { kind: TouchKind; at: number; durationMs: number }
 
 export interface TouchReport { kind: TouchKind; durationMs: number; ongoing: boolean }
@@ -105,6 +115,12 @@ export interface TouchFeltDeps {
 
 export interface TouchFelt {
   felt(report: unknown): void;
+  /**
+   * They talked with her while her body is still answering a touch: she is asked again how she
+   * holds herself, with what was said in front of her, so asking "do you mind?" and hearing "not
+   * really" does not leave her running.
+   */
+  talked(heard: string, said: string): Promise<void>;
   stop(): void;
 }
 
@@ -119,6 +135,30 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let spokeAt = -Infinity;
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
+
+  /** The deliberate touch her body is still answering, for a word with them to change her mind about. */
+  let heldFor: { line: string; at: number } | null = null;
+
+  /** Asks how she holds herself after `told`, tells her body, and lets the Love Meter feel it. */
+  async function takeStance(told: string, meant: boolean): Promise<void> {
+    const state = deps.emotion.load();
+    const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), told));
+    if (stance === null) return;
+    deps.stance(stance);
+    const at = clock.now();
+    if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
+      leanedAt = at;
+      deps.emotion.touched(LOVE_LEANED);
+    } else if (stance === 'away' && meant && at - shrankAt >= LOVE_GAP_MS) {
+      // Getting out of the way of careless bumps costs nothing. It used to cost what a mean
+      // message does, every three minutes, for the pointer passing through her: the Love
+      // Meter fell, she floated further off, and she kept away from someone who had not
+      // touched her.
+      shrankAt = at;
+      deps.emotion.touched(LOVE_SHRANK);
+    }
+    deps.log?.(`touch: ${told} -> ${stance}`);
+  }
 
   const summary = (now: number): Felt => {
     const counts: Record<TouchKind, number> = { bump: 0, pat: 0, stroke: 0, hit: 0 };
@@ -148,38 +188,24 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const line = feltLine(felt);
       if (line === '') return;
 
-      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
-        stanceAt = now;
-        const state = deps.emotion.load();
-        const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), line));
-        if (stance !== null) {
-          deps.stance(stance);
-          const at = clock.now();
-          if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
-            leanedAt = at;
-            deps.emotion.touched(LOVE_LEANED);
-          } else if (stance === 'away' && deliberate(felt) && at - shrankAt >= LOVE_GAP_MS) {
-            // Getting out of the way of careless bumps costs nothing. It used to cost what a mean
-            // message does, every three minutes, for the pointer passing through her: the Love
-            // Meter fell, she floated further off, and she kept away from someone who had not
-            // touched her.
-            shrankAt = at;
-            deps.emotion.touched(LOVE_SHRANK);
-          }
-          deps.log?.(`touch: ${line} -> ${stance}`);
-        }
+      // Words first, when she has something to say, and then her body: the stance read sees what
+      // she just told them. Asked apart, a shy acquaintance said "that was nice" and fled in the
+      // same breath (Dylan, 10 Dec 2026). Words wait for a stroke to end, the pause switch and
+      // the night.
+      const s = deps.settings();
+      const speaking = !stroking && !s.ambientPaused && !inQuietHours(quietHoursFrom(s), now) && worthSaying(felt, now - spokeAt);
+      const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
+      if (said !== '') {
+        spokeAt = clock.now();
+        touches = [];
+        deps.log?.(`touch: she said: ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
       }
 
-      // Words wait for the stroke to end, and for the pause switch and the night.
-      const s = deps.settings();
-      const after = clock.now();
-      if (stroking || s.ambientPaused || inQuietHours(quietHoursFrom(s), after)) return;
-      if (!worthSaying(felt, after - spokeAt)) return;
-      const said = await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel));
-      if (said === '') return;
-      spokeAt = clock.now();
-      touches = [];
-      deps.log?.(`touch: she said: ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
+      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
+        stanceAt = now;
+        await takeStance(said === '' ? line : `${line} ${youSaid(said)}`, deliberate(felt));
+        if (deliberate(felt)) heldFor = { line, at: clock.now() };
+      }
     } catch {
       // Nobody was waiting: a reaction that fails is one she did not have.
     } finally {
@@ -212,9 +238,27 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         return;
       }
       if (touch.kind === 'stroke') stroking = false;
+      if (touch.kind !== 'bump' && heldFor !== null) heldFor = { ...heldFor, at: now };
       touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs });
       if (touch.kind !== 'bump') deps.noticed();
       schedule(touch.kind === 'hit' ? 0 : SETTLE_MS);
+    },
+    async talked(heard, said) {
+      // Only while her body is still answering a touch: after that there is nothing to change.
+      const held = heldFor;
+      if (held === null || said.trim() === '' || busy) return;
+      if (clock.now() - held.at > HELD_FOR_MS) {
+        heldFor = null;
+        return;
+      }
+      busy = true;
+      try {
+        await takeStance(`${held.line} Then they said to you: "${clip(heard)}" ${youSaid(said)}`, true);
+      } catch {
+        // A read that fails leaves her body as it was.
+      } finally {
+        busy = false;
+      }
     },
     stop() {
       if (timer !== null) clock.clearTimeout(timer);

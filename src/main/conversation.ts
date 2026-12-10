@@ -72,7 +72,8 @@ export function toolLine(name: string, ok: boolean, content: string): string {
 
 export type ChatEvent =
   | { type: 'provider'; model: string; remote: boolean }
-  | { type: 'start' }
+  /** `own`: a turn she started herself (`think`), answering nobody, so no window is up for it yet. */
+  | { type: 'start'; own?: true }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string; state: 'start' | 'ok' | 'fail' }
   /**
@@ -529,7 +530,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
             ),
           ],
     });
-    deps.emit({ type: 'start' });
+    deps.emit(own ? { type: 'start', own: true } : { type: 'start' });
 
     // Accumulated so that a cancelled turn can keep what she had already said. History and
     // the transcript on screen have to agree; the user does not see two of them.

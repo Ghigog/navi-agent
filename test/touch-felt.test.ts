@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
 import {
-  BUMPS_TO_SPEAK, createTouchFelt, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, worthAStance, worthSaying,
+  BUMPS_TO_SPEAK, createTouchFelt, HELD_FOR_MS, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, worthAStance, worthSaying,
 } from '../src/core/presence/touch.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { NEW_NAVI, type EmotionState } from '../src/shared/emotion.js';
@@ -130,7 +130,8 @@ describe('createTouchFelt', () => {
     const { touch, seen, advance } = setup('closer');
     touch.felt({ kind: 'stroke', durationMs: 4000 });
     await advance(SETTLE_MS);
-    expect(seen.reads[0]?.user).toBe('They stroked you, gently, for 4 seconds.');
+    // She speaks first, and her body hears what she said.
+    expect(seen.reads[0]?.user).toBe('They stroked you, gently, for 4 seconds. You said to them: "Hey."');
     expect(seen.stances).toEqual(['closer']);
     expect(seen.love).toEqual([LOVE_LEANED]);
     expect(seen.thoughts).toEqual([touchBody(felt({ stroke: 1 }, { strokedMs: 4000, overMs: SETTLE_MS }), NEW_NAVI.relationshipLevel)]);
@@ -194,7 +195,7 @@ describe('createTouchFelt', () => {
     const { touch, seen, advance } = setup('still');
     touch.felt({ kind: 'hit', durationMs: 200 });
     await advance(0);
-    expect(seen.reads[0]?.user).toBe('They hit you, hard.');
+    expect(seen.reads[0]?.user).toBe('They hit you, hard. You said to them: "Hey."');
     expect(seen.stances).toEqual(['still']);
     expect(seen.love).toEqual([]);
   });
@@ -206,6 +207,30 @@ describe('createTouchFelt', () => {
     expect(seen.reads[0]?.user).toBe('They are stroking you, gently.');
     expect(seen.stances).toEqual(['closer']);
     expect(seen.thoughts).toEqual([]);
+  });
+
+  it('asks her body after a word with them while it is still answering a touch', async () => {
+    const { touch, seen, advance } = setup('still');
+    touch.felt({ kind: 'pat', durationMs: 300 });
+    await advance(SETTLE_MS);
+    expect(seen.stances).toEqual(['still']);
+    await advance(10_000);
+    await touch.talked('do you mind?', 'Not so much.');
+    expect(seen.reads.at(-1)?.user).toBe(
+      'They stopped and touched you, gently. Then they said to you: "do you mind?" You said to them: "Not so much."',
+    );
+    expect(seen.stances).toEqual(['still', 'still']);
+  });
+
+  it('leaves her body alone when they talk long after the touch, or with no touch at all', async () => {
+    const { touch, seen, advance } = setup('away');
+    await touch.talked('hi', 'Hello!');
+    expect(seen.reads).toEqual([]);
+    touch.felt({ kind: 'pat', durationMs: 300 });
+    await advance(SETTLE_MS);
+    await advance(HELD_FOR_MS + 1);
+    await touch.talked('hi', 'Hello!');
+    expect(seen.reads).toHaveLength(1);
   });
 
   it('does nothing with her body when the read comes back as nothing', async () => {

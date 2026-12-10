@@ -46,6 +46,12 @@ export interface ChatWindow {
   /** She moved: her body's centre on screen. Her bubble follows her. */
   her(body: Point): void;
   hide(): void;
+  /**
+   * She is speaking on her own while it is closed: brings the window up for her bubble alone,
+   * beside her, without the pill and without taking focus or switching desktops. Once her words
+   * have evaporated the page puts it away again, as after any reply.
+   */
+  speak(anchor: BrowserWindow): void;
   toggle(anchor: BrowserWindow): void;
   /**
    * The summon key. Opens it when closed, under `at` (the cursor) when given; when it is already up, the renderer decides (bring the
@@ -210,6 +216,13 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     opts.onVisibility?.(true);
   };
 
+  const speak = (anchor: BrowserWindow): void => {
+    if (win.isDestroyed() || isOpen()) return;
+    place(anchor);
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.showInactive();
+  };
+
   const hide = (): void => {
     if (win.isDestroyed()) return;
     win.hide();
@@ -224,6 +237,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     },
     show,
     hide,
+    speak,
     toggle: (anchor) => (isOpen() ? hide() : show(anchor)),
     summon: (anchor, at) => {
       if (!isOpen()) return show(anchor, at);

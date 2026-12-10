@@ -602,6 +602,10 @@ app.whenReady().then(() => {
     // How close she settles while following rides on the same number as the triforce pill (NAV-182).
     onLove: (love) => follow?.setRadius(settleRadius(love)),
     onStance: (stance) => stanceHold?.take(stance),
+    // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
+    onOwnTurn: () => {
+      if (win) chat?.speak(win);
+    },
   });
 
   /**

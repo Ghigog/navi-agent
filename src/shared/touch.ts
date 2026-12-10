@@ -109,6 +109,8 @@ export const TOUCH_HALO = 12;
 export const LEAVE_MS = 150;
 /** Under this a sample is the hand resting, not moving. */
 export const MIN_MOVE_PX = 1.5;
+/** Speed is never measured over less than this, ms: about one frame of a 60 Hz mouse. */
+export const MIN_SPEED_DT_MS = 16;
 /** Samples further apart than this are a sleep or a stall, not a movement. */
 export const MAX_GAP_MS = 500;
 /** Hard is this many times the hand's usual speed, and never less than the floor. */
@@ -168,7 +170,10 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
   const dy = cursor.y - prev.cursor.y;
   const moved = Math.hypot(dx, dy);
   const moving = moved >= MIN_MOVE_PX;
-  const speed = (moved * 1000) / dt;
+  // Speed over at least a frame. The pointer moves in steps, one per mouse event, and two samples
+  // a millisecond apart (a timer catching up after a stall) can hold a whole step: 8px in 1ms read
+  // as 8000 px/s, a blow from a hand that was barely moving (Dylan, 10 Dec 2026).
+  const speed = (moved * 1000) / Math.max(dt, MIN_SPEED_DT_MS);
   const direction = moving ? { x: dx / moved, y: dy / moved } : null;
   const signals: TouchSignal[] = [];
   let { contact, usual } = state;
