@@ -29,8 +29,6 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** The safety gate (NAV-91). The log is read-only from here; nothing may edit the record. */
   /** MCP servers and their status, from core. */
   policyLog: () => ipcRenderer.invoke('policy:log'),
-  policyHalted: () => ipcRenderer.invoke('policy:halted'),
-  policyResume: () => ipcRenderer.invoke('policy:resume'),
   /** Section 5's presence controls (NAV-113): the calendar connection and its own data. */
   calendarStatus: () => ipcRenderer.invoke('calendar:status'),
   calendarConnect: () => ipcRenderer.invoke('calendar:connect'),

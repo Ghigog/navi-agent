@@ -115,9 +115,8 @@ describe('a click she was asked for, on an item from her look', () => {
     expect(decide({ ...asked, secureField: true }, state(), true).allowed).toBe(false);
   });
 
-  it('spends the turn\'s budget and stops with the kill switch', () => {
+  it('spends the turn\'s budget', () => {
     expect(decide(asked, { ...state(), writesThisTurn: MAX_WRITES_PER_TURN }).allowed).toBe(false);
-    expect(decide(asked, { ...state(), halted: true }).allowed).toBe(false);
   });
 
   it('does not stretch to typing or keys, which still ask', () => {
@@ -165,20 +164,6 @@ describe('the rate limit', () => {
   });
 });
 
-describe('the kill switch', () => {
-  it('halts everything, including something already confirmed', () => {
-    const halted = { ...allowing('com.example.notes'), halted: true };
-
-    expect(decide({ name: 'click_element', app: 'com.example.notes' }, halted, true).allowed).toBe(false);
-    // Including reads: "immediately aborts any in-flight action sequence" means all of it.
-    expect(decide({ name: 'look_at_screen' }, halted).allowed).toBe(false);
-  });
-
-  it('cannot be answered with a confirmation', () => {
-    const halted = { ...allowing('com.example.notes'), halted: true };
-    expect(decide({ name: 'click_element', app: 'com.example.notes' }, halted, true).confirmable).toBe(false);
-  });
-});
 
 describe('the audit log', () => {
   const entry = (n: number): AuditEntry => ({
@@ -289,32 +274,26 @@ describe('the gate at runtime (NAV-91)', () => {
     expect(s.audit.map((e) => e.verdict)).toEqual(['awaiting-confirmation', 'awaiting-confirmation']);
   });
 
-  it('halts a sequence mid-execution, even one already confirmed', async () => {
-    // The kill switch goes down while the card is up. Re-deciding after the answer is what
-    // makes that win rather than being overtaken by a yes the user gave a second earlier.
+  it('cancels the action in flight when the stop key goes down, even one already confirmed', async () => {
+    // The stop key goes down while the card is up: that wins over a yes given a second earlier.
     const s = stand({
       allowed: ['com.example.notes'],
       answer: async () => {
-        s.gate.halt();
+        s.gate.stop();
         return true;
       },
     });
 
     const result = await s.gate.attempt({ name: 'click_element', app: 'com.example.notes' });
     expect(result.proceed).toBe(false);
-    expect(s.gate.halted()).toBe(true);
+    expect(s.gate.stops()).toBe(1);
   });
 
-  it('stops everything while halted, and starts again only when told', async () => {
-    const s = stand({ allowed: ['com.example.notes'] });
-    s.gate.halt();
-
-    expect((await s.gate.attempt({ name: 'look_at_screen' })).proceed).toBe(false);
-    expect((await s.gate.attempt({ name: 'click_element', app: 'com.example.notes' })).proceed).toBe(false);
-    expect(s.asked).toEqual([]);
-
-    s.gate.resume();
+  it('keeps nothing stopped: the next action after a stop goes ahead', async () => {
+    const s = stand({ allowed: ['com.example.notes'], answer: true });
+    s.gate.stop();
     expect((await s.gate.attempt({ name: 'look_at_screen' })).proceed).toBe(true);
+    expect((await s.gate.attempt({ name: 'click_element', app: 'com.example.notes' })).proceed).toBe(true);
   });
 
   it('spends a per-turn budget and refills it on the next turn', async () => {
@@ -370,10 +349,9 @@ describe('MCP tools (EPIC-6)', () => {
     expect(decide(mcp('gmail__send_message'), state(), true).allowed).toBe(true);
   });
 
-  it('refuses at the per-turn limit and when halted', () => {
+  it('refuses at the per-turn limit', () => {
     const full = state({ writesThisTurn: MAX_WRITES_PER_TURN });
     expect(decide(mcp('gmail__send_message'), full, true)).toMatchObject({ allowed: false, confirmable: false });
-    expect(decide(mcp('gmail__send_message'), state({ halted: true }), true).allowed).toBe(false);
   });
 
   it('names the server in the audit line', () => {
@@ -414,10 +392,10 @@ describe('MCP tools (EPIC-6)', () => {
     expect(s.asked()).toBe(1);
   });
 
-  it('refuses a confirmed write when the kill switch went down meanwhile', async () => {
+  it('refuses a confirmed write when the stop key went down meanwhile', async () => {
     const holder: { gate?: ReturnType<typeof stand>['gate'] } = {};
     const s = stand(() => {
-      holder.gate?.halt();
+      holder.gate?.stop();
       return true;
     });
     holder.gate = s.gate;

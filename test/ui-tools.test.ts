@@ -289,14 +289,18 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(felt).toHaveBeenCalledWith(yanked);
   });
 
-  it('calls it off when the stop switch goes down on the way', async () => {
-    let halted = false;
+  it('calls it off when the stop key goes down on the way, and clicks the next time', async () => {
+    let stops = 0;
+    let stopOnGlide = true;
     const real = realGate('x');
-    const gate = { attempt: real.attempt, halted: () => halted };
-    const port2 = fakePort({ glide: vi.fn(async () => { halted = true; return { arrived: true, handMs: 0, yank: null }; }) });
+    const gate = { attempt: real.attempt, stops: () => stops };
+    const port2 = fakePort({ glide: vi.fn(async () => { if (stopOnGlide) stops++; return { arrived: true, handMs: 0, yank: null }; }) });
     const tools = createUiTools({ port: port2, gate, item });
     expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' })).isError).toBe(true);
     expect(port2.clickPoint).not.toHaveBeenCalled();
+    stopOnGlide = false;
+    expect((await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' })).isError).toBeFalsy();
+    expect(port2.clickPoint).toHaveBeenCalled();
   });
 
   it('calls it off when a different app is there after the hover', async () => {

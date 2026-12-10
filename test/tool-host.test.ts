@@ -95,12 +95,11 @@ describe('tool host', () => {
       expect(s.results[0]!.outcome).toEqual({ ok: false, reason: 'The user said no.' });
     });
 
-    it('does not perform a write while halted', async () => {
+    it('performs a write after the stop key: nothing stays stopped', async () => {
       const s = ui(true);
-      s.gate.halt();
+      s.gate.stop();
       await s.host.handleCall(call('act_on_ui', { turn: 1 }, act));
-      expect(s.performed).toEqual([]);
-      expect(s.results[0]!.outcome.ok).toBe(false);
+      expect(s.results[0]!.outcome.ok).toBe(true);
     });
   });
 });

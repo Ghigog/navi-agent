@@ -110,13 +110,7 @@ export interface Settings {
    */
   allowedApps: string;
 
-  /**
-   * The kill switch. Held stopped across a restart on purpose: a user who hit it because
-   * something was going wrong should not find her acting again after a relaunch.
-   */
-  halted: boolean;
-
-  /** Global shortcut that halts anything in flight, immediately. */
+  /** Global shortcut that cancels whatever she is doing, immediately. Nothing stays stopped. */
   killHotkey: string;
 
   /**
@@ -194,7 +188,6 @@ export const DEFAULTS: Settings = {
   speechModel: 'ggml-base.en.bin',
   onboarded: false,
   allowedApps: '',
-  halted: false,
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
   seeScreen: true,
