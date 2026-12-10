@@ -72,13 +72,13 @@ describe('the store', () => {
     emotion.wasHit('fled');
     const left = emotion.load();
     expect(emotion.hurt()).toBe(3);
-    expect(left.loveScore).toBe(-24);
+    expect(left.loveScore).toBe(-31);
     expect(left.emotion).toBe('oblivion');
 
     now += 5 * DAY;
     const back = emotion.load();
     expect([back.courage, back.wisdom, back.power]).toEqual([left.courage, left.wisdom, left.power]);
-    expect(back.loveScore).toBe(-24);
+    expect(back.loveScore).toBe(-31);
   });
 
   it('kindness puts it right, and then time heals again', () => {

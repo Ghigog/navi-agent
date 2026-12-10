@@ -157,7 +157,7 @@ fade to −2 and turn Low.
 ## How you speak to her (§6)
 
 The read's tone word (kind / mean / neutral) does three things. Kind touches none of Courage,
-Wisdom or Power. Mean hurts: Courage −2 and Power −2 (`stung`, `helpless` in `EVENTS`), and one
+Wisdom or Power. Mean hurts: Courage −3 and Power −3 (`stung`, `helpless` in `EVENTS`), and one
 more hurt held in `hurt` beside the state (`src/shared/hurt.ts`, emotions.md §6 "Being hurt"). A
 hit does the same through `wasHit` on the store. A read that failed or timed out counts as neutral.
 

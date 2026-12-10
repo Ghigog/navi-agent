@@ -404,10 +404,10 @@ whenever her state said so; mistreatment never reached her state.
 
 | What happened | Events |
 |---|---|
-| A mean message | Courage −2 (stung: she does not understand what you want of her), Power −2 (helpless: she could not stop it) |
-| A hit | Courage −2 (stung), Wisdom −2 (bewildered: she does not know why) |
-| …and her body got away (`away`) | Power −2 (helpless) |
-| …and she pushed or hit your hand back | Power +2 (fought back) |
+| A mean message | Courage −3 (stung: she does not understand what you want of her), Power −3 (helpless: she could not stop it) |
+| A hit | Courage −3 (stung), Wisdom −3 (bewildered: she does not know why) |
+| …and her body got away (`away`) | Power −3 (helpless) |
+| …and she pushed or hit your hand back | Power +3 (fought back) |
 | …and she stayed, leaned in, or could not say | nothing more |
 
 So insults alone lead to Sadness, hits she flees to Oblivion, and hits she answers to Anger. Which
@@ -685,7 +685,7 @@ Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is Fear.
   glows, and replies warmly. Love +2.
 - **"Hmm. actually I think you're pretty silly."** Read: mean chat. No dimension is judged. She
   stays in Fear, shows 🥺, dims, and replies a little hurt. Love −5. (Since 10 December 2026 it
-  hurts: Courage −4, Power −3, Sadness, Love −9.)
+  hurts: Courage −5, Power −4, Sadness, Love −11.)
 
 Run live on `gemma4:e2b` on 2 December 2026 from a new Navi (Courage −4): she stayed "a little
 afraid" through both, with Courage, Wisdom and Power unchanged and Love going 0, +2, −3.

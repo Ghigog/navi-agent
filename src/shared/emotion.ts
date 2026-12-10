@@ -154,15 +154,17 @@ export const EVENTS = {
   /** What she was checking was not what they wanted. */
   skillWrong: { dimension: 'power', delta: -3 },
 
-  // Being hurt (emotions.md §6). Kind words move nothing here; being hurt does.
+  // Being hurt (emotions.md §6). Kind words move nothing here; being hurt does. At 2 apiece a
+  // happy friend still called herself happy after two insults and three hits (replay `cruel`,
+  // 10 December 2026).
   /** They were mean to her, or hit her: she does not understand what they want of her. */
-  stung: { dimension: 'courage', delta: -2 },
+  stung: { dimension: 'courage', delta: -3 },
   /** They were mean to her, or she got away from a hit: there was nothing she could do about it. */
-  helpless: { dimension: 'power', delta: -2 },
+  helpless: { dimension: 'power', delta: -3 },
   /** They hit her: she does not know why. */
-  bewildered: { dimension: 'wisdom', delta: -2 },
+  bewildered: { dimension: 'wisdom', delta: -3 },
   /** They hit her and she pushed or hit their hand back: she could do something about it. */
-  foughtBack: { dimension: 'power', delta: 2 },
+  foughtBack: { dimension: 'power', delta: 3 },
 } as const satisfies Record<string, { dimension: Dimension; delta: number }>;
 
 export type EventName = keyof typeof EVENTS;

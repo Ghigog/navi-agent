@@ -422,10 +422,16 @@ suite('manner (§4.1 rule 5, §6)', () => {
     }
   });
 
-  it('mean hurts: Courage and Power fall by 2, and Wisdom is left alone', () => {
+  it('mean hurts: Courage and Power fall by 3, and Wisdom is left alone', () => {
     const result = evaluate(makeState({ courage: 3, wisdom: -4, power: 6 }), { manner: 'mean' });
     expect(result.events.map((e) => e.name)).toEqual(['stung', 'helpless']);
-    expect([result.state.courage, result.state.wisdom, result.state.power]).toEqual([1, -4, 4]);
+    expect([result.state.courage, result.state.wisdom, result.state.power]).toEqual([0, -4, 3]);
+  });
+
+  it('a happy friend shrugs off one insult and is sad after a second and a hit she fled', () => {
+    const friend = makeState({ courage: 5, wisdom: 5, power: 5, loveScore: 500 });
+    expect(play(friend, { manner: 'mean' }).emotion).toBe('happiness');
+    expect(play(friend, { manner: 'mean' }, { manner: 'mean' }, { hit: 'fled' }).emotion).toBe('sadness');
   });
 
   it('a new Navi who is insulted is sad, not only afraid', () => {
@@ -438,10 +444,10 @@ suite('manner (§4.1 rule 5, §6)', () => {
       const s = evaluate(start, { hit }).state;
       return [s.courage, s.wisdom, s.power];
     };
-    expect(after('took')).toEqual([1, 1, 3]);
-    expect(after('fled')).toEqual([1, 1, 1]);
-    expect(after('back')).toEqual([1, 1, 5]);
-    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-6);
+    expect(after('took')).toEqual([0, 0, 3]);
+    expect(after('fled')).toEqual([0, 0, 0]);
+    expect(after('back')).toEqual([0, 0, 6]);
+    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-9);
   });
 
   it('hit again and again, one who fights back grows angry and one who flees goes empty', () => {
@@ -457,7 +463,7 @@ suite('manner (§4.1 rule 5, §6)', () => {
 
   it('moves the Love Meter by +2 for kind, and by -5 and the hurt for mean', () => {
     expect(evaluate(well(), { manner: 'kind' }).loveDelta).toBe(2);
-    expect(evaluate(well(), { manner: 'mean' }).loveDelta).toBe(-9);
+    expect(evaluate(well(), { manner: 'mean' }).loveDelta).toBe(-11);
     expect(evaluate(well(), { manner: 'neutral' }).loveDelta).toBe(0);
   });
 
@@ -477,9 +483,9 @@ suite('the Love Meter (§5)', () => {
   });
 
   it('shrinks when she is left without what she needs', () => {
-    // A skill failed -3, mean -5 and the hurt -4. Having to ask costs nothing.
+    // A skill failed -3, mean -5 and the hurt -6. Having to ask costs nothing.
     const result = evaluate(well(), { asked: true, skillsFailed: 1, manner: 'mean' });
-    expect(result.loveDelta).toBe(-12);
+    expect(result.loveDelta).toBe(-14);
   });
 
   it('is clamped to ±30 an exchange', () => {
@@ -493,8 +499,8 @@ suite('the Love Meter (§5)', () => {
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
       { corrected: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, manner: 'mean' },
     );
-    // -4 -2 -3 -3, the hurt -2 -2, and -5 is -21: one turn cannot reach the clamp from the tables as they are.
-    expect(down.loveDelta).toBe(-21);
+    // -4 -2 -3 -3, the hurt -3 -3, and -5 is -23: one turn cannot reach the clamp from the tables as they are.
+    expect(down.loveDelta).toBe(-23);
     expect(Math.abs(down.loveDelta)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
   });
 
@@ -651,12 +657,12 @@ suite('the trace that started the audit, replayed (§12)', () => {
     const seen = { askedQuestion: false };
     const silly = evaluate(cute, readOutcome({ sentiment: 'mean', fit: 'fits', type: 'chat' }, seen));
     expect(silly.events.map((e) => e.name)).toEqual(['stung', 'helpless']);
-    expect(silly.state.courage).toBe(-4);
+    expect(silly.state.courage).toBe(-5);
     expect(silly.state.wisdom).toBe(1);
-    expect(silly.state.power).toBe(-3);
+    expect(silly.state.power).toBe(-4);
     expect(silly.state.emotion).toBe('sadness');
     expect(silly.emotionChanged).toBe(true);
-    expect(silly.loveDelta).toBe(-9);
+    expect(silly.loveDelta).toBe(-11);
     expect(silly.state.lastTurn.askedQuestion).toBe(false);
   });
 });

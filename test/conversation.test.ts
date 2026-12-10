@@ -380,8 +380,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     expect(blockOf(asked)).toContain('You are feeling: a little afraid.');
     // The reply was written in the mood she was in. Being hurt is scored after it (emotions.md §6):
     // she understands them less, and could do nothing about it.
-    expect(emotion.current().courage).toBe(-6);
-    expect(emotion.current().power).toBe(-2);
+    expect(emotion.current().courage).toBe(-7);
+    expect(emotion.current().power).toBe(-3);
     expect(emotion.current().emotion).toBe('sadness');
   });
 
@@ -441,8 +441,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // Six kind against one mean is still a lead of five.
     expect(block(7)).toContain('They were just mean to you. They are usually warm.');
     expect(emotion.manner()).toBe('kkkkkknm');
-    // Praise moved no dimension at all. The one mean message hurt: Courage and Power, -2 each.
-    expect(emotion.current()).toMatchObject({ courage: -2, wisdom: 0, power: -2 });
+    // Praise moved no dimension at all. The one mean message hurt: Courage and Power, -3 each.
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3 });
   });
 
   it('does not remember the manner of a turn that never reached the model', async () => {
@@ -465,8 +465,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     const { conversation, emotion } = setup({ sentiment: 'mean', fit: 'fits' });
     await conversation.send('you are useless');
 
-    // Stung -2, helpless -2, and mean -5 on the meter (emotions.md §6).
-    expect(emotion.current()).toMatchObject({ courage: -2, wisdom: 0, power: -2, loveScore: -9 });
+    // Stung -3, helpless -3, and mean -5 on the meter (emotions.md §6).
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3, loveScore: -11 });
   });
 
   it('moves only Courage on an ordinary request she goes ahead with', async () => {
