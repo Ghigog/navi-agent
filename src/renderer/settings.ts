@@ -1296,6 +1296,9 @@ interface MindStatus {
   offer: string;
   action: string;
   voiceMissing: boolean;
+  /** What the voice section offers, for what is actually missing. */
+  voiceOffer: string;
+  voiceAction: string;
   running: SetupScope | null;
   hotkey: string;
 }
@@ -1344,7 +1347,9 @@ async function renderMind(): Promise<void> {
 
   // Her voice sits under the Voice switch, and only while it still has to be fetched.
   voicePart.section.hidden = !status.voiceMissing;
-  voicePart.offer.textContent = VOICE_OFFER;
+  voicePart.offer.textContent = status.voiceOffer || VOICE_OFFER;
+  // A failed attempt keeps its "Try again" until it is pressed.
+  if (voicePart.go.textContent !== 'Try again' && status.running !== 'voice') voicePart.go.textContent = status.voiceAction || 'Download her voice';
   voicePart.go.disabled = status.running !== null;
   voicePart.bar.hidden = status.running !== 'voice';
 }

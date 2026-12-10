@@ -51,7 +51,7 @@ import { createWebTools, SEARCH_WEB } from '../agent/web.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createMindSetup } from './mind-setup.js';
-import { scopePlan, setupAction, setupOffer, setupPlan } from '../shared/mind-setup.js';
+import { scopePlan, setupAction, setupOffer, setupPlan, voiceAction, voiceOffer } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
 import { load, save } from './settings-store.js';
 import { randomBytes } from 'node:crypto';
@@ -85,7 +85,7 @@ import type { Diagnostic } from '../core/stores/diagnostics-store.js';
 import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
-import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
+import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, whisperPaths } from './exec.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
@@ -166,6 +166,11 @@ let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
+/** Her voice is on and her own voice is here to speak with. Otherwise she is silent and her words show as text. */
+const voiceOn = (): boolean => {
+  const s = load();
+  return s.voiceOutput && voiceReady(s.voice);
+};
 let diagnostics: DiagnosticsHub | null = null;
 /** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
 let link: CoreLink | null = null;
@@ -565,7 +570,7 @@ app.whenReady().then(() => {
   guidance = createGuidance({
     follow,
     speak: (text) => {
-      if (load().voiceOutput) {
+      if (voiceOn()) {
         speaker?.push(`${text} `);
         void speaker?.finish();
       }
@@ -589,9 +594,6 @@ app.whenReady().then(() => {
    */
   const runner = createRunner();
   const play = createPlayer(runner);
-  // Piper is a script that needs Python's piper-tts, which a Mac does not have: without it she
-  // speaks in the Mac's own voice rather than not at all.
-  const systemVoice = createSystemVoice(runner);
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
       runner,
@@ -612,7 +614,6 @@ app.whenReady().then(() => {
         }
       },
       speed: s.voiceSpeed,
-      ...(systemVoice ? { fallback: systemVoice } : {}),
     });
   speaker = buildSpeaker(current);
 
@@ -630,7 +631,7 @@ app.whenReady().then(() => {
       activeRemarkId = null;
       if (win) bubble?.show(win, { text });
     },
-    voice: { enabled: () => load().voiceOutput, out: () => speaker },
+    voice: { enabled: voiceOn, out: () => speaker },
     surfaceId: SURFACE_ID,
     // Asleep she lies where she is; on `ready` she follows again (NAV-158).
     onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
@@ -679,8 +680,10 @@ app.whenReady().then(() => {
       if (p.step === 'done') mindKnown = false;
       settings?.send('mind:progress', p);
       panel?.send('mind:progress', p);
+      // Kept in desktop.log, so a setup that keeps failing can be read back afterwards.
+      if (p.step === 'failed') console.error(`setup: failed: ${p.message}`);
       if (p.step === 'done') sendNeeds();
-      // A speaker that already fell back to the Mac's voice stays there; a fresh one tries piper again.
+      // A fresh speaker, so a voice that just arrived is the one she speaks in.
       if (p.step === 'done') {
         speaker?.stop();
         speaker = buildSpeaker(load());
@@ -699,6 +702,8 @@ app.whenReady().then(() => {
       offer: setupOffer(plan, model, facts.platform),
       action: setupAction(plan, facts.platform),
       voiceMissing: all.includes('voice'),
+      voiceOffer: voiceOffer(voiceInstalled(s.voice)),
+      voiceAction: voiceAction(voiceInstalled(s.voice)),
       running: mindSetup.running(),
       hotkey: s.hotkey,
     };
@@ -1322,7 +1327,7 @@ app.whenReady().then(() => {
       for (const { text } of said) {
         // Same path as NAV-100's reminders: kept in the transcript, never steals focus (NAV-112).
         chat?.send('chat:event', { type: 'reminder', text });
-        if (load().voiceOutput) {
+        if (voiceOn()) {
           speaker?.push(`${text} `);
           void speaker?.finish();
         }
@@ -1462,7 +1467,7 @@ app.whenReady().then(() => {
     // She says what she is about to do first (agent/loop.ts `announce`); with her voice on, the
     // action starts once she is audibly saying it and runs alongside her words. Bounded, so a
     // stuck voice cannot hold the action.
-    before: () => (load().voiceOutput && speaker
+    before: () => (voiceOn() && speaker
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
   });
@@ -1480,7 +1485,7 @@ app.whenReady().then(() => {
       const out = await appPort!.window(app, 'front', approach);
       return out.ok ? { ok: true, name: out.name } : { ok: false, reason: out.reason };
     },
-    before: () => (load().voiceOutput && speaker
+    before: () => (voiceOn() && speaker
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
   });

@@ -39,31 +39,20 @@ class ChatPanel(private val context: Context, private val app: NaviApp) {
         onListening = { on -> call("listening", on.toString()) },
         onHeard = { text, final -> call("heard", "${FairyWindow.jsString(text)}, $final") },
     )
-    private var spoken: String? = null
     private val bridge = ChatBridge(
         send = { app.send(it) },
         deliver = { json -> call("event", FairyWindow.jsString(json)) },
         hide = { main.post { close() } },
         listen = { on -> main.post { voice.listen(on) } },
         resize = { h -> main.post { fit(h) } },
-        sent = { text -> main.post { spoken = if (voice.answerAloud) text else null; voice.answerAloud = false } },
     )
     private var ready = false
     private var focusWhenReady = false
     private var web: WebView? = null
     private var params: WindowManager.LayoutParams? = null
     private var fairy = Vec(0f, 0f)
-    private val onEvent: (Event) -> Unit = { e ->
-        bridge.onEvent(e)
-        // Her answer to something said aloud is said aloud.
-        if (e.type == "done") main.post {
-            if (spoken != null) {
-                spoken = null
-                val json = org.json.JSONObject(e.eventJson)
-                if (!json.optBoolean("cancelled")) voice.speak(json.optString("text"))
-            }
-        }
-    }
+    // Her answers show as text. The phone's own voice is never hers, so nothing here speaks.
+    private val onEvent: (Event) -> Unit = { e -> bridge.onEvent(e) }
     private val onLink: (LinkState, String?) -> Unit = { s, _ -> main.post { link(s) } }
     private val onFairy: (Vec) -> Unit = { fairy = it }
 

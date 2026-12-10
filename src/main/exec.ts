@@ -11,8 +11,7 @@ import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRunner } from './runner.js';
-import { femaleSystemVoice } from '../shared/system-voice.js';
-import { speakerNumber, voiceById } from '../shared/voices.js';
+import { speakerNumber, voiceById, voiceFiles } from '../shared/voices.js';
 import type { Runner, SpeakerPaths } from './voice.js';
 
 export { createRunner };
@@ -48,8 +47,7 @@ export function voiceFile(relative: string): string | null {
 /**
  * Piper itself, installed into her voice folder with her voice (`main/mind-setup.ts`). The
  * `bin/piper` wrapper needs a Python that already has piper-tts, which a Mac does not have, so
- * without this she falls back to the Mac's own voice. Windows lays a venv out differently and is
- * not installed for.
+ * without this she cannot speak. Windows lays a venv out differently and is not installed for.
  */
 export function piperEnv(): string {
   return join(voiceHome(), 'piper');
@@ -58,6 +56,21 @@ export function installedPiper(): string | null {
   if (process.platform === 'win32') return null;
   const piper = join(piperEnv(), 'bin', 'piper');
   return existsSync(piper) ? piper : null;
+}
+
+/** What of her voice is on this computer: the voice files, and piper to speak them with. */
+export function voiceInstalled(voiceId: string): { files: boolean; piper: boolean } {
+  return {
+    files: voiceFiles(voiceId).every((f) => voiceFile(f.file) !== null),
+    piper: process.platform === 'win32' || installedPiper() !== null,
+  };
+}
+
+/** Her own voice can speak here. Without it she is silent: no other voice stands in for hers. */
+export function voiceReady(voiceId: string): boolean {
+  // Her hearing is in voiceFiles too; speaking needs only the voice's own model and config.
+  const own = voiceFiles(voiceId).filter((f) => f.file.startsWith('voices/'));
+  return own.every((f) => voiceFile(f.file) !== null) && voiceInstalled(voiceId).piper;
 }
 
 export function speakerPaths(voiceId: string): SpeakerPaths {
@@ -111,27 +124,6 @@ export function speakerPaths(voiceId: string): SpeakerPaths {
 export function whisperPaths(modelFile: string): { whisper: string; model: string } {
   const dir = binDir();
   return { whisper: join(dir, 'whisper-cli'), model: voiceFile(modelFile) ?? join(dir, modelFile) };
-}
-
-/**
- * The Mac's own voice, for when piper cannot run: `say` ships with macOS and plays as it speaks.
- * Its default pace is about 180 words a minute, scaled by her speed. Null off macOS.
- */
-export function createSystemVoice(runner: Runner): ((text: string, opts: { signal?: AbortSignal; speed: number }) => Promise<void>) | null {
-  if (process.platform !== 'darwin') return null;
-  // The Mac's default voice is whatever the person set system-wide, often a man's. She is not.
-  let voice: Promise<string | null> | null = null;
-  const pick = (): Promise<string | null> =>
-    (voice ??= runner.run('say', ['-v', '?']).then(
-      (r) => (r.code === 0 ? femaleSystemVoice(r.stdout) : null),
-      () => null,
-    ));
-  return async (text, { signal, speed }) => {
-    const name = await pick();
-    const args = [...(name ? ['-v', name] : []), '-r', String(Math.round(180 * speed)), '--', text];
-    const result = await runner.run('say', args, signal ? { signal } : {});
-    if (result.code !== 0 && result.code !== -1) throw new Error(`say exited ${result.code}: ${result.stderr.trim()}`);
-  };
 }
 
 /**
