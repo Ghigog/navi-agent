@@ -69,7 +69,7 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
    */
   bids?: { attention(report: unknown): void; noticed(): void };
   /** What the desktop reports of the mouse touching her (`presence/touch.ts`). */
-  touch?: { felt(report: unknown): void };
+  touch?: { felt(report: unknown): void; talked?(heard: string, said: string): Promise<void> };
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
@@ -155,7 +155,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     }
   };
 
+  /** What she last finished saying in a turn, so her body can hear it (`presence/touch.ts`). */
+  let lastSaid = '';
   const emit = (event: ChatEvent | Extract<WireEvent, { type: 'mcp' | 'near' }>): void => {
+    if (event.type === 'done' && !event.cancelled) lastSaid = event.text;
     // `listening` is the desktop's own mic state, never core's (protocol.ts).
     if (event.type !== 'listening') broadcast(event);
   };
@@ -346,8 +349,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         }
         await deps.beginTurn?.();
         warmer.turnSending();
+        lastSaid = '';
         await conversation.send(next.text, next.images, { openApps: openAppsOf(next.context) });
         warmer.turnFinished();
+        // A word with them can change how she holds herself after a touch. Not awaited: her
+        // next turn does not wait on her body.
+        if (lastSaid !== '') void deps.touch?.talked?.(next.text, lastSaid);
         if (unsettled && down === null) broadcast({ type: 'presence', state: 'ready' });
       } catch (err) {
         const kind = classify(err, deps.settings());
