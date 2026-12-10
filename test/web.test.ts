@@ -182,7 +182,7 @@ describe('curlFetch', () => {
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
         res.writeHead(202, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(`<p>${req.method} ${req.headers['user-agent']} ${body}</p>`);
+        res.end(`<p>${req.method} ${req.headers['user-agent']} ${req.rawHeaders.includes('Content-Type') ? 'Content-Type' : 'lower'} ${body}</p>`);
       });
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -193,7 +193,7 @@ describe('curlFetch', () => {
       const res = await curlFetch(`${base}/form`, { method: 'POST', headers: { 'User-Agent': 'Fairy/1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: "q=it's+$(rm -rf ~)&kl=uk-en" });
       expect(res.status).toBe(202);
       expect(res.headers.get('content-type')).toMatch(/text\/html/);
-      expect(await res.text()).toBe("<p>POST Fairy/1 q=it's+$(rm -rf ~)&kl=uk-en</p>");
+      expect(await res.text()).toBe("<p>POST Fairy/1 Content-Type q=it's+$(rm -rf ~)&kl=uk-en</p>");
       const moved = await curlFetch(`${base}/moved`);
       expect(moved.url).toBe(`${base}/form`);
     } finally {
