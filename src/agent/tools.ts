@@ -160,11 +160,24 @@ export class ToolRegistry {
     return { ...raw, content: withStatus(raw.isError !== true, raw.content) };
   }
 
+  /**
+   * A made-up tool name, answered with what exists. The tools whose names share a part with hers
+   * come with what they do, so she can choose among them herself: on 10 Dec 2026 gemma4:e2b asked
+   * for `close_app` twice, was handed a bare list of 21 names, and said it did not know why it failed.
+   * This reads her own call, never what the user said.
+   */
+  private unknown(name: string): string {
+    const parts = new Set(name.toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length > 2));
+    const near = [...this.tools.values()].filter((t) => t.schema.name.toLowerCase().split(/[^a-z0-9]+/).some((p) => parts.has(p)));
+    const all = `All tools: ${[...this.tools.keys()].join(', ')}.`;
+    if (near.length === 0) return `No tool named "${name}" exists. ${all}`;
+    const described = near.map((t) => `${t.schema.name}: ${(t.schema.description ?? '').split(/(?<=\.)\s/)[0]}`).join(' ');
+    return `No tool named "${name}" exists. Tools with a name like it: ${described} ${all}`;
+  }
+
   private async runBare(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const tool = this.tools.get(name);
-    if (!tool) {
-      return { content: `No tool named "${name}" exists. Available: ${[...this.tools.keys()].join(', ')}`, isError: true };
-    }
+    if (!tool) return { content: this.unknown(name), isError: true };
     const wrong = checkArgs(tool.schema, args);
     if (wrong !== null) return { content: wrong, isError: true };
     try {
