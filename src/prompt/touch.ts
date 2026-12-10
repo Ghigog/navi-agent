@@ -103,13 +103,16 @@ export const STANCES: readonly Stance[] = ['away', 'still', 'closer', 'push', 'h
  * The stance read. She is told how she feels and who they are to her, as her own prompt tells
  * her, and nothing about what either should lead to.
  */
-export function stanceInstructions(feeling: string, relationship: RelationshipLevel): string {
+export const STANCE_ASK =
+  'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
+  'What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
+  '"closer" to come to their hand and nuzzle it, "push" to push their hand gently away from you, or "hit" to hit their hand back. One word.';
+
+export function stanceInstructions(feeling: string, relationship: RelationshipLevel, ask: string = STANCE_ASK): string {
   return (
     `You are Navi, a small fairy who lives on a person's screen. You are feeling ${feeling}. ` +
     `Of nemesis, enemy, acquaintance, friend, best friend, this person is your ${relationship.replace('_', ' ')}. ${TOUCH_FROM[relationship]} ` +
-    'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
-    'What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
-    '"closer" to come to their hand and nuzzle it, "push" to push their hand gently away from you, or "hit" to hit their hand back. One word.'
+    ask
   );
 }
 
