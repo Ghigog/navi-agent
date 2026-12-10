@@ -13,7 +13,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import { brainChoicePatch, brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
-import { app, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
@@ -62,7 +62,7 @@ import { clear as clearCalendarCache, load as loadCalendarCache, save as saveCal
 import { clear as clearLeaveBy, load as loadLeaveBy, save as saveLeaveBy } from './leave-by-store.js';
 import { leaveByMessage, reconcileLeaveByNotes } from '../shared/leave-by.js';
 import type { DecisionEntry, OutcomeLog } from '../shared/outcome-log.js';
-import type { RemarkFrame, WakeArgs } from '../shared/protocol.js';
+import type { CallFrame, RemarkFrame, WakeArgs } from '../shared/protocol.js';
 import { createReminders, type Reminders } from './reminders.js';
 import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
@@ -94,6 +94,7 @@ import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
+import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
 
 /** Where both logs go (~/Library/Logs/Navi on a Mac): navi.log is hers, desktop.log this app's. */
 const LOG_DIR = logDir();
@@ -192,6 +193,29 @@ let coreStopped = false;
 /** Ask core for what it holds. Rejects while the link is not live. */
 const askCore = <T = unknown>(name: string, args?: unknown): Promise<T> =>
   link ? link.query<T>(name, args) : Promise.reject(new Error('Core is not connected.'));
+
+/** The Settings window's handlers that the phone may ask for too, by channel (shared/settings-relay.ts). */
+const relayed = new Map<string, (...args: unknown[]) => unknown>();
+/** `ipcMain.handle`, remembering the handlers her Settings on the phone may call. */
+function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+  ipcMain.handle(channel, fn);
+  if (RELAYED_CHANNELS.includes(channel)) relayed.set(channel, (...args) => fn(undefined as unknown as IpcMainInvokeEvent, ...args));
+}
+
+/** A setting read or changed from the phone, answered by the same handler as this Mac's window. */
+async function answerRelay(call: CallFrame): Promise<void> {
+  const request = relayRequest(call.args);
+  const run = request ? relayed.get(request.channel) : undefined;
+  if (!request || !run) {
+    link?.result(call.callId, { ok: false, reason: 'That setting cannot be changed from here.' });
+    return;
+  }
+  try {
+    link?.result(call.callId, { ok: true, data: await run(...request.args) });
+  } catch (err) {
+    link?.result(call.callId, { ok: false, reason: err instanceof Error ? err.message : String(err) });
+  }
+}
 let leaveByReminders: Reminders | null = null;
 let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
@@ -543,7 +567,7 @@ app.whenReady().then(() => {
     const ok = p !== null && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y);
     release(ok ? onboarding?.toScreen({ x: Number(p.x), y: Number(p.y) }) : null);
   });
-  ipcMain.handle('onboarding:onboarded', () => load().onboarded);
+  handle('onboarding:onboarded', () => load().onboarded);
   ipcMain.on('onboarding:solid', (_e, on: unknown) => onboarding?.setSolid(on === true));
 
   // The desktop-only tools (ADR 0002 § 5). They are not offered to the model from here: they are
@@ -690,7 +714,7 @@ app.whenReady().then(() => {
       }
     },
   });
-  ipcMain.handle('mind:status', async () => {
+  handle('mind:status', async () => {
     const s = load();
     const facts = await mindSetup.facts();
     const all = setupPlan(facts);
@@ -714,7 +738,7 @@ app.whenReady().then(() => {
     if (chat?.isOpen()) for (const piece of askedPieces) shownPieces.add(piece);
     chat?.send('chat:needs', needsFrom([...askedPieces]));
   }
-  ipcMain.handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
+  handle('mind:setup', (_e, scope: unknown) => mindSetup.run(scope === 'voice' ? 'voice' : 'mind'));
 
   /**
    * Shift+Cmd+N by default. The Swift daemon's old default, Shift+Ctrl+Alt+Space, collides
@@ -931,7 +955,7 @@ app.whenReady().then(() => {
   });
 
   /** The audit log, for the panel that shows it. Read-only from the renderer's side. */
-  ipcMain.handle('policy:log', () => gate?.log() ?? []);
+  handle('policy:log', () => gate?.log() ?? []);
   ipcMain.on('chat:hide', () => chat?.hide());
   ipcMain.on('chat:drag', (_e, phase: unknown) => {
     if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
@@ -974,21 +998,21 @@ app.whenReady().then(() => {
   ipcMain.on('chat:stray', (_e, text: unknown) => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
-  ipcMain.handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
-  ipcMain.handle('diagnostics:clear', (_e, one: unknown) => {
+  handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
+  handle('diagnostics:clear', (_e, one: unknown) => {
     const d = one as { at?: unknown; kind?: unknown } | null | undefined;
     diagnostics?.clear(typeof d?.at === 'number' && typeof d.kind === 'string' ? { at: d.at, kind: d.kind } : undefined);
   });
   // What she has felt from the mouse since the app started, newest first. Held in memory only.
-  ipcMain.handle('touch:recent', () => touch?.recent() ?? []);
+  handle('touch:recent', () => touch?.recent() ?? []);
   // Her log: the conversation, every tool call and its result, and core's errors (navi.log).
-  ipcMain.handle('diagnostics:open-log', async () => {
+  handle('diagnostics:open-log', async () => {
     const file = join(LOG_DIR, CORE_LOG);
     const problem = await shell.openPath(file);
     if (problem !== '') shell.showItemInFolder(file);
     return problem === '' ? null : problem;
   });
-  ipcMain.handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
+  handle('diagnostics:wake', () => askCore('wake', { reason: 'user' } satisfies WakeArgs).then(() => undefined, () => undefined));
 
   /**
    * The bubble (NAV-112), one channel for every button on it. Which buttons exist and what each
@@ -1097,13 +1121,13 @@ app.whenReady().then(() => {
     };
   };
 
-  ipcMain.handle('onboarding:status', onboardingState);
-  ipcMain.handle('onboarding:request', (_e, kind: unknown) => {
+  handle('onboarding:status', onboardingState);
+  handle('onboarding:request', (_e, kind: unknown) => {
     const kinds: PermissionKind[] = ['screen', 'accessibility', 'microphone', 'helperAccessibility'];
     if (typeof kind !== 'string' || !kinds.includes(kind as PermissionKind)) return 'unknown';
     return request(kind as PermissionKind, helper?.requestTrust, helper?.requestCapture);
   });
-  ipcMain.handle('onboarding:open', (_e, url: unknown) => {
+  handle('onboarding:open', (_e, url: unknown) => {
     // Only the two links the guide offers. An IPC channel that opens any URL the renderer names
     // is a channel that opens any URL anything reaching the renderer names.
     const allowed = ['https://ollama.com/download', 'https://platform.openai.com/api-keys'];
@@ -1124,11 +1148,11 @@ app.whenReady().then(() => {
   });
 
   // Interact's switches ask macOS as they turn on: the microphone for voice, recording for her eyes.
-  ipcMain.handle('settings:access', () => {
+  handle('settings:access', () => {
     const p = permissions();
     return { screen: p.screen, microphone: p.microphone };
   });
-  ipcMain.handle('settings:request', (_e, kind: unknown) => {
+  handle('settings:request', (_e, kind: unknown) => {
     if (kind !== 'screen' && kind !== 'microphone') return 'unknown';
     return request(kind, helper?.requestTrust, helper?.requestCapture);
   });
@@ -1153,15 +1177,15 @@ app.whenReady().then(() => {
   });
 
   // Where her brain lives (NAV-165): the speed check, and the facts the statement is built from.
-  ipcMain.handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
+  handle('brain:check', () => askCore<BrainCheckResult>('brain:check'));
   // What she cannot do right now (NAV-167), and a refresh of the permissions it depends on.
   // A permission is changed in System Settings, where nothing tells this app: look now and then.
   setInterval(() => { void sendAbilityState(); }, 15_000).unref();
-  ipcMain.handle('abilities:list', async () => {
+  handle('abilities:list', async () => {
     await sendAbilityState();
     return askCore<Ability[]>('abilities:list');
   });
-  ipcMain.handle('brain:facts', async (): Promise<BrainFacts> => {
+  handle('brain:facts', async (): Promise<BrainFacts> => {
     const s = load();
     const [model, info] = await Promise.all([
       askCore<ModelInfo>('model:info').catch(() => null),
@@ -1177,23 +1201,23 @@ app.whenReady().then(() => {
 
   // The Navi app on the phone (ADR 0003): what to type into it. The token is shown here on purpose,
   // because a person has to copy it to the phone; it is made the first time it is asked for.
-  ipcMain.handle('phone:details', () => {
+  handle('phone:details', () => {
     if (!load().phoneAccess) return null;
     return { address: tailscaleAddress(), port: LOCAL_CORE_PORT, token: phoneToken() };
   });
 
   // Connect now: she starts again, as a body for the Navi at the address just saved.
-  ipcMain.handle('app:relaunch', () => {
+  handle('app:relaunch', () => {
     app.relaunch();
     app.quit();
   });
-  ipcMain.handle('devices:list', () => askCore('devices:list').catch(() => []));
-  ipcMain.handle('mcp:list', () => askCore('mcp:list'));
-  ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));
-  ipcMain.handle('mcp:remove', (_e, name: string) => askCore('mcp:remove', name));
+  handle('devices:list', () => askCore('devices:list').catch(() => []));
+  handle('mcp:list', () => askCore('mcp:list'));
+  handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));
+  handle('mcp:remove', (_e, name: string) => askCore('mcp:remove', name));
 
-  ipcMain.handle('settings:get', () => view(load()));
-  ipcMain.handle('settings:save', (_e, patch: unknown) => {
+  handle('settings:get', () => view(load()));
+  handle('settings:save', (_e, patch: unknown) => {
     mindKnown = false;
     const before = load();
     const keys = registerKeys(save(patch), before);
@@ -1207,7 +1231,7 @@ app.whenReady().then(() => {
     void sendAbilityState();
     sendNeeds();
     // Vision adds or withholds her screen tools; core is told at once, not next connect.
-    link?.caps(toolHost.capabilities());
+    link?.caps(desktopCapabilities());
     return { view: view(next), keyProblems: keys.problems };
   });
 
@@ -1244,13 +1268,13 @@ app.whenReady().then(() => {
     // call in the gate above — a settings change takes effect without a restart.
     enabled: () => calendarConnection.status().state === 'connected' && ambientEnabled(load()),
   });
-  ipcMain.handle('calendar:status', () => calendarConnection.status());
-  ipcMain.handle('calendar:connect', async () => {
+  handle('calendar:status', () => calendarConnection.status());
+  handle('calendar:connect', async () => {
     const status = await calendarConnection.connect();
     if (status.state === 'connected') void calendarSync?.refreshNow();
     return status;
   });
-  ipcMain.handle('calendar:disconnect', async () => {
+  handle('calendar:disconnect', async () => {
     await calendarConnection.disconnect();
     calendarSync?.stop();
     clearCalendarCache();
@@ -1265,7 +1289,7 @@ app.whenReady().then(() => {
    * and judgement logs (NAV-118) are in-memory, not on disk, but they are still hers to clear —
    * NAV-115's durable, per-subject remark log is a separate store this does not touch yet.
    */
-  ipcMain.handle('ambient:deleteData', () => {
+  handle('ambient:deleteData', () => {
     clearCalendarCache();
     clearLeaveBy();
     leaveByReminders?.refresh();
@@ -1290,7 +1314,7 @@ app.whenReady().then(() => {
    * and the caches above. No model call and no network request of its own — it is a read of state
    * this file already keeps, not a new observation.
    */
-  ipcMain.handle(
+  handle(
     'ambient:snapshot',
     async (): Promise<AmbientSnapshot> => ({
       calendar: loadCalendarCache(),
@@ -1307,9 +1331,9 @@ app.whenReady().then(() => {
    * still the only way to add a subject mute, but an activity can be muted directly by name too,
    * for a remark that has not happened yet.
    */
-  for (const name of ['outcomes:get'] as const) ipcMain.handle(name, () => askCore(name));
+  for (const name of ['outcomes:get'] as const) handle(name, () => askCore(name));
   for (const name of ['outcomes:unmuteSubject', 'outcomes:unmuteActivity', 'outcomes:muteActivity'] as const) {
-    ipcMain.handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
+    handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
   }
 
   /**
@@ -1350,14 +1374,14 @@ app.whenReady().then(() => {
    * time), the emotion line and the last prompt (NAV-35). Each handler just forwards to core.
    */
   for (const name of ['memory:get', 'memory:reset', 'notes:get', 'prompt:last', 'sessions:get']) {
-    ipcMain.handle(name, () => askCore(name));
+    handle(name, () => askCore(name));
   }
   for (const name of ['memory:forget', 'memory:remember', 'notes:delete']) {
-    ipcMain.handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
+    handle(name, (_e, arg: unknown) => askCore(name, typeof arg === 'string' ? arg : ''));
   }
-  ipcMain.handle('emotion:get', async () => describe(await askCore<EmotionState>('emotion:get')));
-  ipcMain.handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
-  ipcMain.handle('clipboard:write', (_e, text: unknown) => {
+  handle('emotion:get', async () => describe(await askCore<EmotionState>('emotion:get')));
+  handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
+  handle('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);
   });
 
@@ -1509,6 +1533,8 @@ app.whenReady().then(() => {
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
   });
+  /** What this desktop offers core: its tools, and answering her Settings for the phone. */
+  const desktopCapabilities = (): string[] => [...toolHost.capabilities(), SETTINGS_CAPABILITY];
 
   // Sweeps anything that came due while the app was closed, then arms for the next one.
   leaveByReminders.start();
@@ -1589,12 +1615,12 @@ app.whenReady().then(() => {
     link = createCoreLink({
       url: resolved.url,
       token: resolved.token,
-      capabilities: toolHost.capabilities(),
+      capabilities: desktopCapabilities(),
       onEvent: (frame) => {
         lastTurn = frame.turn;
         surfaceEvents?.handle(frame);
       },
-      onCall: (call) => void toolHost.handleCall(call),
+      onCall: (call) => void (call.tool === SETTINGS_TOOL ? answerRelay(call) : toolHost.handleCall(call)),
       onRemark: showRemark,
       onState: stateOf(resolved),
       store: createResumeStore(join(app.getPath('userData'), 'core-resume.json')),

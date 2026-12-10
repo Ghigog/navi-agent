@@ -24,6 +24,8 @@ class CoreLink(
     private val tools: ToolHost,
     private val onEvent: (Event) -> Unit,
     private val onRemark: (Remark) -> Unit = {},
+    /** Core's answer to a [Query]. */
+    private val onReply: (Reply) -> Unit = {},
     /** `reason` is set when core closed the link for something the user can act on (4001, 4002). */
     private val onState: (LinkState, String?) -> Unit,
     private val random: () -> Double = Math::random,
@@ -120,7 +122,8 @@ class CoreLink(
             }
             is Call -> if (live) socket?.send(FrameCodec.encode(tools.handle(frame)))
             is Remark -> if (live) onRemark(frame)
-            is Ping, is Reply -> Unit
+            is Reply -> onReply(frame)
+            is Ping -> Unit
         }
     }
 }

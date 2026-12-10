@@ -39,6 +39,8 @@ const targets = [
   { entryPoints: ['src/renderer/android-fairy.ts'], outfile: 'android/app/src/main/assets/fairy/android-fairy.js', platform: 'browser', format: 'iife' },
   // The compact chat on Android: the shim, then chat.ts itself, unforked (T5). An IIFE for the same reason.
   { entryPoints: ['src/renderer/android-chat.ts'], outfile: 'android/app/src/main/assets/chat/android-chat.js', platform: 'browser', format: 'iife', target: 'es2022' },
+  // Her Settings in the phone app: the shim, then settings.ts itself, unforked. Answered by the Mac.
+  { entryPoints: ['src/renderer/android-settings.ts'], outfile: 'android/app/src/main/assets/settings/android-settings.js', platform: 'browser', format: 'iife', target: 'es2022' },
   { entryPoints: ['src/renderer/app.ts'], outfile: 'dist/renderer/app.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/chat.ts'], outfile: 'dist/renderer/chat.js', platform: 'browser', format: 'esm' },
   { entryPoints: ['src/renderer/settings.ts'], outfile: 'dist/renderer/settings.js', platform: 'browser', format: 'esm' },
@@ -67,6 +69,12 @@ await mkdir('android/app/src/main/assets/chat', { recursive: true });
 await cp('src/renderer/glass.css', 'android/app/src/main/assets/chat/glass.css');
 const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
 await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
+
+// settings.html the same way: the shim's bundle in place of settings.js, at phone width.
+await mkdir('android/app/src/main/assets/settings', { recursive: true });
+await cp('src/renderer/glass.css', 'android/app/src/main/assets/settings/glass.css');
+const settingsHtml = await readFile('src/renderer/settings.html', 'utf8');
+await writeFile('android/app/src/main/assets/settings/settings.html', settingsHtml.replace('<script type="module" src="./settings.js">', '<script src="./android-settings.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
   const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron', 'koffi'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };

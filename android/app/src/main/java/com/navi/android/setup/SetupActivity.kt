@@ -16,8 +16,9 @@ import android.widget.Toast
 import com.navi.android.NaviService
 import com.navi.android.R
 import com.navi.android.motion.MotionLog
+import com.navi.android.settings.SettingsActivity
 
-/** First run: the core address and token, then the two permissions the fairy needs. Also where she is quit. */
+/** Her app: her Settings, the core address and token, the two permissions the fairy needs, and where she is quit. */
 class SetupActivity : Activity() {
     private lateinit var settings: Settings
     private lateinit var address: EditText
@@ -52,6 +53,11 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
+            // Her Settings first: the same pages as the Mac's menu bar, once she is set up.
+            if (settings.configured) addView(Button(context).apply {
+                text = getString(R.string.settings_open)
+                setOnClickListener { startActivity(Intent(this@SetupActivity, SettingsActivity::class.java)) }
+            })
             addView(TextView(context).apply { text = getString(R.string.setup_title); textSize = 22f })
             addView(address); addView(token); addView(save); addView(quit)
             addView(Button(context).apply {

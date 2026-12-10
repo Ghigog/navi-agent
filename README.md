@@ -163,6 +163,10 @@ Install `android/app/build/outputs/apk/debug/app-debug.apk`, open Navi, enter co
 makes that core listen on the Mac's Tailscale address after a restart), and allow "display over other apps" and notifications. Later tools
 register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
 
+Navi's settings in the app are the Mac's own Settings page (`src/renderer/android-settings.ts`):
+each read or change goes to core as a `settings:relay` query, and core asks the connected Mac,
+which answers with its Settings window's own handler (`src/shared/settings-relay.ts`).
+
 ## Documentation
 
 - [`mission_statement.md`](mission_statement.md) — who she is, and the bound on her moods.
