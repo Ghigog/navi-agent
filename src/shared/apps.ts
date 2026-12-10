@@ -22,6 +22,37 @@ export function normaliseApp(name: string): string {
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** A name with only its letters and digits: "Tail-scale" and "tail scale" are "tailscale". */
+function compact(name: string): string {
+  return normaliseApp(name).replace(/[^a-z0-9]/g, '');
+}
+
+/** Edits between two short strings (insert, delete, change). */
+function distance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Names that look like what they said, for a "nothing called that" result to report as what she
+ * sees: close in spelling, or sharing its first letters. At most three, closest first.
+ */
+export function similarApps(said: string, names: readonly string[]): string[] {
+  const want = compact(said);
+  if (want.length < 3) return [];
+  return [...new Set(names)]
+    .map((n) => ({ n, c: compact(n) }))
+    .filter(({ c }) => c !== '' && (c.startsWith(want.slice(0, 4)) || want.startsWith(c.slice(0, 4)) || distance(c, want) <= Math.max(2, Math.floor(want.length / 4))))
+    .sort((x, y) => distance(x.c, want) - distance(y.c, want))
+    .slice(0, 3)
+    .map(({ n }) => n);
+}
+
 export function pickApp(said: string, names: readonly string[]): Pick {
   const want = normaliseApp(said);
   if (want === '') return null;
@@ -29,6 +60,13 @@ export function pickApp(said: string, names: readonly string[]): Pick {
 
   const exact = unique.filter((n) => normaliseApp(n) === want);
   if (exact.length > 0) return { name: exact[0]! };
+
+  // The same letters, however spaced or hyphenated: speech gives "tail scale" and "tail-scale"
+  // for Tailscale (owner's log, 10 Dec 2026).
+  const joined = compact(want);
+  const same = joined === '' ? [] : unique.filter((n) => compact(n) === joined);
+  if (same.length === 1) return { name: same[0]! };
+  if (same.length > 1) return { ambiguous: same.sort() };
 
   const words = new RegExp(`(^|[^a-z0-9])${want.split(' ').map(escape).join('[^a-z0-9]+')}($|[^a-z0-9])`);
   const close = unique.filter((n) => words.test(normaliseApp(n)));

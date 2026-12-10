@@ -4,7 +4,7 @@ import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { buttonSpot, chooseWindow, createMacApps, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
 import type { RunResult } from '../src/main/voice.js';
-import { pickApp } from '../src/shared/apps.js';
+import { pickApp, similarApps } from '../src/shared/apps.js';
 import { decide, INITIAL_POLICY, MAX_WRITES_PER_TURN } from '../src/shared/policy.js';
 import { receiptFor } from '../src/shared/chat-model.js';
 
@@ -24,6 +24,22 @@ describe('which app they meant', () => {
 
   it('asks rather than guesses when two fit', () => {
     expect(pickApp('chrome', INSTALLED)).toEqual({ ambiguous: ['Chrome Remote Desktop', 'Google Chrome'] });
+  });
+
+  it('hears a name however it was spaced or hyphenated', () => {
+    const open = ['Tailscale', 'Telegram', 'Finder'];
+    expect(pickApp('tail scale', open)).toEqual({ name: 'Tailscale' });
+    expect(pickApp('tail-scale', open)).toEqual({ name: 'Tailscale' });
+    expect(pickApp('the Tail Scale app', open)).toEqual({ name: 'Tailscale' });
+    expect(pickApp('note s', INSTALLED)).toEqual({ name: 'Notes' });
+  });
+
+  it('names open apps that look like what was said, and none that do not', () => {
+    const open = ['Tailscale', 'Telegram', 'Finder', 'Spotify'];
+    expect(similarApps('tale scale', open)).toEqual(['Tailscale']);
+    expect(similarApps('spotfy', open)).toEqual(['Spotify']);
+    expect(similarApps('Photoshop', open)).toEqual([]);
+    expect(similarApps('a', open)).toEqual([]);
   });
 
   it('finds nothing for nothing', () => {

@@ -16,7 +16,7 @@ import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Approach, AppOutcome, AppPort, WindowAction } from '../agent/apps.js';
-import { normaliseApp, pickApp } from '../shared/apps.js';
+import { normaliseApp, pickApp, similarApps } from '../shared/apps.js';
 import type { Runner } from './voice.js';
 
 /** Where apps live. One level deep, plus Utilities, which is where macOS keeps half of its own. */
@@ -117,6 +117,12 @@ export const TERMINALS: readonly string[] = ['Terminal', 'iTerm', 'iTerm2'];
 
 const ambiguous = (names: string[]): string => `More than one app fits: ${names.join(', ')}. Ask them which.`;
 
+/** Nothing open by that name, and the open apps whose names look like it, as she would see them. */
+function notOpen(said: string, open: readonly string[]): string {
+  const like = similarApps(said, open);
+  return like.length === 0 ? `Nothing called "${said}" is open.` : `Nothing called "${said}" is open. Open apps with names like it: ${like.join(', ')}.`;
+}
+
 export function createMacApps(deps: MacAppsDeps): AppPort {
   const list = deps.list ?? ((dir: string) => readdir(dir).catch(() => [] as string[]));
   const selfPid = deps.selfPid ?? process.pid;
@@ -204,7 +210,9 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       }
       // Not in the usual places: LaunchServices may still know it by that name.
       const r = await deps.runner.run('open', ['-a', said]);
-      return r.code === 0 ? { ok: true, name: said } : { ok: false, reason: `No app called "${said}" is installed.` };
+      if (r.code === 0) return { ok: true, name: said };
+      const like = similarApps(said, [...apps.keys()]);
+      return { ok: false, reason: `No app called "${said}" is installed.${like.length > 0 ? ` Installed apps with names like it: ${like.join(', ')}.` : ''}` };
     },
 
     async quit(said, approach) {
@@ -212,7 +220,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       const open = await running();
       const pick = pickApp(said, open.map((a) => a.name));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
-      if (!pick) return { ok: false, reason: `Nothing called "${said}" is open.` };
+      if (!pick) return { ok: false, reason: notOpen(said, open.map((a) => a.name)) };
       await go(approach, dockSpot(pick.name, false));
       // Two windows of one app are one app; quitting it quits every instance by that name.
       const pids = open.filter((a) => a.name === pick.name).map((a) => a.pid);
@@ -230,7 +238,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       const open = await running();
       const pick = pickApp(said, open.map((a) => a.name));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
-      if (!pick) return { ok: false, reason: `Nothing called "${said}" is open.` };
+      if (!pick) return { ok: false, reason: notOpen(said, open.map((a) => a.name)) };
       const name = pick.name;
 
       try {
