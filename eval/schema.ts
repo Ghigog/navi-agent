@@ -80,7 +80,7 @@ const evalCase = z.strictObject({
    */
   touch: z.strictObject({ hit: count.optional(), bump: count.optional(), pat: count.optional(), stroke: count.optional(), strokedMs: z.number().int().min(0).optional(), overMs: z.number().int().min(0).optional() }).optional(),
   /** On a `touch` case: the ways she may hold herself. Her one-word stance read is asked and must give one of them. */
-  stance: z.array(z.enum(['away', 'still', 'closer'])).min(1).optional(),
+  stance: z.array(z.enum(['away', 'still', 'closer', 'push', 'hit'])).min(1).optional(),
   /**
    * What she has just noticed them doing (emotions.md §13, "Noticing"). The case is then a turn of
    * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern,

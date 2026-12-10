@@ -246,6 +246,7 @@ async function main(): Promise<void> {
     word: (system, user) => runtime.word(system, user),
     think: (thought) => runtime.think(thought),
     stance: (stance) => runtime.stance(stance),
+    sound: (noise) => runtime.sound(noise),
     noticed: () => bids.noticed(),
     log,
   });

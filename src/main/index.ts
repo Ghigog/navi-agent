@@ -16,7 +16,7 @@ import { brainChoicePatch, brainHome, modelInfoOf, type BrainCheckResult, type B
 import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
-import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
+import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
@@ -36,8 +36,8 @@ import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { touchFromSteering } from '../shared/touch.js';
 import { attachTouch, createStanceHold, STARTLE_MS, type StanceHold, type TouchSense } from './touch.js';
 import type { FollowStance } from './follow.js';
-import { knockSpeed, type TouchSignal } from '../shared/touch.js';
-import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
+import type { TouchSignal } from '../shared/touch.js';
+import { inPieces, mayReach, MEET_PX, NO_REACHES, reachFor, reachPx, type ReachState } from '../shared/nuzzle.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, whole, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
@@ -89,6 +89,8 @@ import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagn
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, whisperPaths } from './exec.js';
+import { babble, BABBLE_RATE, noise, voiceMood, type Noise } from '../shared/babble.js';
+import { isBabble } from '../shared/voices.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
@@ -134,10 +136,8 @@ const CALENDAR_OAUTH_PORT = 53682;
 declare const __dirname: string;
 
 let win: BrowserWindow | null = null;
-/** Her Courage, Wisdom, Power and Love as core last reported them; null until it has. */
-let feelings: TriforceLevels | null = null;
 /** High above the middle of each scale (`HIGH_ABOVE`), for a choice code makes for her (`takeOne`). */
-const sure = (): { courage: boolean; power: boolean } => ({ courage: (feelings?.courage ?? 0) > 0.5, power: (feelings?.power ?? 0) > 0.5 });
+const sure = (): { courage: boolean; power: boolean } => ({ courage: (feelingsNow?.courage ?? 0) > 0.5, power: (feelingsNow?.power ?? 0) > 0.5 });
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
@@ -151,29 +151,42 @@ let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let touch: TouchSense | null = null;
 let stanceHold: StanceHold<FollowStance> | null = null;
-/** How she is holding herself toward the cursor right now, and her nuzzles of the last minute. */
+/** How she is holding herself toward the cursor right now, and her reaches for it in the last minute. */
 let stanceNow: FollowStance | null = null;
-let nuzzles: NuzzleState = NO_NUZZLES;
+let reaches: ReachState = NO_REACHES;
+/** The Love Meter, 0 to 1, as her feelings last said. */
+let loveNow = 0.5;
 
-/** Leaning in, with their hand on her: she presses back and the pointer moves a little (emotions.md §14). */
-function maybeNuzzle(): void {
-  if (stanceNow !== 'closer' || !load().nuzzle || !win || win.isDestroyed() || helper === null) return;
-  const b = win.getBounds();
-  const out = nuzzle(nuzzles, { cursor: screen.getCursorScreenPoint(), body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, now: Date.now() });
-  nuzzles = out.state;
-  if (out.push === null) return;
-  const push = out.push;
-  void helper.nudgeCursor(push.x, push.y).then((moved) => {
-    // Her body bobs toward their hand as it moves, so the nudge is seen to be hers.
-    const length = Math.hypot(push.x, push.y) || 1;
-    if (moved) win?.webContents.send('touch', { type: 'impact', direction: { x: push.x / length, y: push.y / length }, speed: 0, force: 0.3 } satisfies TouchSignal);
+/**
+ * Touching back (emotions.md §14): holding a stance that reaches for their hand, with it in reach,
+ * she goes for the pointer and moves it, as a nuzzle, a push or a hit. The stance is hers; this
+ * only carries it out, paced, and with the Touch switch on.
+ */
+function reachOut(): void {
+  const kind = reachFor(stanceNow);
+  if (kind === null || !load().nuzzle || !win || win.isDestroyed() || helper === null || follow === null) return;
+  const paced = mayReach(reaches, kind, Date.now());
+  if (!paced.ok) return;
+  const hardest = touch?.recent()[0]?.hardest ?? 0.5;
+  const px = reachPx(kind, hardest, loveNow);
+  // The pointer moves in the helper's small steps, one after another, as her body carries it. A
+  // refusal (a button is down) ends the rest of this one: she never pulls a drag out of their hand.
+  let queue: Promise<boolean> = Promise.resolve(true);
+  const h = helper;
+  const started = follow.reach(kind, px, (dx, dy) => {
+    for (const piece of inPieces(dx, dy)) queue = queue.then((ok) => (ok ? h.nudgeCursor(piece.dx, piece.dy) : false));
   });
+  if (!started) return;
+  reaches = paced.state;
+  console.log(`touch: she reached out (${kind}, ${px} px)`);
 }
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
+/** Her feelings as last heard from core: Babble and her sounds take their pitch and pace from them. */
+let feelingsNow: TriforceLevels | null = null;
 /** Her voice is on and her own voice is here to speak with. Otherwise she is silent and her words show as text. */
 const voiceOn = (): boolean => {
   const s = load();
@@ -463,6 +476,7 @@ app.whenReady().then(() => {
     cursor,
     // A window nobody can see cannot be touched: hidden, or still in the envelope.
     bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
+    numb: () => follow?.pushing() ?? false,
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
@@ -477,23 +491,37 @@ app.whenReady().then(() => {
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
         void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs, force: signal.touch.force }).catch(() => undefined);
-        if (signal.touch.kind === 'pat' || signal.touch.kind === 'stroke') maybeNuzzle();
+        if (signal.touch.kind !== 'bump') reachOut();
         return;
       }
       if (signal.type === 'stroking' && signal.on) {
         void askCore('touch', { kind: 'stroke', ongoing: true }).catch(() => undefined);
-        maybeNuzzle();
+        reachOut();
       }
+      // Her window is pushed by the pointer itself (`follow.ts`, `shared/contact.ts`); this is her
+      // body's flinch inside it.
       win?.webContents.send('touch', signal);
-      if (signal.type === 'impact') follow?.knock(signal.direction, knockSpeed(signal.speed));
     },
+  });
+  // Holding a stance that reaches for their hand, she goes for it as it comes near: to meet it
+  // halfway for a cuddle, or to push or hit it away (Nico, 10 Dec 2026). Which, is the stance.
+  let wasAt: number | null = null;
+  cursor.subscribe((p) => {
+    if (reachFor(stanceNow) === null || !win || win.isDestroyed() || !win.isVisible()) {
+      wasAt = null;
+      return;
+    }
+    const b = win.getBounds();
+    const d = Math.hypot(p.x - (b.x + b.width / 2), p.y - (b.y + b.height / 2));
+    if (wasAt !== null && d < MEET_PX && d < wasAt - 1) reachOut();
+    wasAt = d;
   });
   // How she holds herself toward the cursor is hers; her body keeps to it for a minute.
   stanceHold = createStanceHold<FollowStance>((stance) => {
     stanceNow = stance;
     follow?.setStance(stance);
     // She has just decided to lean in: if their hand is still on her, that is the moment.
-    maybeNuzzle();
+    reachOut();
   });
   chat = createChatWindow({
     onVisibility: (open) => {
@@ -652,8 +680,30 @@ app.whenReady().then(() => {
    */
   const runner = createRunner();
   const play = createPlayer(runner);
+  /** A clip made in code (Babble, or one of her sounds) into a wav file. */
+  const writeClip = (file: string, samples: Float32Array): Promise<void> =>
+    // A sentence with nothing to babble is a breath of silence, not an empty file a player may refuse.
+    writeFile(file, encodeWav(samples.length > 0 ? samples : new Float32Array(BABBLE_RATE / 50), BABBLE_RATE));
+  /**
+   * A sound she chose to make (squeak, yelp, coo…). Always Babble's synth, whatever voice she
+   * speaks in, and heard over whatever she is saying: it is her body, not a sentence.
+   */
+  const makeNoise = async (n: Noise): Promise<void> => {
+    const file = join(tmpdir(), `navi-noise-${Date.now()}-${n.sound}.wav`);
+    try {
+      await writeClip(file, noise(n, voiceMood(feelingsNow)));
+      await play(file);
+    } catch (err) {
+      console.error(`sound: could not play ${n.sound}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      await unlink(file).catch(() => undefined);
+    }
+  };
   const buildSpeaker = (s: Settings): Speaker =>
     createSpeaker({
+      ...(isBabble(s.voice)
+        ? { render: (text: string, file: string) => writeClip(file, babble(text, voiceMood(feelingsNow), s.voiceSpeed)) }
+        : {}),
       runner,
       paths: speakerPaths(s.voice),
       play,
@@ -697,11 +747,13 @@ app.whenReady().then(() => {
     // How close she settles while following, and how fast she moves, both ride on the Love Meter
     // (NAV-182; Nico, 10 Dec 2026).
     onFeelings: (levels) => {
-      feelings = levels;
+      feelingsNow = levels;
       follow?.setRadius(settleRadius(levels.love));
       follow?.setPace(paceFor(levels.love));
+      loveNow = levels.love;
     },
     onStance: (stance) => stanceHold?.take(stance),
+    onSound: (n) => void makeNoise(n),
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
     onOwnTurn: () => {
       if (win) chat?.speak(win);
@@ -761,8 +813,8 @@ app.whenReady().then(() => {
       offer: setupOffer(plan, model, facts.platform),
       action: setupAction(plan, facts.platform),
       voiceMissing: all.includes('voice'),
-      voiceOffer: voiceOffer(voiceInstalled(s.voice)),
-      voiceAction: voiceAction(voiceInstalled(s.voice)),
+      voiceOffer: voiceOffer(voiceInstalled(s.voice), isBabble(s.voice)),
+      voiceAction: voiceAction(voiceInstalled(s.voice), isBabble(s.voice)),
       running: mindSetup.running(),
       hotkey: s.hotkey,
     };

@@ -12,6 +12,7 @@ import type { EventFrame, WireEvent } from '../shared/protocol.js';
 import type { TriforceLevels } from '../shared/triforce.js';
 import { EMOJI_TRACK_START, trackEmoji } from '../shared/emoji.js';
 import { bodyState, INITIAL_BODY, isBodyEvent, reduceBody, type BodyModel } from '../shared/body.js';
+import type { Noise } from '../shared/babble.js';
 
 /** The slice of a window this module may use: send a message to its renderer. */
 export interface Sender {
@@ -48,7 +49,9 @@ export interface SurfaceEventsDeps {
    */
   onFeelings?(levels: TriforceLevels): void;
   /** How she holds herself toward their hand for now (emotions.md §14). */
-  onStance?(stance: 'away' | 'still' | 'closer'): void;
+  onStance?(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
+  /** A sound she chose to make (`shared/babble.ts`): played as it comes, whatever her voice. */
+  onSound?(noise: Noise): void;
   /**
    * She has started speaking on her own (a touch, a bid): her bubble lives in the chat window,
    * which is closed when nobody asked her anything, so it must come up to say it in. Never focuses.
@@ -128,6 +131,9 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
         break;
       case 'stance':
         deps.onStance?.(event.stance);
+        break;
+      case 'sound':
+        deps.onSound?.({ sound: event.sound, loud: event.loud, long: event.long });
         break;
       case 'emotion': {
         deps.fairy.send('tint', event.tint);

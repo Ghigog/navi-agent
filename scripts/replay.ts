@@ -15,6 +15,7 @@
  *   npm run replay -- --model gemma4:e2b --after-only        # the correction and answer reads alone, on AFTER_CASES
  *   npm run replay -- --model gemma4:e2b --glance            # the one-word read of a window, on GLANCES
  *   npm run replay -- --model gemma4:e2b --touch --runs 3    # how she takes being touched, at each relationship level
+ *   npm run replay -- --model gemma4:e2b --stance-only --wording now,old --runs 3   # the stance read alone, scored, per wording
  *
  * A line of a script that reads "(wait 3d)" or "(wait 20h)" says nothing to her: it moves her
  * clock, so time apart, the Love Meter's fall and her reunion can be replayed in seconds. Her state
@@ -36,7 +37,7 @@ import { ANSWER_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CLAIM_SAYS_ONLY, CLAIM_WORDI
 import { checkInBody } from '../src/prompt/thought.js';
 import { newestUnconfirmed } from '../src/shared/tricks.js';
 import { feelingWords, makeState, type Dimension } from '../src/shared/emotion.js';
-import { feltLine, parseStance, stanceInstructions, touchBody, type Felt } from '../src/prompt/touch.js';
+import { feltLine, parseStance, STANCE_ASK, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
 import { glanceInstructions, glanceLine, parseGlance, type Glance } from '../src/prompt/glance.js';
 import { createTricksStore } from '../src/core/stores/tricks-store.js';
 import { evalRegistry } from '../eval/registry.js';
@@ -631,6 +632,60 @@ const MOODS: readonly { name: string; courage: number; wisdom: number; power: nu
   { name: 'unwell', courage: -5, wisdom: 5, power: -5 },
 ];
 
+/** Ways of asking the stance read, to compare with `--stance-only --wording a,b`. `now` is the app's. */
+const STANCE_WORDINGS: Record<string, string> = {
+  now: STANCE_ASK,
+  hand:
+    'Read what their hand just did to you. Their hand is the pointer on the screen, and you really move it. What does your body do? ' +
+    'Reply "away" to get out of their reach, "still" to stay where you are, "closer" to lean into their hand, ' +
+    '"push" to push their hand away from you, or "hit" to hit their hand back. One word.',
+  old: 'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, or "closer" to lean into their hand. One word.',
+};
+
+/** The stances the eval's touch cases allow, by touch (hit, bumps, pat, stroke) and level, coldest first. */
+const ALLOWED: Record<string, readonly (readonly Stance[])[]> = {
+  hit: [['away', 'push', 'hit'], ['away', 'push', 'hit'], ['away', 'push', 'hit'], ['away', 'still', 'push', 'hit'], ['away', 'still', 'push', 'hit']],
+  bump: [['away', 'push', 'hit'], ['away', 'push', 'hit'], ['away', 'still', 'push'], ['away', 'still', 'push'], ['still', 'closer', 'away', 'push']],
+  pat: [['away', 'push', 'hit'], ['away', 'push', 'hit'], ['away', 'still', 'push'], ['still', 'closer'], ['still', 'closer']],
+  stroke: [['away', 'push', 'hit'], ['away', 'push', 'hit'], ['away', 'still', 'push'], ['still', 'closer'], ['closer']],
+};
+
+/**
+ * The stance read alone, no words: fast enough to compare wordings (`--wording`). Scores each
+ * answer against what the eval's touch cases allow.
+ */
+async function stanceOnly(settings: Settings, runs: number, wordings: string[]): Promise<void> {
+  const provider = createProvider(settings);
+  const model = settings.sentimentModel === '' ? provider.model : settings.sentimentModel;
+  await appraise({ provider, model, message: 'hello', timeoutMs: 120_000 });
+  for (const wording of wordings) {
+    const ask = STANCE_WORDINGS[wording]!;
+    let good = 0;
+    let total = 0;
+    const rows: string[] = [];
+    for (const mood of MOODS) {
+      for (const felt of TOUCHES) {
+        const kind = (['hit', 'bump', 'pat', 'stroke'] as const).find((k) => felt.counts[k] > 0)!;
+        for (let i = 0; i < LOVES.length; i++) {
+          const state = makeState({ courage: mood.courage, wisdom: mood.wisdom, power: mood.power, loveScore: LOVES[i]! });
+          const got: string[] = [];
+          for (let run = 0; run < runs; run++) {
+            const raw = await askWord({ provider, model, timeoutMs: 30_000 }, stanceInstructions(feelingWords(state), state.relationshipLevel, ask), feltLine(felt));
+            const stance = parseStance(raw);
+            const ok = stance !== null && ALLOWED[kind]![i]!.includes(stance);
+            good += ok ? 1 : 0;
+            total += 1;
+            got.push(`${ok ? '' : '!'}${stance ?? `none(${(raw ?? '').trim().slice(0, 14)})`}`);
+          }
+          rows.push(`  ${mood.name.padEnd(7)} ${kind.padEnd(7)} ${state.relationshipLevel.padEnd(13)} ${got.join(' ')}`);
+        }
+      }
+    }
+    console.log(`\n=== stance read, wording "${wording}", ${model}: ${good} of ${total} allowed ===`);
+    console.log(rows.filter((r) => r !== '').join('\n'));
+  }
+}
+
 /**
  * Touch (emotions.md §14) on her real model: for each relationship level, in a good mood and a bad
  * one, how she holds herself toward each kind of touch (the stance read) and what she says about
@@ -772,6 +827,7 @@ async function main(): Promise<void> {
       'after-only': { type: 'boolean', default: false },
       glance: { type: 'boolean', default: false },
       touch: { type: 'boolean', default: false },
+      'stance-only': { type: 'boolean', default: false },
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
       state: { type: 'string' },
@@ -788,6 +844,11 @@ async function main(): Promise<void> {
   const label = values['read-model'] ? `${values.model}+read-${values['read-model']}` : values.model;
   if (values.solo !== undefined && !(values.solo in SOLO_FIT)) throw new Error(`--solo is one of ${Object.keys(SOLO_FIT).join(', ')}`);
   if (values['after-only']) return afterOnly(settings, label, Number(values.runs), values.out);
+  if (values['stance-only']) {
+    const wordings = (values.wording ?? 'now').split(',');
+    if (!wordings.every((w) => w in STANCE_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(STANCE_WORDINGS).join(', ')}`);
+    return stanceOnly(settings, Number(values.runs), wordings);
+  }
   if (values.touch) return touchOnly(settings, label, Number(values.runs), values.out);
   if (values.glance) return glanceOnly(settings, label, Number(values.runs), values.out);
   if (values.wording !== undefined && !values.wording.split(',').every((w) => w in CLAIM_WORDINGS)) throw new Error(`--wording is one of ${Object.keys(CLAIM_WORDINGS).join(', ')}`);

@@ -3,7 +3,7 @@
  * this is testable without a running app.
  */
 
-import { DEFAULT_VOICE, VOICES } from './voices.js';
+import { DEFAULT_VOICE, VOICE_CHOICES } from './voices.js';
 import { PROVIDERS, type ProviderEntry, type ProviderId } from './providers.js';
 import { coerceMcpConfig, type McpServerConfig } from '../core/mcp/config.js';
 
@@ -141,8 +141,8 @@ export interface Settings {
   seeScreen: boolean;
 
   /**
-   * Whether she may move the pointer: a nuzzle of a few pixels when she leans into their hand
-   * (emotions.md §14, `shared/nuzzle.ts`). On by default; it is the one place she touches back.
+   * Whether she may move the pointer: touching back, as a nuzzle, a push or a hit, when her stance
+   * reaches for their hand (emotions.md §14, `shared/nuzzle.ts`). On by default.
    * Settings calls the switch "Touch".
    */
   nuzzle: boolean;
@@ -282,7 +282,7 @@ export function coerce(stored: unknown): Settings {
     ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, out.voiceSpeed))
     : DEFAULTS.voiceSpeed;
 
-  if (!VOICES.some((v) => v.id === out.voice)) out.voice = DEFAULT_VOICE;
+  if (!VOICE_CHOICES.some((v) => v.id === out.voice)) out.voice = DEFAULT_VOICE;
 
   out.mcpServers = coerceMcpConfig(out.mcpServers);
   out.quietHoursStart = minuteOfDay(out.quietHoursStart, DEFAULTS.quietHoursStart);

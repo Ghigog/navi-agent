@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { dirname } from 'node:path';
 import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { installedPiper, piperEnv, voiceFile, voiceHome, voiceInstalled } from './exec.js';
-import { voiceFiles } from '../shared/voices.js';
+import { isBabble, voiceFiles } from '../shared/voices.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
 
@@ -158,7 +158,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
     const missing = voiceFiles(deps.voice()).filter((f) => voiceFile(f.file) === null);
     say('voice', 0, 'Downloading her voice…');
     // One bar for the whole thing: the files take its first half when piper still has to follow.
-    const needPiper = process.platform !== 'win32' && installedPiper() === null;
+    const needPiper = process.platform !== 'win32' && !isBabble(deps.voice()) && installedPiper() === null;
     const share = needPiper ? 0.5 : 1;
     for (const [i, f] of missing.entries()) {
       await download(f.url, join(voiceHome(), f.file), (fraction) =>

@@ -20,7 +20,8 @@
  * Pure: no Electron, no clock of its own. Every number is a first guess (9 December 2026).
  */
 
-import { INTERACTIVE_RADIUS, type Point } from './geometry.js';
+import { crossesBody, onBody } from './contact.js';
+import type { Point } from './geometry.js';
 
 export type TouchKind = 'bump' | 'pat' | 'stroke' | 'hit';
 
@@ -79,6 +80,12 @@ interface Contact {
  * long as a knock carries her.
  */
 export const KNOCKED_FOR_MS = 400;
+/**
+ * Her core is solid now (`shared/contact.ts`): a blow throws her ahead of the hand, which can no
+ * longer stop on top of her. For `KNOCKED_FOR_MS` a hand that stops within this much of where she
+ * was hit has stopped on her, px: about a frame's travel of a fast flick, past her edge.
+ */
+export const KNOCKED_REACH = 40;
 
 /**
  * A hand already on her is rough from this share of a blow's speed: half, so 750 px/s for an
@@ -101,9 +108,12 @@ export interface TouchState {
 export const USUAL_SPEED_START = 800;
 export const INITIAL_TOUCH: TouchState = { previous: null, usual: USUAL_SPEED_START, contact: null };
 
-/** Her body, as far as touch goes. */
-export const TOUCH_RADIUS = INTERACTIVE_RADIUS;
-/** Just past her body still counts as on her once contact has begun, so a stroke need not stay inside 23px. */
+/**
+ * Her body, as far as touch goes, is her core and her wings (`shared/contact.ts`), and this much
+ * past them: her core is solid, so a pointer pressing on it rests at its edge and must still be on her.
+ */
+export const TOUCH_PAD = 2;
+/** Just past her body still counts as on her once contact has begun, so a stroke need not stay on a wing. */
 export const TOUCH_HALO = 12;
 /** The cursor has left her once it has been off her this long. */
 export const LEAVE_MS = 150;
@@ -180,11 +190,11 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
 
   if (contact === null) {
     // The cursor has to come to her: it starts off her body and its path reaches it.
-    const wasOff = Math.hypot(prev.cursor.x - body.x, prev.cursor.y - body.y) > TOUCH_RADIUS;
+    const wasOff = !onBody(prev.cursor, body, TOUCH_PAD);
     // A hand creeping onto her moves too little per sample to have a direction of its own, and
     // still arrives: it is on her now and was not before. It came from where it was.
-    const onNow = Math.hypot(cursor.x - body.x, cursor.y - body.y) <= TOUCH_RADIUS;
-    if (wasOff && (onNow || (direction !== null && crosses(prev.cursor, cursor, body, TOUCH_RADIUS)))) {
+    const onNow = onBody(cursor, body, TOUCH_PAD);
+    if (wasOff && (onNow || (direction !== null && crossesBody(prev.cursor, cursor, body, TOUCH_PAD)))) {
       const fx = body.x - prev.cursor.x;
       const fy = body.y - prev.cursor.y;
       const far = Math.hypot(fx, fy) || 1;
@@ -194,9 +204,13 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
       signals.push({ type: 'impact', direction: from, speed, force });
     }
   } else {
-    const reach = TOUCH_RADIUS + TOUCH_HALO;
-    const her = t - contact.startedAt <= KNOCKED_FOR_MS ? contact.where : body;
-    const on = Math.hypot(cursor.x - her.x, cursor.y - her.y) <= reach || (moving && crosses(prev.cursor, cursor, her, reach));
+    const knocked = t - contact.startedAt <= KNOCKED_FOR_MS;
+    const near = (her: Point): boolean => onBody(cursor, her, TOUCH_HALO) || (moving && crossesBody(prev.cursor, cursor, her, TOUCH_HALO));
+    // Just after a touch she may be flying into a pointer that has stopped, which is not the hand
+    // staying on her. A hand still moving against her, pushing her along, is.
+    const where = contact.where;
+    const onWhere = onBody(cursor, where, KNOCKED_REACH) || (moving && crossesBody(prev.cursor, cursor, where, KNOCKED_REACH));
+    const on = knocked ? onWhere || (moving && near(body)) : near(body);
     if (on) {
       let { reversals, lastDirection } = contact;
       if (direction !== null && speed >= REVERSAL_MIN_SPEED) {

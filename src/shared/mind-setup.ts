@@ -71,18 +71,22 @@ export function setupAction(plan: readonly SetupStep[], platform: string): strin
 
 /** Her voice and hearing, offered in their own section. */
 export const VOICE_OFFER = 'Her voice to speak, and her hearing to listen. About 400 MB.';
+/** With Babble she speaks without a download; listening still needs one. */
+export const HEARING_OFFER = 'Her hearing, to listen to you. About 150 MB.';
 
 /**
  * The voice offer for what is actually missing. Once the files are here, only piper is left to set
  * up, and that is said, so the offer never reads as the same 400 MB download again.
  */
-export function voiceOffer(parts: VoiceParts): string {
-  if (!parts.files) return VOICE_OFFER;
+export function voiceOffer(parts: VoiceParts, babble = false): string {
+  // Babble is made in code, so only her hearing is ever left to fetch.
+  if (!parts.files) return babble ? HEARING_OFFER : VOICE_OFFER;
   if (!parts.piper) return 'Her voice is downloaded. She still needs piper, the small program that speaks it, before she can talk.';
   return '';
 }
 
-export function voiceAction(parts: VoiceParts): string {
+export function voiceAction(parts: VoiceParts, babble = false): string {
+  if (babble) return 'Download her hearing';
   return parts.files ? 'Set up her voice' : 'Download her voice';
 }
 
