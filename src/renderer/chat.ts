@@ -14,6 +14,7 @@
  *
  * The window is transparent air around the glass, and click-through except over the glass:
  * `setSolid` tells main whenever the pointer crosses into or out of an element marked `.hit`.
+ * Her words are glass you can only click while the window has the keyboard (shared/glass-hit.ts).
  */
 
 import { makeDraggable, type DragPhase } from './drag.js';
@@ -27,6 +28,7 @@ import { createRecorder } from './mic.js';
 import { waveShape } from '../shared/voice-wave.js';
 import { createFrames } from './frame.js';
 import { speechNearHer, type Point } from '../shared/geometry.js';
+import { takesClick } from '../shared/glass-hit.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -172,11 +174,25 @@ function setSolid(next: boolean): void {
   solid = next;
   window.naviChat?.setSolid?.(next);
 }
+/** The glass last under the pointer, so a change of keyboard focus can be judged again. */
+let overGlass: HTMLElement | null = null;
+function judgeSolid(): void {
+  const over = overGlass;
+  setSolid(
+    over !== null && !over.hidden && getComputedStyle(over).opacity !== '0'
+      && takesClick(over.id === 'speech' ? 'words' : 'other', document.hasFocus()),
+  );
+}
 document.addEventListener('mousemove', (e) => {
-  const over = (e.target as HTMLElement | null)?.closest('.hit') as HTMLElement | null;
-  setSolid(over !== null && !over.hidden && getComputedStyle(over).opacity !== '0');
+  overGlass = (e.target as HTMLElement | null)?.closest('.hit') as HTMLElement | null;
+  judgeSolid();
 });
-document.addEventListener('mouseleave', () => setSolid(false));
+document.addEventListener('mouseleave', () => {
+  overGlass = null;
+  setSolid(false);
+});
+window.addEventListener('focus', judgeSolid);
+window.addEventListener('blur', judgeSolid);
 
 // ---------------------------------------------------------------------------------------------
 // The pill

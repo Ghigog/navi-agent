@@ -1060,10 +1060,9 @@ app.whenReady().then(() => {
       // Shown as the user's own message, because that is what it is — the chat window renders
       // typed messages itself and never sees the ones that arrive this way.
       chat?.send('voice:transcript', text);
-      // Only if it went: the window stays up while a take is being heard, so showing it again here
-      // only stole the focus, and on macOS that dragged him back to her desktop from wherever he
-      // had gone while it was transcribed (2026-12-08).
-      if (win && !chat?.isOpen()) chat?.show(win);
+      // Only if it went (he clicked away while it was heard), and then without the keyboard: taking
+      // it dragged him back to her desktop from wherever he had gone (2026-12-08).
+      if (win && !chat?.isOpen()) chat?.speak(win);
       if (!link) console.error('voice: no link to her mind, so the take was not sent');
       await sendToHer(text);
     } finally {
@@ -1414,7 +1413,8 @@ app.whenReady().then(() => {
       new Promise<boolean>((resolve) => {
         const id = nextConfirmation--;
         pendingConfirmations.set(id, resolve);
-        if (win) chat?.show(win);
+        // Her asking is her speaking: the card shows beside her without taking the keyboard.
+        if (win && !chat?.isOpen()) chat?.speak(win);
         chat?.send('chat:event', {
           type: 'confirm',
           id,
