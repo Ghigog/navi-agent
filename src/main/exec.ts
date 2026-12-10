@@ -11,6 +11,7 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRunner } from './runner.js';
+import { femaleSystemVoice } from '../shared/system-voice.js';
 import type { Runner, SpeakerPaths } from './voice.js';
 
 export { createRunner };
@@ -43,12 +44,30 @@ export function voiceFile(relative: string): string | null {
   return [join(voiceHome(), relative), join(binDir(), relative)].find((p) => existsSync(p)) ?? null;
 }
 
+/**
+ * Piper itself, installed into her voice folder with her voice (`main/mind-setup.ts`). The
+ * `bin/piper` wrapper needs a Python that already has piper-tts, which a Mac does not have, so
+ * without this she falls back to the Mac's own voice. Windows lays a venv out differently and is
+ * not installed for.
+ */
+export function piperEnv(): string {
+  return join(voiceHome(), 'piper');
+}
+export function installedPiper(): string | null {
+  if (process.platform === 'win32') return null;
+  const piper = join(piperEnv(), 'bin', 'piper');
+  return existsSync(piper) ? piper : null;
+}
+
 export function speakerPaths(voiceName: string): SpeakerPaths {
   const dir = binDir();
   const voice = `voices/${voiceName}.onnx`;
   const config = `${voice}.json`;
   return {
-    piper: join(dir, 'piper'),
+    // Looked up each time, so piper installed after she started is used.
+    get piper() {
+      return installedPiper() ?? join(dir, 'piper');
+    },
     // Looked up each time, so a voice downloaded after she started is found.
     get voice() {
       const model = voiceFile(voice) ?? join(dir, voice);
@@ -81,8 +100,17 @@ export function whisperPaths(modelFile: string): { whisper: string; model: strin
  */
 export function createSystemVoice(runner: Runner): ((text: string, opts: { signal?: AbortSignal; speed: number }) => Promise<void>) | null {
   if (process.platform !== 'darwin') return null;
+  // The Mac's default voice is whatever the person set system-wide, often a man's. She is not.
+  let voice: Promise<string | null> | null = null;
+  const pick = (): Promise<string | null> =>
+    (voice ??= runner.run('say', ['-v', '?']).then(
+      (r) => (r.code === 0 ? femaleSystemVoice(r.stdout) : null),
+      () => null,
+    ));
   return async (text, { signal, speed }) => {
-    const result = await runner.run('say', ['-r', String(Math.round(180 * speed)), '--', text], signal ? { signal } : {});
+    const name = await pick();
+    const args = [...(name ? ['-v', name] : []), '-r', String(Math.round(180 * speed)), '--', text];
+    const result = await runner.run('say', args, signal ? { signal } : {});
     if (result.code !== 0 && result.code !== -1) throw new Error(`say exited ${result.code}: ${result.stderr.trim()}`);
   };
 }

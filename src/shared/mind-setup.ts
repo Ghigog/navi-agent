@@ -80,7 +80,7 @@ export function setupAction(plan: readonly SetupStep[], platform: string): strin
 }
 
 /** Her voice and hearing, offered in their own section. */
-export const VOICE_OFFER = 'Her voice to speak, and her hearing to listen. About 200 MB.';
+export const VOICE_OFFER = 'Her voice to speak, and her hearing to listen. About 400 MB.';
 
 /** Which part a press fetches: her mind (Ollama and the model) or her voice. */
 export type SetupScope = 'mind' | 'voice';

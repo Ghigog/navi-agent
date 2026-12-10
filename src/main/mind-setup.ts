@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path';
 import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, VOICE_FILES, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
-import { voiceFile, voiceHome } from './exec.js';
+import { installedPiper, piperEnv, voiceFile, voiceHome } from './exec.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
 
@@ -54,7 +54,8 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
       reachable,
       hasModel: reachable && hasOllamaModel(await ollamaModels(deps.baseUrl()), deps.model()),
       local,
-      voiceMissing: VOICE_FILES.some((f) => voiceFile(f.file) === null),
+      // Piper counts as part of her voice: without it the files sit unused and she speaks in the Mac's.
+      voiceMissing: VOICE_FILES.some((f) => voiceFile(f.file) === null) || (process.platform !== 'win32' && installedPiper() === null),
     };
   };
 
@@ -145,7 +146,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
     if (!finished && !hasOllamaModel(await ollamaModels(deps.baseUrl()), model)) throw new Error(`${model} did not finish downloading`);
   }
 
-  /** Her voice and hearing, into her own folder, one file after another as one bar. */
+  /** Her voice and hearing, into her own folder, one file after another as one bar; then piper to speak with. */
   async function fetchVoice(): Promise<void> {
     const missing = VOICE_FILES.filter((f) => voiceFile(f.file) === null);
     say('voice', 0, 'Downloading her voice…');
@@ -154,6 +155,44 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
         say('voice', (i + (fraction ?? 0)) / missing.length, 'Downloading her voice…'),
       );
     }
+    if (process.platform !== 'win32' && installedPiper() === null) await installPiper();
+  }
+
+  /**
+   * Piper, in a Python environment of her own inside her voice folder, so nothing is installed
+   * into the person's Python. Needs a Python 3.9 or newer to start from; the Mac's own
+   * /usr/bin/python3 is tried last because, without the developer tools, it offers to install them.
+   */
+  async function installPiper(): Promise<void> {
+    say('voice', null, 'Setting up her voice…');
+    const home = homedir();
+    const candidates = [
+      '/opt/homebrew/bin/python3',
+      '/usr/local/bin/python3',
+      join(home, '.pyenv', 'shims', 'python3'),
+      'python3',
+      '/usr/bin/python3',
+    ];
+    let python: string | null = null;
+    for (const c of candidates) {
+      if (c.startsWith('/') && !existsSync(c)) continue;
+      const ok = await sh(c, ['-c', 'import sys, venv; sys.exit(sys.version_info < (3, 9))']).then(() => true, () => false);
+      if (ok) {
+        python = c;
+        break;
+      }
+    }
+    if (python === null) throw new Error('Her voice needs Python 3 to run. Install it from python.org, then try again');
+    const env = piperEnv();
+    await rm(env, { recursive: true, force: true });
+    try {
+      await sh(python, ['-m', 'venv', env]);
+      await sh(join(env, 'bin', 'python'), ['-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', 'piper-tts']);
+    } catch (err) {
+      await rm(env, { recursive: true, force: true });
+      throw new Error(`Her voice could not be set up: ${err instanceof Error ? err.message.split('\n').slice(-1)[0] : String(err)}`);
+    }
+    if (installedPiper() === null) throw new Error('Her voice could not be set up: piper did not install');
   }
 
   return {
