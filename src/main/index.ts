@@ -13,7 +13,7 @@
 
 import type { Ability } from '../shared/abilities.js';
 import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
-import { app, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, type BrowserWindow } from 'electron';
+import { app, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
@@ -86,7 +86,7 @@ import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '..
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
-import { holdStill } from './stationary.js';
+import { behaviourOf, holdStill } from './stationary.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -493,6 +493,10 @@ app.whenReady().then(() => {
   // else redraws them. Both are on every desktop, so they are simply drawn again.
   if (process.platform === 'darwin') {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', () => {
+      // What each window on every desktop was through that switch: 273 is Stationary, not Managed.
+      const seen = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisibleOnAllWorkspaces())
+        .map((w) => `${w.id}${w === win ? ' (her)' : ''} ${behaviourOf(w) ?? '?'}`);
+      console.log(`stationary: desktop changed; windows ${seen.join(', ')}`);
       if (win && !win.isDestroyed() && win.isVisible()) win.webContents.invalidate();
       chat?.restoreGlass();
     });
