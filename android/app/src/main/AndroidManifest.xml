@@ -44,6 +44,12 @@
             android:name=".safety.DenyListActivity"
             android:exported="false" />
 
+        <!-- Her Settings, the Mac's pages, answered by the Mac through core. -->
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title" />
+
         <service
             android:name=".NaviService"
             android:exported="false"

@@ -10,6 +10,8 @@ import com.navi.android.core.Event
 import com.navi.android.core.Remark
 import com.navi.android.core.LinkState
 import com.navi.android.core.PrefsResumeStore
+import com.navi.android.core.Query
+import com.navi.android.core.Reply
 import com.navi.android.core.SurfaceFrame
 import com.navi.android.core.ToolHost
 import com.navi.android.overlay.Box
@@ -103,6 +105,24 @@ class NaviApp : Application() {
     /** Send a frame to core; dropped while the link is not live. */
     fun send(frame: SurfaceFrame) { link?.send(frame) }
 
+    private val queries = java.util.concurrent.ConcurrentHashMap<Int, (Reply) -> Unit>()
+    private val nextQuery = java.util.concurrent.atomic.AtomicInteger(1)
+
+    /**
+     * Ask core and get one answer: core's reply, or a failed one at once when core can't be
+     * reached now, or later if the link drops before it answered. [done] runs on the link's thread.
+     */
+    fun query(name: String, args: Any?, done: (Reply) -> Unit) {
+        val id = nextQuery.getAndIncrement()
+        if (linkState != LinkState.LIVE || link == null) return done(Reply(id, false, null, UNREACHABLE))
+        queries[id] = done
+        send(Query(id, name, args))
+    }
+
+    private fun failQueries() {
+        for (id in queries.keys.toList()) queries.remove(id)?.invoke(Reply(id, false, null, UNREACHABLE))
+    }
+
     /** Her window's side in pixels, set by the overlay. */
     @Volatile internal var fairySizePx = 0
 
@@ -120,7 +140,12 @@ class NaviApp : Application() {
             tools = tools,
             onEvent = { e -> eventListeners.forEach { it(e) } },
             onRemark = { r -> remarkListeners.forEach { it(r) } },
-            onState = { s, r -> linkState = s; stateListeners.forEach { it(s, r) } },
+            onReply = { r -> queries.remove(r.id)?.invoke(r) },
+            onState = { s, r ->
+                linkState = s
+                if (s != LinkState.LIVE) failQueries()
+                stateListeners.forEach { it(s, r) }
+            },
         ).also { it.start() }
     }
 
@@ -128,5 +153,8 @@ class NaviApp : Application() {
     fun disconnect() {
         link?.close()
         link = null
+        failQueries()
     }
+
+    private companion object { const val UNREACHABLE = "Can't reach home right now. Is Navi running on your Mac?" }
 }

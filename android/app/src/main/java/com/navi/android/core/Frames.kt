@@ -35,6 +35,8 @@ data class Ack(val seq: Long) : SurfaceFrame
 data class Presence(val foreground: Boolean) : SurfaceFrame
 data class Activity(val bundleId: String, val name: String, val at: Long) : SurfaceFrame
 data class Caps(val capabilities: List<String>) : SurfaceFrame
+/** Ask core for something it holds or can reach; answered by one [Reply] with the same id. */
+data class Query(val id: Int, val name: String, val args: Any? = null) : SurfaceFrame
 
 // ── core → surface ──────────────────────────────────────────────────────────────────────────
 
@@ -89,6 +91,7 @@ object FrameCodec {
                     .put("at", frame.at))
             }
             is Caps -> { put("t", "caps"); put("capabilities", JSONArray(frame.capabilities)) }
+            is Query -> { put("t", "query"); put("id", frame.id); put("name", frame.name); frame.args?.let { put("args", it) } }
         }
     }.toString()
 

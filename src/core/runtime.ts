@@ -31,6 +31,7 @@ import { classify, isDown, stateEvent, type FailureKind } from '../shared/failur
 import type { Action, Decision } from '../shared/policy.js';
 import { eventFor, type ConnectedDevice, type DraftAnswerFrame, type SendContext, type SendImage, type SurfaceFrame, type WakeArgs, type WireEvent } from '../shared/protocol.js';
 import { hasApiKey, providerById } from '../shared/providers.js';
+import { relayRequest, RELAY_DEADLINE_MS, SETTINGS_CAPABILITY, SETTINGS_RELAY_QUERY, SETTINGS_TOOL } from '../shared/settings-relay.js';
 import { createDesktopSurface } from './desktop-surface.js';
 import type { Presence } from './presence/index.js';
 import type { Resume, Surface } from './server.js';
@@ -119,6 +120,7 @@ export interface Runtime {
 
 interface Queued { text: string; from: string; context?: SendContext; images?: SendImage[] }
 interface Pending { surface: Surface; finish(result: ToolResult): void }
+interface Relay { surface: Surface; finish(ok: boolean, data: unknown, reason?: string): void }
 
 export function createRuntime(deps: RuntimeDeps): Runtime {
   const now = deps.now ?? Date.now;
@@ -128,6 +130,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   const queue: Queued[] = [];
   const capabilities = new Map<Surface, string[]>();
   const pending = new Map<string, Pending>();
+  /** Settings asked for from the phone, waiting on the desktop's answer. */
+  const relays = new Map<string, Relay>();
   const callDeadlineMs = deps.callDeadlineMs ?? CALL_DEADLINE_MS;
   /** Open confirmations by id; each settles once, with who answered. */
   const confirming = new Map<number, (said: boolean, by: string) => void>();
@@ -423,6 +427,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       case 'draft_answer': deps.drafts?.answer(frame); return;
       case 'caps': capabilities.set(surface, frame.capabilities); return;
       case 'result': {
+        const relay = relays.get(frame.callId);
+        if (relay) {
+          if (relay.surface === surface) relay.finish(frame.ok, frame.data, frame.reason);
+          return;
+        }
         const call = pending.get(frame.callId);
         if (call?.surface !== surface) return;
         const data = frame.data !== null && typeof frame.data === 'object' ? (frame.data as Partial<ToolResult>) : {};
@@ -475,6 +484,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         surface.send({ t: 'reply', id, ok: true });
         return;
       }
+      // The phone's Settings: the desktop that owns them answers, with its own window's handler.
+      if (name === SETTINGS_RELAY_QUERY) {
+        const data = await relayToDesktop(args);
+        surface.send({ t: 'reply', id, ok: true, data });
+        return;
+      }
       if (!deps.query) throw new Error('This core answers no queries.');
       const before = modelKey();
       const data = await deps.query(name, args);
@@ -483,6 +498,25 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     } catch (err) {
       surface.send({ t: 'reply', id, ok: false, reason: err instanceof Error ? err.message : String(err) });
     }
+  }
+
+  function relayToDesktop(args: unknown): Promise<unknown> {
+    const request = relayRequest(args);
+    if (!request) return Promise.reject(new Error('That setting cannot be changed from here.'));
+    const target = [...surfaces].find((s) => s.hello.surface.kind === 'desktop' && capabilities.get(s)?.includes(SETTINGS_CAPABILITY));
+    if (!target) return Promise.reject(new Error('Her settings live on your Mac, and it isn’t connected right now.'));
+    return new Promise((resolve, reject) => {
+      const callId = randomUUID();
+      const finish = (ok: boolean, data: unknown, reason?: string): void => {
+        clearTimeout(timer);
+        relays.delete(callId);
+        if (ok) resolve(data);
+        else reject(new Error(reason ?? 'The Mac could not do that.'));
+      };
+      const timer = setTimeout(() => finish(false, undefined, 'The Mac did not answer in time.'), RELAY_DEADLINE_MS);
+      relays.set(callId, { surface: target, finish });
+      target.send({ t: 'call', callId, tool: SETTINGS_TOOL, args: request, needs: SETTINGS_CAPABILITY, context: {}, deadlineMs: RELAY_DEADLINE_MS });
+    });
   }
 
   function wake(args: unknown): void {
@@ -541,6 +575,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         if (surfaces.size === 0) for (const settle of [...confirming.values()]) settle(false, 'core');
         for (const call of [...pending.values()]) {
           if (call.surface === surface) call.finish({ content: 'The desktop disconnected before it answered.', isError: true });
+        }
+        for (const relay of [...relays.values()]) {
+          if (relay.surface === surface) relay.finish(false, undefined, 'The Mac disconnected before it answered.');
         }
       });
       // One that connects part-way through a warm-up missed the start.

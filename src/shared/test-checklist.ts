@@ -272,6 +272,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'phone-type', do: 'Type to her and send.', watch: 'Her answer appears under the box. Back or a tap outside closes it.' },
       { id: 'phone-voice', do: 'Tap the mic and say something.', watch: 'The mic turns red, your words appear in the same box as you speak, and they are sent when you stop. Her answer shows as text; the phone never reads it aloud in its own voice.' },
       { id: 'phone-quit', do: 'Press Quit on her notification. Then open the Navi app, press Save and start Navi, and this time press Quit Navi.', watch: 'Each time she, her bubble and her notification go away and stay gone, even after swiping the app away. Starting her again brings back one fairy whose chat opens on one tap.' },
+      { id: 'phone-settings', do: 'With Navi running on the Mac, open the Navi app on the phone and tap Navi’s settings. Visit each tab, then switch Touch off and back on.', watch: 'The same pages as the Mac’s Settings, as tabs along the top, showing the Mac’s current settings. The Touch switch on the Mac’s Settings matches the phone’s. With Navi quit on the Mac, the page says it can’t reach home instead of showing stale values.' },
       { id: 'phone-follow', do: 'Tap a button or a link in another app.', watch: 'She flies to just beside what you tapped, without covering it.' },
     ],
   },

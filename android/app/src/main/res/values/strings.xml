@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Navi</string>
+    <string name="settings_title">Navi\'s settings</string>
+    <string name="settings_open">Navi\'s settings</string>
     <string name="setup_title">Connect to navi-core</string>
     <string name="setup_address_hint">Core address (Tailscale host:7420)</string>
     <string name="setup_token_hint">Token</string>
