@@ -11,7 +11,7 @@ import { createProvider } from '../agent/client.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
-import { createWebTools, SEARCH_WEB } from '../agent/web.js';
+import { createWebLedger, createWebTools, SEARCH_WEB } from '../agent/web.js';
 import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
@@ -326,10 +326,20 @@ async function main(): Promise<void> {
   }
   // Searching the web and reading a page (agent/web.ts): run here in core, change nothing, last.
   // search_web runs on the desktop (main/web-check.ts), where a person can pass DuckDuckGo's check.
-  for (const tool of createWebTools({ log })) {
+  // One numbering for both searches, so "result 2" means what she was shown beside "[2]".
+  const webLedger = createWebLedger();
+  for (const tool of createWebTools({ log, ledger: webLedger })) {
     if (tool.schema.name !== SEARCH_WEB) { registry.register(tool); continue; }
     const desk = DESKTOP_TOOLS.find((t) => t.schema.name === SEARCH_WEB)!;
-    registry.register({ ...runtime.routedTool(desk.schema, desk.needs), changes: () => false });
+    const routed = runtime.routedTool(desk.schema, desk.needs);
+    registry.register({
+      ...routed,
+      run: async (args) => {
+        const out = await routed.run(args);
+        return out.isError === true ? out : { ...out, content: webLedger.adopt(out.content) };
+      },
+      changes: () => false,
+    });
   }
 
   reminders = createReminders({

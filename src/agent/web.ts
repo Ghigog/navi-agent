@@ -31,6 +31,7 @@ export const MAX_HITS = 3;
 /** Characters of a page's text she is shown. */
 export const PAGE_MAX = 1500;
 const TITLE_MAX = 90;
+const URL_MAX = 160;
 const SNIPPET_MAX = 220;
 /** A page bigger than this is read only this far. */
 const BYTES_MAX = 2_000_000;
@@ -183,10 +184,10 @@ export function parseWikipedia(json: unknown, site = 'https://en.wikipedia.org')
   });
 }
 
-export function hitsText(query: string, hits: readonly Hit[]): string {
+export function hitsText(query: string, hits: readonly Hit[], first = 1): string {
   const lines = hits.slice(0, MAX_HITS).map((h, i) => {
     const snippet = h.snippet === '' ? '' : ` — ${cut(h.snippet, SNIPPET_MAX)}`;
-    return `[${i + 1}] ${cut(h.title, TITLE_MAX)}${snippet} (${domain(h.url)})`;
+    return `[${first + i}] ${cut(h.title, TITLE_MAX)}${snippet} (${cut(h.url, URL_MAX)})`;
   });
   return [`Top results for "${cut(plain(query), 80)}":`, WEB_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n');
 }
@@ -228,6 +229,57 @@ export function pageResult(url: string, page: { title: string; text: string }): 
   return [`The start of ${name}:`, WEB_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, text, FENCE_CLOSE].join('\n');
 }
 
+// MARK: - results by number
+
+/** Results remembered by number. */
+const KEPT = 30;
+
+/**
+ * Every result she has been shown, numbered once for the session (10 Dec 2026: "read result 1"
+ * after two searches read the other search's first result). Numbers keep counting across
+ * searches, from either source, so a number always names the result it was shown beside.
+ */
+export interface WebLedger {
+  /** Numbers these hits, keeps them, and returns the first number. */
+  keep(hits: readonly Hit[]): number;
+  /** Renumbers a search result made elsewhere (the desktop's search_web) and keeps its hits. */
+  adopt(content: string): string;
+  get(n: number): Hit | undefined;
+  last(): number;
+}
+
+const HIT_LINE = /^\[(\d+)\] (.*) \((https?:\/\/[^\s)]*)\)$/;
+
+export function createWebLedger(): WebLedger {
+  const kept = new Map<number, Hit>();
+  let next = 1;
+  const keep = (hits: readonly Hit[]): number => {
+    const first = next;
+    for (const h of hits) kept.set(next++, h);
+    for (const n of [...kept.keys()]) if (n < next - KEPT) kept.delete(n);
+    return first;
+  };
+  return {
+    keep,
+    adopt(content) {
+      const lines = content.split('\n');
+      const hits: Array<{ at: number; hit: Hit }> = [];
+      lines.forEach((line, at) => {
+        const m = HIT_LINE.exec(line);
+        if (!m) return;
+        const [title = '', ...rest] = m[2]!.split(' — ');
+        hits.push({ at, hit: { title, snippet: rest.join(' — '), url: m[3]! } });
+      });
+      if (hits.length === 0) return content;
+      const first = keep(hits.map((h) => h.hit));
+      hits.forEach(({ at }, i) => { lines[at] = lines[at]!.replace(/^\[\d+\]/, `[${first + i}]`); });
+      return lines.join('\n');
+    },
+    get: (n) => kept.get(n),
+    last: () => next - 1,
+  };
+}
+
 // MARK: - tools
 
 export interface WebDeps {
@@ -239,6 +291,8 @@ export interface WebDeps {
    * the window shares the search's cookies (the desktop); without it the check is only reported.
    */
   showCheck?(url: string): Promise<boolean>;
+  /** Where results are numbered; one per session, shared with a search run elsewhere. */
+  ledger?: WebLedger;
 }
 
 /** DuckDuckGo stopped a search to check that a person is searching. */
@@ -257,8 +311,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v
 export function createWebTools(deps: WebDeps = {}): Tool[] {
   const get: Fetch = deps.fetch ?? systemFetch;
   const log = deps.log ?? (() => {});
-  /** The last search's hits, so a page can be named by its number. */
-  let last: Hit[] = [];
+  const ledger = deps.ledger ?? createWebLedger();
 
   const request = (url: string, init: RequestInit = {}): Promise<Response> =>
     get(url, { ...init, redirect: 'follow', signal: AbortSignal.timeout(WEB_TIMEOUT_MS), headers: { 'User-Agent': UA, 'Accept-Language': 'en-GB,en;q=0.9', ...(init.headers ?? {}) } });
@@ -328,8 +381,8 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
         log(`web: ${name} found nothing`);
         return failed(`${source} found nothing for "${cut(plain(query), 80)}"`);
       }
-      last = hits.slice(0, MAX_HITS);
-      return { content: hitsText(query, last) };
+      const shown = hits.slice(0, MAX_HITS);
+      return { content: hitsText(query, shown, ledger.keep(shown)) };
     },
   });
 
@@ -342,7 +395,7 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
       description: 'Read the text of a web page. Returns the start of what the page says.',
       parameters: {
         type: 'object',
-        properties: { page: { type: 'string', description: 'The page\'s address, or a result number from the last search, such as "2".' } },
+        properties: { page: { type: 'string', description: 'The page\'s address, or a result number from a search, such as "2".' } },
         required: ['page'],
       },
     },
@@ -350,8 +403,8 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
       const said = str(args.page).replace(/^\[|\]$/g, '');
       let url = said;
       if (/^\d+$/.test(said)) {
-        const hit = last[Number(said) - 1];
-        if (!hit) return failed(last.length === 0 ? `there is no result ${said}: nothing has been searched yet` : `there is no result ${said}; the last search had ${last.length}`);
+        const hit = ledger.get(Number(said));
+        if (!hit) return failed(ledger.last() === 0 ? `there is no result ${said}: nothing has been searched yet` : `there is no result ${said}; results go up to ${ledger.last()}`);
         url = hit.url;
       } else if (!/^https?:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(url)) {
         url = `https://${url}`;
