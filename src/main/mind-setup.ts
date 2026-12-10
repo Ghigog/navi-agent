@@ -40,8 +40,12 @@ export interface MindSetup {
   running(): SetupScope | null;
 }
 
-const sh = (cmd: string, args: string[]): Promise<void> =>
-  new Promise((done, fail) => execFile(cmd, args, (err, _out, stderr) => (err ? fail(new Error(stderr.trim() || err.message)) : done())));
+const sh = (cmd: string, args: string[], env?: Record<string, string>): Promise<void> =>
+  new Promise((done, fail) =>
+    execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, ...(env ? { env: { ...process.env, ...env } } : {}) }, (err, _out, stderr) =>
+      err ? fail(new Error(stderr.trim() || err.message)) : done(),
+    ),
+  );
 
 const installedApp = (): string | null => APP_DIRS.map((d) => join(d, 'Ollama.app')).find((p) => existsSync(p)) ?? null;
 
@@ -153,49 +157,53 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
   async function fetchVoice(): Promise<void> {
     const missing = voiceFiles(deps.voice()).filter((f) => voiceFile(f.file) === null);
     say('voice', 0, 'Downloading her voice…');
+    // One bar for the whole thing: the files take its first half when piper still has to follow.
+    const needPiper = process.platform !== 'win32' && installedPiper() === null;
+    const share = needPiper ? 0.5 : 1;
     for (const [i, f] of missing.entries()) {
       await download(f.url, join(voiceHome(), f.file), (fraction) =>
-        say('voice', (i + (fraction ?? 0)) / missing.length, 'Downloading her voice…'),
+        say('voice', (share * (i + (fraction ?? 0))) / missing.length, 'Downloading her voice…'),
       );
     }
-    if (process.platform !== 'win32' && installedPiper() === null) await installPiper();
+    if (needPiper) await installPiper(missing.length > 0 ? share : 0);
   }
 
   /**
-   * Piper, in a Python environment of her own inside her voice folder, so nothing is installed
-   * into the person's Python. Needs a Python 3.9 or newer to start from; the Mac's own
-   * /usr/bin/python3 is tried last because, without the developer tools, it offers to install them.
+   * Piper, in a Python environment of her own inside her voice folder. The person's own Python is
+   * not used: a Mac's is often 3.9 (too old for onnxruntime's Mac builds) or brand new (too new),
+   * and pip then gives up with ResolutionImpossible. uv, one small download, fetches a Python 3.12
+   * of its own into her folder and installs piper-tts into it; nothing outside her folder changes.
    */
-  async function installPiper(): Promise<void> {
-    say('voice', null, 'Setting up her voice…');
-    const home = homedir();
-    const candidates = [
-      '/opt/homebrew/bin/python3',
-      '/usr/local/bin/python3',
-      join(home, '.pyenv', 'shims', 'python3'),
-      'python3',
-      '/usr/bin/python3',
-    ];
-    let python: string | null = null;
-    for (const c of candidates) {
-      if (c.startsWith('/') && !existsSync(c)) continue;
-      const ok = await sh(c, ['-c', 'import sys, venv; sys.exit(sys.version_info < (3, 9))']).then(() => true, () => false);
-      if (ok) {
-        python = c;
-        break;
-      }
-    }
-    if (python === null) throw new Error('Her voice needs Python 3 to run. Install it from python.org, then try again');
+  async function installPiper(from: number): Promise<void> {
+    const at = (f: number): number => from + (1 - from) * f;
+    const triple = `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-${process.platform === 'darwin' ? 'apple-darwin' : 'unknown-linux-gnu'}`;
+    const tools = join(voiceHome(), 'tools');
+    const uv = join(tools, `uv-${triple}`, 'uv');
     const env = piperEnv();
-    await rm(env, { recursive: true, force: true });
+    const uvEnv = { UV_PYTHON_INSTALL_DIR: join(voiceHome(), 'python'), UV_CACHE_DIR: join(voiceHome(), 'cache') };
+    const fail = (err: unknown): Error =>
+      new Error(`Her voice could not be set up: ${(err instanceof Error ? err.message : String(err)).trim().split('\n').slice(-1)[0]}`);
+
     try {
-      await sh(python, ['-m', 'venv', env]);
-      await sh(join(env, 'bin', 'python'), ['-m', 'pip', 'install', '--disable-pip-version-check', '--quiet', 'piper-tts']);
+      if (!existsSync(uv)) {
+        const archive = join(tools, 'uv.tar.gz');
+        await download(`https://github.com/astral-sh/uv/releases/latest/download/uv-${triple}.tar.gz`, archive, (f) =>
+          say('voice', at(0.2 * (f ?? 0)), 'Setting up her voice…'),
+        );
+        await sh('/usr/bin/tar', ['-xzf', archive, '-C', tools]);
+        await rm(archive, { force: true });
+      }
+      await rm(env, { recursive: true, force: true });
+      say('voice', at(0.3), 'Setting up her voice…');
+      await sh(uv, ['venv', '--no-config', '--python', '3.12', '--managed-python', env], uvEnv);
+      say('voice', at(0.6), 'Setting up her voice…');
+      await sh(uv, ['pip', 'install', '--no-config', '--python', join(env, 'bin', 'python'), 'piper-tts'], uvEnv);
+      say('voice', at(1), 'Setting up her voice…');
     } catch (err) {
       await rm(env, { recursive: true, force: true });
-      throw new Error(`Her voice could not be set up: ${err instanceof Error ? err.message.split('\n').slice(-1)[0] : String(err)}`);
+      throw fail(err);
     }
-    if (installedPiper() === null) throw new Error('Her voice could not be set up: piper did not install');
+    if (installedPiper() === null) throw fail(new Error('piper did not install'));
   }
 
   return {

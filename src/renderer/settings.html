@@ -671,6 +671,11 @@
     color: var(--amber);
   }
   /* Her mind arriving: one bar, filling. */
+  .voice-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
   .mind-bar {
     height: 6px;
     margin: 10px 0 4px;
@@ -686,13 +691,17 @@
     background: var(--gel-aqua);
     transition: width 300ms var(--ease);
   }
+  /* Working, with no way to say how far: the whole bar breathes, rather than a piece of it sliding. */
   .mind-bar.unknown span {
-    width: 30%;
+    width: 100%;
     animation: mind-wait 1.2s ease-in-out infinite alternate;
   }
   @keyframes mind-wait {
+    from {
+      opacity: 0.25;
+    }
     to {
-      transform: translateX(233%);
+      opacity: 0.8;
     }
   }
 </style>
@@ -832,11 +841,7 @@
     <div class="group glass">
       <div class="field">
         <label for="voice-on">Voice</label>
-        <div><input type="checkbox" class="switch" id="voice-on" /></div>
-      </div>
-      <div class="field" id="voice-pick-field">
-        <span class="label">Her voice</span>
-        <div><div class="segmented" id="voice-pick"></div></div>
+        <div class="voice-row"><div class="segmented" id="voice-pick" aria-label="Her voice"></div><input type="checkbox" class="switch" id="voice-on" /></div>
       </div>
       <div class="field stacked" id="voice-section" hidden>
         <p class="note" id="voice-offer" style="margin: 0"></p>
