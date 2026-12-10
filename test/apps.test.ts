@@ -63,6 +63,16 @@ describe('a window closed on an app that runs on', () => {
     expect(content).not.toMatch(/close_app/);
   });
 
+  it('never quits every app from an `all` the tool does not have', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const quits: string[] = [];
+    const port: AppPort = { ...fakePort(), openApps: async () => ['Notes', 'Safari'], quit: async (said) => { quits.push(said); return { ok: true, name: said }; } };
+    const close = createAppTools({ port, gate }).find((t) => t.schema.name === 'close_app')!;
+    const out = await close.run({ all: true });
+    expect(out.isError).toBe(true);
+    expect(quits).toEqual([]);
+  });
+
   it('does not end her turn, so she sees it before she answers', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
     const runsOn: AppPort = { ...fakePort(), window: async () => ({ ok: true, name: 'Discord', count: 1, running: true }) };

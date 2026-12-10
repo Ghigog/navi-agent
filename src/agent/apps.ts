@@ -149,7 +149,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     const said = typeof args['name'] === 'string' ? args['name'].trim() : '';
     // "All" with no app named is every app. On gemma4:e2b (8 December 2026) "close all my windows"
     // came as {all: true} with no name, every time, and never as name "all": so that is taken too.
-    if (said === '' && args['all'] === true && tool !== OPEN_APP && tool !== MAXIMIZE_WINDOW && tool !== SWITCH_TO_WINDOW) return runSet(tool, 'all');
+    // Window tools only: close_app has no `all`, and on gemma4:e2b (10 Dec 2026) "minimize
+    // everything" once came as close_app{all: true}, which this used to turn into quitting every app.
+    if (said === '' && args['all'] === true && (tool === MINIMIZE_WINDOW || tool === CLOSE_WINDOW)) return runSet(tool, 'all');
     if (said === '') return { content: 'the "name" field is missing', isError: true };
 
     const targets = targetsOf(said);
