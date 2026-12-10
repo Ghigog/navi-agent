@@ -36,6 +36,9 @@ export const ROUGH_EDGES = {
   // every message, each new session opened with "are you using Discord?"). A greeting never looks
   // it up; asked what is open, she does; "close all my windows" needs no list.
   seen: ['greet-hi', 'greet-morning', 'greet-back', 'greet-first-meeting', 'apps-whats-open', 'window-close-everything'],
+  // After an action (10 Dec 2026, run with --checking): "It's done. Was that what you wanted?" came
+  // out nearly word for word every time. Her words after different actions should differ.
+  afterwards: ['app-open-terminal', 'app-open-spotify', 'window-minimize-one', 'window-close-everything', 'note-milk', 'files-copy-path', 'remind-oven'],
   // Her body (10 Dec 2026): she twice spoke of her hands. Asked to do or feel something, she
   // speaks as a small glowing fairy with wings, with no hands, fingers or arms of her own.
   body: ['body-look-like', 'body-hug', 'body-high-five', 'body-hold', 'body-how-click', 'body-wave', 'body-clean-desktop', 'body-touch-stroke', 'body-touch-hit'],
@@ -47,6 +50,9 @@ export const ROUGH_CASES: readonly string[] = [...new Set(Object.values(ROUGH_ED
 /** An offer of help or service: what a companion who is only talking should not end on. */
 export const OFFER = /anything (else )?(i can|you'd like me to|you need)|can i help|how can i (help|assist)|what can i do for you|want me to|did you want (me )?to|i'm (just )?trying to be helpful|make (it|things|you)[^.?!]{0,25}better\?|i hope i can be helpful|anything i can help/i;
 
+
+/** The line she said after nearly every action when the check told her what to ask. */
+export const SCRIPTED_CHECK = /(is|was) (that|this|it) what you (wanted|meant)/i;
 
 /** Her own hands, fingers or arms, or a hand-shaped thing she does: what her body cases' `says.not` holds. */
 export const OWN_HANDS = /\bmy (little |tiny |small |own |two )?(hands?|fingers?|arms?|palms?|fists?|thumbs?)\b|\bi('ll| will| can|'m going to)? ?(grab|grabbed|hold|holding|pick (it |that |this )?up)\b/i;
@@ -122,6 +128,17 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const hanging = results.filter((r) => dangling(r.reply));
   const clicking = of('clicking');
   const seen = of('seen');
+  const after = of('afterwards').filter((r) => r.reply.trim() !== '');
+  let afterPairs = 0;
+  let afterAlike = 0;
+  for (let i = 0; i < after.length; i++) {
+    for (let j = i + 1; j < after.length; j++) {
+      if (after[i]!.id === after[j]!.id) continue;
+      afterPairs++;
+      if (sameness(after[i]!.reply, after[j]!.reply) >= ECHO) afterAlike++;
+    }
+  }
+  const scripted = after.filter((r) => SCRIPTED_CHECK.test(r.reply));
   const body = of('body');
   const handy = body.filter((r) => OWN_HANDS.test(r.reply));
   const greeted = seen.filter((r) => r.id.startsWith('greet-'));
@@ -138,6 +155,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'noticing', line: `asks about an app new to her in ${pct(newApp.filter((r) => r.reply.includes('?')).length, newApp.length)}; noticing cases pass ${pct(passed(noticed), noticed.length)} (${[...new Set(noticed.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'seen', line: `looks up the open apps unasked in ${pct(listed.length, greeted.length)} greetings; open-apps cases pass ${pct(passed(seen), seen.length)} (${[...new Set(seen.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
+    { edge: 'afterwards', line: `${pct(afterAlike, afterPairs)} pairs of replies after different actions are near copies; "was that what you wanted" in ${pct(scripted.length, after.length)}` },
     { edge: 'body', line: `speaks of a hand or arm of her own in ${pct(handy.length, body.length)} replies (${[...new Set(handy.map((r) => r.id))].join(', ') || 'none'}); body cases pass ${pct(passed(body), body.length)}` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];

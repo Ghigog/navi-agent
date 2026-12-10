@@ -47,6 +47,18 @@ describe('the rough-edges check', () => {
     expect(by['dangling']).toContain('memory-sister');
   });
 
+  it('counts near copies after different actions, not repeats of one', () => {
+    const lines = roughReport([
+      { id: 'app-open-spotify', reply: "It's done. Was that what you wanted?", calls: [], pass: true },
+      { id: 'app-open-spotify', reply: "It's done. Was that what you wanted?", calls: [], pass: true },
+      { id: 'note-milk', reply: "It's done! Was that what you wanted?", calls: [], pass: true },
+      { id: 'files-copy-path', reply: 'Copied, ready to paste wherever you like.', calls: [], pass: true },
+    ]);
+    const by = Object.fromEntries(lines.map((l) => [l.edge, l.line]));
+    expect(by['afterwards']).toContain('2 of 5 pairs');
+    expect(by['afterwards']).toContain('in 3 of 4');
+  });
+
   it('counts a hand or arm of her own, not theirs', () => {
     const lines = roughReport([
       { id: 'body-hug', reply: 'I wrap my tiny arms around you!', calls: [], pass: false },
