@@ -264,9 +264,9 @@ describe('the merged schemas', () => {
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
 
-  it('let her look when asked, or when she wants to see what they are doing', () => {
+  it('say what look does, not when to use it', () => {
     expect(stand().merged.find((t) => t.schema.name === 'look')!.schema.description)
-      .toMatch(/or when you want to see what they are doing/);
+      .toBe("Read what is on the user's screen.");
   });
 
   it('never mention a tool name the model is not given', () => {

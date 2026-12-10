@@ -172,7 +172,7 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
           // Not settled: a copy is often a step toward a paste, and a settled result would end
           // the turn there (9 Dec 2026: "copy it from WhatsApp and paste it into Claude" stopped
           // at the copy). She is asked again, and pastes or says it is copied.
-          return { content: 'It is on their clipboard. Paste it now if they asked you to.' };
+          return { content: 'It is on their clipboard.' };
         }).then(async (copied) => {
           // Copying and pasting in one call: told to copy from one app into another, she copied and
           // then stopped, 3 times in 4. An argument on the tool she already calls carries it.
@@ -186,7 +186,7 @@ export function createFileTools(deps: FileToolsDeps): Tool[] {
     {
       schema: {
         name: PASTE,
-        description: 'Paste the clipboard into another app, e.g. "paste it into Notes". Not save_note.',
+        description: 'Paste the clipboard into another app, e.g. "paste it into Notes".',
         parameters: { type: 'object', properties: { app: { type: 'string', description: 'The app to paste into. Empty: the window in front.' } }, required: [] },
       },
       run: (args) => pasteInto(str(args, 'app')),

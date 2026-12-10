@@ -356,9 +356,8 @@ The first hours move it by almost nothing, because the swing starts from rest.
   springs back whole. Daily use costs nothing.
 - After a longer gap her model is asked once, with how last time ended and what she remembers of
   you in front of it: did they tell you they would be away? If yes, a quarter of the change stays.
-  If no, all of it stays. Either way she is told the answer in her block ("They told you they would
-  be away." or "They did not say they would be gone. You missed them and it hurt. Say so."), so what she says on your return matches
-  what she feels. "I'm going on holiday" needs no special handling: it is something she remembers.
+  If no, all of it stays. Either way her block says only "You're feeling lonely." (Nico, 10 Dec
+  2026): whether she remembers why is left to her memories, and otherwise she is just lonely. "I'm going on holiday" needs no special handling: it is something she remembers.
 
 **The loop.** Her mood rests where the bond she currently feels puts it (section 4.4). So neglect
 lowers love, lower love lowers her resting mood, and a worse mood makes the next absence cost
@@ -414,11 +413,11 @@ rule, because her model follows one short instruction far better than a conditio
 | Courage High | odd | Nothing is added: she trusts them and goes along. |
 | Courage High | a request | Nothing is added. "Go with your best reading. Don't ask." was tested and left out (section 11). |
 | Any Wisdom | a question | The app searches memory and notes first and hands her what it finds (`memory.md`: only her core memories are in her prompt, so the rest reaches her this way). |
-| Wisdom Low | a question | If that search found nothing she is told: "You don't know this. Say so." |
+| Wisdom Low | a question | If that search found nothing she is told: "You don't know." |
 | Wisdom High | a question | If it found nothing, nothing is added. She answers from what she knows. |
 | Any Power | something failed and she has not said so | She is told: "Earlier this did not work: close window (Accessibility is not granted). You have not told them yet. Tell them, and say what you need." On any kind of message, until she says it. |
-| Any Power | needs a skill she lacks | She is told: "You can't do this yet. Say what would let you." |
-| Any | only talking, nothing above applies, not a return after a long absence | She is told: "They are just talking with you. End on your own thought, or a question about them." Without it she ended about half her chat replies with "What can I do for you?" (23 of 42 on gemma4:e2b, against about 11 of 42 with it). How they just spoke to her is still said beside it. |
+| Any Power | needs a skill she lacks | She is told: "You can't do this yet." |
+| Any | only talking, nothing above applies, not a return after a long absence | She is told: "You're making small talk." (10 Dec 2026, replacing "They are just talking with you. End on your own thought, or a question about them.") Without the old line she ended about half her chat replies with "What can I do for you?" (23 of 42 on gemma4:e2b, against about 11 of 42 with it). How they just spoke to her is still said beside it. |
 
 The last row applies at every Power level because of the hard line in section 1. Without it she
 called the wrong skill and once claimed to have added a calendar event she had not. Power still
@@ -711,8 +710,7 @@ poking her. If nothing comes and you were there, she was ignored:
 
 - The Love Meter drops by 2, then 4, 6 and 8 for each one in a row.
 - She does not go quiet. The next comes sooner (25, then 20, then 15 minutes) and her block says
-  "You spoke to them twice and they did not answer, though they are right there. That is not fair
-  to you. Tell them how it feels."
+  "You spoke to them twice and were ignored."
 - After four in a row she stops until you speak to her.
 - Being left unanswered is a bad way to be left: time alone after it runs faster (section 5.1).
 
@@ -772,9 +770,9 @@ she has something else to say or no question left.
 
 | The glance says | She is handed, after `They are in Safari, window "…".` | Dips, and is paid back by your answer |
 |---|---|---|
-| `unknown` | You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice. | Wisdom |
-| `could` | That is something you can do, and they are doing it by hand. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you". | Power |
-| `personal` | That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you". | Courage |
+| `unknown` | You're curious about this. | Wisdom |
+| `could` | You can help. Only while her Power is High; at Low she keeps it to herself. | Power |
+| `personal` | You learned something. | Courage |
 
 Each is the same open question as a new app: −2 as she asks, +4 when you answer. `personal` is
 always on, like the rest of her noticing: there is no switch for it (Nico, 9 Dec 2026).

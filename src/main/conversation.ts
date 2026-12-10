@@ -81,7 +81,7 @@ export type ChatEvent =
    * `act_on_ui`) finished, and whether it worked. Named as the model called it. Not sent for
    * looking, pointing or listing. A claim of hers with no receipt beside it is visibly unbacked.
    */
-  | { type: 'action'; tool: string; ok: boolean }
+  | { type: 'action'; tool: string; ok: boolean; detail?: string }
   | { type: 'done'; text: string; cancelled: boolean }
   /**
    * Only ever with an empty message from core, to a surface too old to know `state` (NAV-156).
@@ -586,7 +586,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         && (trick === undefined || !trick.confirmed || feeling.levels.courage === 'low');
       const chosen = own ? thought : behaviourLine({
         ...stance,
-        ...(trick !== undefined ? { trick: trickLine(trick.text) } : {}),
+        ...(trick !== undefined ? { trick: trickLine(trick.text, trick.confirmed === true && feeling.levels.courage === 'high') } : {}),
         ...(unsaid.length > 0 ? { unspoken: unsaid } : {}),
         ...(deps.abilities ? { missing: abilityLines(deps.abilities()) } : {}),
         ...(found ? { found } : {}),
@@ -660,7 +660,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
             deps.trace?.({ kind: 'result', name, ok, content });
             said.push(toolLine(name, ok, content));
           },
-          onAction: (tool, ok) => deps.emit({ type: 'action', tool, ok }),
+          onAction: (tool, ok, detail) => deps.emit({ type: 'action', tool, ok, ...(detail ? { detail } : {}) }),
         },
       });
       // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is

@@ -93,7 +93,8 @@ describe('tricks', () => {
   });
 
   it('shows her the request it came from, so she can tell them apart', () => {
-    expect(trickLine(QUIT_ALL)).toBe(`You have done this before. ${QUIT_ALL} If they are asking for the same thing, do that.`);
+    expect(trickLine(QUIT_ALL)).toBe(`You have done this before. ${QUIT_ALL} Maybe it will work again.`);
+    expect(trickLine(QUIT_ALL, true)).toBe(`You have done this before. ${QUIT_ALL}`);
     const levels = { courage: 'high', wisdom: 'high', power: 'high' } as const;
     expect(behaviourLine({ levels, type: 'request', trick: trickLine(QUIT_ALL) })).toBe(trickLine(QUIT_ALL));
     expect(behaviourLine({ levels, type: 'chat', trick: trickLine(QUIT_ALL) })).toBe('');

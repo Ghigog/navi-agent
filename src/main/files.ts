@@ -13,6 +13,7 @@
  * off a web page can never start one.
  */
 
+import { takeOne, type Sure } from '../shared/apps.js';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, normalize } from 'node:path';
@@ -76,6 +77,8 @@ const hasWords = (entry: string, name: string): boolean => {
 };
 
 export interface MacFilesDeps {
+  /** How sure she is right now, for when several files fit what they said (`takeOne`). */
+  sure?(): Sure;
   runner: Runner;
   /** Electron's `clipboard.writeText`. */
   writeClipboard(text: string): void;
@@ -139,8 +142,10 @@ export function createMacFiles(deps: MacFilesDeps): FilesPort {
         const depth = (f: Found): number => f.path.split('/').length;
         const shallowest = exact.length > 1 && depth(exact[0]!) < depth(exact[1]!) ? exact[0]! : null;
         const pick = exact.length === 1 ? exact[0]! : shallowest ?? (exact.length === 0 && found.length === 1 ? found[0]! : null);
-        if (pick === null) return { ok: false, reason: `Several fit: ${found.map((f) => f.path).join(', ')}. Open one by its path, or ask them which` };
-        path = pick.path;
+        // Several fit: sure enough, she takes one herself (`takeOne`); otherwise she is handed the list.
+        const chosen = pick ?? takeOne(found, deps.sure?.());
+        if (chosen === null) return { ok: false, reason: `Several fit: ${found.map((f) => f.path).join(', ')}` };
+        path = chosen.path;
       }
       const folder = await isFolder(path);
       if (folder === null) return { ok: false, reason: `Nothing is at ${path}.` };

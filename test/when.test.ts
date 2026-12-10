@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AFTERNOON_HOUR, DEFAULT_HOUR, EVENING_HOUR, clockTime, describeWhen, resolveWhen } from '../src/shared/when.js';
+import { AFTERNOON_HOUR, DEFAULT_HOUR, EVENING_HOUR, clockTime, describeWhen, GUESS_LATER_MS, resolveWhen } from '../src/shared/when.js';
 
 /** A Wednesday, at half past ten in the morning, local time. */
 const NOW = new Date(2026, 8, 9, 10, 30, 0, 0).getTime();
@@ -108,9 +108,17 @@ describe('rejecting rather than guessing', () => {
     for (const vague of ['later', 'soon', 'sometime', 'in a bit', 'when I get a chance', 'eventually']) {
       const result = resolveWhen(vague, NOW);
       expect(result.ok, vague).toBe(false);
-      // The reason is shown to the user through the model, so it has to ask rather than state.
-      if (!result.ok) expect(result.reason).toMatch(/ask them/);
+      if (!result.ok) expect(result.reason).toMatch(/is not a specific time/);
     }
+  });
+
+  it('guesses when asked to: a vague time is two hours on, one passed earlier today is tomorrow', () => {
+    const later = resolveWhen('later', NOW, true);
+    expect(later).toEqual({ ok: true, at: NOW + GUESS_LATER_MS });
+    // Half past nine this morning, already gone at half past ten: the same time tomorrow.
+    const earlier = new Date(2026, 8, 9, 9, 30).getTime();
+    expect(resolveWhen('2026-09-09 09:30', NOW, true)).toEqual({ ok: true, at: earlier + 24 * 60 * 60 * 1000 });
+    expect(resolveWhen('2020-01-01 09:00', NOW, true).ok).toBe(false);
   });
 
   it('refuses a time that has already passed', () => {

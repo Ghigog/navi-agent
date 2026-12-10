@@ -378,7 +378,7 @@ describe('the tools', () => {
     const t = tools();
     const result = await t.run('set_reminder', { text: 'bins', repeat: { every: 'week' } });
     expect(result.isError).toBe(true);
-    expect(result.content).toContain('which day');
+    expect(result.content).toContain('needs a day of the week');
     expect(t.store().notes).toEqual([]);
   });
 

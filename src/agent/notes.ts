@@ -27,6 +27,11 @@ export interface NoteWriter {
   upcoming(): Note[];
   repeating(): Note[];
   remove(id: string): void;
+  /**
+   * Whether she is sure enough of them to take a best guess at a vague time (her Courage is High).
+   * Absent or false, a time that cannot be read is refused and the reason is all she gets.
+   */
+  guesses?(): boolean;
 }
 
 /** A note longer than this is a document. She is not a document store. */
@@ -127,30 +132,28 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
             isError: true,
           };
         }
-        const checked = resolveRepeat(args['repeat']);
+        const checked = resolveRepeat(args['repeat'], writer.guesses?.() === true ? now() : undefined);
         if (!checked.ok) return { content: `No reminder set: ${checked.reason}.`, isError: true };
 
         const first = nextOccurrence(checked.repeat, now());
         writer.remind(text, first, checked.repeat);
         return {
-          content:
-            `Repeating reminder set ${describeRepeat(checked.repeat)}, first ${describeWhen(first, now())}: ${text}. ` +
-            'Tell them the schedule you have set.',
+          content: `Repeating reminder set ${describeRepeat(checked.repeat)}, first ${describeWhen(first, now())}: ${text}.`,
+          receipt: describeRepeat(checked.repeat),
         };
       }
 
-      const resolved = resolveWhen(whenText, now());
+      const resolved = resolveWhen(whenText, now(), writer.guesses?.() === true);
       if (!resolved.ok) {
-        // A tool error rather than a silent default, so the model has to account for it. It is
-        // written as an instruction to ask, because the alternative — picking a plausible time —
-        // produces a reminder the user will not find out is wrong until it does not fire.
+        // Only what could not be guessed at all is refused (`shared/when.ts`); a guess is set and
+        // shown on the receipt, where a wrong one is seen while it can still be corrected.
         return { content: `No reminder set: ${resolved.reason}.`, isError: true };
       }
 
       writer.remind(text, resolved.at);
       // Said back, always. Resolving at write time is only a safeguard if the user hears the
       // answer while they can still correct it.
-      return { content: `Reminder set for ${describeWhen(resolved.at, now())}: ${text}. Tell them the time you have set.` };
+      return { content: `Reminder set for ${describeWhen(resolved.at, now())}: ${text}.`, receipt: describeWhen(resolved.at, now()) };
     },
   };
 
@@ -206,7 +209,7 @@ export function createNoteTools(writer: NoteWriter, now: () => number = Date.now
       const id = typeof args['id'] === 'string' ? args['id'].trim().replace(/^\[|\]$/g, '') : '';
       const note = writer.repeating().find((n) => n.id === id);
       if (!note) {
-        return { content: 'Nothing removed: no repeating reminder has that id. Use list_notes to find it.', isError: true };
+        return { content: 'Nothing removed: no repeating reminder has that id.', isError: true };
       }
       writer.remove(note.id);
       return { content: `Removed the repeating reminder: ${note.text}`, settled: true };

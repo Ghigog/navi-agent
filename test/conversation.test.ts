@@ -955,7 +955,7 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     const b = book({ text: TRICK, confirmed: true });
     const { conversation, bodies, emotion } = setup({ type: 'request', tricks: b.tricks, replies: ['On it.'] });
     await conversation.send('close all my windows please');
-    expect(lastSent(bodies)).toContain(`You have done this before. ${TRICK} If they are asking for the same thing, do that.`);
+    expect(lastSent(bodies)).toContain(`You have done this before. ${TRICK} :RIGHT_NOW`);
     expect(emotion.scored.at(-1)?.lookupsFound).toBe(1);
   });
 
@@ -1109,17 +1109,18 @@ describe('coming back after a long gap (shared/longing.ts)', () => {
   const lastMessage = (bodies: Array<Record<string, unknown>>): string =>
     (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
 
-  it('asks once whether they had said so, tells her, and scores it', async () => {
+  it('asks once whether they had said so, scores it, and tells her only that she is lonely', async () => {
     const { conversation, emotion, bodies } = setup({ announced: true });
     emotion.setAbsence({ gapMs: 8 * DAY, long: true });
     await conversation.send('hi');
 
-    expect(lastMessage(bodies)).toContain('They told you they would be away.');
+    expect(lastMessage(bodies)).toContain("You're feeling lonely.");
+    expect(lastMessage(bodies)).not.toMatch(/told you|would be away/);
     expect(emotion.scored.at(-1)).toMatchObject({ announcedAbsence: true });
   });
 
   it('tells her how to end a reply when they are only talking, and not on a return or a request', async () => {
-    const END = 'They are just talking with you. End on your own thought, or a question about them.';
+    const END = "You're making small talk.";
     const chat = setup({});
     await chat.conversation.send('I had a rough day');
     expect(lastMessage(chat.bodies)).toContain(END);
@@ -1135,12 +1136,12 @@ describe('coming back after a long gap (shared/longing.ts)', () => {
     expect(lastMessage(back.bodies)).not.toContain(END);
   });
 
-  it('tells her when they had not', async () => {
+  it('tells her the same when they had not', async () => {
     const { conversation, emotion, bodies } = setup({ announced: false });
     emotion.setAbsence({ gapMs: 8 * DAY, long: true });
     await conversation.send('hi');
 
-    expect(lastMessage(bodies)).toContain('They did not say they would be gone.');
+    expect(lastMessage(bodies)).toContain("You're feeling lonely.");
     expect(emotion.scored.at(-1)).not.toHaveProperty('announcedAbsence');
   });
 
@@ -1275,7 +1276,7 @@ describe('the behaviour line (emotions.md §7)', () => {
     expect(searched).toEqual(["What's my cat called?"]);
     const block = blockOf(lastMessage(bodies));
     expect(block).toContain('You remember: They have a cat called Biscuit.');
-    expect(block).not.toContain("You don't know this.");
+    expect(block).not.toContain("You don't know.");
     // Still one line, and the transcript is untouched.
     expect(block.trim()).not.toContain('\n');
     expect(conversation.history()[0]?.content).toBe("What's my cat called?");
@@ -1286,7 +1287,7 @@ describe('the behaviour line (emotions.md §7)', () => {
     await conversation.send("What's my sister's name?");
 
     expect(searched).toHaveLength(1);
-    expect(blockOf(lastMessage(bodies))).toContain("You don't know this. Say so. :RIGHT_NOW)");
+    expect(blockOf(lastMessage(bodies))).toContain("You don't know. :RIGHT_NOW)");
   });
 
   it('does not search, and adds nothing, when the message is not a question', async () => {

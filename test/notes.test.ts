@@ -181,7 +181,7 @@ describe('the tools', () => {
     const result = await s.byName('set_reminder').run({ text: 'check the build', when: 'later' });
 
     expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/ask them/);
+    expect(result.content).toMatch(/is not a specific time/);
     // And nothing was set, which is the part that matters: a reminder for a time they did not
     // mean is worse than a question.
     expect(s.current().notes).toEqual([]);

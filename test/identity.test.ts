@@ -183,7 +183,7 @@ describe('she cannot fabricate a screen', () => {
 
   it('tells the model to say it cannot see rather than guess', () => {
     expect(assemble(ctx(WORST))).toContain('When a picture of the screen is unclear, say so. Do not guess what is there.');
-    expect(NO_SCREEN_ACCESS).toContain('Do not guess at what is on screen.');
+    expect(NO_SCREEN_ACCESS).toContain('nothing on screen was seen');
   });
 });
 

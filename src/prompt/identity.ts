@@ -80,7 +80,7 @@ export const TURN_CONTEXT_IS_YOURS =
  * line, because every sentence of static prompt cost tool calls on `gemma4:e2b` (NAV-173). It
  * says what `recall`'s description says rather than naming it: the prompt names no tool (NAV-147).
  */
-export const USE_RECALL = 'When they mention something from before, search your past conversations.';
+export const USE_RECALL = 'You can search past conversations.';
 
 /** The rules, in the order that matters, under the line that says they outrank everything. */
 export const RULES = [

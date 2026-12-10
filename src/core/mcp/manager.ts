@@ -243,7 +243,7 @@ export function createMcpManager(deps: McpManagerDeps): McpManager {
     }
     const client = e.client;
     if (e.state !== 'connected' || !client) {
-      return fail(`The ${name} service is not connected right now (${e.reason ?? e.state}). Nothing was done; do not say it was`);
+      return fail(`The ${name} service is not connected right now (${e.reason ?? e.state}). Nothing was done`);
     }
     const from = typeof args.continue === 'number' && args.continue > 0 ? args.continue : 0;
     const key = `${name}\u0000${typeof args.tool === 'string' ? args.tool : ''}`;
@@ -269,7 +269,7 @@ export function createMcpManager(deps: McpManagerDeps): McpManager {
     if (wrong !== null) return fail(`${name} ${t.name}: ${wrong}`);
 
     const { proceed } = await gate.attempt({ ...gateAction(e, t), args: callArgs as Record<string, unknown> });
-    if (!proceed) return fail('the user said no. Nothing was sent; do not say it was');
+    if (!proceed) return fail('the user said no. Nothing was sent');
     try {
       const res = await client.callTool({ name: t.name, arguments: callArgs as Record<string, unknown> }, undefined, { timeout });
       const content = Array.isArray(res.content) ? res.content : [];
@@ -279,7 +279,7 @@ export function createMcpManager(deps: McpManagerDeps): McpManager {
     } catch (err) {
       const reason = reasonOf(err);
       failEntry(e, client, reason);
-      return fail(`the ${name} server failed (${reason}). Nothing was confirmed; do not say it was`);
+      return fail(`the ${name} server failed (${reason}). Nothing was confirmed`);
     }
   }
 

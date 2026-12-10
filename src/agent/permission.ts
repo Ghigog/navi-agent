@@ -52,7 +52,7 @@ export function createPermissionTool(deps: PermissionToolDeps): Tool {
       const state = await deps.request(permission);
       if (state === 'granted' || state === 'not-required') return { content: `${PANE[permission]} is allowed.` };
       if (state === 'denied' && permission === 'microphone') {
-        return { content: 'They said no to the microphone. Respect it; it can be changed in System Settings › Privacy & Security › Microphone.' };
+        return { content: 'They said no to the microphone; it can be changed in System Settings › Privacy & Security › Microphone.' };
       }
       return {
         content: `System Settings is open at ${PANE[permission]}. They need to switch Navi on there; it may take a restart of Navi to apply.`,

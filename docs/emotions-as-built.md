@@ -243,9 +243,9 @@ short line to the end of the per-turn block. Courage is considered first, then W
 | Courage Low | any | nothing |
 | Courage High | a request | nothing: "Go with your best reading. Don't ask." was measured and left out (below) |
 | any Wisdom | a question | the app searches her memory and notes for the message. If it finds something: "You remember: {what was found}" |
-| Wisdom Low | a question | if that search finds nothing: "You don't know this. Say so." |
+| Wisdom Low | a question | if that search finds nothing: "You don't know." |
 | Wisdom High | a question | if it finds nothing, nothing |
-| any Power | a request for a skill she lacks | "You can't do this yet. Say what would let you.", behind `lacksSkill` in `src/prompt/behaviour.ts`, which nothing sets |
+| any Power | a request for a skill she lacks | "You can't do this yet.", behind `lacksSkill` in `src/prompt/behaviour.ts`, which nothing sets |
 
 **The search.** Only her core memories reach the model as a snapshot in the system prompt, frozen
 when the session opened (NAV-171, `memory.md`); the rest of her facts and preferences, her notes

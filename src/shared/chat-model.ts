@@ -57,8 +57,9 @@ const RECEIPT_WORDS: Record<string, string> = {
 };
 export const RECEIPT_FALLBACK = 'action done';
 
-export function receiptFor(tool: string, ok: boolean): Receipt {
-  return { label: RECEIPT_WORDS[tool] ?? RECEIPT_FALLBACK, struck: !ok };
+export function receiptFor(tool: string, ok: boolean, detail?: string): Receipt {
+  const label = RECEIPT_WORDS[tool] ?? RECEIPT_FALLBACK;
+  return { label: detail ? `${label}: ${detail}` : label, struck: !ok };
 }
 
 /** What the header says for each state. */
@@ -123,7 +124,7 @@ export function createChatModel(): ChatModel {
           break;
 
         case 'action':
-          receipts.push(receiptFor(event.tool, event.ok));
+          receipts.push(receiptFor(event.tool, event.ok, event.detail));
           break;
 
         case 'done': {

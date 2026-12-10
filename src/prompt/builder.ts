@@ -16,7 +16,6 @@ import {
   emotionPatterns,
   feelingWords,
   formatValue,
-  RELATIONSHIP_TONE,
   type Dimension,
   type RelationshipLevel,
 } from '../shared/emotion.js';
@@ -47,10 +46,9 @@ export function capabilitiesBody(tools: readonly ToolSchema[]): string {
   }
 
   return [
-    'Your tools are how you act: they do things; words alone do nothing. When your person asks you to note,',
-    'remind, remember, look or point, or says yes to your offer to, call the tool. Never write a tool call out in your reply.',
-    // NAV-155: what she says about her actions comes from what her skills reported, and nothing else.
-    'If a tool fails, say so in your own words, and say what you need: the skill may need checking in Settings.',
+    // What a tool is for, and when, is hers to work out (Nico, 10 December 2026): this says only what
+    // tools are, and the one output rule.
+    'Your tools are how you act: they do things; words alone do nothing. Never write a tool call out in your reply.',
   ].join('\n');
 }
 
@@ -114,11 +112,9 @@ export function emotionBody(e: EmotionSnapshot): string {
     `  power   ${formatValue(e.power)} (${e.levels.power}) — whether you can actually carry it out`,
     `  love    ${formatValue(e.loveScore)} — how this relationship has been going`,
     '',
-    `This person is a ${relationshipWord(e.relationshipLevel)} to you. ${RELATIONSHIP_TONE[e.relationshipLevel]}`,
+    `This person is a ${relationshipWord(e.relationshipLevel)} to you.`,
     '',
     LET_IT_SHAPE_YOU,
-    'If they ask how you are, answer from this honestly. If they ask why, the three scores above',
-    'are the reason: clarity of intent, knowledge available, ability to act.',
   ].join('\n');
 }
 
@@ -126,7 +122,7 @@ export function emotionBody(e: EmotionSnapshot): string {
  * "Let this shape your tone and how much you volunteer. Never list it or announce it." measured
  * worse for tool calls on `gemma4:e2b` than this (NAV-173).
  */
-const LET_IT_SHAPE_YOU = 'Let your feeling colour your tone. It does not change what is true.';
+const LET_IT_SHAPE_YOU = 'Your feeling colours your tone. It does not change what is true.';
 
 const RELATIONSHIPS: readonly RelationshipLevel[] = ['nemesis', 'enemy', 'acquaintance', 'friend', 'best_friend'];
 
@@ -145,7 +141,7 @@ export function feelingGuide(): string {
     // the tone lines. What a friend or an enemy sounds like is hers to work out.
     `Relationship, coldest to warmest: ${RELATIONSHIPS.map(relationshipWord).join(', ')}.`,
     `What your feeling says you are short of: ${feelings.join(', ')}.`,
-    `${LET_IT_SHAPE_YOU} If they ask how you are, answer from how you feel.`,
+    LET_IT_SHAPE_YOU,
   ].join('\n');
 }
 

@@ -9,13 +9,13 @@ describe('the second look before a click', () => {
 
   it('stops a click on something they did not ask for', () => {
     expect(readTarget('none', 'e2')).toEqual({ kind: 'none' });
-    expect(targetRefusal({ kind: 'none' }, 'e2')).toMatch(/^Nothing was done/);
+    expect(targetRefusal({ kind: 'none' }, 'e2')).toMatch(/^Nothing was clicked/);
   });
 
-  it('stops a click when two could be meant, and asks', () => {
+  it('stops a click when two could be meant', () => {
     expect(readTarget('two', 'e1')).toEqual({ kind: 'two' });
     expect(readTarget('e1 or e2', 'e1')).toEqual({ kind: 'two' });
-    expect(targetRefusal({ kind: 'two' }, 'e1')).toMatch(/Ask them which one/);
+    expect(targetRefusal({ kind: 'two' }, 'e1')).toMatch(/more than one thing/);
   });
 
   it('points her at the other item when the read names a different one', () => {

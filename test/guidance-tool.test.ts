@@ -85,14 +85,14 @@ describe('guide_through', () => {
 
     expect(s.runs[0]).toHaveLength(MAX_STEPS);
     expect(result.isError).toBeUndefined();
-    expect(result.content).toContain('cut short');
+    expect(result.content).toContain('only the first');
     expect(result.content).toContain(`${many.length} steps`);
   });
 
   it('does not mention truncation when the sequence is within the cap', async () => {
     const s = stand();
     const result = await s.tool.run({ steps: stepsArg([{ text: 'One', x: 0, y: 0 }]) });
-    expect(result.content).not.toContain('cut short');
+    expect(result.content).not.toContain('only the first');
   });
 
   it('points on the display the question was about, not a fixed one', async () => {

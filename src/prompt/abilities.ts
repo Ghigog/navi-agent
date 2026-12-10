@@ -15,15 +15,12 @@ import { cannot, type Ability, type AbilityId, type AbilityPermission } from '..
 
 export const ABILITIES_TITLE = 'What you can’t do right now, and why';
 
-/** The identity rule: say so, and what would change it. One sentence. */
-export const ABILITIES_RULE =
-  'If they ask for one of these, say so and what would change it, in your own words; do not try it.';
 
 /**
  * Said only when a permission is among the lines: she may raise it herself, which is how a new
  * owner is walked through them (there is no checklist on first run). One sentence, for NAV-173.
  */
-export const ABILITIES_ASK = 'For a missing access, you may ask them once, when it fits; if they agree, call ask_permission.';
+export const ABILITIES_ASK = 'ask_permission asks macOS for a missing access.';
 
 /** The ticket's cap. Lines past it are dropped from the end, never reordered. */
 export const ABILITIES_MAX_LINES = 10;
@@ -90,5 +87,5 @@ export function abilitiesBody(all: readonly Ability[] | undefined): string {
   const lines = abilityLines(all ?? []);
   if (lines.length === 0) return '';
   const asks = lines.some((l) => l.endsWith(' access'));
-  return [ABILITIES_RULE, ...(asks ? [ABILITIES_ASK] : []), ...lines.map((l) => `- ${l}`)].join('\n');
+  return [...(asks ? [ABILITIES_ASK] : []), ...lines.map((l) => `- ${l}`)].join('\n');
 }

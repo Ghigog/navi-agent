@@ -18,9 +18,7 @@ export const STEP_DONE_TOOL = 'step_done';
 
 export const GOAL_TITLE = 'Your goal';
 
-export const GOAL_RULE =
-  'Work one step at a time, then say in a sentence where things stand. If a step needs them, ask and stop; ' +
-  'if you cannot do one, say which and why, and offer the nearest thing you really can do.';
+export const GOAL_RULE = "Your goal's steps are done one at a time.";
 
 /** The section body: the rule while a goal is in hand, '' (so no section) otherwise. */
 export function goalRuleBody(tools: readonly ToolSchema[]): string {

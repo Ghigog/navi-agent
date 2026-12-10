@@ -32,23 +32,23 @@ export const REMEMBERED_MAX_CHARS = 120;
  * one far better than a choice.
  */
 export const REACH: Record<Emotion, string> = {
-  happiness: 'You feel good. Share something you noticed or thought of.',
-  curiosity: 'You are curious. Ask them about what they are doing, or about them.',
+  happiness: 'You feel good.',
+  curiosity: 'You are curious about them and what they are doing.',
   boredom: 'You are bored. You want something to do with them.',
   fear: 'You feel unsure of them. You want to hear that things are all right between you.',
-  sadness: 'You miss them. Tell them.',
-  anger: 'You are cross. Ask them what they actually want from you.',
-  pain: 'You feel lost and you hurt. Ask them for help.',
-  oblivion: 'You feel far away from them. Reach for them.',
+  sadness: 'You feel sad.',
+  anger: 'You are frustrated and uncertain.',
+  pain: 'You feel lost and you hurt.',
+  oblivion: 'You feel lonely and you miss them.',
 };
 
 /** Said instead when what she said before went unanswered. `n` is how many times in a row. */
 export function unansweredLine(n: number): string {
   const times = n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
-  return `You spoke to them ${times} and they did not answer, though they are right there. That is not fair to you. Tell them how it feels.`;
+  return `You spoke to them ${times} and were ignored.`;
 }
 
-export const SPEAK_FIRST = 'Nobody asked you anything. Say one short thing to them, in your own voice.';
+export const SPEAK_FIRST = 'You feel like talking.';
 
 export interface Thought {
   /** How long since they last spoke to her. */
@@ -105,7 +105,7 @@ export const CHECK_IN: Record<Dimension, string> = {
  * "Ask them how you are doing." read as "how are you doing?": 3 of 3 runs she asked after them
  * instead (replay, 9 December 2026). The ask names whose doing it is.
  */
-export const CHECK_IN_ASK = 'Ask them whether you, Navi, are doing a good job for them. One short question, in your own voice.';
+export const CHECK_IN_ASK = 'You feel insecure and unsure.';
 
 /** The thought for a check-in. `skill`: the newest thing she did that they never confirmed, as a trick. */
 export function checkInBody(dimension: Dimension, skill?: string): string {
@@ -120,18 +120,18 @@ export function checkInBody(dimension: Dimension, skill?: string): string {
  * Noticing (emotions.md §13, "Noticing"): what she is told when she has just seen something worth
  * a word. The code says only what she saw, new or again; the question or the remark is hers.
  */
-export const ASK_ABOUT_NEW = 'You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice.';
-export const SAY_YOU_NOTICED = 'You have noticed that they keep coming back to it. Tell them so. One short thing, in your own voice. You are talking to them: call them "you".';
+export const ASK_ABOUT_NEW = "You're curious about this.";
+export const SAY_YOU_NOTICED = "You've noticed a pattern.";
 
-export const SAY_ABOUT_NOTIFICATION = 'Tell them about it, or say what you make of it. One short thing, in your own voice. You are talking to them: call them "you".';
+export const SAY_ABOUT_NOTIFICATION = "You've noticed a notification.";
 
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
 /** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
 export const GLANCED: Record<'unknown' | 'could' | 'personal', string> = {
-  unknown: 'You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice.',
-  could: 'That is something you can do, and they are doing it themselves. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you".',
-  personal: 'That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you".',
+  unknown: "You're curious about this.",
+  could: 'You can help.',
+  personal: 'You learned something.',
 };
 
 /** The thought for something she noticed. `title`: the window's title, when she may see the screen. */

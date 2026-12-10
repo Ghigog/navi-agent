@@ -111,7 +111,7 @@ function partOfDay(text: string): number | null {
  * reader would otherwise be tempted by; then named days; then a bare clock time, which means
  * today if it is still ahead and tomorrow if it is not.
  */
-export function resolveWhen(text: string, now = Date.now()): Resolution {
+export function resolveWhen(text: string, now = Date.now(), guess = false): Resolution {
   const raw = text.trim();
   if (raw === '') return { ok: false, reason: 'no time was given' };
 
@@ -122,11 +122,13 @@ export function resolveWhen(text: string, now = Date.now()): Resolution {
   const iso = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?/.exec(raw);
   if (iso) {
     const parsed = new Date(raw.replace(' ', 'T'));
-    if (!Number.isNaN(parsed.getTime())) return future(parsed.getTime(), now);
+    if (!Number.isNaN(parsed.getTime())) return future(parsed.getTime(), now, guess);
   }
 
   if (VAGUE.test(lower)) {
-    return { ok: false, reason: `"${raw}" is not a specific time — ask them when they actually mean` };
+    // A best guess, when she is sure enough of them to make one (Nico, 10 December 2026).
+    if (guess) return { ok: true, at: now + GUESS_LATER_MS };
+    return { ok: false, reason: `"${raw}" is not a specific time` };
   }
 
   // "in 20 minutes", "in half an hour", "in a couple of days"
@@ -143,7 +145,7 @@ export function resolveWhen(text: string, now = Date.now()): Resolution {
       : unit === 'day' ? DAY
       : unit === 'week' ? 7 * DAY
       : 30 * DAY;
-    return future(now + n * ms, now);
+    return future(now + n * ms, now, guess);
   }
 
   const clock = clockTime(lower);
@@ -151,10 +153,10 @@ export function resolveWhen(text: string, now = Date.now()): Resolution {
   const minute = clock?.minute ?? 0;
 
   if (/\btomorrow\b/.test(lower)) {
-    return future(at(new Date(now + DAY), hour ?? DEFAULT_HOUR, minute).getTime(), now);
+    return future(at(new Date(now + DAY), hour ?? DEFAULT_HOUR, minute).getTime(), now, guess);
   }
   if (/\btoday\b/.test(lower) && hour !== null) {
-    return future(at(nowDate, hour, minute).getTime(), now);
+    return future(at(nowDate, hour, minute).getTime(), now, guess);
   }
 
   // "on friday", "next monday". "next" pushes past this week's one, which is what people mean
@@ -166,11 +168,11 @@ export function resolveWhen(text: string, now = Date.now()): Resolution {
     let delta = (target - candidate.getDay() + 7) % 7;
     if (delta === 0 && candidate.getTime() <= now) delta = 7;
     if (named[1] !== undefined && delta < 7) delta += 7;
-    return future(candidate.getTime() + delta * DAY, now);
+    return future(candidate.getTime() + delta * DAY, now, guess);
   }
 
   if (/\bnext week\b/.test(lower)) {
-    return future(at(new Date(now + 7 * DAY), hour ?? DEFAULT_HOUR, minute).getTime(), now);
+    return future(at(new Date(now + 7 * DAY), hour ?? DEFAULT_HOUR, minute).getTime(), now, guess);
   }
 
   // A bare clock time: today if it is still ahead, tomorrow if it has gone. "Remind me at 8" at
@@ -180,12 +182,19 @@ export function resolveWhen(text: string, now = Date.now()): Resolution {
     return { ok: true, at: todayAt > now ? todayAt : todayAt + DAY };
   }
 
-  return { ok: false, reason: `could not work out when "${raw}" is — ask them for a specific time` };
+  return { ok: false, reason: `could not work out when "${raw}" is` };
 }
 
-function future(when: number, now: number): Resolution {
+/** "Later", guessed. */
+export const GUESS_LATER_MS = 2 * HOUR;
+
+/** A time already gone is refused, or with `guess` taken as the same time tomorrow. */
+function future(when: number, now: number, guess = false): Resolution {
   if (!Number.isFinite(when)) return { ok: false, reason: 'that is not a time' };
-  if (when <= now) return { ok: false, reason: 'that time has already passed — ask them when they meant' };
+  if (when <= now) {
+    if (guess && when + DAY > now) return { ok: true, at: when + DAY };
+    return { ok: false, reason: 'that time has already passed' };
+  }
   return { ok: true, at: when };
 }
 
@@ -209,7 +218,7 @@ export type RepeatResolution = { ok: true; repeat: Repeat } | { ok: false; reaso
  * Checks the fields of a `repeat` object, or says what is wrong with them. Used for what the model
  * sends and for what is read back off disk, so both are held to one shape.
  */
-export function resolveRepeat(fields: unknown): RepeatResolution {
+export function resolveRepeat(fields: unknown, guessFrom?: number): RepeatResolution {
   const no = (reason: string): RepeatResolution => ({ ok: false, reason });
   if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) {
     return no('`repeat` must be an object with `every`, and optionally `on` and `at`');
@@ -226,7 +235,7 @@ export function resolveRepeat(fields: unknown): RepeatResolution {
     const lower = typeof atField === 'string' ? atField.toLowerCase() : '';
     const part = partOfDay(lower);
     const clock = clockTime(lower) ?? (part === null ? null : { hour: part, minute: 0 });
-    if (clock === null) return no(`could not read "${String(atField)}" as a time of day — ask them what time they mean`);
+    if (clock === null) return no(`could not read "${String(atField)}" as a time of day`);
     ({ hour, minute } = clock);
   }
   const at = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
@@ -237,7 +246,11 @@ export function resolveRepeat(fields: unknown): RepeatResolution {
   }
 
   if (every === 'week') {
-    if (absent(on)) return no('a weekly reminder needs `on`: ask them which day of the week');
+    // Guessed as today's weekday when she is sure enough to guess; otherwise it is missing.
+    if (absent(on)) {
+      if (guessFrom === undefined) return no('a weekly reminder needs a day of the week');
+      return { ok: true, repeat: { every, on: [WEEKDAY_NAMES[new Date(guessFrom).getDay()]!], at } };
+    }
     const names = (Array.isArray(on) ? on : String(on).split(/,|\s|\band\b/))
       .map((v) => String(v).trim().toLowerCase())
       .filter((v) => v !== '');
@@ -247,12 +260,15 @@ export function resolveRepeat(fields: unknown): RepeatResolution {
       if (day === undefined) return no(`"${name}" is not a day of the week`);
       days.add(day);
     }
-    if (days.size === 0) return no('a weekly reminder needs `on`: ask them which day of the week');
+    if (days.size === 0) return no('a weekly reminder needs a day of the week');
     return { ok: true, repeat: { every, on: [...days].sort((a, b) => a - b).map((d) => WEEKDAY_NAMES[d]!), at } };
   }
 
   if (every === 'month') {
-    if (absent(on)) return no('a monthly reminder needs `on`: ask them which day of the month');
+    if (absent(on)) {
+      if (guessFrom === undefined) return no('a monthly reminder needs a day of the month');
+      return { ok: true, repeat: { every, on: new Date(guessFrom).getDate(), at } };
+    }
     const match = /^\s*(\d{1,2})(?:st|nd|rd|th)?\s*$/i.exec(String(on));
     const day = match ? Number(match[1]) : NaN;
     if (!(day >= 1 && day <= 31)) return no(`"${String(on)}" is not a day of the month (1 to 31)`);

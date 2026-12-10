@@ -37,6 +37,8 @@ export interface ToolResult {
    * and the receipt is the whole reply. Anything with something to say leaves this unset.
    */
   settled?: boolean;
+  /** A few words to show on the action's receipt, e.g. when a reminder was set for. */
+  receipt?: string;
 }
 
 export interface Tool {

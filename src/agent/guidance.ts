@@ -104,7 +104,7 @@ export function createGuidanceTool(deps: GuideDeps): Tool {
 
       const result = await deps.guide(steps);
       const notice = truncated
-        ? ` The sequence had ${parsed.length} steps; only the first ${MAX_STEPS} were shown. Tell the user it was cut short.`
+        ? ` The sequence had ${parsed.length} steps; only the first ${MAX_STEPS} were shown.`
         : '';
       return { content: `Walked through ${result.shown} step${result.shown === 1 ? '' : 's'}.${notice}` };
     },

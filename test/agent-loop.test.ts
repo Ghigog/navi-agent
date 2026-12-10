@@ -333,7 +333,7 @@ describe('an image from a tool (NAV-103)', () => {
       expect(JSON.stringify(calls)).not.toContain('image_url');
       const tool = calls[1]!.messages.find((m) => m.role === 'tool');
       expect(tool?.content).toContain('llama3.2:3b');
-      expect(tool?.content).toContain('cannot accept images');
+      expect(tool?.content).toContain('cannot take in pictures');
       expect(acceptsImages).toHaveBeenCalledTimes(1);
     });
 

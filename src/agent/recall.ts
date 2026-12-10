@@ -59,10 +59,10 @@ export const RECALL_CLOSE = '</your_memory>';
 
 const STORE: Record<EntryKind, string> = { fact: 'Facts', like: 'Likes', dislike: 'Dislikes' };
 
-/** How full the store is, and a word about making room once it nearly is. */
+/** How full the store is. */
 export function fullnessLine(memory: Memory, kind: EntryKind): string {
   const pct = fullness(memory, kind);
-  return `${STORE[kind]} ${pct}% full.${pct >= 80 ? ' Replace or forget one you no longer need.' : ''}`;
+  return `${STORE[kind]} ${pct}% full.`;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');

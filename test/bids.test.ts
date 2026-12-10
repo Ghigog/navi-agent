@@ -276,7 +276,7 @@ describe('the loop', () => {
     t.advance(25 * MIN);
     t.seen();
     await t.loop.tick();
-    expect(t.thoughts[1]).toContain('they did not answer');
+    expect(t.thoughts[1]).toContain('and were ignored');
   });
 
   it('does not count it when they had stepped away', async () => {

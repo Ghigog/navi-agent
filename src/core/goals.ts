@@ -144,8 +144,7 @@ export function createGoalKeeper(deps: GoalKeeperDeps): GoalKeeper {
       if (!result.ok) return fail(result.reason);
       const marked = result.goals.goals.find((g) => g.id === goal.id)!.steps[which - 1]!;
       return {
-        content: `Step ${which} marked: ${BLOCKED[marked.why ?? why]}. ${whereNow(result.goals, goal.id)} ` +
-          'Say which step and why, and offer the nearest thing you really can do.',
+        content: `Step ${which} marked: ${BLOCKED[marked.why ?? why]}. ${whereNow(result.goals, goal.id)}`,
       };
     },
   };
