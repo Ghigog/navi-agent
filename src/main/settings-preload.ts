@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** Where her brain lives (NAV-165): the speed check and the facts the statement is built from. */
   brainCheck: () => ipcRenderer.invoke('brain:check'),
   brainFacts: () => ipcRenderer.invoke('brain:facts'),
+  /** What to type into the Navi app on the phone: this Mac's Tailscale address, the port, the token. */
+  phoneDetails: () => ipcRenderer.invoke('phone:details'),
   /** What she cannot do right now (NAV-167). */
   abilities: () => ipcRenderer.invoke('abilities:list'),
   wake: () => ipcRenderer.invoke('diagnostics:wake'),

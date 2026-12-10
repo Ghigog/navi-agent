@@ -32,6 +32,13 @@ export interface Settings {
   /** The token the core's handshake wants. Stays in the main process, like the API key. */
   coreToken: string;
   /**
+   * The Navi app on the phone may reach her own core here, over Tailscale (ADR 0003). Read when
+   * she starts. Only means anything while she lives on this computer.
+   */
+  phoneAccess: boolean;
+  /** The token the phone's app is given. Made once, kept, and never sent to the settings window. */
+  phoneToken: string;
+  /**
    * The ways her memory leaves this computer that the person has read, comma-separated ids
    * (`shared/brain.ts`). A new way out is announced once, then recorded here (NAV-165).
    */
@@ -174,6 +181,8 @@ export const DEFAULTS: Settings = {
   groqModel: 'openai/gpt-oss-120b',
   coreUrl: 'ws://127.0.0.1:7420',
   coreToken: '',
+  phoneAccess: false,
+  phoneToken: '',
   seenLeaves: '',
   sentimentModel: '',
   personality: '',
@@ -346,6 +355,7 @@ export function view(settings: Settings, providers: readonly ProviderEntry[] = P
       ...settings,
       ...blanked,
       coreToken: '',
+      phoneToken: '',
       mcpServers: settings.mcpServers.map((s) => ({ ...s, env: {}, headers: {} })),
     },
     hasApiKey: hasApiKey as SettingsView['hasApiKey'],

@@ -73,6 +73,7 @@ declare global {
       touches?(): Promise<TouchEpisode[]>;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
+      phoneDetails?(): Promise<{ address: string | null; port: number; token: string } | null>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
       access?(): Promise<{ screen: string; microphone: string }>;
       onPage?(cb: (page: string) => void): void;
@@ -1212,6 +1213,7 @@ async function renderBrain(): Promise<void> {
   for (const button of brainHomeButtons) button.setAttribute('aria-pressed', String(button.dataset['home'] === home));
   $('brain-home-note').textContent = BRAIN_ANSWERS[home].detail;
   brainElsewhere.hidden = home !== 'elsewhere';
+  void renderPhone(home === 'here');
 
   // Her model is set where she lives: shown, not editable, when that is somewhere else.
   const readOnly = modelFieldsReadOnly(facts.home);
@@ -1222,6 +1224,25 @@ async function renderBrain(): Promise<void> {
     $<HTMLInputElement>('brain-model').value = facts.model?.model ?? 'Not known yet';
     $('brain-model-note').textContent = MODEL_SET_ELSEWHERE_COPY;
   }
+}
+
+// The Navi app on the phone reaches her here, over Tailscale (ADR 0003).
+const phoneSwitch = $<HTMLInputElement>('phoneAccess');
+phoneSwitch.addEventListener('change', () => void save({ phoneAccess: phoneSwitch.checked }));
+$('phone-copy').addEventListener('click', () => void window.naviSettings?.copy($<HTMLInputElement>('phone-token').value));
+
+async function renderPhone(livesHere: boolean): Promise<void> {
+  $('phone-field').hidden = !livesHere;
+  if (!livesHere) return;
+  const details = await window.naviSettings?.phoneDetails?.();
+  phoneSwitch.checked = Boolean(details);
+  $('phone-token-row').hidden = !details;
+  $<HTMLInputElement>('phone-token').value = details?.token ?? '';
+  $('phone-note').textContent = !details
+    ? 'Lets the Navi app on your phone reach her here, over Tailscale.'
+    : details.address
+      ? `In the phone app, enter ${details.address}:${details.port} and this token. Takes effect the next time she starts, and only while this Mac is awake.`
+      : `Tailscale isn’t connected on this Mac. Once it is, she can be reached on port ${details.port}. Takes effect the next time she starts.`;
 }
 
 // ---------------------------------------------------------------------------------------------

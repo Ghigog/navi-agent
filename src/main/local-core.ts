@@ -53,6 +53,11 @@ export interface ResolveCoreOptions {
   portRetryMs?: number;
   /** Added to the spawned env, under the NAVI_CORE_* settings. */
   env?: NodeJS.ProcessEnv;
+  /**
+   * Your phone may reach this core: it also listens on Tailscale (NAVI_CORE_ALSO_HOST), and uses
+   * this saved token instead of one made up per launch, so the phone's copy keeps working.
+   */
+  phone?: { token: string };
 }
 
 const STDERR_TAIL = 2000;
@@ -64,7 +69,7 @@ export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCor
     return { mode: 'remote', ...configured, stop: async () => {} };
   }
 
-  const token = randomBytes(32).toString('hex');
+  const token = opts.phone?.token || randomBytes(32).toString('hex');
   const url = `ws://127.0.0.1:${port}`;
   const env: NodeJS.ProcessEnv = {
     ...(opts.env ?? process.env),
@@ -75,6 +80,8 @@ export async function resolveCore(opts: ResolveCoreOptions): Promise<ResolvedCor
     // So she stops when this app dies without stopping her (core/main.ts).
     NAVI_CORE_PARENT: String(process.pid),
   };
+  if (opts.phone) env.NAVI_CORE_ALSO_HOST = 'tailscale';
+  else delete env.NAVI_CORE_ALSO_HOST;
   if (opts.dataDir) env.NAVI_DATA_DIR = opts.dataDir;
   if (opts.logDir) env.NAVI_LOG_DIR = opts.logDir;
 

@@ -159,6 +159,13 @@ describe('core address and token', () => {
     expect(view({ ...DEFAULTS }).hasCoreToken).toBe(false);
   });
 
+  it('never puts the phone token in the view', () => {
+    const v = view({ ...DEFAULTS, phoneAccess: true, phoneToken: 'phone-secret' });
+    expect(v.settings.phoneToken).toBe('');
+    expect(v.settings.phoneAccess).toBe(true);
+    expect(JSON.stringify(v)).not.toContain('phone-secret');
+  });
+
   it('leaves the token alone when a patch does not carry one', () => {
     expect(applyUpdate(stored, { coreUrl: 'ws://x:1' }).coreToken).toBe('tok-secret');
   });

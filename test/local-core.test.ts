@@ -53,6 +53,27 @@ describe('resolveCore', () => {
     expect(core.token).not.toBe(configured.token);
   });
 
+  it('with the phone allowed, keeps the saved token and also listens on Tailscale', async () => {
+    const { child } = fakeChild();
+    const spawn = vi.fn<SpawnCore>(() => child);
+    const core = await resolveCore({
+      ...base, configured, spawn, probe: async (a) => a.url !== configured.url, phone: { token: 'phone-token' },
+    });
+    expect(core.token).toBe('phone-token');
+    expect(spawn.mock.calls[0]![2].env).toMatchObject({
+      NAVI_CORE_HOST: '127.0.0.1', NAVI_CORE_ALSO_HOST: 'tailscale', NAVI_CORE_TOKEN: 'phone-token',
+    });
+  });
+
+  it('without the phone, never also listens, whatever the environment says', async () => {
+    const { child } = fakeChild();
+    const spawn = vi.fn<SpawnCore>(() => child);
+    await resolveCore({
+      ...base, configured, spawn, probe: async (a) => a.url !== configured.url, env: { NAVI_CORE_ALSO_HOST: '10.0.0.1' },
+    });
+    expect(spawn.mock.calls[0]![2].env.NAVI_CORE_ALSO_HOST).toBeUndefined();
+  });
+
   it('stops only the spawned process', async () => {
     const { child } = fakeChild();
     const local = await resolveCore({
