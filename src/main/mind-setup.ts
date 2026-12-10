@@ -14,8 +14,9 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { dirname } from 'node:path';
-import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, VOICE_FILES, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
+import { OLLAMA_APP_URL, OLLAMA_DOWNLOAD_PAGE, pullProgress, scopePlan, setupPlan, type SetupFacts, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
 import { installedPiper, piperEnv, voiceFile, voiceHome } from './exec.js';
+import { voiceFiles } from '../shared/voices.js';
 import { hasOllamaModel } from '../shared/onboarding.js';
 import { ollamaModels, ollamaReachable } from './permissions.js';
 
@@ -26,6 +27,8 @@ export interface MindSetupDeps {
   model(): string;
   /** Her mind runs on this computer, so Ollama and her model are needed here. */
   local(): boolean;
+  /** The voice she speaks in, so its files are the ones fetched. */
+  voice(): string;
   progress(p: SetupProgress): void;
 }
 
@@ -55,7 +58,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
       hasModel: reachable && hasOllamaModel(await ollamaModels(deps.baseUrl()), deps.model()),
       local,
       // Piper counts as part of her voice: without it the files sit unused and she speaks in the Mac's.
-      voiceMissing: VOICE_FILES.some((f) => voiceFile(f.file) === null) || (process.platform !== 'win32' && installedPiper() === null),
+      voiceMissing: voiceFiles(deps.voice()).some((f) => voiceFile(f.file) === null) || (process.platform !== 'win32' && installedPiper() === null),
     };
   };
 
@@ -148,7 +151,7 @@ export function createMindSetup(deps: MindSetupDeps): MindSetup {
 
   /** Her voice and hearing, into her own folder, one file after another as one bar; then piper to speak with. */
   async function fetchVoice(): Promise<void> {
-    const missing = VOICE_FILES.filter((f) => voiceFile(f.file) === null);
+    const missing = voiceFiles(deps.voice()).filter((f) => voiceFile(f.file) === null);
     say('voice', 0, 'Downloading her voice…');
     for (const [i, f] of missing.entries()) {
       await download(f.url, join(voiceHome(), f.file), (fraction) =>
