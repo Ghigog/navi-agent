@@ -62,6 +62,15 @@ describe('a window closed on an app that runs on', () => {
     expect(content).toContain('Discord is still running, with no window open.');
     expect(content).not.toMatch(/quit_app/);
   });
+
+  it('does not end her turn, so she sees it before she answers', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const runsOn: AppPort = { ...fakePort(), window: async () => ({ ok: true, name: 'Discord', count: 1, running: true }) };
+    const gone: AppPort = { ...fakePort(), window: async () => ({ ok: true, name: 'Notes', count: 1 }) };
+    const close = (port: AppPort) => createAppTools({ port, gate }).find((t) => t.schema.name === 'close_window')!;
+    expect((await close(runsOn).run({ name: 'discord' })).settled).toBeUndefined();
+    expect((await close(gone).run({ name: 'notes' })).settled).toBe(true);
+  });
 });
 
 describe('the tools', () => {

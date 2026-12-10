@@ -168,7 +168,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         // What happened, as seen: an app that outlives its last window is a fact she is told, not a
         // hint about what to do. Without it "it's still open" read as her having failed (10 Dec 2026).
         const after = out.running ? ` ${out.name} is still running, with no window open.` : '';
-        return { content: windowText(action, out.name, out.count ?? 1) + after, settled: true };
+        // Not settled when it runs on: the receipt would end her turn before she had seen that
+        // (10 Dec 2026, "close the discord app"). What she does with it is hers to decide.
+        return { content: windowText(action, out.name, out.count ?? 1) + after, ...(out.running ? {} : { settled: true }) };
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
@@ -247,7 +249,7 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
     {
       schema: {
         name: QUIT_APP,
-        description: 'Quits an app, as Cmd-Q does: all of its windows close and the app stops running. One app, several, or every open one.',
+        description: 'Quits one app, several, or every open one, as Cmd-Q does: their windows close and the apps stop running.',
         parameters: { type: 'object', properties: { name: setArg }, required: ['name'] },
       },
       run: (args) => run(QUIT_APP, args),
