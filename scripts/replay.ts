@@ -636,19 +636,6 @@ const MOODS: readonly { name: string; courage: number; wisdom: number; power: nu
 const STANCE_WORDINGS: Record<string, string> = {
   now: STANCE_ASK,
   old: 'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, or "closer" to lean into their hand. One word.',
-  lean:
-    'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
-    '"closer" to lean into their hand, "push" to push their hand away from you, or "hit" to hit their hand back. Their hand is the pointer on the screen, and you really move it. One word.',
-  leanb:
-    'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
-    '"closer" to lean into their hand, "push" to push their hand away, or "hit" to hit their hand back. Their hand is the pointer on the screen: whatever you choose, you really do it. One word.',
-  leanc:
-    'Read what their hand just did to you. Their hand is the pointer on the screen, and you really move it. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
-    '"closer" to lean into their hand, "push" to push their hand away from you, or "hit" to hit their hand back. One word.',
-  order:
-    'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
-    'What does your body do? Reply "away" to get out of their reach, "push" to push their hand away from you, "hit" to hit their hand back, ' +
-    '"still" to stay where you are, or "closer" to lean into their hand and nuzzle it. One word.',
 };
 
 /** The stances the eval's touch cases allow, by touch (hit, bumps, pat, stroke) and level, coldest first. */

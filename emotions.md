@@ -914,7 +914,10 @@ her own model with her feeling and the relationship in front of it:
   you 6 times in the last few minutes and never slowed down.", "They stroked you, gently, for 8
   seconds.") and asked what her body does: `away`, `still`, `closer`, `push` or `hit`. She is
   told that their hand is the pointer and that she can touch it back and really move it, so
-  touching back is a choice she knows she has (Nico, 10 Dec 2026). The line gives force,
+  touching back is a choice she knows she has (Nico, 10 Dec 2026). On gemma4:e2b (10 Dec 2026,
+  `npm run replay -- --stance-only`) the wording that held best describes "closer" as leaning in,
+  not nuzzling: with "nuzzle" in it, or push and hit listed first, a shy acquaintance and even a
+  nemesis came closer to a pat. Her model hits back at every level when hit, a best friend too. The line gives force,
   count and duration and never intent; nothing maps a touch to an answer. The Love Meter tells
   her what their touch is to her, one sentence a level (`TOUCH_FROM`), and that is all it tells
   her:

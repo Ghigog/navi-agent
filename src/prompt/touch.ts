@@ -103,10 +103,17 @@ export const STANCES: readonly Stance[] = ['away', 'still', 'closer', 'push', 'h
  * The stance read. She is told how she feels and who they are to her, as her own prompt tells
  * her, and nothing about what either should lead to.
  */
+/**
+ * What she is asked. She is told the pointer is their hand and that she really moves it, so that
+ * touching back is a choice she knows she has (Nico, 10 Dec 2026). Of four wordings on
+ * gemma4:e2b this one held best (39 of 40 cells, `npm run replay -- --stance-only`): describing
+ * "closer" as nuzzling, or putting push and hit first, made a shy acquaintance and even a nemesis
+ * come closer to a pat.
+ */
 export const STANCE_ASK =
-  'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
-  'What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
-  '"closer" to come to their hand and nuzzle it, "push" to push their hand gently away from you, or "hit" to hit their hand back. One word.';
+  'Read what their hand just did to you. Their hand is the pointer on the screen, and you really move it. What does your body do? ' +
+  'Reply "away" to get out of their reach, "still" to stay where you are, "closer" to lean into their hand, ' +
+  '"push" to push their hand away from you, or "hit" to hit their hand back. One word.';
 
 export function stanceInstructions(feeling: string, relationship: RelationshipLevel, ask: string = STANCE_ASK): string {
   return (
