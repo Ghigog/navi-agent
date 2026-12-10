@@ -63,3 +63,11 @@ jobs:
       - name: Unit tests and debug APK
         working-directory: android
         run: ./gradlew testDebugUnitTest assembleDebug
+
+      # The APK to sideload: Actions › Android › the run › Artifacts › navi-debug-apk.
+      - name: Keep the debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: navi-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
