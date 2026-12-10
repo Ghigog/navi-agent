@@ -78,8 +78,6 @@ export interface TurnInput {
   apart?: string;
   /** The behaviour line for her per-turn block (`prompt/behaviour.ts`). */
   behaviour?: string;
-  /** The apps open on their computer, for her per-turn block (`openAppsLine`). */
-  openApps?: readonly string[];
   /** She asks after settled actions (`checkAfter`). */
   checkAfter?: boolean;
   registry?: ToolRegistry;
@@ -154,7 +152,6 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       ...(input.memory ? { memory: input.memory } : {}),
       ...(input.apart ? { apart: input.apart } : {}),
       ...(input.behaviour ? { behaviour: input.behaviour } : {}),
-      ...(input.openApps ? { openApps: input.openApps } : {}),
       ...(input.checkAfter ? { checkAfter: true } : {}),
       ...(harness.abilities ? { abilities: harness.abilities } : {}),
       ...(harness.timeoutMs ? { signal: AbortSignal.timeout(harness.timeoutMs) } : {}),
@@ -201,7 +198,6 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
     ...(c.memory ? { memory: c.memory } : {}),
     ...(c.apart ? { apart: c.apart } : {}),
     ...(c.behaviour ? { behaviour: c.behaviour } : {}),
-    ...(c.openApps ? { openApps: c.openApps } : {}),
     ...(checking ? { checkAfter: true } : {}),
   };
   const state = c.mood !== undefined || c.love !== undefined ? { emotion: caseState(c) } : {};

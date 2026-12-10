@@ -1462,7 +1462,7 @@ describe('the approval loop (NAV-101)', () => {
 });
 
 describe('what she sees and how sure she is (8 December 2026)', () => {
-  it('shows her the open apps in her block, and hands the read the lines before the message', async () => {
+  it('keeps the open apps out of her block, and hands the read the lines before the message', async () => {
     const { provider, bodies } = fakeProvider(['Which app?', 'Done.']);
     const reads: Array<readonly string[] | undefined> = [];
     const conversation = createConversation({
@@ -1477,8 +1477,8 @@ describe('what she sees and how sure she is (8 December 2026)', () => {
       },
     });
 
-    await conversation.send('close all my windows', [], { openApps: ['Finder', 'Terminal'] });
-    expect(JSON.stringify(bodies.at(-1))).toContain('open on their computer: Finder, Terminal.');
+    await conversation.send('close all my windows');
+    expect(JSON.stringify(bodies.at(-1))).not.toContain('open on their computer');
     await conversation.send('all of it');
     expect(reads).toEqual([[], ['User: close all my windows', 'Navi: Which app?']]);
   });

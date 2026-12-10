@@ -282,7 +282,7 @@ export type TraceEntry =
 
 export interface Conversation {
   /** Runs one exchange. Resolves when it has finished, failed, or been cancelled. */
-  send(text: string, images?: readonly SendImage[], seen?: { openApps?: readonly string[] }): Promise<void>;
+  send(text: string, images?: readonly SendImage[]): Promise<void>;
   /**
    * A turn she starts herself (emotions.md §13). `thought` is what she is handed in her per-turn
    * block (`prompt/thought.ts`). It runs on her ordinary prompt and lands in the same history, so
@@ -482,7 +482,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
   const log: string[] = [];
 
   /** One turn. `thought` is set by `think` alone: the turn is then hers, and answers nobody's message. */
-  const turn = async (text: string, images: readonly SendImage[] = [], seen: { openApps?: readonly string[] } = {}, thought?: string): Promise<void> => {
+  const turn = async (text: string, images: readonly SendImage[] = [], thought?: string): Promise<void> => {
     const asked = text.trim();
     // A second message while she is still answering is dropped rather than queued: the chat
     // window disables its input while a turn runs, so reaching here means something odd.
@@ -631,7 +631,6 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...(goal !== '' ? { goal } : {}),
         ...(behaviour !== '' ? { behaviour } : {}),
         ...(checkAfter ? { checkAfter: true } : {}),
-        ...(seen.openApps ? { openApps: seen.openApps } : {}),
         ...(apart !== '' ? { apart } : {}),
         ...(deps.now ? { now: new Date(clock()) } : {}),
         signal: controller.signal,
@@ -911,14 +910,14 @@ export function createConversation(deps: ConversationDeps): Conversation {
       spokeFirst = '';
       checkingIn = checkIn ?? null;
       try {
-        await turn(SILENCE, [], {}, thought);
+        await turn(SILENCE, [], thought);
       } finally {
         checkingIn = null;
       }
       return spokeFirst;
     },
 
-    send: (text, images, seen) => turn(text, images, seen),
+    send: (text, images) => turn(text, images),
   };
 }
 

@@ -83,8 +83,6 @@ export interface TurnOptions {
    * asking whether that is what they wanted.
    */
   checkAfter?: boolean;
-  /** The apps open on their computer as the message was sent. */
-  openApps?: readonly string[];
   /** Time apart and how last time ended (`shared/apart.ts`), for the per-turn block. */
   apart?: string;
   /** The moment of the turn, for the time line. Defaults to now. */
@@ -177,7 +175,6 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.lastTurn ? { lastTurn: opts.lastTurn } : {}),
     ...(opts.goal ? { goal: opts.goal } : {}),
     ...(opts.behaviour ? { behaviour: opts.behaviour } : {}),
-    ...(opts.openApps && opts.openApps.length > 0 ? { openApps: opts.openApps } : {}),
     ...(opts.apart ? { apart: opts.apart } : {}),
     now: opts.now ?? new Date(),
   };

@@ -103,6 +103,4 @@ export interface PromptContext {
    * Present only on the first message after a gap.
    */
   apart?: string;
-  /** The apps open on their computer as the message was sent, by name. What she can see to act on. */
-  openApps?: readonly string[];
 }

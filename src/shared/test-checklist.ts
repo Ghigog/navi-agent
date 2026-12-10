@@ -60,7 +60,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     intro: 'The top priority.',
     steps: [
       { id: 'talk-hello', do: 'Restart Navi, let her wake, then say hello and ask how she is.', watch: 'Her first word comes within about two seconds, even on the first message. Whether she sounds like Navi or like a helpdesk.' },
-      { id: 'talk-seen-apps', do: 'With a few apps open (Discord, Safari…), say just "hello".', watch: 'She never says you mentioned or listed any apps. She may bring up one she can see, as her own noticing ("Are you on Discord?"). Settings › Diagnostics › last prompt: the block says "You can see these apps open on their computer: … they have not mentioned it."' },
+      { id: 'talk-seen-apps', do: 'With a few apps open (Discord, Safari…), start Navi fresh and say just "hello". Then ask "what have I got open?".', watch: 'The hello gets no mention of your apps: Settings › Diagnostics › last prompt has no list of open apps. Asked what is open, she looks it up and names them.' },
       { id: 'talk-first', do: 'Right after npm start, before anything else, say hello.', watch: 'She greets you as someone she is meeting for the first time, with something of her own to say. She does not ask how she can help.' },
       { id: 'talk-end', do: 'Chat with her without asking for anything: say hi, tell her about your day, tell her she is useless.', watch: 'She answers as herself and ends on a thought of her own or a question about you, not on "What can I do for you?".' },
       { id: 'talk-apart', do: 'In the installed app (or npm run dev, which keeps her), talk to her, leave her for more than an hour, then say hello.', watch: 'She knows you were gone and roughly how long, and may bring up how last time ended. Open Settings › Diagnostics › last prompt: the block on your message says "They were last here … ago."' },
@@ -123,7 +123,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'Looking and pointing',
     intro: 'Most likely to be broken: this has only run against a fake helper. macOS may ask for Screen Recording and Accessibility first.',
     steps: [
-      { id: 'look-screen', do: 'With some app open: "What’s on my screen?"', watch: 'What she reads out is really there.' },
+      { id: 'look-screen', do: 'With some app open: "What’s on my screen?" Then, in an app you are working in: "any suggestions for what I’m doing here?"', watch: 'What she reads out is really there. The suggestion is about what is in that window, not a list of your open apps.' },
       { id: 'look-cursor', do: 'Put the cursor over something specific: "What’s this?"', watch: 'A fading amber ring marks where the cursor was, and she talks about that thing, not something nearby.' },
       { id: 'look-point', do: '"Point at the search box" (or any visible button).', watch: 'She flies to it and lands on the right thing.' },
       { id: 'look-dock', do: '"Point at Finder in the Dock."', watch: 'She lands on the Dock icon.' },
