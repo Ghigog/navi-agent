@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   phoneDetails: () => ipcRenderer.invoke('phone:details'),
   /** Everything connected to her right now: this computer, the phone, another computer. */
   devices: () => ipcRenderer.invoke('devices:list'),
+  /** Starts her again, so a new answer to where she lives takes effect now. */
+  relaunch: () => ipcRenderer.invoke('app:relaunch'),
   /** What she cannot do right now (NAV-167). */
   abilities: () => ipcRenderer.invoke('abilities:list'),
   wake: () => ipcRenderer.invoke('diagnostics:wake'),

@@ -106,4 +106,16 @@ describe('the fairy menu', () => {
     expect(fairyMenuTemplate({ ...actions, settingsUnseen: false })[1]?.label).toBe('Settings…');
     expect(fairyMenuTemplate(actions)[1]?.label).toBe('Settings…');
   });
+
+  it('offers Connect while she lives here, and Disconnect while she lives elsewhere', () => {
+    const calls: string[] = [];
+    const connection = { connect: () => calls.push('connect'), disconnect: () => calls.push('disconnect') };
+    const here = fairyMenuTemplate({ ...actions, connection: { ...connection, home: 'here' } })[2]!;
+    const there = fairyMenuTemplate({ ...actions, connection: { ...connection, home: 'elsewhere' } })[2]!;
+    expect(here.label).toBe('Connect to another Navi…');
+    expect(there.label).toContain('Disconnect');
+    (here.click as () => void)();
+    (there.click as () => void)();
+    expect(calls).toEqual(['connect', 'disconnect']);
+  });
 });

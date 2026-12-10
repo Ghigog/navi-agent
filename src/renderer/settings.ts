@@ -76,6 +76,7 @@ declare global {
       brainFacts(): Promise<BrainFacts>;
       phoneDetails?(): Promise<{ address: string | null; port: number; token: string } | null>;
       devices?(): Promise<ConnectedDevice[]>;
+      relaunch?(): Promise<void>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
       access?(): Promise<{ screen: string; microphone: string }>;
       onPage?(cb: (page: string) => void): void;
@@ -185,6 +186,13 @@ function showPage(name: PageName): void {
 }
 for (const button of navButtons) button.addEventListener('click', () => showPage(button.dataset['go'] as PageName));
 window.naviSettings?.onPage?.((name) => {
+  // Connect to another Navi (her menu): the Navi page, with Somewhere else pressed and the address ready.
+  if (name === 'connect') {
+    showPage('navi');
+    pickingElsewhere = true;
+    void renderBrain().then(() => $<HTMLInputElement>('coreUrl').focus());
+    return;
+  }
   if (pages.some((p) => p.dataset['page'] === name)) showPage(name as PageName);
 });
 
@@ -1208,6 +1216,16 @@ for (const button of brainHomeButtons) {
   });
 }
 
+$('connect-now').addEventListener('click', async () => {
+  const patch = brainChoicePatch('elsewhere', $<HTMLInputElement>('coreUrl').value, coreTokenInput.value);
+  if (!patch) {
+    $('brain-moving').textContent = 'Enter the other Navi’s address first, like ws://100.101.102.103:7420.';
+    return;
+  }
+  await save(patch);
+  await window.naviSettings?.relaunch?.();
+});
+
 async function renderBrain(): Promise<void> {
   const facts = await window.naviSettings?.brainFacts();
   if (!facts) return;
@@ -1252,7 +1270,7 @@ async function renderPhone(livesHere: boolean): Promise<void> {
   $('phone-note').textContent = !details
     ? 'Lets your phone or another computer reach her here, over Tailscale.'
     : details.address
-      ? `On the other device, enter ${details.address}:${details.port} (another computer: ws://${details.address}:${details.port} under She lives › Somewhere else) and this token. Takes effect the next time she starts, and only while this Mac is awake.`
+      ? `On the other device, enter ${details.address}:${details.port} (on another computer: ✦ › Connect to another Navi, with ws://${details.address}:${details.port}) and this token. Takes effect the next time she starts, and only while this Mac is awake.`
       : `Tailscale isn’t connected on this Mac. Once it is, she can be reached on port ${details.port}. Takes effect the next time she starts.`;
 }
 

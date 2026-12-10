@@ -12,7 +12,7 @@
  */
 
 import type { Ability } from '../shared/abilities.js';
-import { brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
+import { brainChoicePatch, brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
 import { app, clipboard, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
@@ -935,6 +935,15 @@ app.whenReady().then(() => {
         openSettings: () => settings?.show(),
         quit: () => app.quit(),
         settingsUnseen: settingsUnseen === true,
+        connection: {
+          home: brainHome(load().coreUrl),
+          connect: () => settings?.show('connect'),
+          disconnect: () => {
+            save(brainChoicePatch('here') ?? {});
+            app.relaunch();
+            app.quit();
+          },
+        },
       }),
     ));
   });
@@ -1150,6 +1159,11 @@ app.whenReady().then(() => {
     return { address: tailscaleAddress(), port: LOCAL_CORE_PORT, token: phoneToken() };
   });
 
+  // Connect now: she starts again, as a body for the Navi at the address just saved.
+  ipcMain.handle('app:relaunch', () => {
+    app.relaunch();
+    app.quit();
+  });
   ipcMain.handle('devices:list', () => askCore('devices:list').catch(() => []));
   ipcMain.handle('mcp:list', () => askCore('mcp:list'));
   ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));

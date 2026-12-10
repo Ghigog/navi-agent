@@ -246,6 +246,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'settings-actions', do: 'Settings › Actions › Add a connection: try Google Calendar and Apps on this computer.', watch: 'Calendar signs in, and she can then answer "What’s on my calendar tomorrow?"' },
       { id: 'settings-log', do: 'Settings › Diagnostics › Chat log, and The exact prompt she was last sent.', watch: 'The log matches the conversation you just had.' },
       { id: 'settings-phone', do: 'With Tailscale on the Mac and the phone: Settings › Navi › More devices on, quit and start her again, then enter the address and token it shows into the Navi app on the phone.', watch: 'The fairy appears on the phone and answers in its chat with the same mood as on the Mac. The list under More devices shows This computer and Android phone with its address. Turned off and restarted, the phone can no longer connect.' },
+      { id: 'settings-connect', do: 'On a second computer with Navi installed: ✦ › Connect to another Navi…, enter ws:// and the address and token from the first one’s More devices, and press Connect now.', watch: 'She starts again on the second computer with the first one’s mood and memories, and the first one’s More devices lists Another computer. ✦ › Disconnect brings the second computer’s own Navi back.' },
       { id: 'settings-first-run', do: 'Only after a fresh install from the .dmg: go through first run.', watch: 'Where does Navi’s brain live?, its speed check, and What leaves this computer all read well.' },
     ],
   },
