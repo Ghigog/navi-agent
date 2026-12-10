@@ -460,6 +460,22 @@ describe('the Dock', () => {
     expect(s.outlined.at(-1)).toEqual(box(400, 815));
   });
 
+  it('is a look of its own, in order, and an icon from it can be right-clicked (10 December 2026)', async () => {
+    const s = stand({ ocr, dock: [...dock, { title: 'CurseForge', frame: box(700, 815) }] });
+    const result = await s.look('dock');
+    const lines = fenced(result.content);
+    expect(result.content).toContain('in order along the Dock');
+    expect(lines.map((l) => l.split(' — ')[0])).toEqual(['e1 dock icon "Finder"', 'e2 dock icon "WhatsApp"', 'e3 dock icon "CurseForge"']);
+    expect(result.content).not.toContain('Hello');
+    expect(s.captures).toHaveLength(0);
+  });
+
+  it('says so when the Dock gives no icons, rather than an empty look', async () => {
+    const result = await stand({ ocr, dock: fail('unknown_op') }).look('dock');
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('The Dock could not be read');
+  });
+
   it('is not in a window or cursor look, and a look works without it', async () => {
     expect((await stand({ ocr, dock }).look('window')).content).not.toContain('dock icon');
     expect((await stand({ ocr, dock: fail('unknown_op') }).look('screen')).content).toContain(FENCE_OPEN);

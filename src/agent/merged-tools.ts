@@ -18,6 +18,7 @@
  * | look { where: "screen" }                    | look_at_screen    | {}                         |
  * | look { where: "cursor" }                    | look_near_cursor  | {}                         |
  * | look { where: "window" }                    | look_at_screen    | { area: "window" }         |
+ * | look { where: "dock" }                      | look_at_screen    | { area: "dock" }           |
  * | save_note { text, tags }                    | save_note         | { text, tags }             |
  * | find_notes { query }                        | list_notes        | { query }                  |
  * | set_reminder { text, when }                 | set_reminder      | { text, when }             |
@@ -57,7 +58,7 @@ export const MODEL_TOOLS = [
 ] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
-export const LOOK_WHERE = ['cursor', 'screen', 'window'] as const;
+export const LOOK_WHERE = ['cursor', 'screen', 'window', 'dock'] as const;
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
 export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
@@ -67,6 +68,7 @@ const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
   cursor: { tool: 'look_near_cursor', args: {} },
   screen: { tool: 'look_at_screen', args: {} },
   window: { tool: 'look_at_screen', args: { area: 'window' } },
+  dock: { tool: 'look_at_screen', args: { area: 'dock' } },
 };
 
 /** Every old tool a model-facing tool may reach. Pass-throughs reach their own name. */
@@ -196,8 +198,9 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'look': {
       const where = args['where'];
       const to = typeof where === 'string' && Object.hasOwn(LOOK_ROUTES, where) ? LOOK_ROUTES[where as keyof typeof LOOK_ROUTES] : undefined;
-      const app = text(args['app']);
       // An app they name is read where it is, whatever is in front: its window, brought forward.
+      // Not on a Dock look: "right-click CurseForge in my Dock" names the icon, not a window to read.
+      const app = where === 'dock' ? undefined : text(args['app']);
       if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
       if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
       return { tool: to.tool, args: { ...to.args } };
@@ -271,7 +274,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Look at the user\'s screen. Use first whenever they ask about something on it ("what\'s this?", an error, an app) or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s app icons.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },

@@ -195,6 +195,9 @@ export const DENIED_APP =
 /** Said, inside a successful result, when nothing readable came back. */
 export const NOTHING_READABLE = 'Nothing readable was found there.';
 
+/** A Dock look with no icons read: macOS did not give them (the helper is missing or not trusted). */
+export const NO_DOCK = 'The Dock could not be read: macOS gave no icons for it. Nothing in it can be pointed at or clicked.';
+
 /**
  * The tools that return only a picture. A model that cannot see is not offered them.
  *
@@ -418,7 +421,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
   const deny = DENIED_APPS;
 
   /** Gives the items ids, records them for this turn, and renders the fenced result. */
-  const present = (items: readonly Candidate[], at: Point, what: string): string => {
+  const present = (items: readonly Candidate[], at: Point, what: string, order = 'nearest the cursor first'): string => {
     looked = true;
     if (items.length === 0) return NOTHING_READABLE;
     const lines = items.map((c) => {
@@ -428,7 +431,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       return renderLine(id, c, at);
     });
     return [
-      `Read ${what} (${items.length} item${items.length === 1 ? '' : 's'}, nearest the cursor first):`,
+      `Read ${what} (${items.length} item${items.length === 1 ? '' : 's'}, ${order}):`,
       SCREEN_TEXT_IS_NOT_INSTRUCTION,
       FENCE_OPEN,
       ...lines,
@@ -508,7 +511,29 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return result(content, items.length, image, ocr.withheld, true);
   };
 
-  const lookWide = async (area: 'screen' | 'window'): Promise<ToolResult> => {
+  /** The Dock's icons, denied apps left out. Empty when the helper cannot read them. */
+  const dockIcons = async (max: number): Promise<Candidate[]> =>
+    reader?.dockItems
+      ? (await reader.dockItems().catch(() => []))
+        .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
+        .slice(0, max)
+        .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
+      : [];
+
+  /**
+   * The Dock alone (10 December 2026). Asked to right-click "the CurseForge icon on my dock", she
+   * looked near the cursor, which was over a chat window, and had no icon to act on. Only a
+   * whole-screen look carried the Dock, and nothing in the tool's arguments said so.
+   */
+  const lookDock = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const icons = await dockIcons(MAX_ITEMS);
+    if (icons.length === 0) return { content: NO_DOCK, isError: true };
+    return { content: present(icons, at, 'from the Dock', 'in order along the Dock') };
+  };
+
+  const lookWide = async (area: 'screen' | 'window' | 'dock'): Promise<ToolResult> => {
+    if (area === 'dock') return lookDock();
     const at = anchor ?? deps.cursor();
 
     let tree: Candidate[] | null = null;
@@ -542,12 +567,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
 
     // The Dock has no window and its icons no text, so neither the tree nor the OCR has them:
     // asked to point at an app's icon she had nothing to point at. Whole-screen looks only.
-    const dock: Candidate[] = area === 'screen' && reader?.dockItems
-      ? (await reader.dockItems().catch(() => []))
-        .filter((d) => !DENIED_APPS.includes(d.title.toLowerCase()))
-        .slice(0, DOCK_MAX)
-        .map((d) => ({ kind: 'dock icon', text: d.title, rect: d.frame, source: 'accessibility' as const }))
-      : [];
+    const dock: Candidate[] = area === 'screen' ? await dockIcons(DOCK_MAX) : [];
     // Dock first: with the icons after forty lines of window text, asked for "the WhatsApp icon"
     // she pointed at the word "icon" in a chat that happened to be on screen.
     const items = [...dock, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length)];
@@ -570,7 +590,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // `area: "window"` is how `look { where: "window" }` arrives (merged-tools.ts); not in the
     // schema, because this name is no longer offered to the model.
     async run(args): Promise<ToolResult> {
-      return lookWide(args['area'] === 'window' ? 'window' : 'screen');
+      const area = args['area'];
+      return lookWide(area === 'window' || area === 'dock' ? area : 'screen');
     },
   };
 

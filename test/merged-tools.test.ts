@@ -57,6 +57,7 @@ function stand() {
     ocr: async () => ({ lines: [], withheld: 0 }),
     frontmostApp: async () => null,
     focusedWindow: async () => { throw new Error('unused'); },
+    dockItems: async () => [{ title: 'Finder', frame: { x: 10, y: 860, width: 40, height: 40 } }],
   };
   const screenTools = createScreenTools({ screen, reader, cursor: () => ({ x: 100, y: 100 }), point: async () => {} });
   screenTools.freeze({ x: 100, y: 100 });
@@ -110,6 +111,7 @@ const ROWS: Row[] = [
   ['look', { where: 'screen' }, 'look_at_screen', {}],
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
   ['look', { where: 'window' }, 'look_at_screen', { area: 'window' }],
+  ['look', { where: 'dock' }, 'look_at_screen', { area: 'dock' }],
   ['point_to', { id: 'e1' }, 'point_to', { id: 'e1' }],
   ['save_note', { text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
   ['find_notes', {}, 'list_notes', { query: '' }],
@@ -173,7 +175,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
 
   it('a wrong enum or type names the field', async () => {
     const s = registered();
-    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window".');
+    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "dock".');
     expect((await s.registry.run('save_memory', { text: 7 })).content).toBe('FAILED: the "text" field must be text.');
     expect((await s.registry.run('set_reminder', { text: 'x', every: 'fortnight' })).content).toBe('FAILED: the "every" field must be one of "day", "week", "month".');
     expect(s.reached).toEqual([]);
@@ -217,7 +219,7 @@ describe('every merged action does what the old tool did', () => {
 
   it('covers every action of every closed choice', () => {
     const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? '')}`));
-    for (const where of ['cursor', 'screen', 'window']) expect(covered).toContain(`look:${where}`);
+    for (const where of ['cursor', 'screen', 'window', 'dock']) expect(covered).toContain(`look:${where}`);
     // Every old tool is reached by some row, so every route is checked against the old call.
     const reached = new Set(ROWS.map(([, , old]) => old));
     for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference', 'forget_memory', 'recall']) expect(reached).toContain(old);
@@ -252,7 +254,7 @@ describe('the merged schemas', () => {
   it('use an enum for every closed choice', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window']);
+    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'dock']);
     expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
@@ -287,6 +289,10 @@ describe('routing', () => {
       tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: 'WhatsApp' } },
     });
     expect(route('look', { where: 'cursor' })).toEqual({ tool: 'look_near_cursor', args: {} });
+  });
+
+  it('reads the Dock, not an app, when a Dock look names one (10 December 2026)', () => {
+    expect(route('look', { where: 'dock', app: 'CurseForge' })).toEqual({ tool: 'look_at_screen', args: { area: 'dock' } });
   });
 
   it('stops before reading when the app cannot be brought forward', async () => {
