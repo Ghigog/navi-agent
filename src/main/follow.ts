@@ -19,7 +19,7 @@ import { whole, type Point } from '../shared/geometry.js';
 
 export { whole };
 import { lookDirection } from '../shared/body-motion.js';
-import { centreOn, ease, leashTarget, LERP_SPEED, settled, standOff } from '../shared/motion.js';
+import { centreOn, ease, leashTarget, LERP_SPEED, notice, settled, standOff, stride } from '../shared/motion.js';
 import type { CursorSource } from './cursor.js';
 
 /** The window, reduced to what following needs. `BrowserWindow` satisfies it. */
@@ -137,6 +137,13 @@ export interface Follow {
    * to it and a touch barely moves her.
    */
   setStance(stance: FollowStance | null): void;
+  /**
+   * Something touched her and she has not yet made up her mind about it: she stops where she is,
+   * for up to `ms` or until `setStance` says how she holds herself, whichever is first. A knock
+   * still carries her. Without this she went on following the hand that had just touched her
+   * for the second or two her model took, and only then backed away (Nico, 10 Dec 2026).
+   */
+  startle(ms: number): void;
   /** Ends a flight early and restores following. */
   abort(): void;
   stop(): void;
@@ -190,6 +197,13 @@ export function createFollow(opts: FollowOptions): Follow {
   let stance: FollowStance | null = null;
   /** What is left of the last knock, px/s. */
   let knocked: Point = { x: 0, y: 0 };
+  /** Her own speed while following or keeping away, px/s (`stride`). */
+  let vel: Point = { x: 0, y: 0 };
+  /** Where she thinks the pointer is, a moment behind it (`notice`). Null until she next follows. */
+  let seen: Point | null = null;
+  /** Taken aback by a touch: for this long, or until she knows how she holds herself. */
+  let startleMs = 0;
+  let startledUntil: number | null = null;
 
   // The sub-pixel position, kept separately from the window's own integer bounds. Rounding
   // every frame and easing from the rounded value is what made the Godot build jitter, and is
@@ -225,6 +239,7 @@ export function createFollow(opts: FollowOptions): Follow {
     if (pos === null || applied === null || bounds.x !== applied.x || bounds.y !== applied.y) {
       pos = { x: bounds.x, y: bounds.y };
       applied = { x: bounds.x, y: bounds.y };
+      vel = { x: 0, y: 0 };
     }
 
     const dt = last === null ? 0 : t - last;
@@ -244,15 +259,38 @@ export function createFollow(opts: FollowOptions): Follow {
     // window is open, which is the pause that would otherwise swallow it.
     // Keeping away she does not follow: she stays where she is, and only backs off when the
     // pointer comes nearer than she will have it (Dylan, 10 Dec 2026).
+    // She goes where she believes the pointer is, a moment behind it, so a shaken mouse does not
+    // shake her (Nico, 10 Dec 2026).
+    const following = flight === null && paused.size === 0;
+    seen = !following ? null : seen === null ? { ...cursorPoint } : notice(seen, cursorPoint, dt, pace);
+    if (startleMs > 0) {
+      startledUntil = t + startleMs;
+      startleMs = 0;
+    }
+    if (startledUntil !== null && t >= startledUntil) startledUntil = null;
+    const toward = seen ?? cursorPoint;
     const resting =
-      stance === 'away' ? keepAway(body, cursorPoint, Math.max(radius, AWAY_PX))
-      : leashTarget(body, cursorPoint, stance === 'closer' ? Math.min(radius, CLOSER_PX) : radius);
+      startledUntil !== null ? body
+      // Keeping away she minds where the hand really is, not where she last took it to be: a
+      // hand coming for her is the one thing she does not take her time over.
+      : stance === 'away' ? keepAway(body, cursorPoint, Math.max(radius, AWAY_PX))
+      : leashTarget(body, toward, stance === 'closer' ? Math.min(radius, CLOSER_PX) : radius);
     const target = flight !== null ? flight.target : paused.size === 0 ? centreOn(resting, bounds) : null;
     if (target === null || flight !== null) knocked = { x: 0, y: 0 };
+    if (!following) vel = { x: 0, y: 0 };
     if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
-    const eased = stuck ? target : ease(pos, target, dt, speed * pace);
+    let eased: Point;
+    if (stuck) eased = target;
+    else if (!following) eased = ease(pos, target, dt, speed * pace);
+    else {
+      // Startled, she stops where she is: her momentum is shed at once, not glided off.
+      if (startledUntil !== null) vel = { x: 0, y: 0 };
+      const gait = stride({ pos, vel }, target, dt, pace);
+      vel = gait.vel;
+      eased = gait.pos;
+    }
     // A knock carries her on top of the leash: inside it nothing pulls her back, so she stays
     // where the blow left her, and past it the leash wins as the knock dies away.
     const carried = knocked.x !== 0 || knocked.y !== 0;
@@ -270,7 +308,11 @@ export function createFollow(opts: FollowOptions): Follow {
       return still();
     }
     const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
-    pos = !carried && settled(next, target) ? { ...target } : next;
+    // Following, she has arrived once she is within a pixel and all but still: easing the last
+    // fraction of a pixel would keep her wings beating at nothing.
+    const arrived = !carried && (following ? Math.hypot(next.x - target.x, next.y - target.y) < 1 && Math.hypot(vel.x, vel.y) < 5 : settled(next, target));
+    if (arrived) vel = { x: 0, y: 0 };
+    pos = arrived ? { ...target } : next;
     if (moved > 0 && !stuck) {
       moving = true;
       opts.onSpeed?.((moved * 1000) / dt);
@@ -350,6 +392,11 @@ export function createFollow(opts: FollowOptions): Follow {
     },
     setStance(next) {
       stance = next;
+      startleMs = 0;
+      startledUntil = null;
+    },
+    startle(ms) {
+      if (Number.isFinite(ms) && ms > 0 && flight === null && paused.size === 0) startleMs = ms;
     },
     abort: land,
     stop() {

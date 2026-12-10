@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../src/shared/geometry.js';
 import { createFollow, DEFAULT_HOLD_MS, whole, type FollowWindow } from '../src/main/follow.js';
 import type { CursorSource } from '../src/main/cursor.js';
-import { leashTarget } from '../src/shared/motion.js';
+import { CRUISE_PX_S, leashTarget } from '../src/shared/motion.js';
 
 /** The radius these tests follow at, passed explicitly rather than relying on follow.ts's own default. */
 const RADIUS = 100;
@@ -23,6 +23,12 @@ function windowFor(body: Point): Point {
 }
 
 const FRAME = 1000 / 60;
+
+/**
+ * She flies under her own momentum now, so she glides to a stop within a pixel or two of her
+ * leash's edge rather than braking on the exact pixel. Nobody can see three pixels.
+ */
+const LEASH_SLACK = 3;
 
 /** A cursor source driven by hand, so a whole gesture runs in a few milliseconds of test. */
 function fakeCursor(start: Point = { x: 0, y: 0 }) {
@@ -101,8 +107,11 @@ describe('createFollow', () => {
     cursor.moveTo({ x: 600, y: 400 });
     cursor.tick(120);
 
-    expect(w.at()).toEqual(windowFor(settled({ x: 50, y: 50 }, { x: 600, y: 400 })));
-    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
+    // On the leash's edge, on the way she came, give or take the pixel her lag bends the path.
+    const expected = windowFor(settled({ x: 50, y: 50 }, { x: 600, y: 400 }));
+    expect(Math.abs(w.at().x - expected.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(w.at().y - expected.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(Math.hypot(w.body().x - 600, w.body().y - 400) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 
   it('costs no window call once the cursor is still and she has caught up', () => {
@@ -168,10 +177,9 @@ describe('createFollow', () => {
     await flight;
     expect(follow.isFollowing()).toBe(true);
 
-    const bodyAtLanding = w.body();
     cursor.moveTo({ x: 100, y: 100 });
     cursor.tick(200);
-    expect(w.at()).toEqual(windowFor(settled(bodyAtLanding, { x: 100, y: 100 })));
+    expect(Math.abs(Math.hypot(w.body().x - 100, w.body().y - 100) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 
   it('flies even while the chat window is open', async () => {
@@ -234,7 +242,7 @@ describe('createFollow', () => {
     cursor.tick(3);
     w.place({ x: 50, y: 50 });
     const before = w.at();
-    cursor.tick(1);
+    cursor.tick(6);
 
     // Easing from the position we last set rather than the one she is at would teleport her
     // back the moment the next frame ran, towards wherever that stale position led instead of
@@ -362,7 +370,7 @@ describe('the pointing arrow (NAV-103)', () => {
 
     follow.setPaused('asleep', false);
     cursor.tick(120);
-    expect(w.at()).toEqual(windowFor(settled({ x: 50, y: 50 }, { x: 600, y: 400 })));
+    expect(Math.abs(Math.hypot(w.body().x - 600, w.body().y - 400) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 
   it('asleep does not release a pause the chat window still holds', () => {
@@ -408,9 +416,9 @@ describe('her speed, for her wings', () => {
     speeds.length = 0;
 
     cursor.moveTo({ x: 1200, y: 0 });
-    cursor.tick(2);
+    cursor.tick(30);
     const far = speeds[speeds.length - 1]!;
-    cursor.tick(40);
+    cursor.tick(100);
     const near = speeds[speeds.length - 1]!;
     expect(far).toBeGreaterThan(near);
     expect(near).toBeGreaterThan(0);
@@ -445,7 +453,7 @@ describe('her speed, for her wings', () => {
     cursor.tick(8);
     expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeGreaterThan(RADIUS + 20);
     cursor.tick(600);
-    expect(Math.hypot(w.body().x - 600, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
+    expect(Math.abs(Math.hypot(w.body().x - 600, w.body().y - 400) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 
   it('is not knocked while she is holding still for the chat', () => {
@@ -479,7 +487,7 @@ describe('her speed, for her wings', () => {
     follow.setStance(null);
     cursor.moveTo({ x: 900, y: 400 });
     cursor.tick(600);
-    expect(Math.hypot(w.body().x - 900, w.body().y - 400)).toBeCloseTo(RADIUS, 0);
+    expect(Math.abs(Math.hypot(w.body().x - 900, w.body().y - 400) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 
   it('comes right up to the cursor when she leans in, and is not carried when she holds still', () => {
@@ -544,5 +552,75 @@ describe('what reaches the window is always a place Electron will take', () => {
     cursor.moveTo({ x: Number.NaN, y: 300 });
     expect(() => cursor.tick(5)).not.toThrow();
     expect(w.at()).toEqual({ x: 250, y: 250 });
+  });
+});
+
+describe('her own pace, not a leash (Nico, 10 Dec 2026)', () => {
+  it('is not shaken about by a shaken mouse', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 500, y: 400 }));
+    createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(60);
+
+    // Shaken hard, 300px side to side several times a second.
+    const xs: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      cursor.moveTo({ x: i % 2 === 0 ? 450 : 750, y: 400 });
+      cursor.tick(4);
+      xs.push(w.body().x);
+    }
+    // She drifts a little with it at most; she does not swing 300px with every jerk of the hand.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(60);
+  });
+
+  it('never flies faster than her pace allows, and the Love Meter sets that pace', () => {
+    const top = (pace: number) => {
+      const cursor = fakeCursor({ x: 0, y: 0 });
+      const w = fakeWindow({ x: 0, y: 0 });
+      const speeds: number[] = [];
+      createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS, pace, onSpeed: (v) => speeds.push(v) });
+      cursor.tick(1);
+      cursor.moveTo({ x: 2400, y: 0 });
+      cursor.tick(240);
+      return Math.max(...speeds);
+    };
+    // Rounding to whole pixels lets a frame read a pixel fast.
+    expect(top(1)).toBeLessThanOrEqual(CRUISE_PX_S + 60);
+    expect(top(0.45)).toBeLessThanOrEqual(CRUISE_PX_S * 0.45 + 60);
+    expect(top(1.7)).toBeGreaterThan(top(1));
+    expect(top(0.45)).toBeLessThan(top(1));
+  });
+
+  it('stops in her tracks when startled, until she knows how she holds herself, then keeps away at once', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 600, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(2);
+
+    // A pat, and then the hand moves off: before, she trailed after it until her mind answered.
+    follow.startle(8000);
+    cursor.moveTo({ x: 1000, y: 400 });
+    cursor.tick(90);
+    expect(w.body()).toEqual({ x: 600, y: 400 });
+
+    // Shy: she backs off from the very next frames, not after a stretch of following.
+    cursor.moveTo({ x: 640, y: 400 });
+    cursor.tick(1);
+    follow.setStance('away');
+    cursor.tick(12);
+    expect(w.body().x).toBeLessThan(595);
+  });
+
+  it('gets over a startle on her own if her mind never answers', () => {
+    const cursor = fakeCursor({ x: 600, y: 400 });
+    const w = fakeWindow(windowFor({ x: 600, y: 400 }));
+    const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+    cursor.tick(2);
+    follow.startle(1000);
+    cursor.moveTo({ x: 1000, y: 400 });
+    cursor.tick(50);
+    expect(w.body()).toEqual({ x: 600, y: 400 });
+    cursor.tick(240);
+    expect(Math.abs(Math.hypot(w.body().x - 1000, w.body().y - 400) - RADIUS)).toBeLessThan(LEASH_SLACK);
   });
 });

@@ -34,7 +34,7 @@ import { keyLabel, mindReady, type OnboardingState, type PermissionKind } from '
 import { hasApiKey, PROVIDERS } from '../shared/providers.js';
 import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { touchFromSteering } from '../shared/touch.js';
-import { attachTouch, createStanceHold, type StanceHold, type TouchSense } from './touch.js';
+import { attachTouch, createStanceHold, STARTLE_MS, type StanceHold, type TouchSense } from './touch.js';
 import type { FollowStance } from './follow.js';
 import { knockSpeed, type TouchSignal } from '../shared/touch.js';
 import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
@@ -383,7 +383,7 @@ app.whenReady().then(() => {
     cursor,
     // Before anything has told her otherwise, a new Navi's own neutral love score (NAV-182).
     radius: settleRadius(triforceLevels(NEW_NAVI).love),
-    pace: paceFor(triforceLevels(NEW_NAVI)),
+    pace: paceFor(triforceLevels(NEW_NAVI).love),
     // The renderer draws the pointing arrow but cannot know which way to aim it; this is the
     // one place that knows both her window's position and where she is going (NAV-103).
     onFlight: (relative) => win?.webContents.send('point', relative),
@@ -417,6 +417,11 @@ app.whenReady().then(() => {
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
       // keep her away another minute.
       if (signal.type === 'stroking' || (signal.type === 'touch' && signal.touch.kind !== 'bump')) stanceHold?.touched();
+      const meant = signal.type === 'stroking' ? signal.on : signal.type === 'touch' && signal.touch.kind !== 'bump';
+      // Touched on purpose with no mind yet about how to hold herself, she stops following the
+      // hand that touched her until she has one: shy, she then backs away at once, rather than
+      // trailing after it first (Nico, 10 Dec 2026).
+      if (meant && stanceNow === null) follow?.startle(STARTLE_MS);
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
@@ -617,11 +622,11 @@ app.whenReady().then(() => {
     // Asleep she lies where she is; on `ready` she follows again (NAV-158).
     onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
     onLooking: (on) => follow?.setLooking(on),
-    // How close she settles while following rides on the same number as the triforce pill (NAV-182),
-    // and how fast she moves on that and her three feelings.
+    // How close she settles while following, and how fast she moves, both ride on the Love Meter
+    // (NAV-182; Nico, 10 Dec 2026).
     onFeelings: (levels) => {
       follow?.setRadius(settleRadius(levels.love));
-      follow?.setPace(paceFor(levels));
+      follow?.setPace(paceFor(levels.love));
     },
     onStance: (stance) => stanceHold?.take(stance),
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
