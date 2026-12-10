@@ -86,6 +86,7 @@ import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '..
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
+import { holdStill } from './stationary.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 
@@ -357,6 +358,12 @@ app.whenReady().then(() => {
   // window over another app's full screen when its app has no Dock icon, so she has none; her
   // menu is the ✦ in the menu bar. Done before any window exists, so nothing flickers.
   app.dock?.hide();
+  // And holds still through the slide between desktops instead of blinking out and back.
+  app.on('browser-window-created', (_e, w) => {
+    setImmediate(() => {
+      if (!w.isDestroyed() && w.isVisibleOnAllWorkspaces()) holdStill(w);
+    });
+  });
 
   // First run: she starts in the envelope the guide opens on, and is let out when it is opened.
   let boxed = !current.onboarded;

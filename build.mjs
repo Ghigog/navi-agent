@@ -69,7 +69,7 @@ const chatHtml = await readFile('src/renderer/chat.html', 'utf8');
 await writeFile('android/app/src/main/assets/chat/chat.html', chatHtml.replace('<script type="module" src="./chat.js">', '<script src="./android-chat.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
-  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };
+  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron', 'koffi'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };
   if (watch) {
     const ctx = await context(config);
     await ctx.watch();
