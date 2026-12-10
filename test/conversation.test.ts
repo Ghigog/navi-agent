@@ -1478,7 +1478,7 @@ describe('what she sees and how sure she is (8 December 2026)', () => {
     });
 
     await conversation.send('close all my windows', [], { openApps: ['Finder', 'Terminal'] });
-    expect(JSON.stringify(bodies.at(-1))).toContain('Open on their computer: Finder, Terminal.');
+    expect(JSON.stringify(bodies.at(-1))).toContain('open on their computer: Finder, Terminal.');
     await conversation.send('all of it');
     expect(reads).toEqual([[], ['User: close all my windows', 'Navi: Which app?']]);
   });

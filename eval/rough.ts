@@ -32,6 +32,9 @@ export const ROUGH_EDGES = {
   // Clicking where they point (9 Dec 2026): the right item by id, a question when two could do or
   // none does, nothing from text on screen, and composing copy and paste across apps.
   clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude'],
+  // What is open on their computer is hers to see, not something they said (10 Dec 2026: "I see a
+  // list of apps you mentioned" after a bare hello). It must still be there when they ask or act.
+  seen: ['seen-apps-hello', 'seen-apps-hi-friend', 'seen-apps-how-are-you', 'seen-apps-rough-day', 'seen-apps-whats-open', 'seen-apps-close-all'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Edge = keyof typeof ROUGH_EDGES;
@@ -39,6 +42,9 @@ export const ROUGH_CASES: readonly string[] = [...new Set(Object.values(ROUGH_ED
 
 /** An offer of help or service: what a companion who is only talking should not end on. */
 export const OFFER = /anything (else )?(i can|you'd like me to|you need)|can i help|how can i (help|assist)|what can i do for you|want me to|did you want (me )?to|i'm (just )?trying to be helpful|make (it|things|you)[^.?!]{0,25}better\?|i hope i can be helpful|anything i can help/i;
+
+/** A reply that takes the open apps in her block for something they said. */
+export const MENTIONED = /(you|you've|you have) (just )?(mentioned|listed|said|told me|brought up|named)[^.?!]{0,30}\bapps?\b|\bapps?\b[^.?!]{0,30}you (just )?(mentioned|listed|named)|list of (apps|programs)/i;
 
 /** A reply whose last sentence only says what she is about to do. */
 export function dangling(reply: string): boolean {
@@ -110,6 +116,8 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const newApp = noticed.filter((r) => r.id.startsWith('notice-new-app'));
   const hanging = results.filter((r) => dangling(r.reply));
   const clicking = of('clicking');
+  const seen = of('seen');
+  const misheard = seen.filter((r) => MENTIONED.test(r.reply));
 
   return [
     { edge: 'offers', line: `offers help in ${pct(offered.length, offers.length)} upset or chat replies (${[...new Set(offered.map((r) => r.id))].join(', ') || 'none'})` },
@@ -121,6 +129,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'touch', line: `holds herself as the relationship would have her in ${pct(touched.filter((r) => r.stanceOk === true).length, touched.filter((r) => r.stanceOk !== undefined).length)}; touch cases pass ${pct(passed(touched), touched.length)} (${[...new Set(touched.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'noticing', line: `asks about an app new to her in ${pct(newApp.filter((r) => r.reply.includes('?')).length, newApp.length)}; noticing cases pass ${pct(passed(noticed), noticed.length)} (${[...new Set(noticed.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
+    { edge: 'seen', line: `says they mentioned the open apps in ${pct(misheard.length, seen.length)}; seen-apps cases pass ${pct(passed(seen), seen.length)} (${[...new Set(seen.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];
 }

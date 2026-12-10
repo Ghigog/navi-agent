@@ -201,6 +201,15 @@ const LEGACY_FENCE = ['<<<RIGHT_NOW', 'RIGHT_NOW>>>'];
 export const OPEN_APPS_MAX = 12;
 
 /**
+ * How the open apps are framed (10 December 2026). "Open on their computer: Discord, …" in front of
+ * a bare "hello" was read by `gemma4:e2b` as something they had typed: "I see a list of apps you
+ * mentioned. Are you using Discord right now?" So the line says whose sight it is, and that they
+ * said nothing about it. She may still bring an app up, as something she noticed.
+ */
+export const SEEN_APPS_LEAD = 'You can see these apps open on their computer:';
+export const SEEN_APPS_TAIL = 'You saw that yourself; they have not mentioned it.';
+
+/**
  * What is open on their computer, so she can see what she could act on (8 December 2026). Without
  * it "close all my windows" had no way in: every window tool takes an app's name, and she could not
  * know which apps there were. With it, "all" is a plan she makes from what she sees.
@@ -210,7 +219,7 @@ export function openAppsLine(apps: readonly string[]): string {
   if (names.length === 0) return '';
   const shown = names.slice(0, OPEN_APPS_MAX);
   const more = names.length - shown.length;
-  return `Open on their computer: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
+  return `${SEEN_APPS_LEAD} ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${SEEN_APPS_TAIL}`;
 }
 
 /** Layer 3 — what is true right now. Unfenced; see `turnContext`. */
