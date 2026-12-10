@@ -14,7 +14,8 @@
  *  - a **stroke** goes back and forth over her
  *  - a **hit** comes in fast and stops on her or turns back: they meant it
  *
- * Contact she causes herself, by drifting onto a cursor that is not moving, is not a touch.
+ * Contact she causes herself, by drifting onto a cursor that is not moving, is not a touch, and
+ * neither is being knocked into one (`KNOCKED_FOR_MS`).
  *
  * Pure: no Electron, no clock of its own. Every number is a first guess (9 December 2026).
  */
@@ -66,7 +67,18 @@ interface Contact {
   stroking: boolean;
   /** At some point on her the hand moved as fast as a blow, however it arrived. */
   rough: boolean;
+  /** Where her body was when the hand arrived. */
+  where: Point;
 }
+
+/**
+ * For this long after the hand arrives, "on her" means on the place she was touched, not on
+ * wherever the touch has sent her. A touch knocks her the way the hand was going, so a fast pass
+ * that stops a little further on used to find her flying into the resting pointer, and that read
+ * as the hand stopping on her: a hit, from someone who only moved the mouse past her. About as
+ * long as a knock carries her.
+ */
+export const KNOCKED_FOR_MS = 400;
 
 /**
  * A hand already on her is rough from this share of a blow's speed: half, so 750 px/s for an
@@ -173,12 +185,13 @@ export function stepTouch(state: TouchState, sample: TouchSample): { state: Touc
       const far = Math.hypot(fx, fy) || 1;
       const from = direction ?? { x: fx / far, y: fy / far };
       const force = forceOf(speed, usual);
-      contact = { startedAt: t, speed, force, direction: from, reversals: 0, slowest: speed, lastDirection: from, lastOn: t, stroking: false, rough: force >= 1 };
+      contact = { startedAt: t, speed, force, direction: from, reversals: 0, slowest: speed, lastDirection: from, lastOn: t, stroking: false, rough: force >= 1, where: { ...body } };
       signals.push({ type: 'impact', direction: from, speed, force });
     }
   } else {
     const reach = TOUCH_RADIUS + TOUCH_HALO;
-    const on = Math.hypot(cursor.x - body.x, cursor.y - body.y) <= reach || (moving && crosses(prev.cursor, cursor, body, reach));
+    const her = t - contact.startedAt <= KNOCKED_FOR_MS ? contact.where : body;
+    const on = Math.hypot(cursor.x - her.x, cursor.y - her.y) <= reach || (moving && crosses(prev.cursor, cursor, her, reach));
     if (on) {
       let { reversals, lastDirection } = contact;
       if (direction !== null && speed >= REVERSAL_MIN_SPEED) {

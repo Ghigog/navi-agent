@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { touchFromSteering,
-  addTouch, crosses, describeEpisode, episodeOver, forceOf, INITIAL_TOUCH, stepTouch,
+  addTouch, crosses, describeEpisode, episodeOver, forceOf, INITIAL_TOUCH, knockSpeed, stepTouch,
   type Touch, type TouchSignal, type TouchState,
 } from '../src/shared/touch.js';
 import type { Point } from '../src/shared/geometry.js';
@@ -74,6 +74,29 @@ describe('stepTouch', () => {
   it('feels a slow arrival that stops on her as a pat', () => {
     const { signals } = play([...run(500, 596, 8), ...rest({ x: 596, y: 400 }, 6), ...run(596, 500, -8), ...rest({ x: 500, y: 400 }, 8)]);
     expect(touches(signals).map((t) => t.kind)).toEqual(['pat']);
+  });
+
+  it('a fast pass through her that stops further on is a bump, though the knock carries her after the pointer', () => {
+    // A flick at about 2700px/s through her, stopping 110px past where she was. She is knocked
+    // the same way (`knockSpeed`, slowing as `follow.ts` slows her) and ends up beside the resting
+    // pointer. The hand never stopped on her: she flew into it.
+    let state = INITIAL_TOUCH;
+    let t = 0;
+    let body = { ...BODY };
+    let knock = 0;
+    const signals: TouchSignal[] = [];
+    const path = [...run(330, 690, 90), { x: 710, y: 400 }, ...rest({ x: 710, y: 400 }, 30)];
+    for (const cursor of path) {
+      const out = stepTouch(state, { cursor, body, t });
+      state = out.state;
+      signals.push(...out.signals);
+      for (const s of out.signals) if (s.type === 'impact') knock = knockSpeed(s.speed);
+      body = { x: body.x + (knock * TICK) / 1000, y: body.y };
+      knock *= Math.exp((-6 * TICK) / 1000);
+      t += TICK;
+    }
+    expect(body.x).toBeGreaterThan(680);
+    expect(touches(signals).map((x) => x.kind)).toEqual(['bump']);
   });
 
   it('feels a fast arrival that stops on her as a hit', () => {

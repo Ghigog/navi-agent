@@ -394,7 +394,8 @@ app.whenReady().then(() => {
   // her window; nothing is said and nothing she feels about it is decided here.
   touch = attachTouch({
     cursor,
-    bounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+    // A window nobody can see cannot be touched: hidden, or still in the envelope.
+    bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to

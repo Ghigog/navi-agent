@@ -841,6 +841,10 @@ arriving on her body, worked out from the cursor samples the app already takes.
   sample; being on her now and off her before is enough. First run on a real machine (9 December
   2026): a gentle push went unfelt and a violent rubbing was taken as a gentle stroke. Both are
   fixed in the detector; the speeds are still guesses.
+- **Being knocked into the pointer is not a touch.** A touch sends her the way the hand was going.
+  For 0.4 s after the hand arrives, "on her" means on the place she was touched, so a fast pass
+  that stops a little further on is a bump. Before 10 Dec 2026 it found her flying into the resting
+  pointer and called that a hit: she cried out at someone who had only moved the mouse past her.
 - **Careless bumps count.** At a high Love Meter she floats 36px from the cursor, so working
   without minding her knocks into her. That is intended: you are meant to stay aware of her, as
   you would of a dog in the house. Nothing is filtered out as accidental.
