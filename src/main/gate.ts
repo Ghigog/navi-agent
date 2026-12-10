@@ -2,7 +2,7 @@
  * The gate every acting tool passes through (NAV-91).
  *
  * `shared/policy.ts` decides; this remembers. It holds the state a decision needs — what the
- * user has allowed, how many writes this turn has spent, whether the kill switch is down — asks
+ * user has allowed and how many writes this turn has spent — asks
  * for confirmation when the policy says one is needed, and writes everything to the audit log
  * whichever way it went.
  *
@@ -54,11 +54,13 @@ export interface Gate {
   attempt(action: Action): Promise<Attempt>;
   /** A new turn: the per-turn write budget starts again. */
   beginTurn(): void;
-  /** The kill switch. Everything stops, including something already confirmed. */
-  halt(): void;
-  /** Undoes the kill switch. Deliberately a separate, explicit act. */
-  resume(): void;
-  halted(): boolean;
+  /**
+   * The stop key. Whatever is in flight is cancelled, including something already confirmed.
+   * Nothing stays stopped: the next thing she is asked to do goes ahead as usual.
+   */
+  stop(): void;
+  /** How many times the stop key has gone down. An action reads it before and after waiting, and a change means it was stopped. */
+  stops(): number;
   log(): readonly AuditEntry[];
   clearLog(): void;
 }
@@ -67,10 +69,10 @@ export function createGate(deps: GateDeps): Gate {
   const now = deps.now ?? (() => Date.now());
 
   let writesThisTurn = 0;
-  let halted = false;
+  let stops = 0;
   let log: AuditEntry[] = [];
 
-  const state = (): PolicyState => ({ allowedApps: deps.allowedApps(), writesThisTurn, halted });
+  const state = (): PolicyState => ({ allowedApps: deps.allowedApps(), writesThisTurn });
 
   const write = (action: Action, decision: Decision): void => {
     const entry: AuditEntry = {
@@ -89,16 +91,12 @@ export function createGate(deps: GateDeps): Gate {
       writesThisTurn = 0;
     },
 
-    halt() {
-      halted = true;
+    stop() {
+      stops++;
       deps.onActing?.(false);
     },
 
-    resume() {
-      halted = false;
-    },
-
-    halted: () => halted,
+    stops: () => stops,
     log: () => log,
     clearLog() {
       log = [];
@@ -119,6 +117,7 @@ export function createGate(deps: GateDeps): Gate {
       // record even if they never answer — "attempted" is a thing the log has to be able to say.
       write(action, first);
 
+      const before = stops;
       const said = await deps.confirm(action, first);
       if (!said) {
         const refused: Decision = { ...first, allowed: false, reason: 'The user said no.' };
@@ -126,8 +125,14 @@ export function createGate(deps: GateDeps): Gate {
         return { decision: refused, proceed: false };
       }
 
-      // Re-decided rather than trusting the first answer. The kill switch may have gone down
-      // while the card was up, and that has to win.
+      // The stop key pressed while the card was up cancels this action, whatever the answer.
+      if (stops !== before) {
+        const stopped: Decision = { ...first, allowed: false, confirmable: false, reason: 'Nothing was done: they stopped you.' };
+        write(action, stopped);
+        return { decision: stopped, proceed: false };
+      }
+
+      // Re-decided rather than trusting the first answer.
       const second = decide(action, state(), true);
       write(action, second);
 

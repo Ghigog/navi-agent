@@ -9,7 +9,7 @@
  * new step a new id. Sections run in priority order.
  */
 
-export const UPDATED = '2026-12-09';
+export const UPDATED = '2026-12-10';
 
 export interface TestStep {
   /** Stable, unique across the whole list: the key a tick is kept under. */
@@ -50,7 +50,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'summon-drag', do: 'Drag the pill.', watch: 'It moves and keeps its size, including after you send.' },
       { id: 'summon-space', do: 'Switch to another desktop (Space) and back, with and without the chat open.', watch: 'She keeps following and the chat still works.' },
       { id: 'summon-interrupt', do: 'Ask for something long. While she is still talking, press Shift+Cmd+N. Do it again and press Shift+Cmd+V instead, and once more by just typing a letter over her bubble.', watch: 'Each time she stops talking at once, her words dissolve, and the pill (or voice column) opens. Nothing more from that reply appears, and your next message gets a normal answer.' },
-      { id: 'summon-stop', do: 'While she is answering, press Shift+Cmd+Escape.', watch: 'She stops. Settings › Actions shows she is halted, and Start her again brings her back.' },
+      { id: 'summon-stop', do: 'While she is answering, press Shift+Cmd+Escape.', watch: 'She stops at once. Ask her to click something next: she does it, with nothing to switch back on.' },
     ],
   },
   {
@@ -129,7 +129,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'look-act', do: 'Add an app under Settings › Actions › Apps she may use, then in that app: "Click the search field and type milk."', watch: 'She clicks without asking and asks before typing. In an app not on the list, the typing card says "just this once".' },
       { id: 'click-plus', do: 'In Chrome or Safari, rest the pointer near the new-tab "+" and say "Click the plus."', watch: 'No card. She drives the real pointer there, rests on it for under a second, then clicks, and a new tab opens. Needs the helper rebuilt (./build_helper.sh) when running from source.' },
       { id: 'click-right', do: 'Point near a link: "Right-click this link."', watch: 'Its context menu opens where the link is.' },
-      { id: 'click-take-back', do: 'Ask her to click something, and while the pointer is on its way, yank the mouse away.', watch: 'Nothing is clicked. She flinches as from a hit and asks if everything is alright or whether she was about to do the wrong thing. Resting your hand on the mouse while she steers does not stop her, and reads to her as a light touch.' },
+      { id: 'click-take-back', do: 'Ask her to click something, and while the pointer is on its way, yank the mouse away.', watch: 'Nothing is clicked. She flinches as from a hit and asks if everything is alright or whether she was about to do the wrong thing. Resting your hand on the mouse while she steers does not stop her, and reads to her as a light touch. Ask her to click again afterwards: she can.' },
       { id: 'click-ambiguous', do: 'Where two "+" buttons sit together, point between them: "Click the plus."', watch: 'She asks which one rather than guessing.' },
       { id: 'click-drag', do: 'Point at the first line of a paragraph: "Select these three lines."', watch: 'She drags from the start of the first line to the end of the last, and the text is highlighted.' },
       { id: 'click-copy-across', do: 'In WhatsApp, with a message on screen: "Copy the last message and paste it into Claude."', watch: 'The message text lands in Claude\'s input. She never tells you to copy it yourself.' },

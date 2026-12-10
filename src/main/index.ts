@@ -733,20 +733,19 @@ app.whenReady().then(() => {
   ipcMain.on('chat:interrupt', () => interrupt(true));
 
   /**
-   * The kill switch (NAV-91).
+   * The stop key (NAV-91).
    *
    * A global shortcut, because the moment you need it is the moment Navi has the focus and is
-   * doing something you did not want. It halts everything in flight and is remembered across a
-   * restart: a user who hit it because something was going wrong should not find her acting
-   * again after a relaunch.
+   * doing something you did not want. It cancels everything in flight and nothing more: no
+   * stopped state is kept, so the next thing she is asked to do goes ahead (Nico, 10 Dec 2026:
+   * "she should always be able to click").
    */
   const onKill = (): void => {
-    gate?.halt();
-    save({ halted: true });
+    gate?.stop();
     dismissCursorMarker();
     // Everything in flight, not only the acting: a turn she is mid-way through is part of
     // what the user just told her to stop.
-    // `halt` tells core to stop what it is doing for this surface, not only the running turn.
+    // `halt` tells core to cancel the action in flight too, not only the running turn.
     link?.cancel(true);
     guidance?.abort();
     speaker?.stop();
@@ -856,14 +855,6 @@ app.whenReady().then(() => {
 
   /** The audit log, for the panel that shows it. Read-only from the renderer's side. */
   ipcMain.handle('policy:log', () => gate?.log() ?? []);
-  ipcMain.handle('policy:halted', () => gate?.halted() ?? false);
-  ipcMain.handle('policy:resume', () => {
-    gate?.resume();
-    save({ halted: false });
-    sendNeeds();
-    win?.webContents.send('acting', false);
-    return false;
-  });
   ipcMain.on('chat:hide', () => chat?.hide());
   ipcMain.on('chat:drag', (_e, phase: unknown) => {
     if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
@@ -1314,7 +1305,6 @@ app.whenReady().then(() => {
     onActing: (acting) => win?.webContents.send('acting', acting),
     onAudit: (entry) => console.log('action:', entry.verdict, entry.action.name, entry.reason),
   });
-  if (current.halted) gate.halt();
 
   /**
    * The native helper (NAV-90). Spawned here rather than lazily on first use: a missing or
@@ -1328,7 +1318,7 @@ app.whenReady().then(() => {
   helper = startHelper();
   const uiTools = createUiTools({
     port: helper.port,
-    gate: { attempt: (action) => gate!.attempt(action), halted: () => gate?.halted() ?? false },
+    gate: { attempt: (action) => gate!.attempt(action), stops: () => gate?.stops() ?? 0 },
     // A click by id lands on an item from her look this turn.
     item: (id) => screenTools.item(id),
     // Their hand on the mouse while she steers it is a touch, felt like any other (emotions.md §14).

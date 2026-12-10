@@ -108,11 +108,10 @@ describe('core approval', () => {
     expect((await attempt).proceed).toBe(false);
   });
 
-  it('refuses everything after a cancel frame with halt', async () => {
+  it('counts a cancel frame with halt as a stop, and keeps nothing stopped', async () => {
     const { runtime, a } = setup();
     a.say({ t: 'cancel', halt: true });
-    const attempt = runtime.gate.attempt(WRITE);
-    expect((await attempt).proceed).toBe(false);
-    expect(runtime.gate.halted()).toBe(true);
+    expect(runtime.gate.stops()).toBe(1);
+    expect((await runtime.gate.attempt({ name: 'look_at_screen' })).proceed).toBe(true);
   });
 });
