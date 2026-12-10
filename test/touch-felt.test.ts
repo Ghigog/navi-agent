@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
 import {
-  BUMPS_TO_SPEAK, createTouchFelt, HELD_FOR_MS, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, worthAStance, worthSaying,
+  chanceToSpeak, createTouchFelt, HELD_FOR_MS, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, touchWeight, worthAStance,
 } from '../src/core/presence/touch.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { NEW_NAVI, type EmotionState } from '../src/shared/emotion.js';
@@ -19,6 +19,13 @@ describe('feltLine', () => {
     expect(feltLine(felt({ stroke: 1 }, { strokedMs: 8200 }))).toBe('They stroked you, gently, for 8 seconds.');
     expect(feltLine(felt({ pat: 1 }))).toBe('They stopped and touched you, gently.');
     expect(feltLine(felt({}, { stroking: true }))).toBe('They are stroking you, gently.');
+  });
+  it('says how hard, when the desktop measured it', () => {
+    expect(feltLine(felt({ hit: 1 }, { hardest: { hit: 1.1 } }))).toBe('They hit you, hard.');
+    expect(feltLine(felt({ hit: 1 }, { hardest: { hit: 2 } }))).toBe('They hit you, very hard.');
+    expect(feltLine(felt({ hit: 2 }, { hardest: { hit: 3 } }))).toBe('They hit you, as hard as they could, twice.');
+    expect(feltLine(felt({ bump: 1 }, { hardest: { bump: 0.1 } }))).toBe('They knocked into you lightly as they went past and did not slow down.');
+    expect(feltLine(felt({ bump: 3 }, { hardest: { bump: 0.4 } }))).toBe('They have knocked into you 3 times and never slowed down.');
   });
   it('says nothing of nothing', () => {
     expect(feltLine(felt({}))).toBe('');
@@ -52,12 +59,21 @@ describe('when touch is worth her attention', () => {
     expect(worthAStance(felt({ bump: 2 }))).toBe(true);
     expect(worthAStance(felt({ pat: 1 }))).toBe(true);
   });
-  it('speaks of a hit or a stroke, of bumps once there are several, and not twice in a minute', () => {
-    expect(worthSaying(felt({ hit: 1 }), Infinity)).toBe(true);
-    expect(worthSaying(felt({ stroke: 1 }), Infinity)).toBe(true);
-    expect(worthSaying(felt({ bump: BUMPS_TO_SPEAK - 1 }), Infinity)).toBe(false);
-    expect(worthSaying(felt({ bump: BUMPS_TO_SPEAK }), Infinity)).toBe(true);
-    expect(worthSaying(felt({ hit: 1 }), SPEAK_GAP_MS - 1)).toBe(false);
+  it('weighs a touch by how hard or how long it was', () => {
+    expect(touchWeight('bump', 0.1, 0)).toBeLessThan(0.1);
+    expect(touchWeight('bump', 0.8, 0)).toBeGreaterThan(touchWeight('bump', 0.1, 0));
+    expect(touchWeight('stroke', 0, 1000)).toBeLessThan(0.3);
+    expect(touchWeight('stroke', 0, 9000)).toBeGreaterThan(0.9);
+    expect(touchWeight('hit', 1, 0)).toBeGreaterThanOrEqual(0.7);
+    expect(touchWeight('hit', 2.5, 0)).toBe(1);
+  });
+  it('adds touches up, and lets her Courage move the chance', () => {
+    const one = chanceToSpeak([0.1], 0);
+    expect(chanceToSpeak([0.1, 0.1, 0.1], 0)).toBeGreaterThan(one);
+    expect(chanceToSpeak([0.5], 8)).toBeGreaterThan(chanceToSpeak([0.5], 0));
+    expect(chanceToSpeak([0.5], -8)).toBeLessThan(chanceToSpeak([0.5], 0));
+    expect(chanceToSpeak([1], 10)).toBeLessThan(1);
+    expect(chanceToSpeak([], 0)).toBe(0);
   });
 });
 
@@ -65,7 +81,8 @@ describe('readTouch', () => {
   it('drops anything that is not a touch', () => {
     expect(readTouch({ kind: 'kiss' })).toBeNull();
     expect(readTouch('bump')).toBeNull();
-    expect(readTouch({ kind: 'pat', durationMs: 300 })).toEqual({ kind: 'pat', durationMs: 300, ongoing: false });
+    expect(readTouch({ kind: 'pat', durationMs: 300 })).toEqual({ kind: 'pat', durationMs: 300, ongoing: false, force: 0.3 });
+    expect(readTouch({ kind: 'hit', force: 2.2 })).toMatchObject({ kind: 'hit', force: 2.2 });
   });
 });
 
@@ -104,13 +121,14 @@ function fakeClock() {
   };
 }
 
-function setup(answer: string | null, state: EmotionState = NEW_NAVI) {
+function setup(answer: string | null, state: EmotionState = NEW_NAVI, roll: number | (() => number) = 0.3) {
   const c = fakeClock();
   const seen = { reads: [] as { system: string; user: string }[], stances: [] as Stance[], thoughts: [] as string[], love: [] as number[], noticed: 0 };
   const touch = createTouchFelt({
     clock: c.clock,
     settings: () => DEFAULTS,
     emotion: { load: () => state, touched: (d) => void seen.love.push(d) },
+    random: typeof roll === 'number' ? () => roll : roll,
     word: async (system, user) => {
       seen.reads.push({ system, user });
       return answer;
@@ -139,24 +157,43 @@ describe('createTouchFelt', () => {
     expect(seen.noticed).toBe(1);
   });
 
-  it('lets one careless bump go by, and speaks up once they keep coming', async () => {
+  it('lets one careless bump go by, and speaks up once fast ones keep coming', async () => {
     const { touch, seen, advance } = setup('away');
-    touch.felt({ kind: 'bump', durationMs: 0 });
+    touch.felt({ kind: 'bump', durationMs: 0, force: 0.8 });
     await advance(SETTLE_MS);
     expect(seen.reads).toEqual([]);
     expect(seen.thoughts).toEqual([]);
     expect(seen.noticed).toBe(0);
 
     await advance(20_000);
-    touch.felt({ kind: 'bump', durationMs: 0 });
-    await advance(20_000);
-    touch.felt({ kind: 'bump', durationMs: 0 });
+    touch.felt({ kind: 'bump', durationMs: 0, force: 0.8 });
     await advance(SETTLE_MS);
     expect(seen.stances).toEqual(['away']);
     // Getting out of the way of careless bumps is not a falling-out.
     expect(seen.love).toEqual([]);
     expect(seen.thoughts).toHaveLength(1);
-    expect(seen.thoughts[0]).toContain('They have knocked into you 3 times');
+    expect(seen.thoughts[0]).toContain('They have knocked into you 2 times, fast, and never slowed down.');
+  });
+
+  it('is much less likely to speak of light bumps than of fast ones', async () => {
+    const { touch, seen, advance } = setup('away');
+    for (let i = 0; i < 3; i++) {
+      touch.felt({ kind: 'bump', durationMs: 0, force: 0.1 });
+      await advance(15_000);
+    }
+    expect(seen.thoughts).toEqual([]);
+  });
+
+  it('gives each touch one chance, not a fresh roll every time she weighs it', async () => {
+    let rolls = 0;
+    const { touch, seen, advance } = setup('still', NEW_NAVI, () => (rolls++, 0.99));
+    touch.felt({ kind: 'pat', durationMs: 300, force: 0.2 });
+    await advance(SETTLE_MS);
+    await advance(40_000);
+    touch.felt({ kind: 'hit', durationMs: 0, force: 1 });
+    await advance(SETTLE_MS);
+    expect(rolls).toBe(2);
+    expect(seen.thoughts).toEqual([]);
   });
 
   it('does not make anything of the pointer crossing her now and then', async () => {

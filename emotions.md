@@ -906,10 +906,15 @@ her own model with her feeling and the relationship in front of it:
 - **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
   started it. The same line and the same sentence for the level, then "They said nothing. Say
   one short thing to them about what they just did, in your own voice. You are talking to them:
-  call them "you"." She speaks of a hit, of a stroke once it has ended, of three or more bumps
-  within a minute (a bump is forgotten after that; until 10 Dec 2026 it was five minutes, and
-  ordinary work got "you are moving so fast" out of her), and of a single gentle touch if she has not spoken of touch for five
-  minutes; never twice within a minute, and not in quiet hours or while presence is paused.
+  call them "you"." Whether she speaks is a
+  chance, not a rule (Dylan, 10 Dec 2026): each touch weighs by how hard or how long it was
+  (`touchWeight`: a light bump about 0.08, a fast one about 0.3, a pat 0.1 to 0.2, a stroke 0.25
+  at one second and 0.95 at eight, a hit 0.7 rising to 1 the harder it was), touches still
+  remembered add up, and her Courage scales the result (x0.5 at -10, x1.5 at +10, never over
+  0.97). Each touch gets one roll. Bumps are forgotten after a minute, anything else after five.
+  Never twice within a minute, not in quiet hours or while presence is paused, and words wait
+  for a stroke to end. The line she hears says how hard: "hard", "very hard", "as hard as they
+  could" for a hit; "lightly" or "fast" for a bump.
 
 **The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
 getting away is -5, the sizes of a kind and a mean message, each at most once in three minutes.
