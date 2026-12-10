@@ -632,6 +632,11 @@ app.whenReady().then(() => {
       settings?.send('mind:progress', p);
       panel?.send('mind:progress', p);
       if (p.step === 'done') sendNeeds();
+      // A speaker that already fell back to the Mac's voice stays there; a fresh one tries piper again.
+      if (p.step === 'done') {
+        speaker?.stop();
+        speaker = buildSpeaker(load());
+      }
     },
   });
   ipcMain.handle('mind:status', async () => {
