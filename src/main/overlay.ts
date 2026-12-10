@@ -52,9 +52,8 @@ export function createOverlay(opts: { boxed?: boolean } = {}): BrowserWindow {
 
   win.setAlwaysOnTop(true, 'screen-saver');
 
-  // macOS native fullscreen still moves the focused app to its own Space and leaves the overlay
-  // behind. That is deliberate and wanted: NAV-96 requires ambient presence never to interrupt
-  // a full-screen presentation, so the OS enforces a rule the design already had.
+  // On every desktop, other apps' full-screen ones too (owner, 10 Dec 2026, replacing NAV-96's
+  // "leave full screen alone"). That works because the app has no Dock icon (index.ts).
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
 
   win.loadFile(join(here, '../renderer/index.html'));
