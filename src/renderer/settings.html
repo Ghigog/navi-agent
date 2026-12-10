@@ -804,17 +804,6 @@
       </div>
     </section>
 
-    <section id="voice-section">
-      <div class="group-title">Her voice</div>
-      <div class="group glass">
-        <div class="field stacked">
-          <p class="note" id="voice-offer" style="margin: 0"></p>
-          <div class="mind-bar" id="voice-bar" hidden><span id="voice-fill"></span></div>
-          <p class="note" id="voice-progress"></p>
-          <div><button class="btn small primary" id="voice-go" type="button">Download her voice</button></div>
-        </div>
-      </div>
-    </section>
   </div>
 
   <!-- ======================================================================== Interact -->
@@ -842,7 +831,12 @@
       <div class="field">
         <label for="voice-on">Voice</label>
         <div><input type="checkbox" class="switch" id="voice-on" /></div>
-        <p class="note" id="voice-note"></p>
+      </div>
+      <div class="field stacked" id="voice-section" hidden>
+        <p class="note" id="voice-offer" style="margin: 0"></p>
+        <div class="mind-bar" id="voice-bar" hidden><span id="voice-fill"></span></div>
+        <p class="note" id="voice-progress"></p>
+        <div><button class="btn small primary" id="voice-go" type="button">Download her voice</button></div>
       </div>
       <div class="field">
         <label for="seeScreen">Vision</label>
