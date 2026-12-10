@@ -229,6 +229,12 @@ export function decide(action: Action, state: PolicyState, confirmed = false): D
     return { tier, allowed: true, confirmable: false, reason: 'They asked her to click it.' };
   }
 
+  // Typing works the same way (owner's decision, 10 Dec 2026): being asked to type is the yes. A
+  // password field and a denied app are refused above, before this; keys still ask.
+  if (action.name === 'type_text') {
+    return { tier, allowed: true, confirmable: false, reason: 'They asked her to type it.' };
+  }
+
   if (!confirmed) {
     const name = action.appName ?? action.app ?? 'that application';
     return {
