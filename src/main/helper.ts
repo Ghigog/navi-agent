@@ -171,7 +171,7 @@ export interface HelperHandle {
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
   appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
   /**
-   * Moves the pointer by a few points from where it is (`nudge_cursor`): her nuzzle. False when it
+   * Moves the pointer by a few points from where it is (`nudge_cursor`): touching back, a piece at a time. False when it
    * did nothing: a button was down, or the helper is older than this op.
    */
   nudgeCursor(dx: number, dy: number): Promise<boolean>;

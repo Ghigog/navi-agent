@@ -59,7 +59,7 @@ export type WireEvent =
   /** She has come close and wants their attention, before she says anything (emotions.md §13). */
   | { type: 'near' }
   /** How she holds herself toward their hand for now (emotions.md §14). Sent to the desktop only. */
-  | { type: 'stance'; stance: 'away' | 'still' | 'closer' }
+  | { type: 'stance'; stance: 'away' | 'still' | 'closer' | 'push' | 'hit' }
   /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */
   | { type: 'presence'; state: 'warming' | 'ready' };
 

@@ -36,8 +36,8 @@ import { attachClickThrough, type ClickThrough } from './click-through.js';
 import { touchFromSteering } from '../shared/touch.js';
 import { attachTouch, createStanceHold, STARTLE_MS, type StanceHold, type TouchSense } from './touch.js';
 import type { FollowStance } from './follow.js';
-import { knockSpeed, type TouchSignal } from '../shared/touch.js';
-import { NO_NUZZLES, nuzzle, type NuzzleState } from '../shared/nuzzle.js';
+import type { TouchSignal } from '../shared/touch.js';
+import { inPieces, mayReach, MEET_PX, NO_REACHES, reachFor, reachPx, type ReachState } from '../shared/nuzzle.js';
 import { createCursorSource, type CursorSource } from './cursor.js';
 import { createFollow, whole, type Follow } from './follow.js';
 import { createGuidance, type Guidance } from './guidance.js';
@@ -144,23 +144,34 @@ let onboarding: OnboardingWindow | null = null;
 let clickThrough: ClickThrough | null = null;
 let touch: TouchSense | null = null;
 let stanceHold: StanceHold<FollowStance> | null = null;
-/** How she is holding herself toward the cursor right now, and her nuzzles of the last minute. */
+/** How she is holding herself toward the cursor right now, and her reaches for it in the last minute. */
 let stanceNow: FollowStance | null = null;
-let nuzzles: NuzzleState = NO_NUZZLES;
+let reaches: ReachState = NO_REACHES;
+/** The Love Meter, 0 to 1, as her feelings last said. */
+let loveNow = 0.5;
 
-/** Leaning in, with their hand on her: she presses back and the pointer moves a little (emotions.md §14). */
-function maybeNuzzle(): void {
-  if (stanceNow !== 'closer' || !load().nuzzle || !win || win.isDestroyed() || helper === null) return;
-  const b = win.getBounds();
-  const out = nuzzle(nuzzles, { cursor: screen.getCursorScreenPoint(), body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, now: Date.now() });
-  nuzzles = out.state;
-  if (out.push === null) return;
-  const push = out.push;
-  void helper.nudgeCursor(push.x, push.y).then((moved) => {
-    // Her body bobs toward their hand as it moves, so the nudge is seen to be hers.
-    const length = Math.hypot(push.x, push.y) || 1;
-    if (moved) win?.webContents.send('touch', { type: 'impact', direction: { x: push.x / length, y: push.y / length }, speed: 0, force: 0.3 } satisfies TouchSignal);
+/**
+ * Touching back (emotions.md §14): holding a stance that reaches for their hand, with it in reach,
+ * she goes for the pointer and moves it, as a nuzzle, a push or a hit. The stance is hers; this
+ * only carries it out, paced, and with the Touch switch on.
+ */
+function reachOut(): void {
+  const kind = reachFor(stanceNow);
+  if (kind === null || !load().nuzzle || !win || win.isDestroyed() || helper === null || follow === null) return;
+  const paced = mayReach(reaches, kind, Date.now());
+  if (!paced.ok) return;
+  const hardest = touch?.recent()[0]?.hardest ?? 0.5;
+  const px = reachPx(kind, hardest, loveNow);
+  // The pointer moves in the helper's small steps, one after another, as her body carries it. A
+  // refusal (a button is down) ends the rest of this one: she never pulls a drag out of their hand.
+  let queue: Promise<boolean> = Promise.resolve(true);
+  const h = helper;
+  const started = follow.reach(kind, px, (dx, dy) => {
+    for (const piece of inPieces(dx, dy)) queue = queue.then((ok) => (ok ? h.nudgeCursor(piece.dx, piece.dy) : false));
   });
+  if (!started) return;
+  reaches = paced.state;
+  console.log(`touch: she reached out (${kind}, ${px} px)`);
 }
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
@@ -451,6 +462,7 @@ app.whenReady().then(() => {
     cursor,
     // A window nobody can see cannot be touched: hidden, or still in the envelope.
     bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
+    numb: () => follow?.pushing() ?? false,
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
@@ -465,23 +477,37 @@ app.whenReady().then(() => {
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
         void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs, force: signal.touch.force }).catch(() => undefined);
-        if (signal.touch.kind === 'pat' || signal.touch.kind === 'stroke') maybeNuzzle();
+        if (signal.touch.kind !== 'bump') reachOut();
         return;
       }
       if (signal.type === 'stroking' && signal.on) {
         void askCore('touch', { kind: 'stroke', ongoing: true }).catch(() => undefined);
-        maybeNuzzle();
+        reachOut();
       }
+      // Her window is pushed by the pointer itself (`follow.ts`, `shared/contact.ts`); this is her
+      // body's flinch inside it.
       win?.webContents.send('touch', signal);
-      if (signal.type === 'impact') follow?.knock(signal.direction, knockSpeed(signal.speed));
     },
+  });
+  // Holding a stance that reaches for their hand, she goes for it as it comes near: to meet it
+  // halfway for a cuddle, or to push or hit it away (Nico, 10 Dec 2026). Which, is the stance.
+  let wasAt: number | null = null;
+  cursor.subscribe((p) => {
+    if (reachFor(stanceNow) === null || !win || win.isDestroyed() || !win.isVisible()) {
+      wasAt = null;
+      return;
+    }
+    const b = win.getBounds();
+    const d = Math.hypot(p.x - (b.x + b.width / 2), p.y - (b.y + b.height / 2));
+    if (wasAt !== null && d < MEET_PX && d < wasAt - 1) reachOut();
+    wasAt = d;
   });
   // How she holds herself toward the cursor is hers; her body keeps to it for a minute.
   stanceHold = createStanceHold<FollowStance>((stance) => {
     stanceNow = stance;
     follow?.setStance(stance);
     // She has just decided to lean in: if their hand is still on her, that is the moment.
-    maybeNuzzle();
+    reachOut();
   });
   chat = createChatWindow({
     onVisibility: (open) => {
@@ -665,6 +691,7 @@ app.whenReady().then(() => {
     onFeelings: (levels) => {
       follow?.setRadius(settleRadius(levels.love));
       follow?.setPace(paceFor(levels.love));
+      loveNow = levels.love;
     },
     onStance: (stance) => stanceHold?.take(stance),
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.

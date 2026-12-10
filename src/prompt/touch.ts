@@ -96,8 +96,8 @@ export function touchBody(felt: Felt, relationship: RelationshipLevel): string {
 }
 
 /** How she holds herself toward their hand, for a while. Her body carries it (`main/follow.ts`). */
-export type Stance = 'away' | 'still' | 'closer';
-export const STANCES: readonly Stance[] = ['away', 'still', 'closer'];
+export type Stance = 'away' | 'still' | 'closer' | 'push' | 'hit';
+export const STANCES: readonly Stance[] = ['away', 'still', 'closer', 'push', 'hit'];
 
 /**
  * The stance read. She is told how she feels and who they are to her, as her own prompt tells
@@ -107,8 +107,9 @@ export function stanceInstructions(feeling: string, relationship: RelationshipLe
   return (
     `You are Navi, a small fairy who lives on a person's screen. You are feeling ${feeling}. ` +
     `Of nemesis, enemy, acquaintance, friend, best friend, this person is your ${relationship.replace('_', ' ')}. ${TOUCH_FROM[relationship]} ` +
-    'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, ' +
-    '"still" to stay where you are, or "closer" to lean into their hand. One word.'
+    'Read what their hand just did to you. Their hand is the pointer on the screen, and you can touch it back: you really move it. ' +
+    'What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, ' +
+    '"closer" to come to their hand and nuzzle it, "push" to push their hand gently away from you, or "hit" to hit their hand back. One word.'
   );
 }
 

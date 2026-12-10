@@ -141,8 +141,8 @@ export interface Settings {
   seeScreen: boolean;
 
   /**
-   * Whether she may move the pointer: a nuzzle of a few pixels when she leans into their hand
-   * (emotions.md §14, `shared/nuzzle.ts`). On by default; it is the one place she touches back.
+   * Whether she may move the pointer: touching back, as a nuzzle, a push or a hit, when her stance
+   * reaches for their hand (emotions.md §14, `shared/nuzzle.ts`). On by default.
    * Settings calls the switch "Touch".
    */
   nuzzle: boolean;
