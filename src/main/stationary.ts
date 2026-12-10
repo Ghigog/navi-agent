@@ -14,12 +14,20 @@
 
 import type { BrowserWindow } from 'electron';
 
+/** NSWindowCollectionBehaviorManaged, 1 << 2. */
+export const MANAGED = 4n;
+/** NSWindowCollectionBehaviorTransient, 1 << 3. */
+export const TRANSIENT = 8n;
 /** NSWindowCollectionBehaviorStationary, 1 << 4. */
 export const STATIONARY = 16n;
 
-/** The collection behaviour with Stationary added, every other bit kept. */
+/**
+ * The collection behaviour with Stationary in place of Managed or Transient. AppKit treats the
+ * three as one choice: with Managed still set (Electron sets it), macOS kept sliding her with the
+ * desktop (owner's Mac, 10 Dec 2026: 261 -> 277, still blinking). Every other bit is kept.
+ */
 export function withStationary(behavior: bigint): bigint {
-  return behavior | STATIONARY;
+  return (behavior & ~(MANAGED | TRANSIENT)) | STATIONARY;
 }
 
 type Runtime = { send0: (self: bigint, sel: bigint) => bigint; send1: (self: bigint, sel: bigint, arg: bigint) => void; sel: (name: string) => bigint };
