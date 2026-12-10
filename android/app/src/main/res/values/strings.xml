@@ -5,6 +5,8 @@
     <string name="setup_address_hint">Core address (Tailscale host:7420)</string>
     <string name="setup_token_hint">Token</string>
     <string name="setup_save">Save and start Navi</string>
+    <string name="setup_quit">Quit Navi</string>
+    <string name="quit_action">Quit</string>
     <string name="setup_need_overlay">Allow Navi to display over other apps, then press the button again.</string>
     <string name="setup_need_address">Enter the core address as host:port.</string>
     <string name="setup_need_token">Enter the token.</string>

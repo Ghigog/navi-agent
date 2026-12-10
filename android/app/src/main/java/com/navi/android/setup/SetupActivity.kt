@@ -16,7 +16,7 @@ import android.widget.Toast
 import com.navi.android.NaviService
 import com.navi.android.R
 
-/** First run: the core address and token, then the two permissions the fairy needs. */
+/** First run: the core address and token, then the two permissions the fairy needs. Also where she is quit. */
 class SetupActivity : Activity() {
     private lateinit var settings: Settings
     private lateinit var address: EditText
@@ -40,12 +40,19 @@ class SetupActivity : Activity() {
             text = getString(R.string.setup_save)
             setOnClickListener { saveAndStart() }
         }
+        val quit = Button(this).apply {
+            text = getString(R.string.setup_quit)
+            setOnClickListener {
+                stopService(Intent(this@SetupActivity, NaviService::class.java))
+                finishAndRemoveTask()
+            }
+        }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(TextView(context).apply { text = getString(R.string.setup_title); textSize = 22f })
-            addView(address); addView(token); addView(save)
+            addView(address); addView(token); addView(save); addView(quit)
         })
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO), 1)
     }

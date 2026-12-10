@@ -269,6 +269,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'phone-tap', do: 'Tap her.', watch: 'A text box opens at the top of the screen with the triforce and a mic. The rest of the screen still works: scroll or tap the app underneath and the box goes away.' },
       { id: 'phone-type', do: 'Type to her and send.', watch: 'Her answer appears under the box. Tapping her again closes it.' },
       { id: 'phone-voice', do: 'Tap the mic and say something.', watch: 'The mic turns red, your words appear in the same box as you speak, and they are sent when you stop. Her answer shows as text; the phone never reads it aloud in its own voice.' },
+      { id: 'phone-quit', do: 'Press Quit on her notification. Then open the Navi app, press Save and start Navi, and this time press Quit Navi.', watch: 'Each time she, her bubble and her notification go away and stay gone, even after swiping the app away. Starting her again brings back one fairy whose chat opens on one tap.' },
       { id: 'phone-follow', do: 'Tap a button or a link in another app.', watch: 'She flies to just beside what you tapped, without covering it.' },
     ],
   },
