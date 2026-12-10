@@ -45,6 +45,10 @@ class NaviService : Service() {
         BubblePolicy.forEvent(e)?.let { spec -> Handler(Looper.getMainLooper()).post { bubble.show(spec) } }
     }
     private val onState: (LinkState, String?) -> Unit = { s, _ -> window.linkState(s) }
+    private val onRemark: (com.navi.android.core.Remark) -> Unit = { r ->
+        Handler(Looper.getMainLooper()).post { bubble.show(BubblePolicy.forRemark(r)) }
+    }
+    private val onPosition: (com.navi.android.overlay.Vec) -> Unit = { bubbleWindow.follow(it, window.sizePx.toFloat()) }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -72,8 +76,8 @@ class NaviService : Service() {
         controller.start()
         chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
-        app.onRemark { r -> Handler(Looper.getMainLooper()).post { bubble.show(BubblePolicy.forRemark(r)) } }
-        app.onFairyPosition { bubbleWindow.follow(it, window.sizePx.toFloat()) }
+        app.onRemark(onRemark)
+        app.onFairyPosition(onPosition)
         presence.start()
         app.onLinkState(onState)
         window.linkState(app.linkState)
@@ -86,12 +90,17 @@ class NaviService : Service() {
             ACTION_TOGGLE_SIGHT -> sight.sightOn = !sight.sightOn
             ACTION_PAUSE -> sight.pause()
             ACTION_RESUME -> sight.resume()
+            ACTION_QUIT -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         unregisterReceiver(screen)
+        app.removeEventListener(onEvent)
+        app.removeLinkListener(onState)
+        app.removeRemarkListener(onRemark)
+        app.removePositionListener(onPosition)
         presence.stop()
         bubble.end()
         app.disconnect()
@@ -131,13 +140,15 @@ class NaviService : Service() {
             this, 4, Intent(this, DenyListActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return builder.addAction(NotificationCompat.Action(0, getString(R.string.deny_list_action), editor)).build()
+        // Android shows three buttons at most, so Quit takes the last one and a tap opens the deny list.
+        return builder.setContentIntent(editor).addAction(action(ACTION_QUIT, R.string.quit_action, 5)).build()
     }
 
-    private companion object {
-        const val CHANNEL = "navi"
-        const val ACTION_TOGGLE_SIGHT = "com.navi.android.TOGGLE_SIGHT"
-        const val ACTION_PAUSE = "com.navi.android.PAUSE"
-        const val ACTION_RESUME = "com.navi.android.RESUME"
+    companion object {
+        private const val CHANNEL = "navi"
+        const val ACTION_QUIT = "com.navi.android.QUIT"
+        private const val ACTION_TOGGLE_SIGHT = "com.navi.android.TOGGLE_SIGHT"
+        private const val ACTION_PAUSE = "com.navi.android.PAUSE"
+        private const val ACTION_RESUME = "com.navi.android.RESUME"
     }
 }
