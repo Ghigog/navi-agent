@@ -12,7 +12,7 @@ import { createNoteTools } from '../src/agent/notes.js';
 import { mergeTools, route } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
-import { APP_TOOLS } from '../src/agent/apps.js';
+import { APP_TOOLS, LIST_OPEN_APPS } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
@@ -94,6 +94,7 @@ const CANNED: Record<string, ToolResult> = {
       '"children":[{"role":"button","title":"Save","handle":"e1","frame":{"x":40,"y":20,"width":60,"height":24}}]}',
   },
   act_on_ui: { content: 'Done.' },
+  list_open_apps: { content: 'Open on their Mac: Finder, Discord, Safari, Spotify, Terminal.' },
 };
 
 const never = (): never => {
@@ -153,6 +154,7 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   // Opening and quitting apps sit outside the ten and are registered last, as core does.
   for (const { schema } of DESKTOP_TOOLS) {
     if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => true });
+    if (schema.name === LIST_OPEN_APPS) registry.register({ schema, run: async () => answer(schema.name), changes: () => false });
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => FILE_WRITES.includes(schema.name) });
   }
   return registry;

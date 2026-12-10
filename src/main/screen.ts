@@ -149,7 +149,6 @@ export function createScreenReader(helper: () => HelperHandle | null): ScreenRea
       }
     },
     frontmostApp: () => live().port.frontmostApp(),
-    openApps: () => live().openApps(),
     dockItems: () => live().dockItems(),
     selectedText: (deny) => live().selectedText(deny),
     focusedWindow: () => live().port.focusedWindow(FOCUSED_WINDOW_DEPTH),

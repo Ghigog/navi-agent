@@ -350,7 +350,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         await deps.beginTurn?.();
         warmer.turnSending();
         lastSaid = '';
-        await conversation.send(next.text, next.images, { openApps: openAppsOf(next.context) });
+        await conversation.send(next.text, next.images);
         warmer.turnFinished();
         // A word with them can change how she holds herself after a touch. Not awaited: her
         // next turn does not wait on her body.
@@ -563,11 +563,4 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     endSession: () => conversation.endSession(),
     currentSession: () => conversation.current(),
   };
-}
-
-/** The open apps a desktop sent with a message, as names. Anything else in that slot is ignored. */
-export function openAppsOf(context: SendContext | undefined): string[] {
-  const raw = context?.['openApps'];
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((a): a is string => typeof a === 'string' && a.trim() !== '').slice(0, 40);
 }

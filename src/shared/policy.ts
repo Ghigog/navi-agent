@@ -97,6 +97,8 @@ export const READ_ACTIONS: readonly string[] = [
   'guide_through',
   // File and folder names in their home folder, found by Spotlight (`agent/files.ts`).
   'find_files',
+  // The names of the apps that are open (`agent/apps.ts`).
+  'list_open_apps',
 ];
 
 /** A click, right-click or drag: what needs no card when it lands on items from her look. Typing and keys still ask. */
