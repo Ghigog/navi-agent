@@ -34,7 +34,7 @@ describe('feltLine', () => {
   });
   it('gives her what was done and leaves the answer to her, words or none', () => {
     expect(touchBody(felt({ pat: 1 }), 'friend')).toBe(
-      'They stopped and touched you, gently. They said nothing. Answer it however you like, or not at all: a few words, a sound, an emoji. You are talking to them: call them "you".',
+      'They stopped and touched you, gently. They said nothing. Answer them in your own words, or not at all. You are talking to them: call them "you".',
     );
   });
 });

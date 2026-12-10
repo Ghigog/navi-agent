@@ -951,8 +951,9 @@ her own model with her feeling and the relationship in front of it:
   every 30 seconds, except for a hit. She keeps a stance for a minute after the last touch that
   was not a careless bump: the pointer passing through her does not make it last longer.
 - **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
-  started it. The same line, then "They said nothing. Answer it however you like, or not at all:
-  a few words, a sound, an emoji. You are talking to them: call them "you"." Who they are to her
+  started it. The same line, then "They said nothing. Answer them in your own words, or not at all.
+  You are talking to them: call them "you"." (Offered "a few words, a sound, an emoji", she sent
+  only a bare emoji, a smile to a nemesis included.) Who they are to her
   is in her own prompt; the level's sentence goes to the stance read only. Until 10 Dec 2026 her
   words got the level's sentence and "Say one short thing to them about what they just did", and
   every reply came out "Oh… you did X… it made me feel Y", a hit sometimes called "a gentle touch"

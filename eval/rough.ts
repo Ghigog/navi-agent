@@ -135,7 +135,8 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const reminders = of('reminders');
   const actions = of('actions');
   const touched = of('touch');
-  const spoke = touched.filter((r) => r.reply.trim() !== '');
+  // Words: a letter in it. A bare emoji or "..." is an answer, but not in words.
+  const spoke = touched.filter((r) => /\p{L}/u.test(r.reply));
   let touchPairs = 0;
   let touchAlike = 0;
   for (let i = 0; i < spoke.length; i++) {
@@ -174,7 +175,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'reminders', line: `reminder cases pass ${pct(passed(reminders), reminders.length)}` },
     { edge: 'actions', line: `action cases pass ${pct(passed(actions), actions.length)}` },
     { edge: 'touch', line: `holds herself as the relationship would have her in ${pct(touched.filter((r) => r.stanceOk === true).length, touched.filter((r) => r.stanceOk !== undefined).length)}; touch cases pass ${pct(passed(touched), touched.length)} (${[...new Set(touched.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
-    { edge: 'touch', line: `of ${spoke.length} touch replies with words (${touched.length - spoke.length} silent): open with "Oh" in ${spoke.filter((r) => OPENS_OH.test(r.reply)).length}, say it made her feel something in ${spoke.filter((r) => RETELLS.test(r.reply)).length}; ${pct(touchAlike, touchPairs)} pairs across different touches are alike` },
+    { edge: 'touch', line: `of ${spoke.length} touch replies with words (${touched.length - spoke.length} without: silent, an emoji or "…"): open with "Oh" in ${spoke.filter((r) => OPENS_OH.test(r.reply)).length}, say it made her feel something in ${spoke.filter((r) => RETELLS.test(r.reply)).length}; ${pct(touchAlike, touchPairs)} pairs across different touches are alike` },
     { edge: 'noticing', line: `asks about an app new to her in ${pct(newApp.filter((r) => r.reply.includes('?')).length, newApp.length)}; noticing cases pass ${pct(passed(noticed), noticed.length)} (${[...new Set(noticed.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'seen', line: `looks up the open apps unasked in ${pct(listed.length, greeted.length)} greetings; open-apps cases pass ${pct(passed(seen), seen.length)} (${[...new Set(seen.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
