@@ -115,6 +115,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'purple-reminder', do: '"Remind me in two minutes to stretch."', watch: 'Purple on the save.' },
       { id: 'purple-chat', do: 'Then just chat for a bit.', watch: 'No purple while she only talks.' },
       { id: 'purple-fires', do: 'Wait for the reminder with another app focused and you typing in it.', watch: 'Her bubble appears on time without taking the keyboard or raising a window over yours.' },
+      { id: 'words-click-through', do: 'While her bubble is up and you are working in another app, click on her words.', watch: 'The click goes to your app underneath. Navi does not take the keyboard and your app stays in front.' },
       { id: 'purple-dated', do: '"Remind me tomorrow at 3pm to call the dentist", then "every day at 8am, remind me to take my vitamins".', watch: 'In Settings › Diagnostics › Memory: one for tomorrow at 15:00, and one every day at 08:00. Never today, and never with no time.' },
       { id: 'purple-find', do: '"What did I write down?"', watch: 'She finds the flowerpot note, with purple.' },
       { id: 'purple-repeat', do: '"Remind me every Monday at 9am to check the post", then ask her to stop it.', watch: 'Purple on both, and it is gone from Settings › Diagnostics › Memory afterwards.' },

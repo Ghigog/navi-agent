@@ -128,7 +128,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   });
 
   win.on('blur', () => opts.onBlur?.());
-  // Taking the keyboard (you clicked her bubble, or the summon key brought the pill back) makes it yours.
+  // Taking the keyboard (the summon key, or a click on the pill or one of her cards) makes it yours.
   win.on('focus', () => {
     speakingOnly = false;
   });
