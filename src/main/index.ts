@@ -316,7 +316,14 @@ if (process.platform === 'darwin') app.commandLine.appendSwitch('disable-feature
  * terminal) would lose the summon key to the first and run a second core, so she would answer to
  * nothing. It hands over to the one already running instead, which shows her and opens the chat.
  */
-if (!app.requestSingleInstanceLock()) app.exit(0);
+if (!app.requestSingleInstanceLock()) {
+  // Said, not silent: the old copy is told (below) and shows her, or restarts if it has lost her.
+  console.log('Navi is already running, so this copy closed and the running one was asked to show her.');
+  app.exit(0);
+}
+// Run from a terminal, closing that terminal ends her. Otherwise she lingers with nowhere to
+// print, holding the one-Navi lock, and the next `npm start` closes at once with nothing on screen.
+if (!app.isPackaged) process.on('SIGHUP', () => app.quit());
 // Uninstalling her makes her forget everything: a new copy of the app starts a new Navi.
 else forgetOnFreshInstall({
   dir: app.getPath('userData'),
@@ -324,7 +331,16 @@ else forgetOnFreshInstall({
   log: (line) => console.log(line),
 });
 app.on('second-instance', () => {
-  if (!win || win.isDestroyed()) return;
+  // A copy that has lost its window or the page in it cannot show her: start again, so the launch
+  // that just asked for her gets her rather than nothing.
+  // Not while starting: `win` is null until the overlay exists, and that is not lost.
+  if (!win) return;
+  if (win.isDestroyed() || win.webContents.isCrashed()) {
+    console.log('A new launch found this copy without her window; restarting.');
+    app.relaunch();
+    app.exit(0);
+    return;
+  }
   win.showInactive();
   chat?.summon(win);
 });

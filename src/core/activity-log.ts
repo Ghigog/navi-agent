@@ -120,7 +120,12 @@ export function teeConsole(log: ActivityLog, target: Pick<Console, 'log' | 'info
   for (const level of ['log', 'info', 'warn', 'error'] as const) {
     const original = target[level].bind(target);
     target[level] = (...args: unknown[]): void => {
-      original(...args);
+      // The terminal she was started from can close under her (EIO). The file still gets the line.
+      try {
+        original(...args);
+      } catch {
+        // Nothing to print to; nothing to do.
+      }
       log.write(level === 'log' || level === 'info' ? 'info' : level, args.map((a) => logText(a, Infinity)).join(' '));
     };
   }

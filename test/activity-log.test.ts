@@ -53,6 +53,15 @@ describe('activity log', () => {
     expect(readFileSync(file, 'utf8')).toContain('warn    could not {"a":1}');
   });
 
+  it('still logs when the terminal it printed to is gone (EIO)', () => {
+    const file = fresh();
+    const eio = (..._args: unknown[]): never => { throw Object.assign(new Error('write EIO'), { code: 'EIO' }); };
+    const target = { log: eio, info: eio, warn: eio, error: eio };
+    teeConsole(createActivityLog({ file, now: () => at }), target);
+    expect(() => target.error('after the terminal closed')).not.toThrow();
+    expect(readFileSync(file, 'utf8')).toContain('after the terminal closed');
+  });
+
   it('describes each step of a turn', () => {
     expect(traceLine({ kind: 'user', text: 'look', images: 1 })).toEqual(['user', 'look [1 image]']);
     expect(traceLine({ kind: 'tool', name: 'notes', args: { op: 'save' } })).toEqual(['tool', 'notes {"op":"save"}']);
