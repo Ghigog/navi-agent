@@ -477,6 +477,54 @@
   .feeling .bar i { display: block; height: 100%; border-radius: 3px; }
   .feeling .swatch { height: 12px; width: 24px; border-radius: 4px; border: 1px solid rgba(127, 127, 127, 0.4); }
 
+  /* The colour guide: a hexagon of the six coloured feelings, a strip for the two grey ones. */
+  #feelings-wheel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 64px;
+    padding: 34px 14px 30px;
+  }
+  #feelings-wheel .hex { position: relative; width: 170px; height: 170px; }
+  #feelings-wheel .face {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(100% 50%, 75% 6.7%, 25% 6.7%, 0% 50%, 25% 93.3%, 75% 93.3%);
+    background:
+      radial-gradient(circle, rgb(128, 128, 128) 0%, rgba(128, 128, 128, 0) 72%),
+      conic-gradient(from 30deg, #ff0, #f00 60deg, #f0f 120deg, #00f 180deg, #0ff 240deg, #0f0 300deg, #ff0 360deg);
+  }
+  #feelings-wheel .tag {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    border: 1.5px solid transparent;
+    white-space: nowrap;
+  }
+  #feelings-wheel .strip .tag { position: static; transform: none; }
+  #feelings-wheel .tag.now { border-color: currentColor; font-weight: 600; }
+  #feelings-wheel .dot {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  }
+  #feelings-wheel .strip { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #feelings-wheel .strip .bar {
+    position: relative;
+    width: 14px;
+    height: 120px;
+    border-radius: 4px;
+    background: linear-gradient(#fff, #000);
+    border: 1px solid rgba(127, 127, 127, 0.4);
+  }
+  #feelings-wheel .strip .dot { left: 50%; }
+
   /* Diagnostics (NAV-157). */
   .diagnostic {
     margin: 10px 0;
@@ -961,6 +1009,10 @@
         <div><button class="btn small" id="refresh-feelings" type="button">Refresh</button></div>
       </div>
       <div id="feelings-list" style="padding: 0 14px 10px"></div>
+      <div class="field">
+        <span class="note">Her colour guide. Each value lights one colour of her glow: Power red, Courage green, Wisdom blue. The dot is her colour now; the outlined name is what she feels. A value near 0 is half lit and may be High or Low, so the dot can sit nearer another feeling. Happiness and oblivion share the middle and differ in how lit she is (the strip). A low Love Meter also dims her glow.</span>
+      </div>
+      <div id="feelings-wheel"></div>
     </div>
 
     <div class="group-title">Touch</div>
