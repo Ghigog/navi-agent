@@ -951,9 +951,12 @@ her own model with her feeling and the relationship in front of it:
   every 30 seconds, except for a hit. She keeps a stance for a minute after the last touch that
   was not a careless bump: the pointer passing through her does not make it last longer.
 - **What she says: a turn of her own**, like a bid (section 13) but not counted as one, since they
-  started it. The same line and the same sentence for the level, then "They said nothing. Say
-  one short thing to them about what they just did, in your own voice. You are talking to them:
-  call them "you"." Whether she speaks is a
+  started it. The same line, then "They said nothing. Answer it however you like, or not at all:
+  a few words, a sound, an emoji. You are talking to them: call them "you"." Who they are to her
+  is in her own prompt; the level's sentence goes to the stance read only. Until 10 Dec 2026 her
+  words got the level's sentence and "Say one short thing to them about what they just did", and
+  every reply came out "Oh… you did X… it made me feel Y", a hit sometimes called "a gentle touch"
+  (Nico; the eval's touch line now counts that shape). Whether she speaks is a
   chance, not a rule (Dylan, 10 Dec 2026): each touch weighs by how hard or how long it was
   (`touchWeight`: a light bump about 0.08, a fast one about 0.3, a pat 0.1 to 0.2, a stroke 0.25
   at one second and 0.95 at eight, a hit 0.7 rising to 1 the harder it was), touches still

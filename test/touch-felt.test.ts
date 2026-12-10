@@ -32,10 +32,9 @@ describe('feltLine', () => {
   it('says nothing of nothing', () => {
     expect(feltLine(felt({}))).toBe('');
   });
-  it('ends a thought by asking for one short thing in her own voice', () => {
+  it('gives her what was done and leaves the answer to her, words or none', () => {
     expect(touchBody(felt({ pat: 1 }), 'friend')).toBe(
-      'They stopped and touched you, gently. You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. Being hit or knocked about by them hurts. ' +
-      'They said nothing. Say one short thing to them about what they just did, in your own voice. You are talking to them: call them "you".',
+      'They stopped and touched you, gently. They said nothing. Answer it however you like, or not at all: a few words, a sound, an emoji. You are talking to them: call them "you".',
     );
   });
 });

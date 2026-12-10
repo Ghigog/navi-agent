@@ -85,14 +85,17 @@ export const TOUCH_FROM: Record<RelationshipLevel, string> = {
 };
 
 /**
- * She narrated ("They hit me, hard, twice, and then said nothing?") until told who she is talking
- * to, and without "about what they just did" she only greeted them ("Well hello there!", 8 of 40).
+ * What a touch asks of her words: nothing in particular. Told to "say one short thing to them about
+ * what they just did", with the level's sentence before it, she answered every touch the same way,
+ * "Oh… you did X… it made me feel Y", and called a hit "a gentle touch" when the sentence spoke of
+ * gentle touches (Nico, 10 Dec 2026). Now she hears only what was done, and answers as she likes,
+ * or not at all. Without "call them you" she narrated ("They hit me, hard, twice…").
  */
-export const SPEAK_OF_TOUCH = 'They said nothing. Say one short thing to them about what they just did, in your own voice. You are talking to them: call them "you".';
+export const SPEAK_OF_TOUCH = 'They said nothing. Answer it however you like, or not at all: a few words, a sound, an emoji. You are talking to them: call them "you".';
 
-/** The thought for a turn of her own about being touched (`prompt/thought.ts` carries it). */
-export function touchBody(felt: Felt, relationship: RelationshipLevel): string {
-  return `${feltLine(felt)} ${TOUCH_FROM[relationship]} ${SPEAK_OF_TOUCH}`;
+/** The thought for a turn of her own about being touched (`prompt/thought.ts` carries it). Who they are to her is in her own prompt. */
+export function touchBody(felt: Felt, _relationship?: RelationshipLevel): string {
+  return `${feltLine(felt)} ${SPEAK_OF_TOUCH}`;
 }
 
 /** How she holds herself toward their hand, for a while. Her body carries it (`main/follow.ts`). */
