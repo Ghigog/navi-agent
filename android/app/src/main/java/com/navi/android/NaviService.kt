@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.app.PendingIntent
 import android.content.pm.ServiceInfo
 import android.os.Handler
@@ -79,6 +80,7 @@ class NaviService : Service() {
         })
         controller.start()
         motion = PhoneMotion(this, window.screenSize().first * STEER_SCREENS_PER_S, onSummon = app::publishSummon, onSteer = app::steer)
+        motion.rotation = rotation()
         motion.start()
         chat = ChatPanel(this, app).also { it.start() }
         app.onEvent(onEvent)
@@ -89,6 +91,15 @@ class NaviService : Service() {
         window.linkState(app.linkState)
         app.connect()
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        motion.rotation = rotation()
+        controller.resize()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun rotation() = (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val sight = app.sight

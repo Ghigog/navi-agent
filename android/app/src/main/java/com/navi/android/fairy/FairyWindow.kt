@@ -88,7 +88,8 @@ class FairyWindow(val context: Context) {
     }
 
     companion object {
-        const val CANVAS_DP = 120
+        /** Her window, in dp; android-fairy.ts draws her at the same size, in its middle. */
+        const val CANVAS_DP = 160
 
         /** A JS string literal: JSON-quoting is enough because we also escape the line separators JS rejects. */
         fun jsString(s: String): String = org.json.JSONObject.quote(s)

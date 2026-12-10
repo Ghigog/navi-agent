@@ -10,17 +10,24 @@ import kotlin.math.min
  * she rolls downhill, faster the further you tip. How you hold it settles in as the new level over
  * a few seconds, so lying down or leaning back never sends her off on her own.
  *
- * Fed the gravity direction as a unit vector in the phone's axes (see [SummonGesture]); returns her
+ * Fed the gravity direction as a unit vector in the screen's axes (see [ScreenAxes]); returns her
  * velocity in screen pixels per second (x right, y down). Pure Kotlin.
  */
 class TiltSteer(private val maxSpeedPx: Float) {
     private var level: FloatArray? = null
     private var last = 0L
+    private var since = 0L
 
     fun sample(gx: Float, gy: Float, gz: Float, at: Long): Vec {
-        val l = level ?: floatArrayOf(gx, gy, gz).also { level = it; last = at }
+        val l = level ?: floatArrayOf(gx, gy, gz).also { level = it; last = at; since = at }
         val dt = (at - last).coerceIn(0L, 200L)
         last = at
+        if (at - since < WARM_MS) {
+            // Just woken (start, screen on, a summon): the hand is still settling, so whatever it
+            // settles to is level, and nothing rolls her yet.
+            l[0] = gx; l[1] = gy; l[2] = gz
+            return STILL
+        }
         // Downhill on the screen: gravity's reading points up, so she rolls against it.
         val dx = -(gx - l[0])
         val dy = gy - l[1]
@@ -50,5 +57,6 @@ class TiltSteer(private val maxSpeedPx: Float) {
         const val SNAP = 0.8f
         const val FACE_DOWN_Z = -0.5f
         const val LEVEL_MS = 2500.0
+        const val WARM_MS = 700L
     }
 }

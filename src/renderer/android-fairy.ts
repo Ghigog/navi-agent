@@ -144,6 +144,9 @@ export function createBridge(deps: BridgeDeps): NaviAndroid {
   };
 }
 
+/** The overlay window's size in CSS px: `FairyWindow.CANVAS_DP` on the phone. */
+const WINDOW_CSS_PX = 160;
+
 declare global {
   interface Window {
     naviAndroid?: NaviAndroid;
@@ -152,7 +155,9 @@ declare global {
 
 if (typeof document !== 'undefined') {
   const canvas = document.getElementById('fairy') as HTMLCanvasElement;
-  const fairy = createFairy(canvas, { size: 200 });
+  // Drawn at the window's own size, so she sits in its middle: a canvas larger than the window put
+  // her body in its bottom-right corner, clipped, and kept her off the screen's left and top edges.
+  const fairy = createFairy(canvas, { size: Math.min(innerWidth, innerHeight) || WINDOW_CSS_PX });
   fairy.setTint(emotionColor(0, 0, 0, 0));
   const loop = createLoop({
     idleFps: DEFAULTS.idleFps,

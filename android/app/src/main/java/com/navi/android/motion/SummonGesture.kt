@@ -2,8 +2,8 @@ package com.navi.android.motion
 
 /**
  * The summon: raise the phone toward the sky until the screen faces down, then bring it back.
- * Fed the gravity direction as a unit vector in the phone's own axes (x right, y up the screen,
- * z out of the screen: flat and face up is z = 1, face down is z = -1). Pure Kotlin, so it runs
+ * Fed the gravity direction as a unit vector in the screen's axes ([ScreenAxes]: x right, y up the
+ * picture, z out of the glass: flat and face up is z = 1, face down is z = -1). Pure Kotlin, so it runs
  * on the JVM.
  *
  * It arms only after the phone has been held face up or upright for [ARM_MS], so a phone already
