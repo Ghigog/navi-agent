@@ -85,6 +85,7 @@ import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPat
 import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
+import { coversADisplay } from '../shared/out-of-sight.js';
 import { createCrashGuard } from './crash-guard.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
@@ -141,9 +142,27 @@ let stanceHold: StanceHold<FollowStance> | null = null;
 let stanceNow: FollowStance | null = null;
 let nuzzles: NuzzleState = NO_NUZZLES;
 
+/**
+ * True while the window in front is another app's full screen: she is not drawn over it, so she
+ * cannot be seen and must not be touched (`shared/out-of-sight.ts`).
+ */
+let outOfSight = false;
+/** Looks at the window in front and decides. Not knowing (no helper, an app she may not read) is "in sight". */
+async function lookForHerself(): Promise<void> {
+  let covered = false;
+  try {
+    const front = await helper?.port.focusedWindow(0);
+    covered = coversADisplay(front?.frame, screen.getAllDisplays().map((d) => d.bounds));
+  } catch {
+    covered = false;
+  }
+  if (covered !== outOfSight) console.log(`touch: she is ${covered ? 'out of sight behind a full-screen window: not felt' : 'in sight again'}`);
+  outOfSight = covered;
+}
+
 /** Leaning in, with their hand on her: she presses back and the pointer moves a little (emotions.md §14). */
 function maybeNuzzle(): void {
-  if (stanceNow !== 'closer' || !load().nuzzle || !win || win.isDestroyed() || helper === null) return;
+  if (outOfSight || stanceNow !== 'closer' || !load().nuzzle || !win || win.isDestroyed() || helper === null) return;
   const b = win.getBounds();
   const out = nuzzle(nuzzles, { cursor: screen.getCursorScreenPoint(), body: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, now: Date.now() });
   nuzzles = out.state;
@@ -394,8 +413,9 @@ app.whenReady().then(() => {
   // her window; nothing is said and nothing she feels about it is decided here.
   touch = attachTouch({
     cursor,
-    // A window nobody can see cannot be touched: hidden, or still in the envelope.
-    bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
+    // A window nobody can see cannot be touched: hidden, still in the envelope, or left behind
+    // by another app's full screen.
+    bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed && !outOfSight ? win.getBounds() : null),
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
@@ -493,7 +513,15 @@ app.whenReady().then(() => {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', () => {
       if (win && !win.isDestroyed() && win.isVisible()) win.webContents.invalidate();
       chat?.restoreGlass();
+      // Going into or out of a full-screen app is a change of desktop. Until the slide has
+      // finished nobody can touch her; then look, and once more in case the front app was slow.
+      outOfSight = true;
+      setTimeout(() => void lookForHerself(), 400);
+      setTimeout(() => void lookForHerself(), 1500);
     });
+    // An app coming forward can do it without a change of desktop being reported.
+    app.on('did-become-active', () => void lookForHerself());
+    setInterval(() => void lookForHerself(), 20_000).unref();
   }
   ipcMain.on('onboarding:release', (_e, at: unknown) => {
     const p = at as { x?: unknown; y?: unknown } | null;
