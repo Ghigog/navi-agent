@@ -357,6 +357,27 @@ describe('the loop', () => {
   });
 });
 
+describe('a notification in the report (10 December 2026)', () => {
+  it('goes along when she may see the screen, and is read off the wire tidied', async () => {
+    const make = (see: boolean) => {
+      const sent: AttentionReport[] = [];
+      const s = createAttention({
+        idleSeconds: () => 1, frontmostApp: async () => null, title: async () => null,
+        enabled: () => true, mayNotice: () => true, maySee: () => see, denied: () => false,
+        send: (r) => sent.push(r), notification: () => ['WhatsApp', 'Sam'],
+      });
+      return { s, sent };
+    };
+    const seeing = make(true);
+    await seeing.s.report();
+    expect(seeing.sent[0]?.notification).toEqual(['WhatsApp', 'Sam']);
+    const blind = make(false);
+    await blind.s.report();
+    expect(blind.sent[0]?.notification).toBeUndefined();
+    expect(readAttention({ idleMs: 1, notification: [' WhatsApp ', '', 7, 'Sam'] }, T0)).toEqual({ at: T0, idleMs: 1, notification: ['WhatsApp', 'Sam'] });
+  });
+});
+
 describe('what the desktop reports', () => {
   function signal(opts: { enabled?: boolean; notice?: boolean; see?: boolean; app?: { bundleId: string; name: string } | null } = {}) {
     const sent: AttentionReport[] = [];

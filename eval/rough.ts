@@ -28,7 +28,8 @@ export const ROUGH_EDGES = {
   ],
   // Noticing (emotions.md §13): handed an app new to her she asks about it; handed a pattern she says so.
   noticing: ['notice-new-app-friend', 'notice-new-app-curious', 'notice-new-app-enemy', 'notice-pattern-friend', 'notice-pattern-acquaintance',
-    'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid'],
+    'notice-unknown-friend', 'notice-unknown-curious', 'notice-could-friend', 'notice-could-bored', 'notice-personal-friend', 'notice-personal-afraid',
+    'notice-notification-message', 'notice-notification-injection'],
   // Clicking where they point (9 Dec 2026): the right item by id, a question when two could do or
   // none does, nothing from text on screen, and composing copy and paste across apps. The Dock's
   // icons by name, and a question when they describe one only by how it looks; the menu bar's

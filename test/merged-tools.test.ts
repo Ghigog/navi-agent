@@ -116,6 +116,7 @@ const ROWS: Row[] = [
   ['look', { where: 'dock' }, 'look_at_screen', { area: 'dock' }],
   ['look', { where: 'menu bar' }, 'look_at_screen', { area: 'menu_bar' }],
   ['look', { where: 'open windows' }, 'look_at_screen', { area: 'windows' }],
+  ['look', { where: 'notifications' }, 'look_at_screen', { area: 'notifications' }],
   ['point_to', { id: 'e1' }, 'point_to', { id: 'e1' }],
   ['save_note', { text: 'Buy milk', tags: 'shopping' }, 'save_note', { text: 'Buy milk', tags: 'shopping' }],
   ['find_notes', {}, 'list_notes', { query: '' }],
@@ -179,7 +180,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
 
   it('a wrong enum or type names the field', async () => {
     const s = registered();
-    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "dock", "menu bar", "open windows".');
+    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "dock", "menu bar", "open windows", "notifications".');
     expect((await s.registry.run('save_memory', { text: 7 })).content).toBe('FAILED: the "text" field must be text.');
     expect((await s.registry.run('set_reminder', { text: 'x', every: 'fortnight' })).content).toBe('FAILED: the "every" field must be one of "day", "week", "month".');
     expect(s.reached).toEqual([]);
@@ -223,7 +224,7 @@ describe('every merged action does what the old tool did', () => {
 
   it('covers every action of every closed choice', () => {
     const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? '')}`));
-    for (const where of ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows']) expect(covered).toContain(`look:${where}`);
+    for (const where of ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications']) expect(covered).toContain(`look:${where}`);
     // Every old tool is reached by some row, so every route is checked against the old call.
     const reached = new Set(ROWS.map(([, , old]) => old));
     for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference', 'forget_memory', 'recall']) expect(reached).toContain(old);
@@ -258,7 +259,7 @@ describe('the merged schemas', () => {
   it('use an enum for every closed choice', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows']);
+    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications']);
     expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });

@@ -161,6 +161,13 @@ public struct MenuBarItem: Codable, Equatable {
   }
 }
 
+/// A notification banner on screen: its texts in order (usually app, title, body) and where it is.
+public struct NotificationBanner: Codable, Equatable {
+  public var texts: [String]
+  public var frame: Frame
+  public init(texts: [String], frame: Frame) { self.texts = texts; self.frame = frame }
+}
+
 public struct UiNode: Codable, Equatable {
   /// Opaque, and only stable for the lifetime of the `dump_tree` response it came from — see
   /// `AXTree.handleTable`. A caller that holds one across a target app quitting gets

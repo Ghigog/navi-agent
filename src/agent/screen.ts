@@ -103,6 +103,8 @@ export interface ScreenReader {
   dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item' }>>;
   /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
   menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>>;
+  /** Notification banners seen lately, newest first, with how long ago each came in. Absent: none. */
+  notifications?(): Promise<Array<{ texts: string[]; frame: Rect; agoMs: number }>>;
   /** Every window on screen but hers, front first. Absent or failing: a windows look says it could not read them. */
   windows?(): Promise<Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>>;
   /**
@@ -201,6 +203,9 @@ export const NOTHING_READABLE = 'Nothing readable was found there.';
 
 /** A menu bar look with nothing read. */
 export const NO_MENU_BAR = 'The menu bar could not be read: macOS gave nothing for it. Nothing in it can be pointed at or clicked.';
+
+/** A notifications look with nothing kept. */
+export const NO_NOTIFICATIONS = 'No notifications have come in lately.';
 
 /** A windows look with nothing read. */
 export const NO_WINDOWS = 'No windows could be read: macOS gave none.';
@@ -384,7 +389,7 @@ const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
 /** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
-export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows'] as const;
+export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
 export type Area = (typeof AREAS)[number];
 
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
@@ -596,7 +601,25 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content: present(items, at, 'of the windows on screen', 'front first') };
   };
 
+  /** Notifications that came in lately (10 December 2026): a banner is gone in seconds, so they are kept for a while. */
+  const lookNotifications = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.notifications ? await reader.notifications().catch(() => []) : [];
+    const items: Candidate[] = read.slice(0, MAX_ITEMS).map((n) => {
+      const minutes = Math.round(n.agoMs / 60_000);
+      return {
+        kind: `notification, ${minutes < 1 ? 'just now' : `${minutes} min ago`}`,
+        text: n.texts.join(' · '),
+        rect: n.frame,
+        source: 'accessibility' as const,
+      };
+    });
+    if (items.length === 0) return { content: NO_NOTIFICATIONS };
+    return { content: present(items, at, 'of the notifications that came in lately', 'newest first') };
+  };
+
   const lookWide = async (area: Area): Promise<ToolResult> => {
+    if (area === 'notifications') return lookNotifications();
     if (area === 'dock') return lookDock();
     if (area === 'menu_bar') return lookMenuBar();
     if (area === 'windows') return lookWindows();

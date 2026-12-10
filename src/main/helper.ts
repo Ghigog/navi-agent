@@ -166,6 +166,12 @@ export interface ScreenWindow {
 export const parseWindows = (result: unknown): ScreenWindow[] =>
   parseResult('list_windows', windowsSchema, result).windows.map((w) => ({ id: w.id, app: w.app, title: w.title, frame: w.frame, focused: w.focused, pid: w.pid ?? null }));
 
+const notificationsSchema = z.object({ banners: z.array(z.object({ texts: z.array(z.string()), frame: frameSchema })) });
+
+/** The notification banners on screen now (`notifications`). */
+export const parseNotifications = (result: unknown): Array<{ texts: string[]; frame: Frame }> =>
+  parseResult('notifications', notificationsSchema, result).banners.map((b) => ({ texts: b.texts, frame: b.frame }));
+
 const buttonSchema = frameSchema.nullable().optional();
 const appWindowsSchema = z.object({
   windows: z.array(z.object({
@@ -197,6 +203,8 @@ export interface HelperHandle {
   menuBarItems(): Promise<MenuBarItem[]>;
   /** Every window on screen, front first, with its title and frame (`list_windows`). */
   windows(): Promise<ScreenWindow[]>;
+  /** The notification banners on screen now (`notifications`). An older helper rejects with `unknown_op`. */
+  notifications(): Promise<Array<{ texts: string[]; frame: Frame }>>;
   /** One window's accessibility tree, by its handle from `windows` (`dump_tree`). */
   windowTree(id: string, maxDepth: number): Promise<UiNode>;
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
@@ -387,6 +395,9 @@ export function startHelper(): HelperHandle {
     },
     async windows() {
       return parseWindows(await call('list_windows'));
+    },
+    async notifications() {
+      return parseNotifications(await call('notifications'));
     },
     async windowTree(id, maxDepth) {
       return ((await call('dump_tree', { windowId: id, maxDepth })) as { root: UiNode }).root;

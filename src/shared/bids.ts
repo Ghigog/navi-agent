@@ -30,6 +30,8 @@ export interface Attention {
   appSinceMs?: number;
   /** Its window's title, when she is allowed to see the screen. Untrusted text. */
   title?: string;
+  /** A notification banner that came in since the last report, its texts in order. Untrusted text. */
+  notification?: string[];
 }
 
 /** A report older than this says nothing about now. */

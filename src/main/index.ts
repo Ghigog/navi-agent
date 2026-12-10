@@ -66,6 +66,7 @@ import type { CallFrame, RemarkFrame, WakeArgs } from '../shared/protocol.js';
 import { createReminders, type Reminders } from './reminders.js';
 import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
+import { createNotificationWatch } from './notifications.js';
 import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
@@ -221,6 +222,11 @@ let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
 let activitySignal: ActivitySignal | null = null;
+/** Notification banners she has seen lately (`notifications.ts`). Polls only while presence is on and she may see the screen. */
+const notificationWatch = createNotificationWatch({
+  read: () => helper?.notifications() ?? Promise.resolve([]),
+  enabled: () => ambientEnabled(load()) && load().seeScreen,
+});
 let attentionSignal: AttentionSignal | null = null;
 
 /**
@@ -576,7 +582,7 @@ app.whenReady().then(() => {
   const screenTools = createScreenTools({
     screen: screenPort,
     // NAV-160: macOS reads the screen as text. `helper` is started further down.
-    reader: createScreenReader(() => helper),
+    reader: createScreenReader(() => helper, () => notificationWatch.recent()),
     cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
     // Never rejects — a pointing gesture that goes wrong costs the gesture, not the turn.
     point: async (target) => follow?.flyTo(target),
@@ -1548,6 +1554,9 @@ app.whenReady().then(() => {
 
   // What she is told of their attention (emotions.md §13): idle time while presence is on, the
   // app in front only if she may notice, its window's title only if she may also see the screen.
+  // Banners are gone in seconds: kept a while for a look, and the newest handed to her attention.
+  notificationWatch.start();
+
   attentionSignal = createAttention({
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
@@ -1558,6 +1567,7 @@ app.whenReady().then(() => {
     // Never the deny list, and never herself: packaged, or Electron under `npm start`.
     denied: (bundleId) => [...DENIED_APPS, 'com.navi.desktop', 'com.github.electron'].includes(bundleId.trim().toLowerCase()),
     send: (report) => void askCore('attention', report).catch(() => undefined),
+    notification: () => notificationWatch.fresh(),
   });
   attentionSignal.start();
 
@@ -1646,6 +1656,7 @@ app.on('will-quit', (event) => {
   leaveByReminders?.stop();
   calendarSync?.stop();
   activitySignal?.stop();
+  notificationWatch.stop();
   attentionSignal?.stop();
   guidance?.abort();
   speaker?.stop();

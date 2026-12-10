@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CapturedImage, ScreenAccess, ScreenPort, ScreenReader } from '../agent/screen.js';
 import type { HelperHandle, ScreenWindow } from './helper.js';
+import type { KeptBanner } from './notifications.js';
 import type { Rect, Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 
@@ -128,7 +129,7 @@ export function createScreenPort(): ScreenPort {
 /** The same depth `observe_ui` reads to. */
 const FOCUSED_WINDOW_DEPTH = 12;
 
-export function createScreenReader(helper: () => HelperHandle | null): ScreenReader {
+export function createScreenReader(helper: () => HelperHandle | null, notifications?: () => KeptBanner[]): ScreenReader {
   const live = (): HelperHandle => {
     const h = helper();
     if (!h) throw Object.assign(new Error('navi-helper is not running.'), { code: 'not_running' });
@@ -160,6 +161,7 @@ export function createScreenReader(helper: () => HelperHandle | null): ScreenRea
     frontmostApp: async () => (await theirs())?.app ?? live().port.frontmostApp(),
     dockItems: () => live().dockItems(),
     menuBarItems: () => live().menuBarItems(),
+    ...(notifications ? { notifications: async () => notifications().map((n) => ({ texts: n.texts, frame: n.frame, agoMs: Date.now() - n.at })) } : {}),
     // Her own windows (the chat, Settings) are not the user's, and pointing at them is nonsense.
     windows: async () => (await live().windows()).filter((w) => w.pid !== process.pid),
     selectedText: (deny) => live().selectedText(deny),

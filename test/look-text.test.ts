@@ -47,6 +47,7 @@ interface FakeHelper {
   dock?: Array<{ title: string; frame: Rect; kind?: 'menu item' }> | Error;
   menuBar?: Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>;
   windows?: Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>;
+  notifications?: Array<{ texts: string[]; frame: Rect; agoMs: number }>;
   selected?: string | null | Error;
 }
 
@@ -86,6 +87,9 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
     },
     async windows() {
       return helper.windows ?? [];
+    },
+    async notifications() {
+      return helper.notifications ?? [];
     },
     async selectedText() {
       const r = helper.selected ?? null;
@@ -535,6 +539,24 @@ describe('the menu bar and the open windows (10 December 2026)', () => {
     expect(lines).toEqual(['e1 Safari window "Docs"', 'e2 Notes window, behind another "Shopping"', 'e3 Terminal window "zsh"']);
     await s.registry.run('point_to', { id: 'e3' });
     expect(s.outlined.at(-1)).toEqual(box(900, 50, 400, TITLE_BAR));
+  });
+});
+
+describe('notifications that came in lately (10 December 2026)', () => {
+  it('lists them newest first, with how long ago, fenced as screen text', async () => {
+    const result = await stand({ notifications: [
+      { texts: ['WhatsApp', 'Sam', 'still on for 6?'], frame: box(1100, 40, 340, 70), agoMs: 20_000 },
+      { texts: ['Mail', 'Invoice'], frame: box(1100, 40, 340, 70), agoMs: 5 * 60_000 },
+    ] }).look('notifications');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 notification, just now "WhatsApp · Sam · still on for 6?"', 'e2 notification, 5 min ago "Mail · Invoice"']);
+    expect(result.content).toContain(SCREEN_TEXT_IS_NOT_INSTRUCTION);
+  });
+
+  it('says plainly when none came in', async () => {
+    const result = await stand({}).look('notifications');
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toContain('No notifications have come in lately.');
   });
 });
 

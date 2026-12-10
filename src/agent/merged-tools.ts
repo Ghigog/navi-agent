@@ -21,6 +21,7 @@
  * | look { where: "dock" }                      | look_at_screen    | { area: "dock" }           |
  * | look { where: "menu bar" }                  | look_at_screen    | { area: "menu_bar" }       |
  * | look { where: "open windows" }              | look_at_screen    | { area: "windows" }        |
+ * | look { where: "notifications" }             | look_at_screen    | { area: "notifications" }  |
  * | save_note { text, tags }                    | save_note         | { text, tags }             |
  * | find_notes { query }                        | list_notes        | { query }                  |
  * | set_reminder { text, when }                 | set_reminder      | { text, when }             |
@@ -60,9 +61,9 @@ export const MODEL_TOOLS = [
 ] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
-export const LOOK_WHERE = ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows'] as const;
+export const LOOK_WHERE = ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications'] as const;
 /** The looks at what is outside any app's window, where a named app is what to find, not what to read. */
-const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows'];
+const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows', 'notifications'];
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
 export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
@@ -75,6 +76,7 @@ const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
   dock: { tool: 'look_at_screen', args: { area: 'dock' } },
   'menu bar': { tool: 'look_at_screen', args: { area: 'menu_bar' } },
   'open windows': { tool: 'look_at_screen', args: { area: 'windows' } },
+  notifications: { tool: 'look_at_screen', args: { area: 'notifications' } },
 };
 
 /** Every old tool a model-facing tool may reach. Pass-throughs reach their own name. */
@@ -280,7 +282,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Look at the user\'s screen. Use first whenever they ask about something on it ("what\'s this?", an error, an app) or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s app icons, "menu bar" for its menus and status icons, "open windows" for every window\'s title and place.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s app icons, "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },

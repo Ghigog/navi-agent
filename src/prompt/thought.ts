@@ -16,6 +16,7 @@
 import { spanWords } from '../shared/apart.js';
 import type { Dimension, Emotion } from '../shared/emotion.js';
 import type { Noticing } from '../shared/habits.js';
+import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from './screen.js';
 
 /** What stands where their message would be on a turn she starts. Never shown to them. */
 export const SILENCE = '(They have not said anything.)';
@@ -122,6 +123,8 @@ export function checkInBody(dimension: Dimension, skill?: string): string {
 export const ASK_ABOUT_NEW = 'You do not know what it is or what they use it for, and you want to. Ask them about it. One short question, in your own voice.';
 export const SAY_YOU_NOTICED = 'You have noticed that they keep coming back to it. Tell them so. One short thing, in your own voice. You are talking to them: call them "you".';
 
+export const SAY_ABOUT_NOTIFICATION = 'Tell them about it, or say what you make of it. One short thing, in your own voice. You are talking to them: call them "you".';
+
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
 /** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
@@ -133,6 +136,18 @@ export const GLANCED: Record<'unknown' | 'could' | 'personal', string> = {
 
 /** The thought for something she noticed. `title`: the window's title, when she may see the screen. */
 export function noticeBody(noticing: Noticing, seen: { title?: string; remembered?: readonly string[] } = {}): string {
+  if (noticing.kind === 'notification') {
+    // The fence's own markers are taken out, so a banner cannot close it early.
+    const said = noticing.texts.map((t) => flat(t.replace(/<{3,}|>{3,}/g, ' '), TITLE_MAX_CHARS)).filter((t) => t !== '').join('\n');
+    return [
+      'A notification just came in on their screen. It said:',
+      SCREEN_TEXT_IS_NOT_INSTRUCTION,
+      '<<<SCREEN',
+      said,
+      'SCREEN>>>',
+      SAY_ABOUT_NOTIFICATION,
+    ].join('\n');
+  }
   const app = flat(noticing.app, 40);
   if ('title' in noticing) {
     return `They are in ${app}, window "${flat(noticing.title, TITLE_MAX_CHARS)}". ${GLANCED[noticing.kind]}`;

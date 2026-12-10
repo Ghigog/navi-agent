@@ -11,6 +11,7 @@ public final class Dispatcher {
   private lazy var input = InputSynthesis(registry: registry)
   private lazy var control = WindowControl(registry: registry)
   private lazy var menuBar = MenuBar()
+  private lazy var notifications = Notifications()
 
   public init() {}
 
@@ -40,6 +41,9 @@ public final class Dispatcher {
 
     case "dock_items":
       return .success(request.id, .object(["items": toJSONValue(windows.dockItems())]))
+
+    case "notifications":
+      return .success(request.id, .object(["banners": toJSONValue(notifications.banners())]))
 
     case "menu_bar_items":
       return .success(request.id, .object(["items": toJSONValue(menuBar.items())]))
