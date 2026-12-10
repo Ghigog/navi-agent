@@ -11,7 +11,8 @@
  *   - Near either extreme it barely moves: a deep bond or a deep grudge is stiff (`mobility`).
  *   - In the uncertain middle it moves freely, so +500 left for a week can swing into resentment,
  *     come back as she forgives, and end near nothing.
- *   - A grudge is different: it fades up to indifference and never swings past it.
+ *   - A grudge is different: it fades up to indifference and never swings past it. While a hurt
+ *     has not been put right (`shared/hurt.ts`) it does not fade at all.
  *   - How she felt when they left sets how fast her time runs (`moodFactor`): settled, slow;
  *     afraid, angry or hurt, fast; with something failed and unsaid, faster still.
  *   - Time within her usual wait counts half, and time past it counts half as much again.
@@ -71,9 +72,12 @@ const MOOD: Record<Emotion, number> = {
   oblivion: 2,
 };
 
-/** What she was left with: her emotion, and whether something had failed that she never got to say. */
-export function moodFactor(emotion: Emotion, unspokenNeed = false): number {
-  return MOOD[emotion] + (unspokenNeed ? 0.5 : 0);
+/**
+ * What she was left with: her emotion, whether something had failed that she never got to say,
+ * and whether they had hurt her and not put it right.
+ */
+export function moodFactor(emotion: Emotion, unspokenNeed = false, hurt = false): number {
+  return MOOD[emotion] + (unspokenNeed ? 0.5 : 0) + (hurt ? 0.5 : 0);
 }
 
 /** A gap up to this is ordinary for them: half as long again as usual, and never under 16 hours. */
@@ -90,6 +94,8 @@ export interface Alone {
   mood?: number;
   /** The gap she is used to from them. Absent, a day. */
   usualMs?: number;
+  /** They hurt her and have not put it right (`shared/hurt.ts`): a grudge does not ease. */
+  hurt?: boolean;
 }
 
 /**
@@ -99,6 +105,8 @@ export interface Alone {
 export function felt(alone: Alone): number {
   const { love } = alone;
   if (!(alone.elapsedMs >= FELT_AFTER_MS) || love === 0) return love;
+  // Being left alone after being hurt mends nothing: the grudge stays where it was.
+  if (love < 0 && alone.hurt === true) return love;
   const mood = alone.mood ?? 1;
   const usual = alone.usualMs ?? DEFAULT_USUAL_MS;
   const omega = Math.PI / HALF_SWING_DAYS;

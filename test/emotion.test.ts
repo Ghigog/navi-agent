@@ -413,8 +413,8 @@ suite('events (§4.1, §4.3)', () => {
 });
 
 suite('manner (§4.1 rule 5, §6)', () => {
-  it('never moves a dimension', () => {
-    for (const manner of ['kind', 'mean', 'neutral'] as const) {
+  it('kind and neutral never move a dimension', () => {
+    for (const manner of ['kind', 'neutral'] as const) {
       const before = makeState({ courage: 3, wisdom: -4, power: 6 });
       const after = evaluate(before, { manner }).state;
       expect([after.courage, after.wisdom, after.power]).toEqual([3, -4, 6]);
@@ -422,9 +422,42 @@ suite('manner (§4.1 rule 5, §6)', () => {
     }
   });
 
-  it('moves the Love Meter by +2 for kind and -5 for mean', () => {
+  it('mean hurts: Courage and Power fall by 2, and Wisdom is left alone', () => {
+    const result = evaluate(makeState({ courage: 3, wisdom: -4, power: 6 }), { manner: 'mean' });
+    expect(result.events.map((e) => e.name)).toEqual(['stung', 'helpless']);
+    expect([result.state.courage, result.state.wisdom, result.state.power]).toEqual([1, -4, 4]);
+  });
+
+  it('a new Navi who is insulted is sad, not only afraid', () => {
+    expect(evaluate(newNavi(), { manner: 'mean' }).state.emotion).toBe('sadness');
+  });
+
+  it('a hit costs Courage and Wisdom, and Power by what she did about it', () => {
+    const start = makeState({ courage: 3, wisdom: 3, power: 3 });
+    const after = (hit: 'back' | 'fled' | 'took') => {
+      const s = evaluate(start, { hit }).state;
+      return [s.courage, s.wisdom, s.power];
+    };
+    expect(after('took')).toEqual([1, 1, 3]);
+    expect(after('fled')).toEqual([1, 1, 1]);
+    expect(after('back')).toEqual([1, 1, 5]);
+    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-6);
+  });
+
+  it('hit again and again, one who fights back grows angry and one who flees goes empty', () => {
+    const hits = (hit: 'back' | 'fled') => play(newNavi(), { hit }, { hit }, { hit });
+    expect(hits('back').emotion).toBe('anger');
+    expect(hits('fled').emotion).toBe('oblivion');
+  });
+
+  it('a hit is not a turn: what is remembered of the last one stands', () => {
+    const asked = evaluate(well(), { asked: true }).state;
+    expect(evaluate(asked, { hit: 'took' }).state.lastTurn).toEqual(asked.lastTurn);
+  });
+
+  it('moves the Love Meter by +2 for kind, and by -5 and the hurt for mean', () => {
     expect(evaluate(well(), { manner: 'kind' }).loveDelta).toBe(2);
-    expect(evaluate(well(), { manner: 'mean' }).loveDelta).toBe(-5);
+    expect(evaluate(well(), { manner: 'mean' }).loveDelta).toBe(-9);
     expect(evaluate(well(), { manner: 'neutral' }).loveDelta).toBe(0);
   });
 
@@ -444,9 +477,9 @@ suite('the Love Meter (§5)', () => {
   });
 
   it('shrinks when she is left without what she needs', () => {
-    // A skill failed -3, mean -5. Having to ask costs nothing.
+    // A skill failed -3, mean -5 and the hurt -4. Having to ask costs nothing.
     const result = evaluate(well(), { asked: true, skillsFailed: 1, manner: 'mean' });
-    expect(result.loveDelta).toBe(-8);
+    expect(result.loveDelta).toBe(-12);
   });
 
   it('is clamped to ±30 an exchange', () => {
@@ -460,8 +493,8 @@ suite('the Love Meter (§5)', () => {
       { ...start, lastTurn: { askedQuestion: false, knowledge: true } },
       { corrected: true, lookupsEmpty: 1, skillsFailed: 1, hitCeiling: true, manner: 'mean' },
     );
-    // -4 -2 -3 -3 -5 is -17: one turn cannot reach the clamp from the tables as they are.
-    expect(down.loveDelta).toBe(-17);
+    // -4 -2 -3 -3, the hurt -2 -2, and -5 is -21: one turn cannot reach the clamp from the tables as they are.
+    expect(down.loveDelta).toBe(-21);
     expect(Math.abs(down.loveDelta)).toBeLessThanOrEqual(MAX_LOVE_DELTA);
   });
 
@@ -612,18 +645,18 @@ suite('the trace that started the audit, replayed (§12)', () => {
     expect(cute.loveDelta).toBe(2);
   });
 
-  it('"actually I think you\'re pretty silly": nothing moves but Love, -5, and Fear holds', () => {
+  it('"actually I think you\'re pretty silly": it hurts, and Fear turns to Sadness', () => {
     const cute = evaluate(start, readOutcome({ sentiment: 'kind', fit: 'fits', type: 'chat' }, {})).state;
     // She echoed "Silly?" back, which the read does not take for asking, and chat is not judged.
     const seen = { askedQuestion: false };
     const silly = evaluate(cute, readOutcome({ sentiment: 'mean', fit: 'fits', type: 'chat' }, seen));
-    expect(silly.events).toEqual([]);
-    expect(silly.state.courage).toBe(-2);
+    expect(silly.events.map((e) => e.name)).toEqual(['stung', 'helpless']);
+    expect(silly.state.courage).toBe(-4);
     expect(silly.state.wisdom).toBe(1);
-    expect(silly.state.power).toBe(-1);
-    expect(silly.state.emotion).toBe('fear');
-    expect(silly.emotionChanged).toBe(false);
-    expect(silly.loveDelta).toBe(-5);
+    expect(silly.state.power).toBe(-3);
+    expect(silly.state.emotion).toBe('sadness');
+    expect(silly.emotionChanged).toBe(true);
+    expect(silly.loveDelta).toBe(-9);
     expect(silly.state.lastTurn.askedQuestion).toBe(false);
   });
 });

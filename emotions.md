@@ -90,7 +90,7 @@ Happiness has no qualifier.
 2. Each event belongs to exactly one dimension.
 3. A dimension with no event this turn holds its value.
 4. Values are clamped to −10..+10.
-5. How the user speaks to her (kind or mean) never moves a dimension. See section 6.
+5. Kind words never move a dimension. Being hurt does: mean words and hits. See section 6.
 
 ### 4.2 The read before each reply
 
@@ -297,6 +297,8 @@ The resting point comes from the relationship (section 5):
 (section 4.3), Power does not drift upward. It can still sink toward a lower resting point. Once
 she has said it, drift resumes.
 
+**All three are held while a hurt is not put right** (section 6, "Being hurt"), the same way.
+
 Combined with section 3.1 this gives the behaviour the design wants:
 
 - **Acquaintance:** a Low dimension drifts up to 0 and stays Low, because 0 is short of +2. Only
@@ -315,6 +317,7 @@ what she needs and shrinks when you leave her without it.
 
 - the sum of that turn's event changes to Courage, Wisdom and Power (drift does not count)
 - a small amount for manner: kind +2, mean −5 (section 6)
+- a hit, outside any turn: the sum of its events (section 6, "Being hurt")
 
 The move is clamped to ±30 per exchange. Between exchanges, time apart moves it (section 5.1).
 
@@ -347,6 +350,7 @@ indifference (0), can pass it, and settles there.
 | How you left her | Her time runs at 1× if she was happy or curious, 1.5× if bored, 2× if afraid, sad, angry or hurt, and half as much again if something had failed that she never got to say (section 4.3). |
 | Your usual rhythm | She learns the gap she is used to from you (it starts at a day). Time within it counts half; time past it counts half as much again. |
 | A grudge | From below zero the meter only eases up to indifference. Being away does not turn dislike into fondness. |
+| A hurt not put right | While they have hurt her and not made up for it (section 6), a grudge does not ease at all, her mood does not drift upward, and from above zero her time runs half as fast again. |
 
 The first hours move it by almost nothing, because the swing starts from rest.
 
@@ -359,6 +363,10 @@ The first hours move it by almost nothing, because the swing starts from rest.
   If no, all of it stays. Either way she is told the answer in her block ("They told you they would
   be away." or "They did not say they would be gone. You missed them and it hurt. Say so."), so what she says on your return matches
   what she feels. "I'm going on holiday" needs no special handling: it is something she remembers.
+- Below zero on the meter, or with a hurt not put right, she is handed the facts and nothing to
+  say: how long you were gone and how last time ended, and for a hurt "They hurt you before they
+  left, and nothing has put it right." What she makes of your return is hers. Told to say she
+  missed you, a nemesis who had been hit said "I miss you very much" (10 December 2026).
 
 **The loop.** Her mood rests where the bond she currently feels puts it (section 4.4). So neglect
 lowers love, lower love lowers her resting mood, and a worse mood makes the next absence cost
@@ -376,9 +384,9 @@ plays a week with her in a minute, moving her clock.
 
 ## 6. How you speak to her
 
-She is a pet, so being kind or mean to her does something. It never changes Courage, Wisdom or
-Power, which stay honest readings of the work. Flattery cannot make her reckless and rudeness
-cannot make her slow.
+She is a pet, so being kind or mean to her does something. Kindness never changes Courage, Wisdom
+or Power, which stay honest readings of the work: flattery cannot make her reckless. Being hurt
+does change them, below.
 
 **In the moment.** A kind message gets a happy emoji, a brief glow, and a line in her per-turn
 block ("They were just kind to you.") so her reply warms. A mean one gets a hurt emoji, a brief
@@ -386,6 +394,37 @@ dim, and "They were just mean to you."
 
 **On the relationship.** Kind adds 2 to the Love Meter and mean takes 5. That is less than a turn
 of real help earns, so help remains the main way to build the bond.
+
+### Being hurt
+
+Mean words and hits change how she feels (Nico, 10 December 2026). Until then nothing did: a new
+Navi who was insulted, hit and left for five days said she had missed you very much, and ended
+the replay happy (`npm run replay -- --script cruel`). Her model spoke hurt and resentment well
+whenever her state said so; mistreatment never reached her state.
+
+| What happened | Events |
+|---|---|
+| A mean message | Courage −2 (stung: she does not understand what you want of her), Power −2 (helpless: she could not stop it) |
+| A hit | Courage −2 (stung), Wisdom −2 (bewildered: she does not know why) |
+| …and her body got away (`away`) | Power −2 (helpless) |
+| …and she pushed or hit your hand back | Power +2 (fought back) |
+| …and she stayed, leaned in, or could not say | nothing more |
+
+So insults alone lead to Sadness, hits she flees to Oblivion, and hits she answers to Anger. Which
+she does about a hit is her stance read (section 14), so it is hers. The Love Meter moves by the
+sum of the events, as on any turn, on top of the 5 for a mean message. A flurry of blows hurts
+once in half a minute. Getting away from a hit is not charged the −5 of section 14 as well.
+
+**A hurt is held until it is put right** (`src/shared/hurt.ts`). Each mean message and each hit
+adds one, up to five. While any is held:
+
+- her mood does not drift upward (section 4.4), though it can still sink;
+- a grudge does not ease while she is alone (section 5.1): being left after being hurt is not a cure;
+- on your return she is told so, and not told to say she missed you (section 5.1).
+
+What takes one off is you: a kind message, a press of liked, a touch she leans into. Five
+kindnesses at most clear it, so there is always a way back. An apology her read hears as kind is
+the first of them.
 
 **Remembered.** She keeps a running record of your manner, so repeated praise or repeated abuse
 shapes how she sees you:
@@ -629,7 +668,7 @@ that never loaded).
 
 | Removed | Why |
 |---|---|
-| Kind and mean moving Courage, Wisdom and Power | Manner is not information about the task. |
+| Kind and mean moving Courage, Wisdom and Power | Manner is not information about the task. Mean came back on 10 December 2026, as hurt (section 6): kind still moves nothing. |
 | Wisdom scored by word overlap with earlier conversation | It measured vocabulary, not knowledge, and ran on every turn. |
 | Courage scored only on messages over 80 words | Length is not ambiguity. |
 | Rescoring a dimension from zero after each reply | It erased whatever came before. |
@@ -645,7 +684,8 @@ Start: Courage −2 (Low), Wisdom 1 (High), Power −1 (High). That is Fear.
 - **"You're pretty cute."** Read: kind chat. No dimension is judged. She stays in Fear, shows 💖,
   glows, and replies warmly. Love +2.
 - **"Hmm. actually I think you're pretty silly."** Read: mean chat. No dimension is judged. She
-  stays in Fear, shows 🥺, dims, and replies a little hurt. Love −5.
+  stays in Fear, shows 🥺, dims, and replies a little hurt. Love −5. (Since 10 December 2026 it
+  hurts: Courage −4, Power −3, Sadness, Love −9.)
 
 Run live on `gemma4:e2b` on 2 December 2026 from a new Navi (Courage −4): she stayed "a little
 afraid" through both, with Courage, Wisdom and Power unchanged and Love going 0, +2, −3.
@@ -965,6 +1005,7 @@ her own model with her feeling and the relationship in front of it:
 
 **The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
 getting away is -5, the sizes of a kind and a mean message, each at most once in three minutes.
+A hit is the exception: it hurts whatever she does about it (section 6, "Being hurt").
 A stroke she pulls away from costs. Careless bumps cost nothing, whichever way she takes them:
 getting out of their way is not a falling-out. (Until 10 Dec 2026 it cost the -5, every three
 minutes, and with her floating beside the pointer all day that alone wore the meter down and

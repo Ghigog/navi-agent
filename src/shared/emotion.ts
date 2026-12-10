@@ -153,6 +153,16 @@ export const EVENTS = {
   skillLearned: { dimension: 'power', delta: 3 },
   /** What she was checking was not what they wanted. */
   skillWrong: { dimension: 'power', delta: -3 },
+
+  // Being hurt (emotions.md §6). Kind words move nothing here; being hurt does.
+  /** They were mean to her, or hit her: she does not understand what they want of her. */
+  stung: { dimension: 'courage', delta: -2 },
+  /** They were mean to her, or she got away from a hit: there was nothing she could do about it. */
+  helpless: { dimension: 'power', delta: -2 },
+  /** They hit her: she does not know why. */
+  bewildered: { dimension: 'wisdom', delta: -2 },
+  /** They hit her and she pushed or hit their hand back: she could do something about it. */
+  foughtBack: { dimension: 'power', delta: 2 },
 } as const satisfies Record<string, { dimension: Dimension; delta: number }>;
 
 export type EventName = keyof typeof EVENTS;
@@ -340,10 +350,13 @@ export function containsHedging(text: string): boolean {
 
 /**
  * What time alone may not heal. Power is held while something she failed at is still unspoken
- * (`shared/needs.ts`): she has to tell them what she needs before it starts coming back.
+ * (`shared/needs.ts`): she has to tell them what she needs before it starts coming back. All
+ * three are held while a hurt has not been put right (`shared/hurt.ts`): being left alone after
+ * being hurt does not make it better.
  */
 export interface DriftHold {
   power?: boolean;
+  hurt?: boolean;
 }
 
 /**
@@ -366,10 +379,11 @@ export function drift(state: EmotionState, now: number, hold: DriftHold = {}): E
     return Math.abs(next - rest) < DRIFT_SNAP ? rest : next;
   };
 
-  const courage = moved(state.courage);
-  const wisdom = moved(state.wisdom);
   // Held: it may still sink toward a lower resting point, and it does not heal.
-  const power = hold.power === true ? Math.min(state.power, moved(state.power)) : moved(state.power);
+  const held = (v: number, on: boolean): number => (on ? Math.min(v, moved(v)) : moved(v));
+  const courage = held(state.courage, hold.hurt === true);
+  const wisdom = held(state.wisdom, hold.hurt === true);
+  const power = held(state.power, hold.power === true || hold.hurt === true);
   const levels: Record<Dimension, Level> = {
     courage: settle(courage, state.levels.courage),
     wisdom: settle(wisdom, state.levels.wisdom),
@@ -397,8 +411,13 @@ export interface TurnOutcome {
    * read and a press of liked / not liked want.
    */
   asked?: boolean;
-  /** How the user spoke. Moves the Love Meter only. */
+  /** How the user spoke. Kind moves the Love Meter only; mean also hurts (`stung`, `helpless`). */
   manner?: Sentiment;
+  /**
+   * They hit her, outside any exchange (emotions.md §14), and what her body did about it: `back`
+   * she pushed or hit their hand, `fled` she got away, `took` neither.
+   */
+  hit?: 'back' | 'fled' | 'took';
 
   /**
    * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
@@ -528,6 +547,15 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.skill === 'learned') names.push('skillLearned');
   if (outcome.skill === 'rejected') names.push('skillWrong');
 
+  // Being hurt. Mean words: she does not understand what they want, and could not stop them. A
+  // hit: the same doubt, not knowing why, and Power by whether she could do anything about it.
+  if (outcome.manner === 'mean') names.push('stung', 'helpless');
+  if (outcome.hit !== undefined) {
+    names.push('stung', 'bewildered');
+    if (outcome.hit === 'fled') names.push('helpless');
+    if (outcome.hit === 'back') names.push('foughtBack');
+  }
+
   return names;
 }
 
@@ -558,7 +586,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const loveScore = clamp(base.loveScore + loveDelta, LOVE_MIN, LOVE_MAX);
 
   // Pressing liked or not liked is not a turn, so what is remembered of the last one stands.
-  const lastTurn = outcome.approved !== undefined
+  const lastTurn = outcome.approved !== undefined || outcome.hit !== undefined
     ? base.lastTurn
     : {
         // Only a turn where she had to ask leaves a question for the next message to answer. One

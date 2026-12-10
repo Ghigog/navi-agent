@@ -59,6 +59,8 @@ export const LOVE_GAP_MS = 3 * 60_000;
 /** The same sizes as a kind and a mean message (emotions.md §5). */
 export const LOVE_LEANED = 2;
 export const LOVE_SHRANK = -5;
+/** Being hit lowers how she feels at most this often, however many blows land (emotions.md §6). */
+export const HURT_GAP_MS = 30_000;
 
 /** How long after a deliberate touch a word with them can still change how she holds herself: her body's hold. */
 export const HELD_FOR_MS = 60_000;
@@ -123,6 +125,8 @@ export interface TouchFeltDeps {
     load(): EmotionState;
     /** How she took a touch moved the Love Meter by this much. */
     touched(loveDelta: number): void;
+    /** They hit her, and what her body did about it (emotions.md §6, "Being hurt"). */
+    wasHit(did: 'back' | 'fled' | 'took'): void;
   };
   /** 0 to 1, for whether she speaks. Math.random unless a test says otherwise. */
   random?(): number;
@@ -166,18 +170,32 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let strokeNew = false;
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
+  let hurtAt = -Infinity;
 
   /** The deliberate touch her body is still answering, for a word with them to change her mind about. */
   let heldFor: { line: string; at: number } | null = null;
 
-  /** Asks how she holds herself after `told`, tells her body, and lets the Love Meter feel it. */
-  async function takeStance(told: string, meant: boolean): Promise<void> {
+  /**
+   * Asks how she holds herself after `told`, tells her body, and lets the Love Meter feel it.
+   * `hit`: a blow has landed since she was last asked, so what she does about it is also how it
+   * leaves her feeling.
+   */
+  async function takeStance(told: string, meant: boolean, hit = false): Promise<void> {
     const state = deps.emotion.load();
     const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), told));
+    const at = clock.now();
+    // Being hit hurts whatever she does about it, and whether or not she could say what that is.
+    const hurt = hit && at - hurtAt >= HURT_GAP_MS;
+    if (hurt) {
+      hurtAt = at;
+      deps.emotion.wasHit(stance === 'hit' || stance === 'push' ? 'back' : stance === 'away' ? 'fled' : 'took');
+    }
     if (stance === null) return;
     deps.stance(stance);
-    const at = clock.now();
-    if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
+    if (hurt) {
+      // The blow has already cost the Love Meter; getting away from it is not charged again.
+      if (stance === 'away') shrankAt = at;
+    } else if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
       leanedAt = at;
       deps.emotion.touched(LOVE_LEANED);
     } else if (stance === 'away' && meant && at - shrankAt >= LOVE_GAP_MS) {
@@ -254,7 +272,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
 
       if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
         stanceAt = now;
-        await takeStance(said === '' ? line : `${line} ${youSaid(said)}`, deliberate(felt));
+        await takeStance(said === '' ? line : `${line} ${youSaid(said)}`, deliberate(felt), hit);
         if (deliberate(felt)) heldFor = { line, at: clock.now() };
       }
     } catch {

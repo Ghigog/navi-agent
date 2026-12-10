@@ -371,7 +371,9 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
       const started = performance.now();
       const raw = await askWord({ provider: reader, model: readModel, timeoutMs: 30_000 }, stanceInstructions(feelingWords(state), state.relationshipLevel), feltLine(felt));
       current.stance = parseStance(raw);
-      current.reply = await conversation.think(touchBody(felt, state.relationshipLevel));
+      // As the app does: the blow hurts by what her body did about it (emotions.md §6).
+      emotion.wasHit(current.stance === 'hit' || current.stance === 'push' ? 'back' : current.stance === 'away' ? 'fled' : 'took');
+      current.reply = await conversation.think(touchBody(felt, emotion.load().relationshipLevel));
       current.ms = Math.round(performance.now() - started);
       current.loveAfter = emotion.load().loveScore;
       turns.push(current);
