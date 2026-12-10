@@ -440,6 +440,14 @@ before "You don't know this": told that instead, she answered "how do I give you
 **Open:** the read says a message is a request, but not which skill it needs. The code cannot yet
 tell before she replies that she lacks the skill, so the last row has no trigger.
 
+**Her pace.** How fast she moves follows her mood (`paceFor` in `shared/emotion.ts`, Nico, 10 Dec
+2026): half the Love Meter, half the average of her three feelings. A middling mood is her usual
+pace; at the bottom of both she moves at 0.45 of it, at the top 1.7, geometric either side so every
+step of mood changes her pace by the same ratio. It is continuous, so she slows and quickens as her
+feelings drift. Following, flying to point at something and backing off all go at it, and her wings
+beat with her speed, so a sad Navi also flutters lazily. Knocks and the nuzzle are reflexes and keep
+their own speed. A new Navi, a little afraid, moves at about 0.95.
+
 **No in-band tags.** She does not report her own stance in her reply. This was tested on
 `gemma4:e2b` on 1 December 2026: a four-field tag was fully correct in 18 of 60 runs, and the
 instruction flattened her replies and cut her tool use. The README's decision that text streams to

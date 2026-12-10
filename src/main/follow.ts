@@ -73,6 +73,11 @@ export interface FollowOptions {
   radius?: number;
   speed?: number;
   /**
+   * How fast she moves, as a multiple of `speed`: her mood's (`shared/emotion.ts`'s `paceFor`),
+   * kept current by `setPace`. Following, flying and backing off all go at it; a knock does not.
+   */
+  pace?: number;
+  /**
    * Called while she is flying, with the target expressed relative to the centre of her window,
    * and once with `null` when the flight ends (NAV-103).
    *
@@ -108,6 +113,8 @@ export interface Follow {
   setLooking(on: boolean): void;
   /** How close she settles to the cursor from now on (NAV-182). Takes effect on the next tick. */
   setRadius(px: number): void;
+  /** How fast she moves from now on, as a multiple of her usual speed (`paceFor`). Next tick. */
+  setPace(multiplier: number): void;
   /**
    * Suspends following, eases her body onto `point`, holds there, then follows again.
    *
@@ -174,6 +181,7 @@ const finite = (p: Point): boolean => Number.isFinite(p.x) && Number.isFinite(p.
 export function createFollow(opts: FollowOptions): Follow {
   const { window: win, cursor } = opts;
   const speed = opts.speed ?? LERP_SPEED;
+  let pace = opts.pace !== undefined && Number.isFinite(opts.pace) && opts.pace > 0 ? opts.pace : 1;
 
   const paused = new Set<PauseReason>();
   let flight: Flight | null = null;
@@ -244,7 +252,7 @@ export function createFollow(opts: FollowOptions): Follow {
     if (target === null) return still();
 
     const stuck = flight !== null && flight.startedAt !== null && t - flight.startedAt > MAX_FLIGHT_MS;
-    const eased = stuck ? target : ease(pos, target, dt, speed);
+    const eased = stuck ? target : ease(pos, target, dt, speed * pace);
     // A knock carries her on top of the leash: inside it nothing pulls her back, so she stays
     // where the blow left her, and past it the leash wins as the knock dies away.
     const carried = knocked.x !== 0 || knocked.y !== 0;
@@ -312,6 +320,9 @@ export function createFollow(opts: FollowOptions): Follow {
     },
     setRadius(px) {
       if (Number.isFinite(px) && px >= 0) radius = px;
+    },
+    setPace(multiplier) {
+      if (Number.isFinite(multiplier) && multiplier > 0) pace = multiplier;
     },
     flyTo(point, flyOpts) {
       // A second flight replaces the first rather than queueing behind it: the newer target is
