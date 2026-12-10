@@ -4,7 +4,7 @@
  * once they pass it there, her next search carries the same cookies. Nothing here passes the
  * check itself or retries on its own: the window is theirs, and what she does next is hers.
  *
- * The window is shown without taking focus (HANDOFF decision 13): they click into it when they
+ * The window is shown without taking focus (CLAUDE.md, lasting decisions): they click into it when they
  * choose to. It closes itself once the page shows results, which means the check was passed.
  */
 

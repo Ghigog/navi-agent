@@ -138,7 +138,7 @@ export function createSystemVoice(runner: Runner): ((text: string, opts: { signa
  * Plays a finished clip.
  *
  * `afplay` ships with macOS, so there is nothing to install and nothing to bundle. Windows and
- * Linux are wanted eventually (HANDOFF decision 5) and this is the one line that will need
+ * Linux are wanted eventually (CLAUDE.md, lasting decisions) and this is the one line that will need
  * them; the seam is `SpeakerDeps.play`, so nothing above here changes when they arrive.
  */
 export function createPlayer(runner: Runner): (file: string, opts?: { signal?: AbortSignal }) => Promise<void> {

@@ -29,6 +29,27 @@ state unless I asked. `git clone --mirror` is not a health check.
 - **Navi's mood affects her competence.** Intended. She is not for reliability-critical work.
   The only hard line is that mood never licenses fabricating facts.
 
+## Lasting decisions
+
+- She never steals focus: nothing she says unprompted takes the keyboard or raises a window over
+  what I'm doing.
+- Tool descriptions say what a tool does, never when to use it. Tool results report what she
+  observes, never instructions or hints. A tool's name and arguments outweigh its description on
+  small models.
+- One brain kept warm (ADR 0004): no router, no thinker tier. A failure makes her asleep, never
+  words written as hers.
+- Local Ollama is the default; providers are pluggable; her own turns never call a cloud model.
+- Computer use goes through the accessibility tree, not screenshot coordinates. The safety gate
+  ships before any write capability it gates.
+- Click-through is toggled from outside the window (shortcut or cursor position).
+- Prompt wording is judged on pairs of eval runs: one run swings by several cases on its own.
+- macOS only for now, but the native helper's interface stays platform-neutral. Distribution
+  (signing, notarisation) is intended eventually.
+- She holds still through a desktop swipe because `src/main/overlay-space.ts` puts her windows in
+  a private SkyLight space above the desktops and keeps them off the desktops' own spaces. Both
+  halves are needed. It is private API: if a macOS update breaks it, desktop.log says `space: …`.
+- Never work around a site's bot check in code. A person may pass it themselves.
+
 ## When to actually interrupt me
 
 Ask before doing, or stop and tell me, only when:

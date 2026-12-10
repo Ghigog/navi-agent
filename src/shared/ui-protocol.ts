@@ -8,7 +8,7 @@
  *
  * `UiRole` is a closed, platform-neutral set the helper maps `AXUIElement` roles into. Nothing on
  * this side, or the Swift side, ever sees a raw `AXRole` string — Windows (UI Automation) and
- * Linux (AT-SPI) are wanted eventually (HANDOFF decision 5), and this is the seam that has to
+ * Linux (AT-SPI) are wanted eventually (CLAUDE.md, lasting decisions), and this is the seam that has to
  * still make sense when they arrive.
  */
 

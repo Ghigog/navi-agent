@@ -165,7 +165,6 @@ register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
 
 ## Documentation
 
-- [`HANDOFF.md`](HANDOFF.md) — start here. What is built, what is not, and what will mislead you.
 - [`mission_statement.md`](mission_statement.md) — who she is, and the bound on her moods.
 - [`deploy/nuc-setup.md`](deploy/nuc-setup.md) — preparing the always-on home Linux box that will
   run navi-core.
