@@ -5,6 +5,7 @@ import { CATEGORIES, casesFile, conversationFile } from '../eval/schema.js';
 import { MODEL_TOOLS, route } from '../src/agent/merged-tools.js';
 import { APP_TOOLS, LIST_OPEN_APPS } from '../src/agent/apps.js';
 import { FILE_TOOLS } from '../src/agent/files.js';
+import { WEB_TOOLS } from '../src/agent/web.js';
 import { GOAL_TOOLS, START_GOAL, STEP_TOOLS } from '../src/agent/goal-tools.js';
 import { caseGoals } from '../eval/registry.js';
 import { goalLine } from '../src/shared/goals.js';
@@ -52,8 +53,8 @@ describe('eval/cases.json', () => {
       // An argument the table says is absent is left out, as a model would leave it.
       const args = Object.fromEntries(Object.entries(alias.args ?? {}).flatMap(([k, m]) =>
         'absent' in m ? [] : [[k, 'equals' in m ? m.equals : 'oneOf' in m ? m.oneOf[0] : 'list']]));
-      // The goal and app tools route to no old tool (NAV-166); the rest must route.
-      if (!GOAL_TOOLS.includes(alias.name) && !APP_TOOLS.includes(alias.name) && alias.name !== LIST_OPEN_APPS && !FILE_TOOLS.includes(alias.name)) expect(route(alias.name, args), key).not.toHaveProperty('error');
+      // The goal, app, file and web tools route to no old tool (NAV-166); the rest must route.
+      if (![...GOAL_TOOLS, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS, ...WEB_TOOLS].includes(alias.name)) expect(route(alias.name, args), key).not.toHaveProperty('error');
       const satisfied = Object.keys(file.tools).filter((other) => scoreCase(
         { expect: { tool: other } },
         { calls: [{ name: alias.name, args: JSON.stringify(args) }], reply: '', texts: [] },
@@ -117,14 +118,14 @@ describe('eval/conversation.json', () => {
 });
 
 describe('the eval registry', () => {
-  it('offers the model what core offers it: the ten merged tools, then start_goal, then the app and file tools', () => {
-    expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS, START_GOAL, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS]);
+  it('offers the model what core offers it: the ten merged tools, then start_goal, then the app, file and web tools', () => {
+    expect(evalRegistry().schemas().map((s) => s.name)).toEqual([...MODEL_TOOLS, START_GOAL, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS, ...WEB_TOOLS]);
   });
 
   it('offers the step tools for a case with a goal in hand, and renders it as one line', () => {
     for (const c of file.cases.filter((x) => x.goal !== undefined)) {
       const goals = caseGoals(c.goal!);
-      expect(evalRegistry(goals).schemas().map((s) => s.name), c.id).toEqual([...MODEL_TOOLS, START_GOAL, ...STEP_TOOLS, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS]);
+      expect(evalRegistry(goals).schemas().map((s) => s.name), c.id).toEqual([...MODEL_TOOLS, START_GOAL, ...STEP_TOOLS, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS, ...WEB_TOOLS]);
       const line = goalLine(goals);
       expect(line, c.id).not.toContain('\n');
       expect(line, c.id).toMatch(/^Goal: /);
