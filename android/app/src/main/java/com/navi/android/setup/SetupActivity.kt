@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.navi.android.NaviService
 import com.navi.android.R
+import com.navi.android.motion.MotionLog
 
 /** First run: the core address and token, then the two permissions the fairy needs. */
 class SetupActivity : Activity() {
@@ -46,6 +47,10 @@ class SetupActivity : Activity() {
             setPadding(pad, pad, pad, pad)
             addView(TextView(context).apply { text = getString(R.string.setup_title); textSize = 22f })
             addView(address); addView(token); addView(save)
+            addView(Button(context).apply {
+                text = getString(R.string.setup_share_motion_log)
+                setOnClickListener { shareMotionLog() }
+            })
         })
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO), 1)
     }
@@ -68,5 +73,17 @@ class SetupActivity : Activity() {
         finish()
     }
 
+    /** motion.log through the share sheet, newest readings last, so the summon can be tuned. */
+    private fun shareMotionLog() {
+        val text = MotionLog.of(this).read().takeLast(SHARE_CHARS)
+        if (text.isEmpty()) return toast(R.string.setup_motion_log_empty)
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+            getString(R.string.setup_share_motion_log),
+        ))
+    }
+
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_LONG).show()
+
+    private companion object { const val SHARE_CHARS = 60_000 }
 }

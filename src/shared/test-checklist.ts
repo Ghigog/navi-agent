@@ -266,8 +266,10 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
     title: 'On the phone',
     intro: 'Navi installed on the phone and connected (More devices, above).',
     steps: [
-      { id: 'phone-tap', do: 'Tap her.', watch: 'A text box opens at the top of the screen with the triforce and a mic. The rest of the screen still works: scroll or tap the app underneath and the box goes away.' },
-      { id: 'phone-type', do: 'Type to her and send.', watch: 'Her answer appears under the box. Tapping her again closes it.' },
+      { id: 'phone-summon', do: 'Raise the phone up toward the sky until the screen faces down, then bring it back in front of you.', watch: 'A text box opens at the top of the screen with the triforce and a mic. Tapping her does not open it. The rest of the screen still works: scroll or tap the app underneath and the box goes away.' },
+      { id: 'phone-summon-not', do: 'Put the phone face down on a table for a few seconds, then pick it up. Separately, use the phone normally for a minute.', watch: 'Neither opens the text box. If the summon misses or fires when it should not, open the Navi app, tap Share motion log, and send it: it has the readings around every summon and near miss.' },
+      { id: 'phone-tilt', do: 'Hold the phone still for a few seconds, then tip its right edge down, then tip its top away from you.', watch: 'She rolls right, then up, faster the further you tip, and stops at the screen edge. Held still in any position she stays put; a held tilt slowly stops pulling her.' },
+      { id: 'phone-type', do: 'Type to her and send.', watch: 'Her answer appears under the box. Back or a tap outside closes it.' },
       { id: 'phone-voice', do: 'Tap the mic and say something.', watch: 'The mic turns red, your words appear in the same box as you speak, and they are sent when you stop. Her answer shows as text; the phone never reads it aloud in its own voice.' },
       { id: 'phone-follow', do: 'Tap a button or a link in another app.', watch: 'She flies to just beside what you tapped, without covering it.' },
     ],

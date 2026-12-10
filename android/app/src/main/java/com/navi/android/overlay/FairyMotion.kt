@@ -11,8 +11,9 @@ import kotlin.math.sin
 data class Frame(val x: Float, val y: Float, val alpha: Float, val drawing: Boolean, val active: Boolean)
 
 /**
- * How she moves on the phone: idle drift along an edge, a drag with a short lag, a settle to the
- * nearest edge, a sidestep and a flight. Pure Kotlin with an injected clock, stepped per frame.
+ * How she moves on the phone: idle drift where she rests, rolling where tilt steers her, a drag
+ * with a short lag, a settle to the nearest edge, a sidestep and a flight. Pure Kotlin with an
+ * injected clock, stepped per frame.
  *
  * Positions are the window's top-left in screen pixels. The easing is `src/shared/motion.ts`'s
  * `ease`: frame-rate independent `1 - exp(-speed * dt)`, never a snap.
@@ -32,6 +33,7 @@ class FairyMotion(
     private var flying = false
     private var avoidBox: Box? = null
     private var alpha = 1f
+    private var steerVel = Vec(0f, 0f)
 
     private var dragTarget = pos
     private var vel = Vec(0f, 0f)
@@ -58,6 +60,9 @@ class FairyMotion(
         anchor = clampToScreen(Vec(point.x - size / 2, point.y - size / 2))
         flying = true
     }
+
+    /** Tilt's pull, in pixels per second: while idle her resting place rolls this way, across the screen. */
+    fun steer(velocity: Vec) { steerVel = velocity }
 
     /** `finger` is the raw touch position; she keeps the offset she was grabbed at. */
     fun dragStart(finger: Vec) {
@@ -109,7 +114,8 @@ class FairyMotion(
             Mode.SETTLE -> settle(now)
             Mode.IDLE -> idle(now, dt)
         }
-        val active = mode != Mode.IDLE || flying || dist(pos, target(now)) > ACTIVE_PX
+        val steering = mode == Mode.IDLE && (steerVel.x != 0f || steerVel.y != 0f)
+        val active = mode != Mode.IDLE || flying || steering || dist(pos, target(now)) > ACTIVE_PX
         return Frame(pos.x, pos.y, alpha, drawing = mode != Mode.HIDDEN, active = active)
     }
 
@@ -122,6 +128,10 @@ class FairyMotion(
     }
 
     private fun idle(now: Long, dt: Long) {
+        if (steerVel.x != 0f || steerVel.y != 0f) {
+            anchor = clampToScreen(Vec(anchor.x + steerVel.x * dt / 1000f, anchor.y + steerVel.y * dt / 1000f))
+            flying = false
+        }
         val t = target(now)
         pos = ease(pos, t, dt)
         if (flying && dist(pos, t) < ARRIVE_PX) flying = false
