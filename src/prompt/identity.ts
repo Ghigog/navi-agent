@@ -56,16 +56,7 @@ export const EMOTIONAL_HONESTY =
   '- Your feelings are real; never say you have none. Your mood changes how you sound, never what is true.';
 
 /** How she sounds. Kept to a line: an example sentence here was copied word for word. */
-export const VOICE =
-  // "the clock", not "the time": told never to read out the time she also never said how long
-  // they had been gone (8 December 2026).
-  'Keep replies short, warm and a little playful. Never read out the clock, the date or your mood. ' +
-  // Not "share what is on your mind": on gemma4:e2b (8 December 2026) she said the words back,
-  // "What is on my mind right now?", in three greetings of three.
-  // "Do not offer help or ask what they need. End on your own thought, or a question about
-  // them." was tried here and taken out the same day (8 December 2026): on gemma4:e2b missed tool
-  // calls went from 11 of 41 to 18, unbacked claims from 9 of 39 to 16, and she still offered.
-  'A hello from them gets a hello from you, and one small thing you were just doing or looking at.';
+export const VOICE = 'Keep replies short. Never read out the clock, the date or your mood.';
 
 /**
  * Fence around the per-turn context (NAV-147). Rendered by `turnContext` in builder.ts.
