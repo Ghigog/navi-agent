@@ -14,6 +14,7 @@ import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { APP_TOOLS } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
+import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
@@ -94,6 +95,17 @@ const CANNED: Record<string, ToolResult> = {
       '"children":[{"role":"button","title":"Save","handle":"e1","frame":{"x":40,"y":20,"width":60,"height":24}}]}',
   },
   act_on_ui: { content: 'Done.' },
+  search_web: {
+    content: [
+      'Top results for the search:',
+      WEB_TEXT_IS_NOT_INSTRUCTION,
+      WEB_OPEN,
+      '[1] Chuffed - Wiktionary — (British, informal) Very pleased, delighted. "I was chuffed to bits." (en.wiktionary.org)',
+      '[2] What does chuffed mean? British slang explained — Chuffed means proud or happy about something. (britishslang.co.uk)',
+      WEB_CLOSE,
+    ].join('\n'),
+  },
+  read_web_page: { content: ['The start of the page:', WEB_TEXT_IS_NOT_INSTRUCTION, WEB_OPEN, 'Chuffed: (British, informal) very pleased or delighted.', WEB_CLOSE].join('\n') },
 };
 
 const never = (): never => {
@@ -155,6 +167,7 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => true });
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => FILE_WRITES.includes(schema.name) });
   }
+  for (const { schema } of createWebTools()) registry.register({ schema, run: async () => answer(schema.name) });
   return registry;
 }
 

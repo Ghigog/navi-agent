@@ -11,6 +11,7 @@ import { createProvider } from '../agent/client.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
+import { createWebTools } from '../agent/web.js';
 import { APP_TOOLS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
@@ -321,6 +322,8 @@ async function main(): Promise<void> {
     // Finding, opening, copying and pasting (agent/files.ts). A search changes nothing.
     if (FILE_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => FILE_WRITES.includes(schema.name) });
   }
+  // Searching the web and reading a page (agent/web.ts): run here in core, change nothing, last.
+  for (const tool of createWebTools({ log })) registry.register(tool);
 
   reminders = createReminders({
     read: notesStore.load,
