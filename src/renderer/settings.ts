@@ -37,7 +37,8 @@ import { copyDetails, describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type Diag
 
 import type { PromptRecord } from '../prompt/inspector.js';
 import { ollamaModelSuggestion } from '../shared/onboarding.js';
-import type { McpServerView } from '../shared/protocol.js';
+import type { ConnectedDevice, McpServerView } from '../shared/protocol.js';
+import { deviceLine } from '../shared/devices.js';
 import type { SettingsView } from '../shared/settings.js';
 import { acceleratorFromKey } from '../shared/hotkey.js';
 import { describeEpisode, type TouchEpisode } from '../shared/touch.js';
@@ -74,6 +75,7 @@ declare global {
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       phoneDetails?(): Promise<{ address: string | null; port: number; token: string } | null>;
+      devices?(): Promise<ConnectedDevice[]>;
       request?(kind: 'screen' | 'microphone'): Promise<string>;
       access?(): Promise<{ screen: string; microphone: string }>;
       onPage?(cb: (page: string) => void): void;
@@ -1226,7 +1228,8 @@ async function renderBrain(): Promise<void> {
   }
 }
 
-// The Navi app on the phone reaches her here, over Tailscale (ADR 0003).
+// More devices: the phone, or another computer, reach her here over Tailscale (ADR 0003).
+let devicesTimer: ReturnType<typeof setInterval> | null = null;
 const phoneSwitch = $<HTMLInputElement>('phoneAccess');
 phoneSwitch.addEventListener('change', () => void save({ phoneAccess: phoneSwitch.checked }));
 $('phone-copy').addEventListener('click', () => void window.naviSettings?.copy($<HTMLInputElement>('phone-token').value));
@@ -1235,14 +1238,34 @@ async function renderPhone(livesHere: boolean): Promise<void> {
   $('phone-field').hidden = !livesHere;
   if (!livesHere) return;
   const details = await window.naviSettings?.phoneDetails?.();
+  $('devices').hidden = !details;
+  if (details) {
+    void renderDevices();
+    devicesTimer ??= setInterval(() => void renderDevices(), 5000);
+  } else if (devicesTimer !== null) {
+    clearInterval(devicesTimer);
+    devicesTimer = null;
+  }
   phoneSwitch.checked = Boolean(details);
   $('phone-token-row').hidden = !details;
   $<HTMLInputElement>('phone-token').value = details?.token ?? '';
   $('phone-note').textContent = !details
-    ? 'Lets the Navi app on your phone reach her here, over Tailscale.'
+    ? 'Lets your phone or another computer reach her here, over Tailscale.'
     : details.address
-      ? `In the phone app, enter ${details.address}:${details.port} and this token. Takes effect the next time she starts, and only while this Mac is awake.`
+      ? `On the other device, enter ${details.address}:${details.port} (another computer: ws://${details.address}:${details.port} under She lives › Somewhere else) and this token. Takes effect the next time she starts, and only while this Mac is awake.`
       : `Tailscale isn’t connected on this Mac. Once it is, she can be reached on port ${details.port}. Takes effect the next time she starts.`;
+}
+
+/** Everything connected to her right now, this computer first. */
+async function renderDevices(): Promise<void> {
+  const list = $('devices');
+  const devices = (await window.naviSettings?.devices?.()) ?? [];
+  list.replaceChildren(...devices.map((d) => {
+    const li = document.createElement('li');
+    li.textContent = deviceLine(d);
+    return li;
+  }));
+  if (devices.length === 0) list.textContent = 'Nothing is connected right now.';
 }
 
 // ---------------------------------------------------------------------------------------------

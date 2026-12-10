@@ -68,3 +68,30 @@ describe('android chat shim', () => {
     expect(OFFLINE_LINE).toBe("can't reach home; I'll keep trying");
   });
 });
+
+describe('android chat shim: opening, voice and size', () => {
+  it('focus reaches the page, blur and voice reach their handlers', async () => {
+    const { createShim } = await import('../src/renderer/android-chat.js');
+    const seen: string[] = [];
+    const { naviChat, host, post } = createShim({
+      post: () => {}, setOffline: () => {},
+      blur: () => seen.push('blur'),
+      listening: (on) => seen.push(`listening ${on}`),
+      heard: (text, final) => seen.push(`heard ${text} ${final}`),
+    });
+    naviChat.onFocus(() => seen.push('focus'));
+    host.focus();
+    host.blur();
+    host.listening(true);
+    host.heard('hi there', false);
+    host.heard('hi there', true);
+    expect(seen).toEqual(['focus', 'blur', 'listening true', 'heard hi there false', 'heard hi there true']);
+    expect(typeof post).toBe('function');
+  });
+
+  it('measures the glass that is showing, and nothing when none is', async () => {
+    const { glassHeight } = await import('../src/renderer/android-chat.js');
+    expect(glassHeight([{ bottom: 80, width: 300, height: 52 }, { bottom: 200, width: 0, height: 0 }])).toBe(124);
+    expect(glassHeight([])).toBe(0);
+  });
+});

@@ -159,7 +159,7 @@ cd android && ./gradlew testDebugUnitTest assembleDebug   # needs JDK 17 and the
 ```
 
 Install `android/app/build/outputs/apk/debug/app-debug.apk`, open Navi, enter core's
-`host:7420` and its token (for her own core on the Mac: Settings › Navi › Your phone, which also
+`host:7420` and its token (for her own core on the Mac: Settings › Navi › More devices, which also
 makes that core listen on the Mac's Tailscale address after a restart), and allow "display over other apps" and notifications. Later tools
 register on `NaviApp.tools` (`ToolHost`) without touching the core connection.
 

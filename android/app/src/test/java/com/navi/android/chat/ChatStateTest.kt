@@ -38,10 +38,10 @@ class ChatStateTest {
         assertTrue(s.isOpen)
     }
 
-    @Test fun panelSitsInTheBottomOfAPhoneScreenWithinItsWidth() {
+    @Test fun panelSitsAtTheTopOfAPhoneScreenBelowTheStatusBarWithinItsWidth() {
         val p = panelFrame(1080, 2400, 3f)
-        assertTrue(p.top > 2400 * 0.4f)
-        assertTrue(p.bottom < 2400f)
+        assertEquals(TOP_DP * 3f, p.top, 0.01f)
+        assertTrue(p.bottom < 2400f * 0.7f)
         assertTrue(p.left >= 0f && p.right <= 1080f)
         assertEquals(1080f / 2, (p.left + p.right) / 2, 0.01f)
     }

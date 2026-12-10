@@ -16,6 +16,20 @@ class ChatBridgeTest {
         assertEquals(listOf<SurfaceFrame>(Send("hello")), sent)
     }
 
+    @Test fun micAndSizeAndSentReachTheirCallbacks() {
+        val listens = mutableListOf<Boolean>()
+        val sizes = mutableListOf<Float>()
+        val said = mutableListOf<String>()
+        val b = ChatBridge({ sent += it }, { delivered += it }, { hidden++ }, { listens += it }, { sizes += it }, { said += it })
+        b.onMessage("""{"t":"listen","on":true}""")
+        b.onMessage("""{"t":"size","height":124}""")
+        b.onMessage("""{"t":"send","text":"hi"}""")
+        assertEquals(listOf(true), listens)
+        assertEquals(listOf(124f), sizes)
+        assertEquals(listOf("hi"), said)
+        assertEquals(listOf<SurfaceFrame>(Send("hi")), sent)
+    }
+
     @Test fun blankSendsAreDropped() {
         bridge.onMessage("""{"t":"send","text":"  "}""")
         assertTrue(sent.isEmpty())

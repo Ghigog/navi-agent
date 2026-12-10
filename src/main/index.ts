@@ -1150,6 +1150,7 @@ app.whenReady().then(() => {
     return { address: tailscaleAddress(), port: LOCAL_CORE_PORT, token: phoneToken() };
   });
 
+  ipcMain.handle('devices:list', () => askCore('devices:list').catch(() => []));
   ipcMain.handle('mcp:list', () => askCore('mcp:list'));
   ipcMain.handle('mcp:save', (_e, server: unknown) => askCore('mcp:save', server));
   ipcMain.handle('mcp:remove', (_e, name: string) => askCore('mcp:remove', name));

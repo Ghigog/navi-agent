@@ -72,6 +72,16 @@ export function eventFor(event: WireEvent, v: number): WireEvent {
 }
 
 export type SurfaceKind = 'desktop' | 'telegram' | 'android';
+
+/** `devices:list`: a surface connected to core right now, for Settings' More devices. */
+export interface ConnectedDevice {
+  kind: SurfaceKind;
+  id: string;
+  /** Where it connects from: 127.0.0.1 for this computer, a Tailscale address for another. */
+  address: string;
+  /** When it connected, ms since the epoch. */
+  since: number;
+}
 const KINDS: readonly string[] = ['desktop', 'telegram', 'android'];
 
 /** What the surface saw when the user sent a message (e.g. the cursor sample). Opaque to the protocol. */

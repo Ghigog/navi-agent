@@ -29,7 +29,7 @@ import { createWarmer, type WarmFailure, type WarmState } from '../agent/warm.js
 import type { ToolSchema } from '../prompt/types.js';
 import { classify, isDown, stateEvent, type FailureKind } from '../shared/failures.js';
 import type { Action, Decision } from '../shared/policy.js';
-import { eventFor, type DraftAnswerFrame, type SendContext, type SendImage, type SurfaceFrame, type WakeArgs, type WireEvent } from '../shared/protocol.js';
+import { eventFor, type ConnectedDevice, type DraftAnswerFrame, type SendContext, type SendImage, type SurfaceFrame, type WakeArgs, type WireEvent } from '../shared/protocol.js';
 import { hasApiKey, providerById } from '../shared/providers.js';
 import { createDesktopSurface } from './desktop-surface.js';
 import type { Presence } from './presence/index.js';
@@ -113,6 +113,8 @@ export interface Runtime {
   endSession(): Promise<void>;
   /** The conversation still going, not yet kept: the chat log's first entry. */
   currentSession(): string[];
+  /** Every surface connected right now, oldest first. */
+  connected(): ConnectedDevice[];
 }
 
 interface Queued { text: string; from: string; context?: SendContext; images?: SendImage[] }
@@ -122,6 +124,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   const now = deps.now ?? Date.now;
   const epoch = randomUUID();
   const surfaces = new Set<Surface>();
+  const connectedAt = new Map<Surface, number>();
   const queue: Queued[] = [];
   const capabilities = new Map<Surface, string[]>();
   const pending = new Map<string, Pending>();
@@ -526,12 +529,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   return {
     onSurface(surface) {
       surfaces.add(surface);
+      connectedAt.set(surface, now());
       capabilities.set(surface, [...surface.hello.capabilities]);
       surface.onFrame((frame) => handle(surface, frame));
       const detach = surface.hello.surface.kind === 'desktop' ? deps.presence?.attach(createDesktopSurface(surface)) : undefined;
       surface.onClose(() => {
         detach?.();
         surfaces.delete(surface);
+        connectedAt.delete(surface);
         capabilities.delete(surface);
         if (surfaces.size === 0) for (const settle of [...confirming.values()]) settle(false, 'core');
         for (const call of [...pending.values()]) {
@@ -553,6 +558,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     confirm,
     gate,
     warmUp: prime,
+    connected: () => [...surfaces].map((s) => ({
+      kind: s.hello.surface.kind, id: s.hello.surface.id, address: s.address, since: connectedAt.get(s) ?? 0,
+    })),
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     think,
     word: (system, user) => (down !== null ? Promise.resolve(null) : conversation.word(system, user)),

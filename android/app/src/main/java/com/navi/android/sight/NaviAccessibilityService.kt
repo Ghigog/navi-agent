@@ -12,6 +12,7 @@ import com.navi.android.core.ToolHandler
 import com.navi.android.core.ToolOutcome
 import com.navi.android.pointing.PointTo
 import com.navi.android.overlay.Box
+import com.navi.android.overlay.FollowTap
 
 /** Navi's eyes: the UI tree, the foreground app, and what is being touched (so she sidesteps it). */
 class NaviAccessibilityService : AccessibilityService() {
@@ -56,7 +57,7 @@ class NaviAccessibilityService : AccessibilityService() {
         if (!::observer.isInitialized) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> foreground(event)
-            AccessibilityEvent.TYPE_VIEW_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> event.source?.let { follow(boundsOf(it)) }
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> event.source?.let { avoid(boundsOf(it)) }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> imeBounds()?.let { avoid(it) } ?: ui.post(release)
@@ -80,6 +81,17 @@ class NaviAccessibilityService : AccessibilityService() {
         app.avoid(box)
         ui.removeCallbacks(release)
         ui.postDelayed(release, HOLD_MS)
+    }
+
+    /**
+     * You tapped something: she flies to just beside it, and keeps clear of it. Android tells no
+     * app where a finger is on another app, so she follows what was tapped, not the finger.
+     */
+    private fun follow(box: Box) {
+        if (!app.sight.seeing) return
+        val m = app.overlayMetrics ?: return
+        app.flyTo(FollowTap.beside(box, m.screenW, m.screenH, m.fairySize))
+        avoid(box)
     }
 
     private fun boundsOf(n: AccessibilityNodeInfo): Box {
