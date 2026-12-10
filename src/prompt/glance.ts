@@ -18,7 +18,7 @@ export function glanceInstructions(can: readonly string[]): string {
   const list = can.length === 0 ? 'nothing yet' : can.join(', ');
   return [
     'Navi is a small fairy who lives on a person\'s computer. You are shown the app they are in and the name of its window. Reply with one word.',
-    `"could" if they are doing by hand something Navi can do for them. Navi can: ${list}.`,
+    `"could" if they are doing themselves something Navi can do for them. Navi can: ${list}.`,
     '"personal" if it is about their own life and not their work: a trip, a doctor, their health, their family, a birthday, a date, a home.',
     '"unknown" if it names a specialist subject, tool or term that Navi would have to ask about to understand.',
     '"nothing" for anything else: ordinary work, browsing, chat, music, an empty or plain window.',

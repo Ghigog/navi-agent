@@ -127,7 +127,7 @@ const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'sevent
 /** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
 export const GLANCED: Record<'unknown' | 'could' | 'personal', string> = {
   unknown: 'You do not understand what that is, and you want to. Ask them what it is. One short question, in your own voice.',
-  could: 'That is something you can do, and they are doing it by hand. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you".',
+  could: 'That is something you can do, and they are doing it themselves. Offer to do it. One short thing, in your own voice. You are talking to them: call them "you".',
   personal: 'That is something about their life that you did not know. Ask them about it, kindly. One short question, in your own voice. You are talking to them: call them "you".',
 };
 
