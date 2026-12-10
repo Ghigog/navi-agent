@@ -59,7 +59,8 @@ public final class WindowList {
           app: app,
           title: title,
           frame: Frame(x: bounds.origin.x, y: bounds.origin.y, width: bounds.width, height: bounds.height),
-          focused: pid == frontmostPid
+          focused: pid == frontmostPid,
+          pid: pid
         )
       )
     }

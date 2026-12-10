@@ -101,6 +101,10 @@ export interface ScreenReader {
   focusedWindow(): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
   dockItems?(): Promise<Array<{ title: string; frame: Rect }>>;
+  /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
+  menuBarItems?(): Promise<Array<{ kind: 'menu' | 'status'; title: string; app: AppInfo; frame: Rect }>>;
+  /** Every window on screen but hers, front first. Absent or failing: a windows look says it could not read them. */
+  windows?(): Promise<Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>>;
   /**
    * The text the user has highlighted where the keyboard focus is, or null. Never from a password
    * field or a denied app. Absent or failing (an older helper): the line is left out.
@@ -194,6 +198,15 @@ export const DENIED_APP =
 
 /** Said, inside a successful result, when nothing readable came back. */
 export const NOTHING_READABLE = 'Nothing readable was found there.';
+
+/** A menu bar look with nothing read. */
+export const NO_MENU_BAR = 'The menu bar could not be read: macOS gave nothing for it. Nothing in it can be pointed at or clicked.';
+
+/** A windows look with nothing read. */
+export const NO_WINDOWS = 'No windows could be read: macOS gave none.';
+
+/** How tall a window's title bar is taken to be: a window item is its title bar, so a click on it brings the window forward and presses nothing inside. */
+export const TITLE_BAR = 28;
 
 /** A Dock look with no icons read: macOS did not give them (the helper is missing or not trusted). */
 export const NO_DOCK = 'The Dock could not be read: macOS gave no icons for it. Nothing in it can be pointed at or clicked.';
@@ -370,6 +383,10 @@ const errorCode = (err: unknown): string | undefined =>
 const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
+/** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
+export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows'] as const;
+export type Area = (typeof AREAS)[number];
+
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
 export const DOCK_MAX = 24;
 
@@ -532,8 +549,56 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content: present(icons, at, 'from the Dock', 'in order along the Dock') };
   };
 
-  const lookWide = async (area: 'screen' | 'window' | 'dock'): Promise<ToolResult> => {
+  /**
+   * The menu bar (10 December 2026): the app in front's menus and every status icon on the right
+   * (Wi-Fi, Tailscale). Not in any window, and the icons have no text to read.
+   */
+  const lookMenuBar = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.menuBarItems ? await reader.menuBarItems().catch(() => []) : [];
+    const items: Candidate[] = read
+      .filter((m) => !isDenied(m.app))
+      .slice(0, MAX_ITEMS)
+      .map((m) => ({
+        kind: m.kind === 'menu' ? `${m.app.name} menu` : 'menu bar icon',
+        // A status icon named only by its app's name says so; one named for itself keeps its app.
+        text: m.kind === 'status' && m.title !== m.app.name ? `${m.title} (${m.app.name})` : m.title,
+        rect: m.frame,
+        source: 'accessibility' as const,
+      }));
+    if (items.length === 0) return { content: NO_MENU_BAR, isError: true };
+    return { content: present(items, at, 'from the menu bar', 'left to right') };
+  };
+
+  /**
+   * Every window on screen, front first (10 December 2026): whose it is, its title, where it is.
+   * Each item is the window's title bar, so pointing lands on it and a click brings it forward.
+   */
+  const lookWindows = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const read = reader?.windows ? await reader.windows().catch(() => []) : [];
+    const inside = (p: Point, r: Rect): boolean => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+    const items: Candidate[] = read
+      .map((w, i, all) => ({ w, behind: all.slice(0, i) }))
+      .filter(({ w }) => !isDenied(w.app))
+      .slice(0, MAX_ITEMS)
+      .map(({ w, behind }) => ({
+        // A title bar under a window in front: a click there would land on that other window.
+        kind: behind.some((f) => inside({ x: w.frame.x + w.frame.width / 2, y: w.frame.y + TITLE_BAR / 2 }, f.frame))
+          ? `${w.app.name} window, behind another`
+          : `${w.app.name} window`,
+        text: w.title,
+        rect: { x: w.frame.x, y: w.frame.y, width: w.frame.width, height: Math.min(TITLE_BAR, w.frame.height) },
+        source: 'accessibility' as const,
+      }));
+    if (items.length === 0) return { content: NO_WINDOWS, isError: true };
+    return { content: present(items, at, 'of the windows on screen', 'front first') };
+  };
+
+  const lookWide = async (area: Area): Promise<ToolResult> => {
     if (area === 'dock') return lookDock();
+    if (area === 'menu_bar') return lookMenuBar();
+    if (area === 'windows') return lookWindows();
     const at = anchor ?? deps.cursor();
 
     let tree: Candidate[] | null = null;
@@ -591,7 +656,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // schema, because this name is no longer offered to the model.
     async run(args): Promise<ToolResult> {
       const area = args['area'];
-      return lookWide(area === 'window' || area === 'dock' ? area : 'screen');
+      return lookWide(typeof area === 'string' && (AREAS as readonly string[]).includes(area) ? (area as Area) : 'screen');
     },
   };
 

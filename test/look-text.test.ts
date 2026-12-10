@@ -10,6 +10,7 @@ import {
   createScreenTools,
   DENIED_APP,
   FENCE_CLOSE,
+  TITLE_BAR,
   FENCE_OPEN,
   MAX_ITEM_TEXT,
   MAX_ITEMS,
@@ -44,6 +45,8 @@ interface FakeHelper {
   app?: AppInfo | null;
   tree?: UiNode | Error;
   dock?: Array<{ title: string; frame: Rect }> | Error;
+  menuBar?: Array<{ kind: 'menu' | 'status'; title: string; app: AppInfo; frame: Rect }>;
+  windows?: Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>;
   selected?: string | null | Error;
 }
 
@@ -77,6 +80,12 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
       const r = helper.dock ?? [];
       if (r instanceof Error) throw r;
       return r;
+    },
+    async menuBarItems() {
+      return helper.menuBar ?? [];
+    },
+    async windows() {
+      return helper.windows ?? [];
     },
     async selectedText() {
       const r = helper.selected ?? null;
@@ -479,6 +488,47 @@ describe('the Dock', () => {
   it('is not in a window or cursor look, and a look works without it', async () => {
     expect((await stand({ ocr, dock }).look('window')).content).not.toContain('dock icon');
     expect((await stand({ ocr, dock: fail('unknown_op') }).look('screen')).content).toContain(FENCE_OPEN);
+  });
+});
+
+describe('the menu bar and the open windows (10 December 2026)', () => {
+  const controlCenter = { bundleId: 'com.apple.controlcenter', name: 'Control Center' };
+  const tailscale = { bundleId: 'io.tailscale.ipn.macsys', name: 'Tailscale' };
+  const safari = { bundleId: 'com.apple.Safari', name: 'Safari' };
+  const onePassword = { bundleId: 'com.1password.1password', name: '1Password' };
+
+  it('lists the menus and status icons, each one she can point at, and leaves out a denied app', async () => {
+    const s = stand({ menuBar: [
+      { kind: 'menu', title: 'File', app: safari, frame: box(60, 0, 40, 24) },
+      { kind: 'status', title: 'Tailscale', app: tailscale, frame: box(1100, 0, 24, 24) },
+      { kind: 'status', title: 'Wi-Fi', app: controlCenter, frame: box(1200, 0, 24, 24) },
+      { kind: 'status', title: '1Password', app: onePassword, frame: box(1000, 0, 24, 24) },
+    ] });
+    const result = await s.look('menu bar');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 Safari menu "File"', 'e2 menu bar icon "Tailscale"', 'e3 menu bar icon "Wi-Fi (Control Center)"']);
+    await s.registry.run('point_to', { id: 'e2' });
+    expect(s.outlined.at(-1)).toEqual(box(1100, 0, 24, 24));
+  });
+
+  it('says so when the menu bar gives nothing', async () => {
+    const result = await stand({}).look('menu bar');
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('The menu bar could not be read');
+  });
+
+  it('lists every window front first, as its title bar, and says when one is behind another', async () => {
+    const s = stand({ windows: [
+      { app: safari, title: 'Docs', frame: box(0, 0, 800, 600), focused: true },
+      { app: { bundleId: 'com.apple.Notes', name: 'Notes' }, title: 'Shopping', frame: box(100, 100, 400, 300), focused: false },
+      { app: { bundleId: 'com.apple.Terminal', name: 'Terminal' }, title: 'zsh', frame: box(900, 50, 400, 300), focused: false },
+    ] });
+    const result = await s.look('open windows');
+    expect(result.content).toContain('front first');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 Safari window "Docs"', 'e2 Notes window, behind another "Shopping"', 'e3 Terminal window "zsh"']);
+    await s.registry.run('point_to', { id: 'e3' });
+    expect(s.outlined.at(-1)).toEqual(box(900, 50, 400, TITLE_BAR));
   });
 });
 

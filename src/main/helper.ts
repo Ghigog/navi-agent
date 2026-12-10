@@ -141,6 +141,21 @@ export type DockItem = z.infer<typeof dockSchema>['items'][number];
 /** The Dock's icons, in order: what macOS calls each and where it is. */
 export const parseDockItems = (result: unknown): DockItem[] => parseResult('dock_items', dockSchema, result).items;
 
+const appSchema = z.object({ bundleId: z.string(), name: z.string() });
+
+const menuBarSchema = z.object({ items: z.array(z.object({ kind: z.enum(['menu', 'status']), title: z.string(), app: appSchema, frame: frameSchema })) });
+export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
+
+/** The menu bar: the app in front's menus, then every app's status icons (`menu_bar_items`). */
+export const parseMenuBarItems = (result: unknown): MenuBarItem[] => parseResult('menu_bar_items', menuBarSchema, result).items;
+
+const windowsSchema = z.object({ windows: z.array(z.object({ app: appSchema, title: z.string(), frame: frameSchema, focused: z.boolean(), pid: z.number().nullable().optional() })) });
+export interface ScreenWindow { app: AppInfo; title: string; frame: Frame; focused: boolean; pid: number | null }
+
+/** Every window on screen, front first: whose it is, its title and where it is (`list_windows`). */
+export const parseWindows = (result: unknown): ScreenWindow[] =>
+  parseResult('list_windows', windowsSchema, result).windows.map((w) => ({ app: w.app, title: w.title, frame: w.frame, focused: w.focused, pid: w.pid ?? null }));
+
 const buttonSchema = frameSchema.nullable().optional();
 const appWindowsSchema = z.object({
   windows: z.array(z.object({
@@ -168,6 +183,10 @@ export interface HelperHandle {
   openApps(): Promise<AppInfo[]>;
   /** The Dock's icons (`dock_items`). A helper built before this op rejects with `unknown_op`. */
   dockItems(): Promise<DockItem[]>;
+  /** The menu bar's menus and status icons (`menu_bar_items`). An older helper rejects with `unknown_op`. */
+  menuBarItems(): Promise<MenuBarItem[]>;
+  /** Every window on screen, front first, with its title and frame (`list_windows`). */
+  windows(): Promise<ScreenWindow[]>;
   /** The app's windows and where their buttons are (`app_windows`). `reach` may switch to the Space one is on. */
   appWindows(pid: number, reach: boolean): Promise<AppWindow[]>;
   /**
@@ -350,6 +369,12 @@ export function startHelper(): HelperHandle {
     },
     async dockItems() {
       return parseDockItems(await call('dock_items'));
+    },
+    async menuBarItems() {
+      return parseMenuBarItems(await call('menu_bar_items'));
+    },
+    async windows() {
+      return parseWindows(await call('list_windows'));
     },
     async appWindows(pid, reach) {
       return parseAppWindows(await call('app_windows', { pid, reach }));

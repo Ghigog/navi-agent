@@ -150,6 +150,9 @@ export function createScreenReader(helper: () => HelperHandle | null): ScreenRea
     },
     frontmostApp: () => live().port.frontmostApp(),
     dockItems: () => live().dockItems(),
+    menuBarItems: () => live().menuBarItems(),
+    // Her own windows (the chat, Settings) are not the user's, and pointing at them is nonsense.
+    windows: async () => (await live().windows()).filter((w) => w.pid !== process.pid),
     selectedText: (deny) => live().selectedText(deny),
     focusedWindow: () => live().port.focusedWindow(FOCUSED_WINDOW_DEPTH),
   };
