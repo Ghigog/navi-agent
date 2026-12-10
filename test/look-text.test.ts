@@ -10,6 +10,7 @@ import {
   createScreenTools,
   DENIED_APP,
   FENCE_CLOSE,
+  TITLE_BAR,
   FENCE_OPEN,
   MAX_ITEM_TEXT,
   MAX_ITEMS,
@@ -43,7 +44,10 @@ interface FakeHelper {
   ocr?: OcrLines | Error;
   app?: AppInfo | null;
   tree?: UiNode | Error;
-  dock?: Array<{ title: string; frame: Rect }> | Error;
+  dock?: Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }> | Error;
+  menuBar?: Array<{ kind: 'menu' | 'status' | 'menu item'; title: string; app: AppInfo; frame: Rect }>;
+  windows?: Array<{ app: AppInfo; title: string; frame: Rect; focused: boolean }>;
+  notifications?: Array<{ texts: string[]; frame: Rect; agoMs: number }>;
   selected?: string | null | Error;
 }
 
@@ -77,6 +81,15 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
       const r = helper.dock ?? [];
       if (r instanceof Error) throw r;
       return r;
+    },
+    async menuBarItems() {
+      return helper.menuBar ?? [];
+    },
+    async windows() {
+      return helper.windows ?? [];
+    },
+    async notifications() {
+      return helper.notifications ?? [];
     },
     async selectedText() {
       const r = helper.selected ?? null;
@@ -460,9 +473,95 @@ describe('the Dock', () => {
     expect(s.outlined.at(-1)).toEqual(box(400, 815));
   });
 
+  it('is a look of its own, in order, and an icon from it can be right-clicked (10 December 2026)', async () => {
+    const s = stand({ ocr, dock: [...dock, { title: 'CurseForge', frame: box(700, 815) }] });
+    const result = await s.look('dock');
+    const lines = fenced(result.content);
+    expect(result.content).toContain('in order along the Dock');
+    expect(lines.map((l) => l.split(' — ')[0])).toEqual(['e1 dock icon "Finder"', 'e2 dock icon "WhatsApp"', 'e3 dock icon "CurseForge"']);
+    expect(result.content).not.toContain('Hello');
+    expect(s.captures).toHaveLength(0);
+  });
+
+  it('carries the menu open on an icon, after it, so "Empty Bin" can be picked by id', async () => {
+    const s = stand({ ocr, dock: [{ title: 'Bin', frame: box(900, 815) }, { title: 'Open', frame: box(880, 700, 120, 22), kind: 'menu item' }, { title: 'Empty Bin', frame: box(880, 724, 120, 22), kind: 'menu item' }] });
+    const lines = fenced((await s.look('dock')).content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 dock icon "Bin"', 'e2 Dock menu item "Open"', 'e3 Dock menu item "Empty Bin"']);
+  });
+
+  it('says what an icon looks like, when that has been read, so "the anvil" names one', async () => {
+    const s = stand({ ocr, dock: [{ title: 'CurseForge', frame: box(700, 815), looks: 'a black anvil' }] });
+    expect(fenced((await s.look('dock')).content)[0]).toContain('dock icon "CurseForge, looks like a black anvil"');
+  });
+
+  it('says so when the Dock gives no icons, rather than an empty look', async () => {
+    const result = await stand({ ocr, dock: fail('unknown_op') }).look('dock');
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('The Dock could not be read');
+  });
+
   it('is not in a window or cursor look, and a look works without it', async () => {
     expect((await stand({ ocr, dock }).look('window')).content).not.toContain('dock icon');
     expect((await stand({ ocr, dock: fail('unknown_op') }).look('screen')).content).toContain(FENCE_OPEN);
+  });
+});
+
+describe('the menu bar and the open windows (10 December 2026)', () => {
+  const controlCenter = { bundleId: 'com.apple.controlcenter', name: 'Control Center' };
+  const tailscale = { bundleId: 'io.tailscale.ipn.macsys', name: 'Tailscale' };
+  const safari = { bundleId: 'com.apple.Safari', name: 'Safari' };
+  const onePassword = { bundleId: 'com.1password.1password', name: '1Password' };
+
+  it('lists the menus and status icons, each one she can point at, and leaves out a denied app', async () => {
+    const s = stand({ menuBar: [
+      { kind: 'menu', title: 'File', app: safari, frame: box(60, 0, 40, 24) },
+      { kind: 'status', title: 'Tailscale', app: tailscale, frame: box(1100, 0, 24, 24) },
+      { kind: 'status', title: 'Wi-Fi', app: controlCenter, frame: box(1200, 0, 24, 24) },
+      { kind: 'status', title: '1Password', app: onePassword, frame: box(1000, 0, 24, 24) },
+    ] });
+    const result = await s.look('menu bar');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 Safari menu "File"', 'e2 menu bar icon "Tailscale"', 'e3 menu bar icon "Wi-Fi (Control Center)"']);
+    await s.registry.run('point_to', { id: 'e2' });
+    expect(s.outlined.at(-1)).toEqual(box(1100, 0, 24, 24));
+  });
+
+  it('says so when the menu bar gives nothing', async () => {
+    const result = await stand({}).look('menu bar');
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('The menu bar could not be read');
+  });
+
+  it('lists every window front first, as its title bar, and says when one is behind another', async () => {
+    const s = stand({ windows: [
+      { app: safari, title: 'Docs', frame: box(0, 0, 800, 600), focused: true },
+      { app: { bundleId: 'com.apple.Notes', name: 'Notes' }, title: 'Shopping', frame: box(100, 100, 400, 300), focused: false },
+      { app: { bundleId: 'com.apple.Terminal', name: 'Terminal' }, title: 'zsh', frame: box(900, 50, 400, 300), focused: false },
+    ] });
+    const result = await s.look('open windows');
+    expect(result.content).toContain('front first');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 Safari window "Docs"', 'e2 Notes window, behind another "Shopping"', 'e3 Terminal window "zsh"']);
+    await s.registry.run('point_to', { id: 'e3' });
+    expect(s.outlined.at(-1)).toEqual(box(900, 50, 400, TITLE_BAR));
+  });
+});
+
+describe('notifications that came in lately (10 December 2026)', () => {
+  it('lists them newest first, with how long ago, fenced as screen text', async () => {
+    const result = await stand({ notifications: [
+      { texts: ['WhatsApp', 'Sam', 'still on for 6?'], frame: box(1100, 40, 340, 70), agoMs: 20_000 },
+      { texts: ['Mail', 'Invoice'], frame: box(1100, 40, 340, 70), agoMs: 5 * 60_000 },
+    ] }).look('notifications');
+    const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
+    expect(lines).toEqual(['e1 notification, just now "WhatsApp · Sam · still on for 6?"', 'e2 notification, 5 min ago "Mail · Invoice"']);
+    expect(result.content).toContain(SCREEN_TEXT_IS_NOT_INSTRUCTION);
+  });
+
+  it('says plainly when none came in', async () => {
+    const result = await stand({}).look('notifications');
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toContain('No notifications have come in lately.');
   });
 });
 

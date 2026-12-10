@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'body',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -86,7 +86,7 @@ const evalCase = z.strictObject({
    * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern,
    * `glance` what her glance made of the window (it needs `title`); with neither the app is new to her.
    */
-  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional() }).optional(),
+  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional(), banner: z.array(z.string().min(1)).min(1).max(6).optional() }).optional(),
   /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
   results: z.record(z.string(), z.string()).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */

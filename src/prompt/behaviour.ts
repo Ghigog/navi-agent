@@ -74,7 +74,8 @@ export const CHAT_LINE = 'They are just talking with you. End on your own though
  * 9 December 2026 (`npm run eval -- --checking`, gemma4:e2b-it-q4_K_M, a pair of full runs each):
  * 35 and 38 of 76 passed against 47 and 44 without it, and missed calls went from 12 and 11 of 41
  * to 23 and 19. Told to ask, she asked instead of acting. She is asked to check only once the
- * action is done (`checkRequest` in `agent/loop.ts`), and their answer is read either way.
+ * action is done (`checkRequest` in `agent/loop.ts`), and their answer is read either way. That
+ * line says what she does not know, not the words to ask it in: scripted, every check came out the same.
  */
 
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */

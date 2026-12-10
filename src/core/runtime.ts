@@ -21,6 +21,7 @@
  * Plain Node: no Electron.
  */
 
+import { iconLook, ICON_ASK, ICON_INSTRUCTIONS } from '../prompt/icon.js';
 import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import { createGate, type Gate } from '../main/gate.js';
@@ -109,6 +110,8 @@ export interface Runtime {
   think(thought: string, checkIn?: { skill?: string }): Promise<string>;
   /** One short read by her model that is no turn (`Conversation.word`). Null while she is asleep. */
   word(system: string, user: string): Promise<string | null>;
+  /** One short read of a picture by her model (`Conversation.picture`). Null while she is asleep or in a turn. */
+  picture(system: string, user: string, png: string): Promise<string | null>;
   /** How she holds herself toward their hand, told to the desktop, which is where her body is. */
   stance(stance: 'away' | 'still' | 'closer' | 'push' | 'hit'): void;
   endSession(): Promise<void>;
@@ -462,6 +465,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     }
   }
 
+  /** Never alongside a turn of hers: it would wait in the same model's queue and slow her answer. */
+  const picture = (system: string, user: string, png: string): Promise<string | null> =>
+    down !== null || conversation.busy() ? Promise.resolve(null) : conversation.picture(system, user, png);
+
   async function answerQuery(surface: Surface, id: number, name: string, args: unknown): Promise<void> {
     try {
       if (name === 'wake') {
@@ -476,6 +483,15 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       if (name === 'attention') {
         if (surface.hello.surface.kind === 'desktop') deps.bids?.attention(args);
         surface.send({ t: 'reply', id, ok: true });
+        return;
+      }
+      // What an icon looks like (`prompt/icon.ts`): the desktop has the picture, core has her model.
+      if (name === 'describe_icon') {
+        const png = (args as { png?: unknown } | null | undefined)?.png;
+        const look = surface.hello.surface.kind === 'desktop' && typeof png === 'string' && png.length < 400_000
+          ? iconLook(await picture(ICON_INSTRUCTIONS, ICON_ASK, png))
+          : null;
+        surface.send({ t: 'reply', id, ok: true, data: { look } });
         return;
       }
       // The mouse touched her. Her body is on the desktop, so only the desktop can say so.
@@ -601,6 +617,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     think,
     word: (system, user) => (down !== null ? Promise.resolve(null) : conversation.word(system, user)),
+    picture,
     stance(stance) {
       const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event: { type: 'stance' as const, stance } };
       for (const s of surfaces) if (s.hello.surface.kind === 'desktop') s.send(frame);

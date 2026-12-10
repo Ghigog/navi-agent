@@ -136,13 +136,40 @@ public struct WindowInfo: Codable, Equatable {
   public var title: String
   public var frame: Frame
   public var focused: Bool
+  /// The owning process, so a caller can leave out its own windows. Absent where it is not read.
+  public var pid: Int32? = nil
 }
 
 /// One icon in the Dock: what macOS calls it and where it is, in global screen points.
 public struct DockItem: Codable, Equatable {
   public var title: String
   public var frame: Frame
-  public init(title: String, frame: Frame) { self.title = title; self.frame = frame }
+  /// Absent for an icon; "menu item" for an entry of the menu open on one.
+  public var kind: String?
+  /// The file the icon stands for (an app, a folder), when the Dock says: what its picture is drawn from.
+  public var path: String?
+  public init(title: String, frame: Frame, kind: String? = nil, path: String? = nil) {
+    self.title = title; self.frame = frame; self.kind = kind; self.path = path
+  }
+}
+
+/// One thing in the menu bar: an app menu ("File") or a status icon ("Wi-Fi"), and whose it is.
+public struct MenuBarItem: Codable, Equatable {
+  /// "menu" or "status".
+  public var kind: String
+  public var title: String
+  public var app: AppInfo
+  public var frame: Frame
+  public init(kind: String, title: String, app: AppInfo, frame: Frame) {
+    self.kind = kind; self.title = title; self.app = app; self.frame = frame
+  }
+}
+
+/// A notification banner on screen: its texts in order (usually app, title, body) and where it is.
+public struct NotificationBanner: Codable, Equatable {
+  public var texts: [String]
+  public var frame: Frame
+  public init(texts: [String], frame: Frame) { self.texts = texts; self.frame = frame }
 }
 
 public struct UiNode: Codable, Equatable {

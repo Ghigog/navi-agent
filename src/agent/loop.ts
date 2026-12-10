@@ -232,12 +232,15 @@ export function saySoRequest(failed: readonly string[]): string {
  */
 export function checkRequest(done: readonly string[]): string {
   const what = done.filter((d) => d !== '').join(' ');
-  // "Did you want me to close it?" after closing it read as backwards (Nico, 9 December 2026): the
-  // ask now says it is finished and is about what she did, never about whether to do it.
-  return `(Not from them: it is done now${what === '' ? '' : ` — ${what}`}. You are not sure it ` +
-    'is what they meant. In one short sentence, in your own voice, say it is done and ask them if ' +
-    'that was what they wanted. It has already happened: do not say you are going to do it, and do ' +
-    'not ask whether to do it. Do not write JSON and do not mention any tool.)';
+  // "Did you want me to close it?" after closing it read as backwards (Nico, 9 December 2026), so
+  // it says what already happened. It does not say what to say back: told to "say it is done and ask
+  // them if that was what they wanted" she said "It's done. Was that what you wanted?" after nearly
+  // every action (Nico, 10 December 2026). It says only what she does not know yet; their next
+  // message is read for an answer whether she asks or not.
+  return `(Not from them: you just did this for them${what === '' ? '' : `: ${what}`}. You have not ` +
+    'done it for them before, and they have not said yet whether it is what they meant. Say one ' +
+    'short thing to them, in your own voice and mood. It has already happened. Do not write JSON ' +
+    'and do not mention any tool.)';
 }
 
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */

@@ -635,6 +635,10 @@ const MOODS: readonly { name: string; courage: number; wisdom: number; power: nu
 /** Ways of asking the stance read, to compare with `--stance-only --wording a,b`. `now` is the app's. */
 const STANCE_WORDINGS: Record<string, string> = {
   now: STANCE_ASK,
+  hand:
+    'Read what their hand just did to you. Their hand is the pointer on the screen, and you really move it. What does your body do? ' +
+    'Reply "away" to get out of their reach, "still" to stay where you are, "closer" to lean into their hand, ' +
+    '"push" to push their hand away from you, or "hit" to hit their hand back. One word.',
   old: 'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, "still" to stay where you are, or "closer" to lean into their hand. One word.',
 };
 

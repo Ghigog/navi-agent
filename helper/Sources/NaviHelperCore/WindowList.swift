@@ -59,7 +59,8 @@ public final class WindowList {
           app: app,
           title: title,
           frame: Frame(x: bounds.origin.x, y: bounds.origin.y, width: bounds.width, height: bounds.height),
-          focused: pid == frontmostPid
+          focused: pid == frontmostPid,
+          pid: pid
         )
       )
     }
@@ -80,7 +81,27 @@ public final class WindowList {
         guard let title = axString(item, kAXTitleAttribute), !title.isEmpty else { continue }
         let frame = axFrame(item)
         guard frame.width > 0, frame.height > 0 else { continue }
-        out.append(DockItem(title: title, frame: frame))
+        let path = (axCopy(item, kAXURLAttribute) as? URL).flatMap { $0.isFileURL ? $0.path : nil }
+        out.append(DockItem(title: title, frame: frame, path: path))
+        // A right-click opens the icon's menu as its child; its items are what she picks next
+        // ("Empty Bin", "Quit"). Shown only while it is open.
+        out.append(contentsOf: Self.menuItems(of: item))
+      }
+    }
+    return out
+  }
+
+  /// The items of a menu open under `element`, as Dock entries of kind "menu item". Separators,
+  /// untitled and disabled items are left out: there is nothing to pick in them.
+  static func menuItems(of element: AXUIElement) -> [DockItem] {
+    var out: [DockItem] = []
+    for menu in axElements(element, kAXChildrenAttribute) ?? [] where axString(menu, kAXRoleAttribute) == (kAXMenuRole as String) {
+      for entry in axElements(menu, kAXChildrenAttribute) ?? [] {
+        guard let title = axString(entry, kAXTitleAttribute), !title.isEmpty else { continue }
+        guard axBool(entry, kAXEnabledAttribute) != false else { continue }
+        let frame = axFrame(entry)
+        guard frame.width > 0, frame.height > 0 else { continue }
+        out.append(DockItem(title: title, frame: frame, kind: "menu item"))
       }
     }
     return out
