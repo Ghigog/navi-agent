@@ -5,10 +5,13 @@
  * with `speakerId` (the number the samples page showed) only as a fallback.
  */
 
-export type VoiceId = 'british' | 'american';
+export type VoiceId = 'british' | 'american' | 'babble';
+
+/** Babble: her wordless chirps (`shared/babble.ts`), made on the spot. Nothing to download. */
+export const BABBLE: VoiceId = 'babble';
 
 export interface Voice {
-  id: VoiceId;
+  id: Exclude<VoiceId, 'babble'>;
   label: string;
   /** Stem of the `.onnx` file under `voices/`. */
   model: string;
@@ -25,6 +28,17 @@ export const VOICES: readonly Voice[] = [
 
 export const DEFAULT_VOICE: VoiceId = 'british';
 
+/** What the Voice row offers, in order: the Piper voices, then Babble. */
+export const VOICE_CHOICES: ReadonlyArray<{ id: VoiceId; label: string }> = [
+  ...VOICES.map((v) => ({ id: v.id, label: v.label })),
+  { id: BABBLE, label: 'Babble' },
+];
+
+/** Whether her voice is Piper's at all: Babble needs no model and no piper. */
+export function isBabble(id: string): boolean {
+  return id === BABBLE;
+}
+
 export function voiceById(id: string): Voice {
   return VOICES.find((v) => v.id === id) ?? VOICES.find((v) => v.id === DEFAULT_VOICE)!;
 }
@@ -32,8 +46,9 @@ export function voiceById(id: string): Voice {
 const PIPER_VOICES = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en';
 const WHISPER = { file: 'ggml-base.en.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin' };
 
-/** Her hearing, and the chosen voice's model and config. Paths are relative to the voice folder. */
+/** Her hearing, and the chosen voice's model and config (none for Babble). Paths are relative to the voice folder. */
 export function voiceFiles(id: string): Array<{ file: string; url: string }> {
+  if (isBabble(id)) return [WHISPER];
   const v = voiceById(id);
   return [
     WHISPER,

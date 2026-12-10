@@ -20,6 +20,8 @@ import type { Settings } from '../../shared/settings.js';
 import type { TouchKind } from '../../shared/touch.js';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../../prompt/touch.js';
 import type { PresenceClock } from './index.js';
+import { parseSound, soundInstructions } from '../../prompt/sound.js';
+import type { Noise } from '../../shared/babble.js';
 
 /** Touches settle into one thing to react to once this long has passed without another. */
 export const SETTLE_MS = 1500;
@@ -48,6 +50,8 @@ export function deliberate(felt: Felt): boolean {
 export function worthAStance(felt: Felt): boolean {
   return deliberate(felt) || felt.counts.bump >= 2;
 }
+/** She is asked whether she makes a sound no more often than this, unless she is hit. */
+export const SOUND_GAP_MS = 4000;
 /** She does not speak about touch more often than this. */
 export const SPEAK_GAP_MS = 60_000;
 /** How she took it moves the Love Meter at most this often, each way. */
@@ -128,6 +132,8 @@ export interface TouchFeltDeps {
   think(thought: string): Promise<string>;
   /** Tells her body how she holds herself. */
   stance(stance: Stance): void;
+  /** A sound she chose to make, for the desktop to play (`prompt/sound.ts`). */
+  sound?(noise: Noise): void;
   /** They turned to her without words: a touch that was not a careless bump answers what she said first. */
   noticed(): void;
   log?(line: string): void;
@@ -155,6 +161,9 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   /** Touches up to here have had their chance to get a word out of her. */
   let weighedAt = -Infinity;
   let spokeAt = -Infinity;
+  let soundAt = -Infinity;
+  /** A stroke has begun and she has not yet been asked whether it gets a sound out of her. */
+  let strokeNew = false;
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
 
@@ -222,6 +231,18 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       // fresh roll every time another touch settles.
       const fresh = touches.filter((t) => t.at > weighedAt);
       weighedAt = now;
+
+      // A sound first: it is the quickest thing a body does. Whether she makes one, and which, is
+      // hers to say; the desktop only plays it.
+      const hit = fresh.some((t) => t.kind === 'hit');
+      if (deps.sound && (fresh.length > 0 || strokeNew) && worthAStance(felt) && (hit || now - soundAt >= SOUND_GAP_MS)) {
+        soundAt = now;
+        strokeNew = false;
+        const state = deps.emotion.load();
+        const noise = parseSound(await deps.word(soundInstructions(feelingWords(state), state.relationshipLevel), line));
+        if (noise !== null) deps.sound(noise);
+        deps.log?.(`touch: ${line} -> ${noise === null ? 'no sound' : `${noise.sound} ${noise.loud ? 'loud' : 'soft'} ${noise.long ? 'long' : 'short'}`}`);
+      }
       const speaking = free && fresh.length > 0 &&
         (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage);
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
@@ -262,6 +283,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const now = clock.now();
       if (touch.ongoing) {
         // A stroke has begun: her body should know how she takes it while it is still happening.
+        if (!stroking) strokeNew = true;
         stroking = true;
         deps.noticed();
         schedule(0);

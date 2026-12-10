@@ -74,6 +74,11 @@ export interface SpeakerDeps {
   clipMs?(file: string): Promise<number | null>;
   /** 1.0 is the voice's own pace. Piper takes the reciprocal, which is easy to get backwards. */
   speed?: number;
+  /**
+   * Makes the clip in code instead of running piper: Babble (`shared/babble.ts`). Writes a wav of
+   * `text` to `file`. Everything else (pacing, playing, cleaning up) is the same as for piper.
+   */
+  render?(text: string, file: string): Promise<void>;
 }
 
 export interface Speaker {
@@ -147,6 +152,17 @@ export function createSpeaker(deps: SpeakerDeps): Speaker {
   const prepare = async (text: string): Promise<Prepared | null> => {
     const signal = controller?.signal;
     const file = deps.paths.scratch(`navi-speech-${Date.now()}-${clip++}.wav`);
+
+    if (deps.render) {
+      try {
+        await deps.render(text, file);
+      } catch (err) {
+        if (signal?.aborted === true) return null;
+        fail(`Navi could not babble: ${err instanceof Error ? err.message : String(err)}`);
+        return { kind: 'failed' };
+      }
+      return signal?.aborted === true ? null : { kind: 'file', file, text };
+    }
 
     // Piper's length_scale is time per unit of speech, so it is the reciprocal of rate: a speed
     // of 2 is a length scale of 0.5. Getting this backwards produces a Navi who slows down when
