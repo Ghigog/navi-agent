@@ -43,10 +43,10 @@ export function deliberate(felt: Felt): boolean {
 
 /**
  * Whether what she has felt is enough to ask how she holds herself: one careless bump alone is
- * not. `recentBumps` is how many came within `BUMPS_WITHIN_MS`.
+ * not. Bumps older than `BUMPS_WITHIN_MS` are already forgotten by the time this is asked.
  */
-export function worthAStance(felt: Felt, recentBumps: number = felt.counts.bump): boolean {
-  return deliberate(felt) || recentBumps >= 2;
+export function worthAStance(felt: Felt): boolean {
+  return deliberate(felt) || felt.counts.bump >= 2;
 }
 /** She does not speak about touch more often than this. */
 export const SPEAK_GAP_MS = 60_000;
@@ -139,14 +139,16 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
     busy = true;
     try {
       const now = clock.now();
-      touches = touches.filter((t) => now - t.at <= FELT_FOR_MS);
+      // A careless bump is forgotten in a minute, anything else in five: bumps are only something
+      // while they keep coming, for her words as much as for her body. Three crossings spread over
+      // five minutes of ordinary work used to get "you never slow down" out of her.
+      touches = touches.filter((t) => now - t.at <= (t.kind === 'bump' ? BUMPS_WITHIN_MS : FELT_FOR_MS));
       if (touches.length === 0 && !stroking) return;
       const felt = summary(now);
       const line = feltLine(felt);
       if (line === '') return;
 
-      const recentBumps = touches.filter((t) => t.kind === 'bump' && now - t.at <= BUMPS_WITHIN_MS).length;
-      if (worthAStance(felt, recentBumps) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
+      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
         stanceAt = now;
         const state = deps.emotion.load();
         const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), line));

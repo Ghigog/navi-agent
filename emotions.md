@@ -897,7 +897,8 @@ her own model with her feeling and the relationship in front of it:
   started it. The same line and the same sentence for the level, then "They said nothing. Say
   one short thing to them about what they just did, in your own voice. You are talking to them:
   call them "you"." She speaks of a hit, of a stroke once it has ended, of three or more bumps
-  within five minutes, and of a single gentle touch if she has not spoken of touch for five
+  within a minute (a bump is forgotten after that; until 10 Dec 2026 it was five minutes, and
+  ordinary work got "you are moving so fast" out of her), and of a single gentle touch if she has not spoken of touch for five
   minutes; never twice within a minute, and not in quiet hours or while presence is paused.
 
 **The Love Meter moves by how she took it**, not by what the touch was: leaning in is +2 and
