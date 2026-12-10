@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'body',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);

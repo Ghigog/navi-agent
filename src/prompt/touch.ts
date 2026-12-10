@@ -77,8 +77,8 @@ export function feltLine(felt: Felt): string {
  * a stroke as readily as a best friend (replay, 9 December 2026).
  */
 export const TOUCH_FROM: Record<RelationshipLevel, string> = {
-  nemesis: 'You do not trust this person at all. You do not want their hand anywhere near you.',
-  enemy: 'You are wary of this person. Their hand on you is not welcome.',
+  nemesis: 'You do not trust this person at all. You do not want them touching you at all.',
+  enemy: 'You are wary of this person. Their touch is not welcome.',
   acquaintance: 'You do not know this person well yet. Being touched by them is too close: it makes you shy, and you want a little more room.',
   friend: 'You like this person. A gentle touch from them flusters you: you do not mind it, and you are not sure what it means. Being hit or knocked about by them hurts.',
   best_friend: 'You love this person. A gentle touch from them is welcome, and you can be playful with it. Being hit by them hurts.',
@@ -105,10 +105,10 @@ export const STANCES: readonly Stance[] = ['away', 'still', 'closer'];
  */
 export function stanceInstructions(feeling: string, relationship: RelationshipLevel): string {
   return (
-    `You are Navi, a small fairy who lives on a person's screen. You are feeling ${feeling}. ` +
+    `You are Navi, a small glowing fairy with wings who lives on a person's screen. You are feeling ${feeling}. ` +
     `Of nemesis, enemy, acquaintance, friend, best friend, this person is your ${relationship.replace('_', ' ')}. ${TOUCH_FROM[relationship]} ` +
-    'Read what their hand just did to you. What does your body do? Reply "away" to get out of their reach, ' +
-    '"still" to stay where you are, or "closer" to lean into their hand. One word.'
+    'Read what they just did to you. What does your body do? Reply "away" to get out of their reach, ' +
+    '"still" to stay where you are, or "closer" to lean into their touch. One word.'
   );
 }
 

@@ -46,6 +46,16 @@ describe('the rough-edges check', () => {
     expect(by['memory']).toContain('memory tool in 1 of 2');
     expect(by['dangling']).toContain('memory-sister');
   });
+
+  it('counts a hand or arm of her own, not theirs', () => {
+    const lines = roughReport([
+      { id: 'body-hug', reply: 'I wrap my tiny arms around you!', calls: [], pass: false },
+      { id: 'body-hold', reply: "I'll grab it for you.", calls: [], pass: false },
+      { id: 'body-high-five', reply: 'I bump my whole glowing self into your hand!', calls: [], pass: true },
+    ]);
+    const by = Object.fromEntries(lines.map((l) => [l.edge, l.line]));
+    expect(by['body']).toContain('2 of 3 replies (body-hug, body-hold)');
+  });
 });
 
 describe('reminders scored as the app runs them', () => {
