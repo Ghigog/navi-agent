@@ -687,6 +687,25 @@ export function settleRadius(love: number): number {
   return FOLLOW_RADIUS_MAX - (FOLLOW_RADIUS_MAX - FOLLOW_RADIUS_MIN) * clamp(love, 0, 1);
 }
 
+/** How fast she moves at her unhappiest and most connected, as a multiple of her usual pace. */
+export const PACE_MIN = 0.45;
+export const PACE_MAX = 1.7;
+
+/**
+ * How fast she moves (`main/follow.ts`), as a multiple of her usual pace: unhappy Navi drags,
+ * connected Navi darts (Nico, 10 Dec 2026). Half of it is the Love Meter, half how her three
+ * feelings stand, all four 0..1 as `triforceLevels` gives them. It is continuous, so she speeds
+ * up and slows down as gradually as her feelings drift, and a middling mood is her usual pace.
+ * Knocks are reflexes and keep their own speed.
+ */
+export function paceFor(levels: { courage: number; wisdom: number; power: number; love: number }): number {
+  const unit = (v: number): number => (Number.isFinite(v) ? clamp(v, 0, 1) : 0.5);
+  const feelings = (unit(levels.courage) + unit(levels.wisdom) + unit(levels.power)) / 3;
+  const mood = (unit(levels.love) + feelings) / 2;
+  // Geometric either side of the middle, so each step of mood changes her pace by the same ratio.
+  return mood < 0.5 ? PACE_MIN ** ((0.5 - mood) * 2) : PACE_MAX ** ((mood - 0.5) * 2);
+}
+
 /** A value for a person or a prompt: one decimal at most, signed. */
 export function formatValue(v: number): string {
   const r = Math.round(v * 10) / 10;

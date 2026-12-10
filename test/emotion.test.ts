@@ -7,6 +7,7 @@
 
 import { describe as suite, expect, it } from 'vitest';
 import { readOutcome } from '../src/agent/sentiment.js';
+import { triforceLevels } from '../src/shared/triforce.js';
 import {
   coerceState,
   containsHedging,
@@ -29,6 +30,9 @@ import {
   RESTING_POINT,
   settle,
   settleRadius,
+  paceFor,
+  PACE_MAX,
+  PACE_MIN,
   type Emotion,
   type EmotionState,
   type Level,
@@ -722,6 +726,23 @@ suite('colour and logs', () => {
     // Out-of-range love is clamped rather than producing a radius past either end.
     expect(settleRadius(-1)).toBe(settleRadius(0));
     expect(settleRadius(2)).toBe(settleRadius(1));
+  });
+
+  it('moves slowly when unhappy and quickly when connected, by degrees rather than in steps', () => {
+    const at = (feel: number, love: number) => paceFor({ courage: feel, wisdom: feel, power: feel, love });
+    expect(at(0, 0)).toBeCloseTo(PACE_MIN);
+    expect(at(1, 1)).toBeCloseTo(PACE_MAX);
+    expect(at(0.5, 0.5)).toBeCloseTo(1);
+    // A new Navi, a little afraid, moves at about her usual pace.
+    expect(paceFor(triforceLevels(NEW_NAVI))).toBeGreaterThan(0.85);
+    expect(paceFor(triforceLevels(NEW_NAVI))).toBeLessThan(1);
+    // Love and feelings each move it, and it never jumps: a tiny change is a tiny change.
+    expect(at(0.5, 0.9)).toBeGreaterThan(at(0.5, 0.5));
+    expect(at(0.2, 0.5)).toBeLessThan(at(0.5, 0.5));
+    for (let m = 0; m < 1; m += 0.01) expect(Math.abs(at(m + 0.01, m + 0.01) - at(m, m))).toBeLessThan(0.03);
+    // Out of range or not a number, nothing runs away.
+    expect(at(5, 5)).toBeCloseTo(PACE_MAX);
+    expect(Number.isFinite(paceFor({ courage: Number.NaN, wisdom: 0.5, power: 0.5, love: 0.5 }))).toBe(true);
   });
 });
 

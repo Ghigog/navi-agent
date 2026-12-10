@@ -82,7 +82,7 @@ import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagn
 import { stateEvent, type FailureKind } from '../shared/failures.js';
 import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, createSystemVoice, speakerPaths, whisperPaths } from './exec.js';
-import { describe, NEW_NAVI, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
+import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
@@ -370,6 +370,7 @@ app.whenReady().then(() => {
     cursor,
     // Before anything has told her otherwise, a new Navi's own neutral love score (NAV-182).
     radius: settleRadius(triforceLevels(NEW_NAVI).love),
+    pace: paceFor(triforceLevels(NEW_NAVI)),
     // The renderer draws the pointing arrow but cannot know which way to aim it; this is the
     // one place that knows both her window's position and where she is going (NAV-103).
     onFlight: (relative) => win?.webContents.send('point', relative),
@@ -603,8 +604,12 @@ app.whenReady().then(() => {
     // Asleep she lies where she is; on `ready` she follows again (NAV-158).
     onAsleep: (asleep) => follow?.setPaused('asleep', asleep),
     onLooking: (on) => follow?.setLooking(on),
-    // How close she settles while following rides on the same number as the triforce pill (NAV-182).
-    onLove: (love) => follow?.setRadius(settleRadius(love)),
+    // How close she settles while following rides on the same number as the triforce pill (NAV-182),
+    // and how fast she moves on that and her three feelings.
+    onFeelings: (levels) => {
+      follow?.setRadius(settleRadius(levels.love));
+      follow?.setPace(paceFor(levels));
+    },
     onStance: (stance) => stanceHold?.take(stance),
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
     onOwnTurn: () => {

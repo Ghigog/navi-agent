@@ -268,6 +268,34 @@ describe('createFollow', () => {
     const close = Math.hypot(w.body().x - 600, w.body().y - 400);
     expect(close).toBeCloseTo(50, -1);
   });
+
+  it('moves at the pace her mood sets, from the next tick, and takes a knock the same at any pace', () => {
+    const run = (pace: number) => {
+      const cursor = fakeCursor({ x: 0, y: 0 });
+      const w = fakeWindow({ x: 0, y: 0 });
+      const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS });
+      follow.setPace(pace);
+      cursor.moveTo({ x: 800, y: 0 });
+      cursor.tick(10);
+      return w.body().x;
+    };
+    expect(run(0.5)).toBeLessThan(run(1));
+    expect(run(1.6)).toBeGreaterThan(run(1));
+    // Nonsense leaves her pace alone.
+    expect(run(Number.NaN)).toBe(run(1));
+    expect(run(0)).toBe(run(1));
+
+    const knocked = (pace: number) => {
+      const cursor = fakeCursor({ x: 600, y: 400 });
+      const w = fakeWindow(windowFor({ x: 550, y: 400 }));
+      const follow = createFollow({ window: w.win, cursor: cursor.source, radius: RADIUS, pace });
+      cursor.tick(2);
+      follow.knock({ x: 0, y: 1 }, 120);
+      cursor.tick(240);
+      return w.body().y;
+    };
+    expect(knocked(0.45)).toBe(knocked(1.7));
+  });
 });
 
 describe('the pointing arrow (NAV-103)', () => {
