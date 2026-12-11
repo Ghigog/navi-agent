@@ -860,9 +860,15 @@
         <label for="killHotkey">Stop</label>
         <input type="text" id="killHotkey" data-setting="killHotkey" spellcheck="false" />
       </div>
-      <div class="field" id="talk-field" hidden>
-        <label for="voiceHotkey">Talk</label>
-        <input type="text" id="voiceHotkey" data-setting="voiceHotkey" spellcheck="false" />
+      <div class="field">
+        <label for="talkKey">Double-tap</label>
+        <select id="talkKey" data-setting="talkKey" aria-label="The key you tap twice to open her">
+          <option value="rightOption">Right Option</option>
+          <option value="rightCommand">Right Command</option>
+          <option value="fn">fn</option>
+          <option value="off">Off</option>
+        </select>
+        <p class="note" id="talk-note">Tap it twice, then type or just start talking. Tap it, then hold it down, to talk until you let go. Summon opens the same pill.</p>
       </div>
     </div>
 
@@ -871,6 +877,10 @@
       <div class="field">
         <label for="voice-on">Voice</label>
         <div class="voice-row"><div class="segmented" id="voice-pick" aria-label="Her voice"></div><input type="checkbox" class="switch" id="voice-on" /></div>
+      </div>
+      <div class="field" id="mic-field" hidden>
+        <label for="builtInMic">Use the Mac’s own microphone</label>
+        <input type="checkbox" class="switch" id="builtInMic" data-setting="builtInMic" />
       </div>
       <div class="field stacked" id="voice-section" hidden>
         <p class="note" id="voice-offer" style="margin: 0"></p>

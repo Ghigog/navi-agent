@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-11.
+Updated 2026-12-11 (one key to type or talk).
 
 ## Getting her up
 
@@ -31,8 +31,8 @@ Updated 2026-12-11.
   - Watch: She keeps following and the chat still works.
 - [ ] Make another app full screen (green button), three-finger swipe onto it and back, and open the chat with the hotkey while there.
   - Watch: She stays on screen the whole way through each swipe, without blinking out and back. She follows onto the full-screen app and back, the chat opens there without pulling you to another desktop, Navi has no Dock icon, and the ✦ menu in the menu bar still works. desktop.log has "space: … joined her space" lines at launch; if she still vanishes during a swipe, send those and the "space:" warnings. Touching her with the pointer still works as before.
-- [ ] Ask for something long. While she is still talking, press Shift+Cmd+N. Do it again and press Shift+Cmd+V instead, and once more by just typing a letter over her bubble.
-  - Watch: Each time she stops talking at once, her words dissolve, and the pill (or voice column) opens. Nothing more from that reply appears, and your next message gets a normal answer.
+- [ ] Ask for something long. While she is still talking, press Shift+Cmd+N. Do it again and tap right Option twice instead, and once more by just typing a letter over her bubble.
+  - Watch: Each time she stops talking at once, her words dissolve, and the pill opens. Nothing more from that reply appears, and your next message gets a normal answer.
 - [ ] While she is answering, press Shift+Cmd+Escape.
   - Watch: She stops at once. Ask her to click something next: she does it, with nothing to switch back on.
 
@@ -111,24 +111,32 @@ The top priority.
 
 ## Voice
 
-Turn on Settings › Interact › Senses › Voice first. macOS asks for the microphone.
+Turn on Settings › Interact › Senses › Voice first. macOS asks for the microphone. If the Claude app is open, set its Quick access shortcut away from double Option (Settings › Desktop app), or it opens too.
 
-- [ ] Press Shift+Cmd+V and speak.
-  - Watch: The voice column opens under the cursor and the dots move with your voice. Navi keeps following the mouse instead of moving to the column.
-- [ ] While the voice column is up or fading, click on its triforce.
-  - Watch: Nothing opens. Diagnostics and the other pages only open from the text pill’s triforce.
-- [ ] Stop speaking and press Shift+Cmd+V again.
-  - Watch: The voice column goes away at once, what she heard is right, and she answers it.
-- [ ] Press Shift+Cmd+V, say something, press it again, and switch to another desktop straight away.
+- [ ] Tap right Option twice, then just start talking. Stop, and wait.
+  - Watch: The pill opens under the cursor with a few small dots left of the triforce that move with your voice. About a second and a half after you stop, the pill goes, what she heard is right, and she answers it. Navi keeps following the mouse.
+- [ ] Tap right Option twice and type a message instead.
+  - Watch: The dots go as soon as you type the first letter, and the orange microphone dot in the menu bar goes soon after. Talking while you type does not send a voice take.
+- [ ] Tap right Option twice, say something, and press Enter (or tap right Option twice again) without waiting.
+  - Watch: She hears it at once, without the pause.
+- [ ] Tap right Option, then press and hold it, talk, and let go.
+  - Watch: The pill opens listening while you hold it and goes when you let go; she answers what you said. A single tap, a single hold, or Option+E for an accent never opens her.
+- [ ] While the pill is listening, click on its triforce.
+  - Watch: Nothing opens. Diagnostics and the other pages only open when it is not listening.
+- [ ] Wearing AirPods with music playing, tap right Option twice and talk.
+  - Watch: The music keeps its quality. With Settings › Interact › Use the Mac’s own microphone off, it goes thin while the pill is open, which is expected.
+- [ ] Hold right Option for a take, let go, and switch to another desktop straight away.
   - Watch: You stay on the desktop you switched to. She does not pull you back, and no pill opens by itself.
-- [ ] Right after starting Navi, press Shift+Cmd+V, wait a second, and press it again without speaking.
-  - Watch: The pill says “opening the microphone…” until it is live, then “listening…”. With nothing caught she says she didn’t catch it, instead of vanishing.
+- [ ] Right after starting Navi, tap right Option then hold it for a second without speaking, and let go.
+  - Watch: With nothing caught she says she didn’t catch it, instead of vanishing.
+- [ ] Set Settings › Interact › Double-tap to Right Command, then to Off.
+  - Watch: Right Command tapped twice opens her, right Option no longer does; with Off neither does, and Shift+Cmd+N still opens the same pill. desktop.log says "keys: talk key is …".
 - [ ] Listen to her reply.
   - Watch: She speaks it in her own voice and the words keep pace with her. With her voice not installed she says nothing aloud, never in the Mac’s voice, and her words show as text.
 - [ ] In Settings › Interact, pick Babble on the Voice row and ask her something.
   - Watch: She answers in quick wordless chirps, one per syllable, with pauses where the commas and full stops are and a rise at the end of a question. Nothing is downloaded for it. When she is happy and fond she chirps higher and faster; when she is down, lower and slower.
-- [ ] Press Shift+Cmd+N after a voice take.
-  - Watch: The text pill opens, not the voice column, and the take does not keep running out of sight.
+- [ ] Press Shift+Cmd+N while she is listening.
+  - Watch: It ends the take and she hears it, the same as tapping right Option twice.
 
 ## The purple light: doing versus talking
 

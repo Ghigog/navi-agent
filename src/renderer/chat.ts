@@ -26,6 +26,8 @@ import { lingerMs, pauseAfter, typeStep } from '../shared/whisper.js';
 import { sentenceEnds } from '../shared/speech.js';
 import { createRecorder } from './mic.js';
 import { waveShape } from '../shared/voice-wave.js';
+import { createSpeechStart, type SpeechStart } from '../shared/speech-start.js';
+import { builtInMic } from '../shared/mic-pick.js';
 import { createFrames } from './frame.js';
 import { speechNearHer, type Point } from '../shared/geometry.js';
 import { takesClick } from '../shared/glass-hit.js';
@@ -61,6 +63,10 @@ declare global {
       onVoiceEmpty?(fn: () => void): void;
       onVoiceDrop?(fn: () => void): void;
       dropVoice?(): void;
+      /** You started talking in the pill that opened ready for either (desktop only). */
+      beginVoice?(): void;
+      /** Whether the pill opens listening, and with the Mac's own microphone (desktop only). */
+      onVoiceSettings?(fn: (s: { input: boolean; builtIn: boolean }) => void): void;
       /** A guess at what she's hearing, while she's still hearing it (desktop only). */
       onPartialTranscript?(fn: (text: string) => void): void;
       audio(wav: Uint8Array | null): void;
@@ -124,8 +130,21 @@ const model = createChatModel();
 let busy = false;
 /** True while the pill is up and taking what you type. */
 let asking = false;
-/** Whether this window is recording a take for the talk key right now. */
+/** Whether this window is recording a take right now. */
 let listening = false;
+/**
+ * The pill is up with the microphone open, waiting to see whether you type or talk (her one key,
+ * Nico 11 Dec 2026). The first key typed makes it typing and closes the microphone; a voice makes
+ * it a take (`speech-start.ts`).
+ */
+let armed = false;
+/** This take began by talking into the open pill, so a pause ends it. A held key ends the other kind. */
+let pauseEnds = false;
+let speechStart: SpeechStart | null = null;
+/** Whether the pill opens listening, and with the Mac's own microphone. Main says (`voice:settings`). */
+let micSettings = { input: false, builtIn: true };
+/** How much of the open pill's quiet is kept before a take, so its first word is not cut. */
+const PRE_ROLL_SECONDS = 0.6;
 /** When the current take was asked for, and whether the last one was meant but caught nothing. */
 let listenedAt = 0;
 let missedTake = false;
@@ -234,8 +253,8 @@ function openAsk(seed = ''): void {
   if (pillTimer !== null) clearTimeout(pillTimer);
   pillTimer = null;
   asking = true;
-  // Typing is the wide pill; only the talk key turns it into the voice column.
-  if (!listening) ask.classList.remove('voice');
+  // Its dots are only for a microphone that is open: `arm` or a take puts them back.
+  if (!listening) ask.classList.remove('voice', 'mic');
   release();
   ask.hidden = false;
   ask.classList.remove('released');
@@ -246,6 +265,7 @@ function openAsk(seed = ''): void {
 }
 
 function closeAsk(): void {
+  disarm();
   asking = false;
   ask.classList.remove('shown');
   ask.classList.add('released');
@@ -338,9 +358,24 @@ ask.addEventListener('submit', (e) => {
   send();
 });
 input.addEventListener('input', fit);
+// Typing in the pill that opened ready for either: it is typing, and the microphone closes, even
+// if you had started talking first.
+input.addEventListener('input', () => {
+  if (armed) disarm();
+  else if (listening && pauseEnds) {
+    dropTake();
+    window.naviChat?.dropVoice?.();
+  }
+  ask.classList.remove('mic', 'voice');
+});
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !guiding) {
     e.preventDefault();
+    // Talking into the open pill, Enter is "that's it": she hears it now rather than after the pause.
+    if (listening && pauseEnds) {
+      endTake();
+      return;
+    }
     send();
   }
 });
@@ -1007,21 +1042,18 @@ window.naviChat?.onCoreStatus(({ state }) => {
 window.naviChat?.onFocus(() => {
   if (pending === null && !busy) openAsk();
   else if (asking) input.focus();
+  arm();
 });
 
 // The summon key again while the window is up: toggles the pill. Main has already cut her off.
 window.naviChat?.onSummon?.(() => {
-  // Over the voice column (its take just dropped by main): the summon key means type instead.
-  if (asking && ask.classList.contains('voice')) {
-    openAsk();
-    return;
-  }
   if (asking) {
     if (input.value.trim() === '') closeAsk();
     else input.focus();
   } else {
     openAsk();
   }
+  arm();
 });
 
 /**
@@ -1198,7 +1230,59 @@ window.naviChat?.onEvent((event) => {
  * does the listening, because the microphone is only reachable from a renderer. Not being able to
  * hear must never cost a turn she could still have had by keyboard.
  */
-const recorder = createRecorder((message) => window.naviChat?.voiceError(message));
+const recorder = createRecorder(
+  (message) => window.naviChat?.voiceError(message),
+  async () => (micSettings.builtIn ? builtInMic(await navigator.mediaDevices.enumerateDevices()) : null),
+);
+
+window.naviChat?.onVoiceSettings?.((s) => {
+  micSettings = s;
+  if (!s.input) disarm();
+});
+
+/**
+ * Opens the microphone under the pill, to hear whether you talk instead of typing. Nothing is
+ * sent anywhere until you do: only the last moment is kept while it waits.
+ */
+function arm(): void {
+  if (!micSettings.input || armed || listening || !asking || input.value.trim() !== '') return;
+  armed = true;
+  speechStart = createSpeechStart();
+  void recorder.start();
+  startWave();
+}
+
+/** The microphone closes again: you typed, or the pill went away. */
+function disarm(): void {
+  if (!armed) return;
+  armed = false;
+  speechStart = null;
+  if (listening) return;
+  stopWave();
+  ask.classList.remove('mic');
+  void recorder.stop();
+}
+
+/** Each frame while the open pill waits, or while a take begun in it goes on: has talking started, or ended? */
+function hearForTalk(): void {
+  if (speechStart === null) return;
+  const state = speechStart.hear(recorder.sound(), performance.now());
+  if (armed) {
+    if (state === 'waiting') {
+      recorder.keepLast(PRE_ROLL_SECONDS);
+      return;
+    }
+    armed = false;
+    listening = true;
+    pauseEnds = true;
+    listenedAt = Date.now();
+    missedTake = false;
+    ask.classList.add('voice');
+    window.naviChat?.beginVoice?.();
+    return;
+  }
+  if (state === 'done') endTake();
+}
 
 
 // What she heard was said, and it is gone: the voice column thins away and she starts thinking.
@@ -1215,35 +1299,36 @@ window.naviChat?.onTranscript((text) => {
   thinkSoon();
 });
 
-/** The voice column's dots (NAV-104): built once, swollen each frame from the microphone. */
-const WAVE_DOTS = 13;
-const WAVE_MAX_W = 30;
+/** The microphone's dots, left of the triforce (NAV-104, made small 11 Dec 2026): grown each frame from what it hears. */
+const WAVE_DOTS = 5;
+const WAVE_MAX_H = 16;
 const waveDots = Array.from({ length: WAVE_DOTS }, () => document.createElement('i'));
 document.getElementById('wave')?.replaceChildren(...waveDots);
 const waveNow = new Array<number>(WAVE_DOTS).fill(0);
 let waveFrame: number | null = null;
 
 function drawWave(): void {
+  if (armed || (listening && pauseEnds)) hearForTalk();
   const shape = waveShape(recorder.sound(), WAVE_DOTS);
   waveDots.forEach((dot, i) => {
-    // Quick to swell, slower to settle, so the column breathes rather than flickers.
+    // Quick to swell, slower to settle, so the dots breathe rather than flicker.
     const want = shape[i] ?? 0;
     const was = waveNow[i] ?? 0;
     const now = was + (want - was) * (want > was ? 0.5 : 0.18);
     waveNow[i] = now;
-    dot.style.width = `${5 + now * (WAVE_MAX_W - 5)}px`;
+    dot.style.height = `${4 + now * (WAVE_MAX_H - 4)}px`;
     dot.style.opacity = String(0.35 + now * 0.65);
   });
   waveFrame = requestAnimationFrame(drawWave);
 }
 
 function startWave(): void {
-  ask.classList.add('voice');
+  ask.classList.add('mic');
   waveNow.fill(0);
   if (waveFrame === null) waveFrame = requestAnimationFrame(drawWave);
 }
 
-/** Stops the dots. The column keeps its shape as it thins away; the next typed opening widens it. */
+/** Stops the dots. They keep their shape as the pill thins away. */
 function stopWave(): void {
   if (waveFrame !== null) cancelAnimationFrame(waveFrame);
   waveFrame = null;
@@ -1254,6 +1339,8 @@ function stopWave(): void {
 function dropTake(): void {
   if (!listening) return;
   listening = false;
+  pauseEnds = false;
+  speechStart = null;
   stopWave();
   void recorder.stop();
   // The column stays until `openAsk` widens it, so the summon key can tell it was just listening.
@@ -1273,6 +1360,7 @@ window.naviChat?.onVoiceEmpty?.(() => {
 });
 
 function closeAskQuietly(): void {
+  disarm();
   asking = false;
   ask.classList.remove('shown');
   if (!held) input.value = '';
@@ -1281,24 +1369,39 @@ function closeAskQuietly(): void {
 window.naviChat?.onListen((on) => {
   // A stop for a take that was never started (or already sent) has nothing to send back.
   if (on === listening) return;
-  listening = on;
-  if (on) {
-    listenedAt = Date.now();
-    missedTake = false;
-    void recorder.start().then(() => {
-      if (listening && recorder.recording()) status.textContent = 'listening…';
-    });
-    openAsk();
-    input.value = '';
-    input.blur();
-    startWave();
+  if (!on) {
+    endTake();
     return;
   }
+  // Held key: a take that ends when the key comes up. Over the open pill, its microphone is
+  // already running, and what it kept from just before carries on into the take.
+  armed = false;
+  speechStart = null;
+  listening = true;
+  pauseEnds = false;
+  listenedAt = Date.now();
+  missedTake = false;
+  void recorder.start().then(() => {
+    if (listening && recorder.recording()) status.textContent = 'listening…';
+  });
+  openAsk();
+  input.value = '';
+  input.blur();
+  startWave();
+  ask.classList.add('voice');
+});
+
+/** The take is over: the pill goes at once and what was heard goes to main to be transcribed. */
+function endTake(): void {
+  if (!listening) return;
+  listening = false;
+  pauseEnds = false;
+  speechStart = null;
   stopWave();
   heard();
-  // The talk key pressed again is the column put away, now: left up with its dots frozen while the
-  // take was transcribed, it looked as if the key had not worked, and pressing it again started a
-  // new take. The window stays for her answer (`hearing` holds it).
+  // Put away now: left up with its dots frozen while the take was transcribed, it looked as if
+  // the key had not worked, and pressing it again started a new take. The window stays for her
+  // answer (`hearing` holds it).
   closeAskQuietly();
   hearing = setTimeout(() => {
     hearing = null;
@@ -1308,7 +1411,7 @@ window.naviChat?.onListen((on) => {
     missedTake = wav === null && Date.now() - listenedAt >= MEANT_TAKE_MS;
     window.naviChat?.audio(wav);
   });
-});
+}
 
 ask.hidden = true;
 window.naviChat?.ready();
@@ -1331,8 +1434,8 @@ const hollow = dot.querySelector<SVGElement>('.hollow');
 const pageOf = (el: SVGElement): string => (el === hollow ? 'diagnostics' : PIECE_PAGE[pieceOf(el)]);
 
 function pressPiece(el: SVGElement): void {
-  // Only the text pill's triforce opens pages. The voice column's is a mark, and so is one that is
-  // thinning away: a click there was meant for her or for the desktop, and opened Diagnostics.
+  // Only the pill's triforce opens pages, and not while it is listening: then it is a mark, as is
+  // one that is thinning away: a click there was meant for her or for the desktop, and opened Diagnostics.
   if (!ask.classList.contains('shown') || ask.classList.contains('voice')) return;
   const r = ask.getBoundingClientRect();
   const at = el.getBoundingClientRect();

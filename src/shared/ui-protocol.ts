@@ -101,6 +101,26 @@ export function encodeRequest(req: HelperRequest): string {
   return JSON.stringify(req);
 }
 
+/** What the watched key did (helper `KeyWatch.swift`): pressed, let go, or held while something else was pressed. */
+export type KeyEventKind = 'down' | 'up' | 'chord';
+
+/**
+ * A line that answers no request: `{"event":"key","kind":…}` from the helper's key watch. Null for
+ * anything else, a response line included. Never throws.
+ */
+export function parseEventLine(line: string): { event: 'key'; kind: KeyEventKind } | null {
+  try {
+    const parsed: unknown = JSON.parse(line.trim());
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    if (obj['event'] !== 'key') return null;
+    const kind = obj['kind'];
+    return kind === 'down' || kind === 'up' || kind === 'chord' ? { event: 'key', kind } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Never throws: a line that fails to parse is reported to the caller as `null`, not an exception. */
 export function parseResponseLine(line: string): HelperResponse | null {
   const trimmed = line.trim();

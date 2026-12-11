@@ -283,7 +283,7 @@ async function save(patch: Record<string, unknown>): Promise<void> {
 
 // The key fields record a press instead of taking typed text, so what is saved is the physical
 // key that was pressed, not a character whose meaning depends on the keyboard layout.
-for (const id of ['hotkey', 'killHotkey', 'voiceHotkey']) {
+for (const id of ['hotkey', 'killHotkey']) {
   const field = document.getElementById(id);
   if (!(field instanceof HTMLInputElement)) continue;
   field.readOnly = true;
@@ -647,7 +647,7 @@ function renderInteract(view: SettingsView): void {
   // One switch for both directions: she speaks aloud and hears you, or neither.
   const voiceWanted = s.voiceOutput || s.voiceInput;
   voiceOn.checked = voiceWanted && allowed(access.microphone);
-  $('talk-field').hidden = !voiceOn.checked;
+  $('mic-field').hidden = !voiceOn.checked;
   seeScreen.checked = s.seeScreen && allowed(access.screen);
   nuzzleSwitch.checked = s.nuzzle;
   for (const b of voicePickButtons) b.setAttribute('aria-pressed', String(b.dataset['voice'] === s.voice));

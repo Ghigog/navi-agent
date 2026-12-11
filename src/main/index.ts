@@ -82,7 +82,8 @@ import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
 import { createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
-import { startHelper, type HelperHandle } from './helper.js';
+import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
+import { createTapGesture } from '../shared/tap-gesture.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import type { Diagnostic } from '../core/stores/diagnostics-store.js';
 import { classifyHere, createDiagnosticsHub, type DiagnosticsHub } from './diagnostics.js';
@@ -865,8 +866,11 @@ app.whenReady().then(() => {
     // Still in the envelope: nothing to summon yet. Once she is out the key works, and the
     // chat taking focus puts the letter away.
     if (boxed) return;
-    // The summon key is the text pill, always: a take still running is dropped first.
-    dropTake();
+    // Pressed again while you are talking, it is the end of what you said: she hears it now.
+    if (listening) {
+      setListening(false);
+      return;
+    }
     // Opening the pill is interrupting her: she stops, mid-word if need be, and her words go.
     interrupt();
     win?.webContents.send('summoned');
@@ -907,6 +911,15 @@ app.whenReady().then(() => {
     win?.webContents.send('busy', false);
   };
   ipcMain.on('voice:drop', dropTake);
+  // The pill opened ready for either heard you start talking: from here it is a take like any other.
+  ipcMain.on('voice:begin', () => {
+    console.log('voice: heard talking in the open pill');
+    setListening(true);
+  });
+  /** Whether the pill opens listening, and with which microphone: the chat window keeps them. */
+  const sendVoiceSettings = (s: Settings): void => {
+    chat?.send('voice:settings', { input: s.voiceInput, builtIn: s.builtInMic });
+  };
   /** When the take was asked for, so the log says how long it was held. */
   let listenedAt = 0;
   const setListening = (on: boolean): void => {
@@ -951,6 +964,59 @@ app.whenReady().then(() => {
   ipcMain.on('chat:interrupt', () => interrupt(true));
 
   /**
+   * Her one key (`talkKey`, right Option by default), watched by the helper because a global
+   * shortcut cannot see a modifier alone or a key coming up. Tapped twice it is the summon key;
+   * tapped then held, she listens until it comes up (`shared/tap-gesture.ts`).
+   */
+  const tapGesture = createTapGesture({
+    onDoubleTap: () => {
+      console.log('keys: talk key tapped twice');
+      onSummon();
+    },
+    onHoldStart: () => {
+      if (boxed || !load().voiceInput) return;
+      // Logged, so a take nobody remembers starting can be traced to the key.
+      console.log('voice: talk key held, start');
+      setListening(true);
+    },
+    onHoldEnd: (send) => {
+      if (!listening) return;
+      console.log(`voice: talk key ${send ? 'let go, stop' : 'used with another key, dropped'}`);
+      if (send) setListening(false);
+      else dropTake();
+    },
+  });
+  let watchedKey: WatchedKey | null = null;
+  let watchRetry: ReturnType<typeof setTimeout> | null = null;
+  function applyTalkKey(s: Settings): void {
+    const key = s.talkKey === 'off' ? null : s.talkKey;
+    if (helper === null || key === watchedKey) return;
+    if (watchRetry !== null) clearTimeout(watchRetry);
+    watchRetry = null;
+    watchedKey = key;
+    tapGesture.reset();
+    const h = helper;
+    h.watchKey(key, (kind) => {
+      const now = Date.now();
+      if (kind === 'down') tapGesture.down(now);
+      else if (kind === 'up') tapGesture.up(now);
+      else tapGesture.chord();
+    })
+      .then((watching) => {
+        console.log(`keys: talk key is ${key ?? 'off'}${key !== null && !watching ? ', not watched: the helper could not watch the keyboard' : ''}`);
+        // Most likely the helper's Accessibility is not granted yet: tried again in a while.
+        if (key !== null && !watching) {
+          watchedKey = null;
+          watchRetry = setTimeout(() => applyTalkKey(load()), 30_000);
+        }
+      })
+      .catch((err: unknown) => {
+        watchedKey = null;
+        console.warn(`keys: could not watch the talk key: ${err instanceof Error ? err.message : String(err)}`);
+      });
+  }
+
+  /**
    * The stop key (NAV-91).
    *
    * A global shortcut, because the moment you need it is the moment Navi has the focus and is
@@ -974,7 +1040,7 @@ app.whenReady().then(() => {
   };
 
   /**
-   * All three global keys, registered together because `unregisterAll` is the only clean way to
+   * Both global keys, registered together because `unregisterAll` is the only clean way to
    * drop the old ones. A key that fails the checks in shared/hotkey.ts, or that another app owns,
    * is not left dead: she keeps the last one that worked (`fallback`), then the default, and
    * says why so the settings window can show it. Whatever was actually registered is saved, so
@@ -988,16 +1054,6 @@ app.whenReady().then(() => {
     const keys = [
       { field: 'hotkey', name: 'Summon', run: onSummon, on: true },
       { field: 'killHotkey', name: 'Stop', run: onKill, on: true },
-      {
-        field: 'voiceHotkey',
-        name: 'Talk',
-        run: () => {
-          // Logged, so a take nobody remembers starting can be traced to the key.
-          console.log(`voice: talk key, ${listening ? 'stop' : 'start'}`);
-          setListening(!listening);
-        },
-        on: want.voiceInput,
-      },
     ] as const;
     for (const { field, name, run, on } of keys) {
       if (!on) continue;
@@ -1034,6 +1090,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.on('chat:ready', () => {
+    sendVoiceSettings(load());
     surfaceEvents?.replayState();
     if (coreStatus) chat?.send('core:status', coreStatus);
   });
@@ -1340,6 +1397,8 @@ app.whenReady().then(() => {
     const next = keys.settings;
     // Everything that reads a setting once rather than per turn has to be told it changed.
     sendRates(next);
+    sendVoiceSettings(next);
+    applyTalkKey(next);
     speaker?.stop();
     speaker = buildSpeaker(next);
     sendPresenceSettings(next);
@@ -1559,6 +1618,7 @@ app.whenReady().then(() => {
    * about safety is decided here or in `agent/ui.ts`.
    */
   helper = startHelper();
+  applyTalkKey(current);
   const uiTools = createUiTools({
     port: helper.port,
     gate: { attempt: (action) => gate!.attempt(action), stops: () => gate?.stops() ?? 0 },

@@ -298,7 +298,7 @@ const ASK: Record<PermissionKind, { title: string; why: string }> = {
     why: 'So I can click and type for you. If navi-helper isn’t listed, press +.',
   },
   microphone: {
-    title: 'Listen when you hold the talk key',
+    title: 'Listen when you talk instead of typing',
     why: 'Only if you want to talk instead of type.',
   },
 };

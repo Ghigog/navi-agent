@@ -82,7 +82,7 @@ export const PERMISSION_COPY: Record<PermissionKind, { title: string; why: strin
   },
   microphone: {
     title: 'Microphone',
-    why: 'Lets you talk to her instead of typing. Only needed if you turn the talk key on.',
+    why: 'Lets you talk to her instead of typing. Only needed if you turn voice on.',
   },
   helperAccessibility: {
     title: 'Accessibility for navi-helper',
@@ -149,7 +149,7 @@ export function blockers(state: OnboardingState): Blocker[] {
   if (state.wantsVoiceInput && state.permissions.microphone === 'denied') {
     out.push({
       kind: 'microphone',
-      message: 'The microphone is off, so the talk key cannot hear you. Typing still works.',
+      message: 'The microphone is off, so she cannot hear you. Typing still works.',
       fatal: false,
     });
   }

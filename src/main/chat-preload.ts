@@ -62,7 +62,7 @@ contextBridge.exposeInMainWorld('naviChat', {
 
   /**
    * Voice (NAV-104). The microphone lives in this window because `getUserMedia` does; the main
-   * process owns the talk key, because a global shortcut is the only key a click-through
+   * process owns the keys (the summon key, and her one key through the helper), because a key watched outside the window is the only key a click-through
    * overlay can be reached by.
    */
   onListen: (fn: (on: boolean) => void) =>
@@ -84,6 +84,11 @@ contextBridge.exposeInMainWorld('naviChat', {
   onVoiceDrop: (fn: () => void) => ipcRenderer.on('voice:drop', () => fn()),
   /** Put away from here (Escape) while she was listening: main stops the take without sending it. */
   dropVoice: () => ipcRenderer.send('voice:drop'),
+  /** The pill opened ready for either, and you started talking: main takes it from here as a take. */
+  beginVoice: () => ipcRenderer.send('voice:begin'),
+  /** Whether the pill opens listening, and whether to use the Mac's own microphone. */
+  onVoiceSettings: (fn: (s: { input: boolean; builtIn: boolean }) => void) =>
+    ipcRenderer.on('voice:settings', (_e, s: { input: boolean; builtIn: boolean }) => fn(s)),
   /** A guess at what she is hearing, while she is still hearing it. Replaced by `onTranscript`. */
   onPartialTranscript: (fn: (text: string) => void) =>
     ipcRenderer.on('voice:partialText', (_e, text: string) => fn(text)),

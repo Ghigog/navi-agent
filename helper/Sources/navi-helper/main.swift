@@ -11,10 +11,23 @@ let dispatcher = Dispatcher()
 let encoder = JSONEncoder()
 let decoder = JSONDecoder()
 
+/// Held for each line: the key watch writes its events from another thread, and two lines must
+/// never interleave on the pipe.
+let writeLock = NSLock()
+
 func writeLine(_ data: Data) {
+  writeLock.lock()
+  defer { writeLock.unlock() }
   var out = data
   out.append(0x0A) // '\n'
   FileHandle.standardOutput.write(out)
+}
+
+/// The watched key's events (`KeyWatch`), as lines with `event` and no `id`. Its own encoder:
+/// they are written from the key watch's queue, not this loop.
+let eventEncoder = JSONEncoder()
+dispatcher.emit = { event in
+  if let encoded = try? eventEncoder.encode(event) { writeLine(encoded) }
 }
 
 /// Best-effort `id` recovery from a line that failed to decode as a `Request` at all, so the

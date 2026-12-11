@@ -490,44 +490,35 @@
   }
 
   /* ---------------------------------------------------------------- talking to her
-     The talk key turns the pill on its side: a narrow glass column, the triforce at the top, and
-     under it a column of dots that swell with how loud you are, the swell sitting higher the
-     higher your voice. No text in it: that is how it reads as listening, not typing. */
+     While the microphone is open (the pill opened ready for either, or a take), a few small dots
+     sit left of the triforce and grow with how loud you are, the growth sitting further left the
+     higher your voice. The pill keeps its shape: typing and talking are the same pill. */
   #wave {
     display: none;
   }
-  #ask.voice {
-    width: 52px;
-    flex-direction: column;
-    gap: 12px;
-    padding: 15px 0 17px;
-    border-radius: 26px;
+  #ask.mic #wave {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+    margin-right: -2px;
   }
   /* Listening, the triforce is only a mark: a click meant for her (or the desktop) never opens a page. */
   #ask.voice #dot {
     pointer-events: none;
   }
-  #ask.voice #input,
-  #ask.voice #provider {
-    display: none;
-  }
-  #ask.voice #wave {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-  }
   #wave i {
     display: block;
-    width: 5px;
-    height: 5px;
-    border-radius: 3px;
+    width: 3px;
+    height: 4px;
+    border-radius: 2px;
     background: var(--ink-2);
     opacity: 0.35;
   }
-  /* Only the dots say she is listening: no "listening…" line under the column. */
+  /* Only the dots say she is listening: no "listening…" line under the pill. */
   #ask.voice + #hint {
     display: none;
   }
@@ -754,6 +745,7 @@
   <div id="cards"></div>
   <div id="goal" class="glass hit" hidden></div>
   <form id="ask" class="glass hit" autocomplete="off">
+    <div id="wave" aria-hidden="true"></div>
     <svg id="dot" class="triforce" viewBox="-0.5 -0.5 25 23" role="group" aria-label="Her settings">
       <defs>
         <!-- Each gem is flat, polished, lighter where the light falls on it. -->
@@ -806,7 +798,6 @@
         <polyline class="shine" points="15.10,16.11 18.00,11.09 19.60,13.86" />
       </g>
     </svg>
-    <div id="wave" aria-hidden="true"></div>
     <textarea id="input" rows="1" spellcheck="false" placeholder="" aria-label="Say something to Navi"></textarea>
     <span id="provider" hidden></span>
   </form>

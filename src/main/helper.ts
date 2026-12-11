@@ -25,8 +25,10 @@ import { binDir } from './exec.js';
 import {
   encodeRequest,
   HelperOpError,
+  parseEventLine,
   parseResponseLine,
   type AppInfo,
+  type KeyEventKind,
   type Frame,
   type UiNode,
   type UiRole,
@@ -226,8 +228,16 @@ export interface HelperHandle {
   ocr(query: OcrQuery): Promise<OcrResult>;
   /** What is highlighted where the focus is (`selected_text`). A helper built before it rejects with `unknown_op`. */
   selectedText(deny: readonly string[]): Promise<string | null>;
+  /**
+   * Watches one modifier on its own (`watch_key`), or nothing when null; its presses come to
+   * `onKey`. Resolves false when no tap could be made. A helper built before it rejects with `unknown_op`.
+   */
+  watchKey(key: WatchedKey | null, onKey: (kind: KeyEventKind) => void): Promise<boolean>;
   stop(): void;
 }
+
+/** The modifiers the helper can watch on their own. */
+export type WatchedKey = 'rightOption' | 'rightCommand' | 'fn';
 
 interface Pending {
   resolve(value: unknown): void;
@@ -242,6 +252,7 @@ export function startHelper(): HelperHandle {
   let nextId = 1;
   let lastFailure = `navi-helper has not started yet.`;
   const pending = new Map<number, Pending>();
+  let onKey: ((kind: KeyEventKind) => void) | null = null;
 
   const failAll = (err: Error): void => {
     for (const [, p] of pending) p.reject(err);
@@ -249,6 +260,12 @@ export function startHelper(): HelperHandle {
   };
 
   const handleLine = (line: string): void => {
+    // The key watch's lines answer no request.
+    const event = parseEventLine(line);
+    if (event !== null) {
+      onKey?.(event.kind);
+      return;
+    }
     const response = parseResponseLine(line);
     // A line that does not parse, or carries an id nobody is waiting on, is silently dropped —
     // there is nothing to correlate it to. `main.swift` never writes anything but response lines
@@ -428,6 +445,11 @@ export function startHelper(): HelperHandle {
     async selectedText(deny) {
       const result = (await call('selected_text', { deny: [...deny] })) as { text?: unknown };
       return typeof result.text === 'string' ? result.text : null;
+    },
+    async watchKey(key, listener) {
+      onKey = key === null ? null : listener;
+      const result = (await call('watch_key', { key })) as { watching?: unknown };
+      return result.watching === true;
     },
     stop() {
       child?.kill();

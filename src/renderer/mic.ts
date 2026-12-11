@@ -32,6 +32,12 @@ export interface Recorder {
   recording(): boolean;
   /** How the last slice sounded, for the voice pill's dots. Silence when not recording. */
   sound(): Sound;
+  /**
+   * Forgets all but the last `seconds` heard. The pill that opens ready for either listens before
+   * anyone has said anything: this keeps the moment just before you started (so your first word
+   * is not cut) without keeping the minute of silence before it.
+   */
+  keepLast(seconds: number): void;
 }
 
 /**
@@ -46,7 +52,14 @@ const IDLE_RELEASE_MS = 8000;
 /** How long the microphone has to open before the take is given up as failed. */
 export const OPEN_TIMEOUT_MS = 5000;
 
-export function createRecorder(onError?: (message: string) => void): Recorder {
+/**
+ * `microphone` says which input to open each time the device is opened: a `deviceId`, or null
+ * for whatever macOS has chosen.
+ */
+export function createRecorder(
+  onError?: (message: string) => void,
+  microphone: () => Promise<string | null> = async () => null,
+): Recorder {
   let context: AudioContext | null = null;
   let stream: MediaStream | null = null;
   let chunks: Float32Array[] = [];
@@ -81,6 +94,12 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
 
   return {
     recording: () => active,
+    keepLast(seconds) {
+      if (context === null) return;
+      const keep = seconds * context.sampleRate;
+      let total = chunks.reduce((n, c) => n + c.length, 0);
+      while (chunks.length > 1 && total - (chunks[0]?.length ?? 0) >= keep) total -= chunks.shift()?.length ?? 0;
+    },
     sound: () => (active ? latest : { level: 0, pitch: null }),
 
     peek() {
@@ -108,8 +127,9 @@ export function createRecorder(onError?: (message: string) => void): Recorder {
         try {
           // Bounded: a microphone that never opens (a device another app holds, a permission
           // prompt left unanswered) held the take, and her, waiting with nothing sent.
+          const deviceId = await microphone().catch(() => null);
           stream = await Promise.race([
-            navigator.mediaDevices.getUserMedia({ audio: true }),
+            navigator.mediaDevices.getUserMedia({ audio: deviceId === null ? true : { deviceId: { exact: deviceId } } }),
             new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the microphone did not open')), OPEN_TIMEOUT_MS)),
           ]);
           context = new AudioContext();

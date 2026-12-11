@@ -12,6 +12,11 @@ public final class Dispatcher {
   private lazy var control = WindowControl(registry: registry)
   private lazy var menuBar = MenuBar()
   private lazy var notifications = Notifications()
+  private lazy var keyWatch = KeyWatch(emit: { [weak self] event in self?.emit?(event) })
+
+  /// Writes a line that answers no request: the watched key's events (`KeyWatch`). `main.swift`
+  /// sets it; with nothing set they go nowhere.
+  public var emit: ((JSONValue) -> Void)?
 
   public init() {}
 
@@ -163,6 +168,13 @@ public final class Dispatcher {
 
     case "ocr":
       return .success(request.id, try ocr(request.params).json)
+
+    case "watch_key":
+      // `{ key: "rightOption" | "rightCommand" | "fn" | null }`: null stops reporting.
+      let name = request.params?["key"]?.stringValue
+      let key = name.flatMap(KeyWatch.Key.init(rawValue:))
+      if name != nil && key == nil { throw HelperError.invalidParams("unknown key \"\(name!)\"") }
+      return .success(request.id, .object(["watching": .bool(keyWatch.watch(key))]))
 
     default:
       throw HelperError.unknownOp(request.op)

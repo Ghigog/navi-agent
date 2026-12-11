@@ -11,7 +11,6 @@ describe('hotkeyProblem', () => {
   it('accepts the defaults', () => {
     expect(hotkeyProblem(DEFAULTS.hotkey)).toBeNull();
     expect(hotkeyProblem(DEFAULTS.killHotkey)).toBeNull();
-    expect(hotkeyProblem(DEFAULTS.voiceHotkey)).toBeNull();
     expect(hotkeyProblem('Control+Option+Space')).toBeNull();
     expect(hotkeyProblem('F13')).toBeNull();
   });

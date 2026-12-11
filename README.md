@@ -366,10 +366,15 @@ NAV-99, and reading the live cursor inside a tool is the original bug in new clo
 a wav on: she says why, once per reply, and the turn is untouched. Speech is an ornament on a turn
 and never a dependency of one — the same rule sentiment classification follows.
 
-**The talk key is press-to-start, press-again-to-stop.** Not hold-to-talk, and that is forced:
-`globalShortcut` reports key presses and never releases, so a held key would start a recording
-nothing could end. An in-window binding is not an option either — the overlay is click-through and
-never holds the keyboard.
+**One key to type or talk, watched by the helper.** Right Option tapped twice opens the pill with
+the microphone open: the first key typed makes it typing and closes the microphone, and a voice
+makes it a take that ends on a pause, on Enter, or on the key again (`shared/speech-start.ts`).
+Tapped then held, she listens until it comes up (`shared/tap-gesture.ts`). Electron's
+`globalShortcut` cannot see a modifier on its own and never sees a release, so `navi-helper`
+watches the key (`KeyWatch.swift`) and reports only down, up, or "something else was pressed".
+It never holds an event back, so another app listening for a double Option reacts too. She listens
+with the Mac's own microphone by default, because opening AirPods' microphone drops them into call
+quality.
 
 **She starts speaking on the first finished sentence, not the finished reply.** `shared/speech.ts`
 will not stop at the `.` in "3.5", which is why the *last* sentence of a reply can only leave
@@ -469,8 +474,8 @@ A 👍 or 👎 on any reply tells her plainly how it went. It raises or lowers h
 records *what* she did that you
 liked, which is what she carries into the next conversation.
 
-With voice turned on in Settings, `Shift+Cmd+V` starts listening and stops it again. Both halves
-are off by default and both need `setup_models.sh` to have fetched their models.
+With voice turned on in Settings, tap right Option twice and talk instead of typing, or tap it and
+hold it down to talk until you let go. Both halves are off by default and both need `setup_models.sh` to have fetched their models.
 
 `sentimentModel` in settings takes a small fast model for the §4.4 classification call. Left
 empty it uses whatever model the turn is using, so nothing has to be configured for her to work.

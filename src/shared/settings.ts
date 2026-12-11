@@ -7,6 +7,10 @@ import { DEFAULT_VOICE, VOICE_CHOICES } from './voices.js';
 import { PROVIDERS, type ProviderEntry, type ProviderId } from './providers.js';
 import { coerceMcpConfig, type McpServerConfig } from '../core/mcp/config.js';
 
+/** Her one key: which modifier, tapped on its own, opens her (`talkKey`). */
+export const TALK_KEYS = ['rightOption', 'rightCommand', 'fn', 'off'] as const;
+export type TalkKey = (typeof TALK_KEYS)[number];
+
 export interface Settings {
   /** Ollama is the daily driver and the core path must work offline (ADR 0001). */
   provider: ProviderId;
@@ -74,24 +78,22 @@ export interface Settings {
    * act on first launch is to talk out loud at you has made a decision that was yours.
    */
   voiceOutput: boolean;
-  /** Whether the talk key listens at all. */
+  /** Whether she listens at all: the microphone opens with her pill, and holding her key talks. */
   voiceInput: boolean;
 
   /**
-   * The talk key.
-   *
-   * NAV-98 asked whether `enable_push_to_talk` survived the port. It does, as `voiceInput` —
-   * but not as the mode switch it used to be. In the Godot build it chose between push-to-talk
-   * and voice activity detection, NAV-69 removed the second option, and the setting was left
-   * behind always reading true. Here there is one way to talk to her and this is whether it is
-   * on.
-   *
-   * It is a press-to-start, press-again-to-stop key rather than a held one, and that is forced:
-   * `globalShortcut` reports key presses and never key releases, so a held key would start a
-   * recording nothing could end. The alternative is a key that only works while Navi has focus,
-   * and the overlay is click-through and never has focus (ADR 0001).
+   * Her one key (Nico, 11 Dec 2026): a modifier on its own, tapped twice to open the pill, where
+   * you type or just start talking; tapped then held to talk until you let go
+   * (`shared/tap-gesture.ts`). It replaces the separate talk key. Watched by the native helper,
+   * because Electron's global shortcuts cannot see a modifier alone or any key coming up.
+   * `hotkey` still opens the same pill, for a keyboard that has no right Option.
    */
-  voiceHotkey: string;
+  talkKey: TalkKey;
+  /**
+   * Listen with the Mac's own microphone rather than whatever macOS has chosen. On by default:
+   * AirPods' microphone puts them in call mode, which makes everything they play sound thin.
+   */
+  builtInMic: boolean;
   /** Which of `shared/voices.ts`' voices she speaks in. */
   voice: string;
   /** 1.0 is the voice's own pace; 1.5 is half again as fast. */
@@ -192,7 +194,8 @@ export const DEFAULTS: Settings = {
   activeFps: 60,
   voiceOutput: false,
   voiceInput: false,
-  voiceHotkey: 'Shift+Command+V',
+  talkKey: 'rightOption',
+  builtInMic: true,
   voice: DEFAULT_VOICE,
   voiceSpeed: 1,
   speechModel: 'ggml-base.en.bin',
@@ -283,6 +286,8 @@ export function coerce(stored: unknown): Settings {
     : DEFAULTS.voiceSpeed;
 
   if (!VOICE_CHOICES.some((v) => v.id === out.voice)) out.voice = DEFAULT_VOICE;
+  if (!TALK_KEYS.includes(out.talkKey)) out.talkKey = DEFAULTS.talkKey;
+
 
   out.mcpServers = coerceMcpConfig(out.mcpServers);
   out.quietHoursStart = minuteOfDay(out.quietHoursStart, DEFAULTS.quietHoursStart);
