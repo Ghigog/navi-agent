@@ -40,7 +40,9 @@ describe('what Settings renders for a diagnostic', () => {
 
   it('the Diagnostics section has its buttons, and Wake her sends core the `wake` query', () => {
     const html = readFileSync('src/renderer/settings.html', 'utf8');
-    for (const id of ['wake-her', 'copy-diagnostics', 'clear-diagnostics', 'diagnostics-list']) expect(html).toContain(`id="${id}"`);
+    for (const id of ['wake-her', 'open-log', 'clear-diagnostics', 'diagnostics-list', 'feelings-list', 'feelings-wheel', 'senses-log']) expect(html).toContain(`id="${id}"`);
+    // No Copy details, and nothing to refresh by hand: the page updates itself (Nico, 11 Dec 2026).
+    for (const id of ['copy-diagnostics', 'refresh-diagnostics', 'refresh-feelings', 'refresh-touches', 'test-sections']) expect(html).not.toContain(`id="${id}"`);
     expect(readFileSync('src/main/index.ts', 'utf8')).toMatch(/'diagnostics:wake'.*askCore\('wake', \{ reason: 'user' \}/);
     expect(readFileSync('src/main/settings-preload.ts', 'utf8')).toContain("invoke('diagnostics:wake')");
   });

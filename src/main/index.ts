@@ -92,6 +92,7 @@ import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, w
 import { babble, BABBLE_RATE, noise, voiceMood, type Noise } from '../shared/babble.js';
 import { isBabble } from '../shared/voices.js';
 import { feelingsGuide } from '../shared/feelings-view.js';
+import { createSensesLog, noticeLines, sightLine, touchLine, type SenseEntry } from '../shared/senses-log.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
@@ -142,6 +143,16 @@ const sure = (): { courage: boolean; power: boolean } => ({ courage: (feelingsNo
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
+/**
+ * Everything that reaches her and what she says back, since the app started, for Settings ›
+ * Diagnostics (`shared/senses-log.ts`). Each entry goes straight to an open Settings page.
+ */
+const senses = createSensesLog({
+  onEntry: (entry: SenseEntry) => {
+    settings?.send('senses:entry', entry);
+    panel?.send('senses:entry', entry);
+  },
+});
 /** One Settings page beside the chat pill, opened from the triforce. */
 let panel: SettingsPanel | null = null;
 /** Triforce pieces she has pointed the person to (show_settings), until they open that page. */
@@ -204,7 +215,8 @@ let appPort: AppPort | null = null;
  * a crop is centred where it was when they asked (NAV-99). Which apps are open is not sent: she
  * looks that up with `list_open_apps` when she wants it (10 December 2026).
  */
-async function sendToHer(text: string): Promise<void> {
+async function sendToHer(text: string, heard = false): Promise<void> {
+  senses.add(heard ? 'heard' : 'user', text);
   const at = cursor?.current() ?? screen.getCursorScreenPoint();
   link?.send(text, { cursor: at });
 }
@@ -320,6 +332,14 @@ function sendWake(reason: WakeArgs['reason']): void {
  * Something failed on this machine. Nothing is said for her: it goes to Diagnostics in Settings,
  * and the chat is told her state (if the failure changes it), which carries no text (NAV-157).
  */
+/** Her numbers, to an open Settings page, when core says how she feels has changed. */
+async function pushFeelings(): Promise<void> {
+  if (!settings?.isOpen() && panel?.page() !== 'diagnostics') return;
+  const guide = feelingsGuide(await askCore<EmotionState>('emotion:get').catch(() => NEW_NAVI));
+  settings?.send('feelings:changed', guide);
+  panel?.send('feelings:changed', guide);
+}
+
 function fail(kind: FailureKind, error: unknown): void {
   diagnostics?.record(kind, error);
   const event = stateEvent(kind);
@@ -341,6 +361,7 @@ function toJudgement(d: DecisionEntry): JudgementLogEntry {
 function showRemark(frame: RemarkFrame): void {
   if (!win) return;
   activeRemarkId = frame.id;
+  senses.add('navi', frame.text);
   bubble?.show(win, { text: frame.text, buttons: frame.choices.map(({ id, label }) => ({ id, label })) });
 }
 
@@ -420,6 +441,10 @@ app.whenReady().then(() => {
   // window over another app's full screen when its app has no Dock icon, so she has none; her
   // menu is the ✦ in the menu bar. Done before any window exists, so nothing flickers.
   app.dock?.hide();
+  // Whenever Navi takes the keyboard, desktop.log says which window got it, so a focus taken
+  // from another app can be traced to what took it (Nico, 11 Dec 2026: after closing Diagnostics).
+  app.on('did-become-active', () => console.log('focus: Navi became the active app'));
+  app.on('browser-window-focus', (_e, w) => console.log(`focus: window ${w.id} (${w.getTitle() || 'untitled'}) took the keyboard`));
   // And holds still through the slide between desktops instead of blinking out and back.
   app.on('browser-window-created', (_e, w) => {
     setImmediate(() => {
@@ -491,6 +516,7 @@ app.whenReady().then(() => {
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
+        senses.add('touch', touchLine(signal.touch));
         void askCore('touch', { kind: signal.touch.kind, durationMs: signal.touch.durationMs, force: signal.touch.force }).catch(() => undefined);
         if (signal.touch.kind !== 'bump') reachOut();
         return;
@@ -754,7 +780,10 @@ app.whenReady().then(() => {
       loveNow = levels.love;
     },
     onStance: (stance) => stanceHold?.take(stance),
-    onSound: (n) => void makeNoise(n),
+    onSound: (n) => {
+      senses.add('sound', `${n.sound} (${n.loud ? 'loud' : 'soft'}, ${n.long ? 'long' : 'short'})`);
+      void makeNoise(n);
+    },
     // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
     onOwnTurn: () => {
       if (win) chat?.speak(win);
@@ -1152,7 +1181,7 @@ app.whenReady().then(() => {
       // it dragged him back to her desktop from wherever he had gone (2026-12-08).
       if (win && !chat?.isOpen()) chat?.speak(win);
       if (!link) console.error('voice: no link to her mind, so the take was not sent');
-      await sendToHer(text);
+      await sendToHer(text, true);
     } finally {
       await unlink(file).catch(() => undefined);
     }
@@ -1470,6 +1499,7 @@ app.whenReady().then(() => {
   handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
   // The numbers behind the emotion line, for Settings › Diagnostics. Read only.
   handle('feelings:get', async () => feelingsGuide(await askCore<EmotionState>('emotion:get')));
+  handle('senses:list', () => senses.list());
   handle('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);
   });
@@ -1624,6 +1654,10 @@ app.whenReady().then(() => {
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
+    observed: (tool, ok, content) => {
+      const line = sightLine(tool, ok, content);
+      if (line !== null) senses.add('sight', line);
+    },
   });
   /** What this desktop offers core: its tools, and answering her Settings for the phone. */
   const desktopCapabilities = (): string[] => [...toolHost.capabilities(), SETTINGS_CAPABILITY];
@@ -1643,6 +1677,8 @@ app.whenReady().then(() => {
   // Banners are gone in seconds: kept a while for a look, and the newest handed to her attention.
   notificationWatch.start();
 
+  /** What she last noticed in front, so only a change is written to the senses log. */
+  let noticed: { app?: string; title?: string } | null = null;
   attentionSignal = createAttention({
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     frontmostApp: () => helper?.port.frontmostApp() ?? Promise.resolve(null),
@@ -1652,7 +1688,11 @@ app.whenReady().then(() => {
     maySee: () => load().seeScreen,
     // Never the deny list, and never herself: packaged, or Electron under `npm start`.
     denied: (bundleId) => [...DENIED_APPS, 'com.navi.desktop', 'com.github.electron'].includes(bundleId.trim().toLowerCase()),
-    send: (report) => void askCore('attention', report).catch(() => undefined),
+    send: (report) => {
+      for (const line of noticeLines(noticed, report)) senses.add('notice', line);
+      noticed = report.app === undefined ? noticed : { app: report.app, ...(report.title ? { title: report.title } : {}) };
+      void askCore('attention', report).catch(() => undefined);
+    },
     notification: () => notificationWatch.fresh(),
   });
   attentionSignal.start();
@@ -1714,6 +1754,12 @@ app.whenReady().then(() => {
       capabilities: desktopCapabilities(),
       onEvent: (frame) => {
         lastTurn = frame.turn;
+        const event = frame.event;
+        if (event.type === 'user' && event.from !== SURFACE_ID) senses.add('user', event.text);
+        else if (event.type === 'done' && !event.cancelled) senses.add('navi', event.text);
+        else if (event.type === 'remark') senses.add('navi', event.text);
+        // Live in Settings › Diagnostics: her numbers as they move.
+        if (event.type === 'emotion') void pushFeelings();
         surfaceEvents?.handle(frame);
       },
       onCall: (call) => void (call.tool === SETTINGS_TOOL ? answerRelay(call) : toolHost.handleCall(call)),

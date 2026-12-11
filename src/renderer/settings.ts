@@ -34,7 +34,7 @@ import { entries, factTokens, FACT_BUDGET, MAX_EPISODES, type MemoryView } from 
 import { upcoming, type Notes } from '../shared/notes.js';
 import { describeWhen } from '../shared/when.js';
 import { statusMessage, type CalendarStatus } from '../shared/calendar-oauth.js';
-import { copyDetails, describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type DiagnosticEntry } from '../shared/diagnostics-view.js';
+import { describeDiagnostic, newestFirst, NO_DIAGNOSTICS, type DiagnosticEntry } from '../shared/diagnostics-view.js';
 
 import type { PromptRecord } from '../prompt/inspector.js';
 import { ollamaModelSuggestion } from '../shared/onboarding.js';
@@ -42,8 +42,7 @@ import type { ConnectedDevice, McpServerView } from '../shared/protocol.js';
 import { deviceLine } from '../shared/devices.js';
 import type { SettingsView } from '../shared/settings.js';
 import { acceleratorFromKey } from '../shared/hotkey.js';
-import { describeEpisode, type TouchEpisode } from '../shared/touch.js';
-import { progress, TEST_CHECKLIST, UPDATED, type TestSection } from '../shared/test-checklist.js';
+import { SENSE_TAGS, type SenseEntry } from '../shared/senses-log.js';
 
 declare global {
   interface Window {
@@ -73,7 +72,9 @@ declare global {
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
       clearDiagnostics(one?: { at: number; kind: string }): Promise<void>;
-      touches?(): Promise<TouchEpisode[]>;
+      senses?(): Promise<SenseEntry[]>;
+      onSense?(cb: (entry: SenseEntry) => void): void;
+      onFeelings?(cb: (guide: FeelingsGuide) => void): void;
       wake(): Promise<void>;
       brainFacts(): Promise<BrainFacts>;
       phoneDetails?(): Promise<{ address: string | null; port: number; token: string } | null>;
@@ -182,7 +183,6 @@ function showPage(name: PageName): void {
     void loadDiagnostics();
     void loadFeelings();
     void loadMemory();
-    void loadChatLog();
     void loadPrompt();
   }
   if (name === 'actions') void loadActions();
@@ -199,7 +199,8 @@ window.naviSettings?.onPage?.((name) => {
   if (pages.some((p) => p.dataset['page'] === name)) showPage(name as PageName);
 });
 
-function flashSaved(): void {
+function flashSaved(word = 'Saved'): void {
+  saved.textContent = word;
   saved.classList.add('on');
   setTimeout(() => saved.classList.remove('on'), 1100);
 }
@@ -405,9 +406,8 @@ async function loadPrompt(): Promise<void> {
   }
 }
 
-// Loaded alongside the chat log (see `loadChatLog`), not behind its own refresh: it is diagnostic
-// state of the same kind as the sessions above it, and the text is selectable (`.layer > pre`),
-// so there is nothing a copy button would do that dragging and ⌘C does not already do.
+// Loaded with the Diagnostics page, and again after each reply: the text is selectable
+// (`.layer > pre`), so there is nothing a copy button would do that dragging and ⌘C does not.
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -559,72 +559,6 @@ async function loadMemory(): Promise<void> {
     empty.className = 'empty';
     empty.textContent = 'She does not know anything about you yet. Tell her something, or ask her to remember.';
     memoryBody.append(empty);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// The chat log: every kept conversation, whole, one fold each
-// ---------------------------------------------------------------------------
-
-const chatLog = $('chat-log');
-
-/** "User: hi" as a speaker in bold and what they said. */
-function logLine(line: string): HTMLElement {
-  const p = document.createElement('p');
-  const m = /^(User|Navi|Assistant|Tool):\s?(.*)$/.exec(line);
-  if (m) {
-    const who = document.createElement('b');
-    who.textContent = `${m[1] === 'User' ? 'You' : m[1] === 'Assistant' ? 'Navi' : m[1]}: `;
-    p.append(who, m[2] ?? '');
-  } else p.textContent = line;
-  return p;
-}
-
-async function loadChatLog(): Promise<void> {
-  const sessions = (await window.naviSettings?.sessions().catch(() => null)) ?? [];
-  chatLog.replaceChildren();
-  if (sessions.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'note';
-    empty.style.padding = '12px 0';
-    empty.textContent = 'No conversations yet.';
-    chatLog.append(empty);
-    return;
-  }
-  for (const s of sessions) {
-    const fold = document.createElement('details');
-    const summary = document.createElement('summary');
-    const text = document.createElement('span');
-    text.className = 'text';
-    const first = s.lines.find((l) => l.startsWith('User: ')) ?? s.lines[0] ?? '';
-    text.textContent = first.replace(/^User:\s?/, '');
-    const when = document.createElement('span');
-    when.className = 'when';
-    when.textContent = s.live === true ? 'Now' : new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    const lines = document.createElement('div');
-    lines.className = 'lines';
-    lines.append(...s.lines.map(logLine));
-    if (s.live === true) {
-      // Still going: kept, and forgettable, once it ends.
-      fold.open = true;
-      summary.append(text, when);
-      fold.append(summary, lines);
-      chatLog.append(fold);
-      continue;
-    }
-    const forget = document.createElement('button');
-    forget.type = 'button';
-    forget.className = 'btn small';
-    forget.textContent = 'Forget';
-    forget.addEventListener('click', async (e) => {
-      e.preventDefault();
-      await window.naviSettings?.memoryForget(s.id);
-      void loadChatLog();
-      flashSaved();
-    });
-    summary.append(text, when, forget);
-    fold.append(summary, lines);
-    chatLog.append(fold);
   }
 }
 
@@ -1080,36 +1014,10 @@ $('wake-her').addEventListener('click', () => {
   // Core answers with events, not a reply; look again shortly for what the check found.
   setTimeout(() => void loadDiagnostics(), 1500);
 });
-$('copy-diagnostics').addEventListener('click', () => {
-  void window.naviSettings?.copy(copyDetails(shownDiagnostics));
-  flashSaved();
-});
-$('refresh-diagnostics').addEventListener('click', () => void loadDiagnostics());
 $('open-log').addEventListener('click', () => void window.naviSettings?.openLog());
 $('clear-diagnostics').addEventListener('click', () => {
   void window.naviSettings?.clearDiagnostics().then(() => loadDiagnostics());
 });
-// Touch (emotions.md §14): the runs of touches she has felt, newest first.
-const touchList = $('touch-list');
-async function loadTouches(): Promise<void> {
-  const episodes = (await window.naviSettings?.touches?.()) ?? [];
-  touchList.replaceChildren();
-  if (episodes.length === 0) {
-    const none = document.createElement('div');
-    none.className = 'note';
-    none.textContent = 'Nothing has touched her yet.';
-    touchList.append(none);
-    return;
-  }
-  for (const episode of episodes) {
-    const line = document.createElement('div');
-    line.className = 'note';
-    line.textContent = `${new Date(episode.startedAt).toLocaleTimeString()} · ${describeEpisode(episode)}`;
-    touchList.append(line);
-  }
-}
-$('refresh-touches').addEventListener('click', () => void loadTouches());
-
 // How she feels, as the numbers in her state: read only, nothing here changes her.
 const feelingsList = $('feelings-list');
 const feelingsWheel = $('feelings-wheel');
@@ -1147,8 +1055,12 @@ function drawWheel(guide: FeelingsGuide): void {
   }
   const dot = document.createElement('span');
   dot.className = 'dot';
-  dot.style.background = guide.point.color;
-  dot.title = `Her colour: ${guide.point.color}`;
+  dot.style.background = guide.glow;
+  dot.title = `${guide.glow} · click to copy`;
+  dot.addEventListener('click', () => {
+    void window.naviSettings?.copy(guide.glow);
+    flashSaved('Copied');
+  });
   at(guide.point.x, guide.point.y, dot);
   hex.append(dot);
 
@@ -1159,7 +1071,7 @@ function drawWheel(guide: FeelingsGuide): void {
   bar.className = 'bar';
   const mark = document.createElement('span');
   mark.className = 'dot';
-  mark.style.background = guide.point.color;
+  mark.style.background = guide.glow;
   mark.style.top = `${100 - 100 * guide.point.lightness}%`;
   bar.append(mark);
   strip.append(...(ends[0] ? [tag(ends[0])] : []), bar, ...(ends[1] ? [tag(ends[1])] : []));
@@ -1168,6 +1080,12 @@ function drawWheel(guide: FeelingsGuide): void {
 }
 async function loadFeelings(): Promise<void> {
   const guide = await window.naviSettings?.feelings?.().catch(() => null);
+  showFeelings(guide ?? null);
+  // The emotion line in the sidebar comes from the same state; keep the two in step.
+  showRelationship((await window.naviSettings?.emotion().catch(() => '')) ?? '');
+}
+
+function showFeelings(guide: FeelingsGuide | null): void {
   feelingsList.replaceChildren();
   feelingsWheel.replaceChildren();
   if (!guide) {
@@ -1183,21 +1101,18 @@ async function loadFeelings(): Promise<void> {
     const label = document.createElement('span');
     label.className = 'label';
     label.textContent = row.label;
-    const value = document.createElement('span');
-    value.className = 'value';
-    value.textContent = row.value;
     const bar = document.createElement('span');
-    bar.className = row.fill === undefined ? 'swatch' : 'bar';
-    if (row.fill !== undefined) {
+    bar.className = 'bar';
+    if (row.fill === undefined) bar.style.visibility = 'hidden';
+    else {
       const fill = document.createElement('i');
       fill.style.width = `${Math.round(row.fill * 100)}%`;
       if (row.color) fill.style.background = row.color;
       bar.append(fill);
-    } else if (row.color) {
-      bar.style.background = row.color;
-    } else {
-      bar.style.visibility = 'hidden';
     }
+    const value = document.createElement('span');
+    value.className = 'value';
+    value.textContent = row.value;
     const detail = document.createElement('span');
     detail.className = 'detail';
     detail.textContent = row.detail ?? '';
@@ -1205,100 +1120,71 @@ async function loadFeelings(): Promise<void> {
     feelingsList.append(line);
   }
   drawWheel(guide);
-  // The emotion line in the sidebar comes from the same state; keep the two in step.
-  showRelationship((await window.naviSettings?.emotion().catch(() => '')) ?? '');
 }
-$('refresh-feelings').addEventListener('click', () => void loadFeelings());
 
+// The log: everything that has reached her since the app started, and what she said, oldest first.
+const sensesLog = $('senses-log');
+function addSense(entry: SenseEntry): void {
+  const atBottom = sensesLog.scrollHeight - sensesLog.scrollTop - sensesLog.clientHeight < 24;
+  sensesLog.querySelector('.empty')?.remove();
+  const tag = SENSE_TAGS[entry.kind];
+  const line = document.createElement('div');
+  line.className = 'sense';
+  const time = document.createElement('span');
+  time.className = 'time';
+  time.textContent = new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const who = document.createElement('span');
+  who.className = 'tag';
+  who.style.color = tag.color;
+  who.textContent = `${tag.label}:`;
+  const text = document.createElement('span');
+  text.className = 'text';
+  text.textContent = entry.text;
+  line.append(time, who, text);
+  sensesLog.append(line);
+  while (sensesLog.childElementCount > 400) sensesLog.firstElementChild?.remove();
+  if (atBottom) sensesLog.scrollTop = sensesLog.scrollHeight;
+}
+async function loadSenses(): Promise<void> {
+  const entries = (await window.naviSettings?.senses?.().catch(() => null)) ?? [];
+  sensesLog.replaceChildren();
+  if (entries.length === 0) {
+    const none = document.createElement('div');
+    none.className = 'note empty';
+    none.textContent = 'Nothing has reached her since she started.';
+    sensesLog.append(none);
+  }
+  for (const entry of entries) addSense(entry);
+  sensesLog.scrollTop = sensesLog.scrollHeight;
+}
+
+// Live: the log arrives entry by entry, her numbers whenever they change, and what core keeps
+// (its failures, her memory) is looked at again every few seconds while this page is in view.
+const diagnosticsShowing = (): boolean =>
+  document.visibilityState === 'visible' && !document.querySelector<HTMLElement>('[data-page="diagnostics"]')?.hidden;
+const LIVE_MS = 4000;
+setInterval(() => {
+  if (!diagnosticsShowing()) return;
+  void loadDiagnostics();
+  void loadFeelings();
+}, LIVE_MS);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     void loadDiagnostics();
-    void loadTouches();
     void loadFeelings();
   }
 });
-void loadDiagnostics();
-void loadTouches();
-// The hands-on test checklist. Ticks are kept in this window's own storage, by step id, so a
-// reworded step keeps its tick and a removed one simply drops out of the count.
-const TICKS_KEY = 'navi.test-checklist.ticks';
-const OPEN_KEY = 'navi.test-checklist.open';
-const readSet = (key: string): Set<string> => {
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return new Set(Array.isArray(list) ? list.filter((v): v is string => typeof v === 'string') : []);
-  } catch {
-    return new Set();
+window.naviSettings?.onFeelings?.((guide) => showFeelings(guide));
+window.naviSettings?.onSense?.((entry) => {
+  addSense(entry);
+  // A reply can have saved something to her memory, and changed the last prompt.
+  if (entry.kind === 'navi' && diagnosticsShowing()) {
+    void loadMemory();
+    void loadPrompt();
   }
-};
-const writeSet = (key: string, set: Set<string>): void => localStorage.setItem(key, JSON.stringify([...set]));
-const ticks = readSet(TICKS_KEY);
-const openSections = readSet(OPEN_KEY);
-const testSections = $('test-sections');
-
-function renderTestChecklist(): void {
-  const all = progress(TEST_CHECKLIST, ticks);
-  $('test-progress').textContent = `${all.done} of ${all.total} checked · list updated ${UPDATED}`;
-  testSections.replaceChildren(...TEST_CHECKLIST.map(testSection));
-}
-
-function testSection(section: TestSection): HTMLElement {
-  const details = document.createElement('details');
-  details.className = 'more';
-  details.open = openSections.has(section.id);
-  details.addEventListener('toggle', () => {
-    if (details.open) openSections.add(section.id);
-    else openSections.delete(section.id);
-    writeSet(OPEN_KEY, openSections);
-  });
-
-  const summary = document.createElement('summary');
-  const { done, total } = progress([section], ticks);
-  const count = document.createElement('span');
-  count.className = done === total ? 'count done' : 'count';
-  count.textContent = `${done}/${total}`;
-  summary.append(section.title, count);
-  details.append(summary);
-
-  if (section.intro) {
-    const intro = document.createElement('p');
-    intro.className = 'note';
-    intro.textContent = section.intro;
-    details.append(intro);
-  }
-
-  for (const step of section.steps) {
-    const row = document.createElement('label');
-    row.className = 'test-step';
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = ticks.has(step.id);
-    box.addEventListener('change', () => {
-      if (box.checked) ticks.add(step.id);
-      else ticks.delete(step.id);
-      writeSet(TICKS_KEY, ticks);
-      renderTestChecklist();
-    });
-    const what = document.createElement('span');
-    what.textContent = step.do;
-    row.append(box, what);
-    if (step.watch) {
-      const watch = document.createElement('span');
-      watch.className = 'watch';
-      watch.textContent = `Watch: ${step.watch}`;
-      row.append(watch);
-    }
-    details.append(row);
-  }
-  return details;
-}
-
-$('test-clear').addEventListener('click', () => {
-  ticks.clear();
-  writeSet(TICKS_KEY, ticks);
-  renderTestChecklist();
 });
-renderTestChecklist();
+void loadDiagnostics();
+void loadSenses();
 
 // Where her brain lives (NAV-165).
 const brainHomeButtons = [...document.querySelectorAll<HTMLButtonElement>('#brain-home button')];

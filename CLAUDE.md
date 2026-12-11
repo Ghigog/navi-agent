@@ -68,6 +68,5 @@ merged rather than left waiting on a branch. It's one person's project. `npm sta
 Conventions are in `README.md` — one app now, at the repository root (NAV-105). Run `npm test`
 and `npm run typecheck` before pushing. Both are under a second.
 
-The hands-on test checklist in Settings › Diagnostics lives in `src/shared/test-checklist.ts`.
-When a change adds, removes or alters something a person would test by hand, update its steps
-in the same commit and bump `UPDATED`.
+The hands-on test checklist lives in `docs/test-checklist.md`. When a change adds, removes or
+alters something a person would test by hand, update its steps in the same commit and bump its date.
