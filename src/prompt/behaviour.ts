@@ -48,10 +48,10 @@
 import type { Dimension, Level } from '../shared/emotion.js';
 
 /** Courage Low, and the message does not follow from the conversation. */
-export const ODD_LINE = 'Their last words seem out of place here. Before doing anything, check with them that you understood.';
+export const ODD_LINE = "You're not sure what they meant.";
 
 /** Wisdom Low, a question, and the search found nothing. */
-export const DONT_KNOW_LINE = "You don't know this. Say so.";
+export const DONT_KNOW_LINE = "You don't know.";
 
 /**
  * Said on a turn where they are only talking, nothing else is being said to her, and it is not a
@@ -66,7 +66,7 @@ export const DONT_KNOW_LINE = "You don't know this. Say so.";
  * Both halves are needed. She sometimes says the first one back ("It's nice just talking with
  * you."), which is harmless; with it taken out, the second half alone did nothing (10 of 18).
  */
-export const CHAT_LINE = 'They are just talking with you. End on your own thought, or a question about them.';
+export const CHAT_LINE = "You're making small talk.";
 
 /*
  * No line tells her, before she acts, to check afterwards. "You have not done this for them before.
@@ -79,7 +79,7 @@ export const CHAT_LINE = 'They are just talking with you. End on your own though
  */
 
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
-export const CANT_LINE = "You can't do this yet. Say what would let you.";
+export const CANT_LINE = "You can't do this yet.";
 
 /** What introduces something the search found, so it reads as her own memory. */
 export const FOUND_LEAD = 'You remember:';
@@ -92,19 +92,18 @@ export const FOUND_MAX_CHARS = 120;
 
 /** What introduces the things she is missing when Power is Low. */
 export const MISSING_LEAD = 'You are missing:';
-export const MISSING_TAIL = 'If they ask how to help, tell them this.';
 /** At most this many of the list's lines ride on the message. */
 export const MISSING_MAX = 2;
 
 /** Power Low: what she lacks and what would change it. Empty when she lacks nothing. */
 export function missingLine(missing: readonly string[]): string {
   const some = missing.slice(0, MISSING_MAX);
-  return some.length === 0 ? '' : `${MISSING_LEAD} ${some.join('; ')}. ${MISSING_TAIL}`;
+  return some.length === 0 ? '' : `${MISSING_LEAD} ${some.join('; ')}.`;
 }
 
 /** What introduces what failed and is still unsaid. */
 export const NEED_LEAD = 'Earlier this did not work:';
-export const NEED_TAIL = 'You have not told them yet. Tell them, and say what you need.';
+export const NEED_TAIL = 'You have not told them yet.';
 
 /** The newest thing that failed and that she has not told them about. Empty when there is none. */
 export function needLine(unspoken: readonly string[]): string {

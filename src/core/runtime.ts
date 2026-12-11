@@ -556,8 +556,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         const target = [...surfaces].find((s) => capabilities.get(s)?.includes(needs));
         if (!target) {
           return Promise.resolve({
-            content: `${name} is unavailable: the desktop isn't connected. ` +
-              'Tell the user plainly that you cannot do that at the moment; do not pretend you did.',
+            content: `${name} is unavailable: the desktop isn't connected, so nothing was done.`,
             isError: true,
           });
         }

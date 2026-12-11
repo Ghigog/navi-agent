@@ -33,7 +33,7 @@ export function createSettingsHintTool(deps: SettingsHintDeps): Tool {
     schema: {
       name: 'show_settings',
       description:
-        'When you ask them to set something up, light the place to do it on their chat bar. ' +
+        'Lights the place on their chat bar where something is configured. ' +
         'actions: connections (calendar, email, apps, tools). interact: voice, keys, vision (seeing the screen). ' +
         'navi: your model and mind.',
       parameters: {

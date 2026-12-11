@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
-import { ANNOUNCED_LINE, apartBody, HURT_LINE, UNANNOUNCED_LINE } from '../src/shared/apart.js';
+import { apartBody, HURT_LINE, LONELY_LINE } from '../src/shared/apart.js';
 import { drift, makeState } from '../src/shared/emotion.js';
 import { coerceHurt, HURT_MAX, hurtLess, hurtMore } from '../src/shared/hurt.js';
 import { felt, moodFactor } from '../src/shared/longing.js';
@@ -119,7 +119,7 @@ describe('what she is handed on their return', () => {
 
   it('below zero is the facts, with nothing to say about missing them', () => {
     expect(back({ cold: true })).toBe('They were last here 5 days ago. Last time: They called Navi useless and hit her.');
-    expect(back({ cold: true }, true)).not.toContain(ANNOUNCED_LINE);
+    expect(back({ cold: true }, true)).not.toContain(LONELY_LINE);
   });
 
   it('with a hurt not put right says so, at any level', () => {
@@ -128,7 +128,7 @@ describe('what she is handed on their return', () => {
   });
 
   it('otherwise is as it was', () => {
-    expect(back({})).toContain(UNANNOUNCED_LINE);
-    expect(back({}, true)).toContain(ANNOUNCED_LINE);
+    expect(back({})).toContain(LONELY_LINE);
+    expect(back({}, true)).toContain(LONELY_LINE);
   });
 });

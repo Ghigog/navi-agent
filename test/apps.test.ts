@@ -485,3 +485,15 @@ describe('the list of open apps', () => {
     expect(LIST_RUNNING).toContain('pid: Number(a.processIdentifier)');
   });
 });
+
+describe('taking one of several (Courage and Power)', () => {
+  it('takes none unless Courage is High, the closest at Power High, any at Power Low', async () => {
+    const { closestFirst, takeOne } = await import('../src/shared/apps.js');
+    const ranked = closestFirst('code', ['Xcode', 'Visual Studio Code', 'Code']);
+    expect(ranked[0]).toBe('Code');
+    expect(takeOne(ranked, undefined)).toBeNull();
+    expect(takeOne(ranked, { courage: false, power: true })).toBeNull();
+    expect(takeOne(ranked, { courage: true, power: true })).toBe('Code');
+    expect(takeOne(ranked, { courage: true, power: false }, () => 0.99)).toBe(ranked[2]);
+  });
+});

@@ -178,10 +178,7 @@ export interface ScreenTools {
  */
 export const NO_SCREEN_ACCESS =
   'Screen capture is blocked: macOS has not granted Navi Screen Recording permission, so nothing ' +
-  'on screen was seen. Do not guess at what is on screen. If the user asked you about it, ' +
-  'tell them in your own voice that you could not see it, and that turning on Screen Recording ' +
-  'for Navi in System Settings › Privacy & Security fixes it. If they did not ask about the ' +
-  'screen, do not bring it up at all; just answer them.';
+  'on screen was seen. Screen Recording for Navi is switched on in System Settings › Privacy & Security.';
 
 /**
  * Screen Recording is off and the accessibility helper is absent or untrusted: no way at all.
@@ -189,14 +186,12 @@ export const NO_SCREEN_ACCESS =
  */
 export const NO_WAY_TO_SEE =
   'you have no way to see the screen right now: macOS has not granted Navi Screen Recording, and ' +
-  'her accessibility helper is not available. Do not guess at what is on screen. If the user ' +
-  'asked about it, tell them you could not see it, and that turning on Screen Recording for Navi ' +
-  'in System Settings › Privacy & Security fixes it';
+  'her accessibility helper is not available, so nothing on screen was seen. Screen Recording for ' +
+  'Navi is switched on in System Settings › Privacy & Security';
 
 /** The thing under the cursor belongs to an app on the deny list. Nothing was read. */
 export const DENIED_APP =
-  'the thing there is in an app you never read (a password manager), so nothing was read. Tell ' +
-  'the user you do not look inside that app';
+  'the thing there is in an app you never read (a password manager), so nothing was read';
 
 /** Said, inside a successful result, when nothing readable came back. */
 export const NOTHING_READABLE = 'Nothing readable was found there.';
@@ -222,19 +217,6 @@ export const NO_DOCK = 'The Dock could not be read: macOS gave no icons for it. 
  * Empty since NAV-160: every look returns text, so a text-only model is offered `look` too.
  */
 export const SIGHT_TOOLS: readonly string[] = [];
-
-/**
- * Appended to every sight tool. It used to forbid looking unless asked ("never to greet them or
- * make small talk"), which is the opposite of a companion who notices what her person is doing.
- * The name is kept for its importers.
- */
-export const ONLY_WHEN_ASKED =
-  ' Call it when they ask about something on their screen, or when you want to see what they are doing.';
-
-/** What she says when she was asked to look before she was asked anything at all. */
-export const NO_ANCHOR =
-  'There is no cursor sample for this turn, so a cursor-anchored crop cannot be taken. Use ' +
-  'look_at_screen instead, or ask the user to point at what they mean.';
 
 /** How far from the cursor `element_at` looks for neighbours: the crop's own half-width. */
 const CROP_POINTS_RADIUS = CROP_POINTS / 2;
@@ -495,7 +477,9 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
   const withHighlight = (content: string, block: string): string => (block === '' ? content : `${content}\n${block}`);
 
   const lookNear = async (): Promise<ToolResult> => {
-    if (anchor === null) return { content: NO_ANCHOR, isError: true };
+    // No cursor sample (she was asked to look before anything was asked): the whole screen instead
+    // (Nico, 10 December 2026), rather than a result telling her which other look to take.
+    if (anchor === null) return lookWide('screen');
     const at = anchor;
 
     // The element under the frozen point, and its neighbours. Null when the helper cannot.
@@ -677,9 +661,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     schema: {
       name: 'look_at_screen',
       description:
-        "Look at the user's screen as it is right now. Use this for questions about what is on " +
-        'screen generally, what application they are in, or what an error says. Prefer ' +
-        'look_near_cursor when they say "this", "here", or "near my cursor".' + ONLY_WHEN_ASKED,
+        "Read the user's whole screen as it is right now.",
       parameters: { type: 'object', properties: {}, required: [] },
     },
     // `area: "window"` is how `look { where: "window" }` arrives (merged-tools.ts); not in the
@@ -694,10 +676,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     schema: {
       name: 'look_near_cursor',
       description:
-        'Look closely at the small area of screen around the user\'s cursor, frozen at the moment ' +
-        'they sent their message. This is the tool for "what\'s this?", "what does this say?", ' +
-        '"what am I looking at?" and anything else where "this" means the thing under their pointer.' +
-        ONLY_WHEN_ASKED,
+        'Read the small area of screen around the user\'s cursor, frozen at the moment they sent ' +
+        'their message.',
       parameters: { type: 'object', properties: {}, required: [] },
     },
     run: lookNear,
@@ -720,10 +700,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     schema: {
       name: 'point_to',
       description:
-        'Fly to a place on the screen and point at it, so the user can see which thing you mean. ' +
-        'Use it when they ask you to show, point out, find or highlight something, or when you are ' +
-        'talking about something you can see in an image you have just been given. Do not use it ' +
-        'to reposition yourself for no reason.',
+        'Fly to a place on the screen and point at it, so the user can see which thing you mean.',
       parameters: {
         type: 'object',
         properties: {

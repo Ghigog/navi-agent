@@ -235,12 +235,16 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     events,
     announce: [...APP_TOOLS, ...FILE_WRITES],
     ...(opts.checkAfter === true ? { checkAfter: true } : {}),
+    ...(opts.emotion?.levels.power === 'low' ? { powerLow: true } : {}),
     checkTarget: async (seen, picked) => {
       if (twin(seen, picked)) return targetRefusal({ kind: 'two' }, picked);
       const said = textOf(opts.messages[lastUserIndex(opts.messages)]);
       if (said === '') return null;
       const raw = await askWord({ provider: opts.provider, model: opts.provider.model, ...(opts.signal ? { signal: opts.signal } : {}) }, TARGET_INSTRUCTIONS, targetPrompt(said, seen));
-      return targetRefusal(readTarget(raw, picked), picked);
+      const verdict = readTarget(raw, picked);
+      // Courage High: the better match is clicked instead, and she is not stopped to be told.
+      if (verdict.kind === 'other' && opts.emotion?.levels.courage === 'high') return { use: verdict.id };
+      return targetRefusal(verdict, picked);
     },
     ...(opts.onStats ? { onStats: opts.onStats } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),

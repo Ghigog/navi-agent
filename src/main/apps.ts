@@ -16,7 +16,7 @@ import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Approach, AppOutcome, AppPort, WindowAction } from '../agent/apps.js';
-import { normaliseApp, pickApp, similarApps } from '../shared/apps.js';
+import { closestFirst, normaliseApp, pickApp, similarApps, takeOne, type Sure } from '../shared/apps.js';
 import type { Runner } from './voice.js';
 
 /** Where apps live. One level deep, plus Utilities, which is where macOS keeps half of its own. */
@@ -100,6 +100,8 @@ export function buttonSpot(w: AppWindow, action: WindowAction): { x: number; y: 
 
 export interface MacAppsDeps {
   runner: Runner;
+  /** How sure she is right now, for when several apps fit what they said (`takeOne`). */
+  sure?(): Sure;
   desk?: Desk;
   /** Directory entries, or none when the directory is missing. */
   list?(dir: string): Promise<string[]>;
@@ -115,7 +117,7 @@ interface Running { name: string; pid: number }
 /** Apps that open a new window when handed a folder. */
 export const TERMINALS: readonly string[] = ['Terminal', 'iTerm', 'iTerm2'];
 
-const ambiguous = (names: string[]): string => `More than one app fits: ${names.join(', ')}. Ask them which.`;
+const ambiguous = (names: string[]): string => `More than one app fits: ${names.join(', ')}.`;
 
 /** Nothing open by that name, and the open apps whose names look like it, as she would see them. */
 function notOpen(said: string, open: readonly string[]): string {
@@ -124,6 +126,12 @@ function notOpen(said: string, open: readonly string[]): string {
 }
 
 export function createMacApps(deps: MacAppsDeps): AppPort {
+  /** Several fit: sure enough, she takes one herself; otherwise she is handed the list. */
+  const settle = (said: string, pick: ReturnType<typeof pickApp>): ReturnType<typeof pickApp> => {
+    if (!pick || !('ambiguous' in pick)) return pick;
+    const one = takeOne(closestFirst(said, pick.ambiguous), deps.sure?.());
+    return one === null ? pick : { name: one };
+  };
   const list = deps.list ?? ((dir: string) => readdir(dir).catch(() => [] as string[]));
   const selfPid = deps.selfPid ?? process.pid;
   const mac = (deps.platform ?? process.platform) === 'darwin';
@@ -192,7 +200,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
     async open(said, approach) {
       if (!mac) return notMac;
       const apps = await installed();
-      const pick = pickApp(said, [...apps.keys()]);
+      const pick = settle(said, pickApp(said, [...apps.keys()]));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
       await go(approach, dockSpot(pick ? pick.name : null));
       if (pick) {
@@ -218,7 +226,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
     async quit(said, approach) {
       if (!mac) return notMac;
       const open = await running();
-      const pick = pickApp(said, open.map((a) => a.name));
+      const pick = settle(said, pickApp(said, open.map((a) => a.name)));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
       if (!pick) return { ok: false, reason: notOpen(said, open.map((a) => a.name)) };
       await go(approach, dockSpot(pick.name, false));
@@ -236,7 +244,7 @@ export function createMacApps(deps: MacAppsDeps): AppPort {
       const desk = deps.desk;
       if (!desk) return { ok: false, reason: 'Arranging windows needs the accessibility helper, which is not running.' };
       const open = await running();
-      const pick = pickApp(said, open.map((a) => a.name));
+      const pick = settle(said, pickApp(said, open.map((a) => a.name)));
       if (pick && 'ambiguous' in pick) return { ok: false, reason: ambiguous(pick.ambiguous) };
       if (!pick) return { ok: false, reason: notOpen(said, open.map((a) => a.name)) };
       const name = pick.name;

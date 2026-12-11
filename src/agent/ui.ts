@@ -88,7 +88,7 @@ export const DWELL_MS = 700;
 
 /** What she is told when they took the mouse back: not a failure of hers to hide, a question to ask. */
 export const TAKEN_BACK =
-  'Nothing was done: they took the mouse back while you were moving it. Ask them if everything is alright, or if you were about to do the wrong thing.';
+  'Nothing was done: they took the mouse back while you were moving it.';
 
 type Point = { x: number; y: number };
 type Found = Extract<ItemLookup, { ok: true }>;
@@ -314,7 +314,7 @@ async function runOnItems(
   if (deps.gate.stops?.() !== stopsBefore) return { content: 'Nothing was done: they stopped you.', isError: true };
   const after = await appsAt();
   if (!after.every((a) => idOf(a) === idOf(first))) {
-    return { content: 'Nothing was done: what was there changed before you clicked. Look again.', isError: true };
+    return { content: 'Nothing was done: what was there changed before you clicked.', isError: true };
   }
 
   try {

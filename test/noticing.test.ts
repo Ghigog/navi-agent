@@ -9,7 +9,7 @@ import { createBids, GLANCE_GAP_MS, NOTICE_FRESH_MS } from '../src/core/presence
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createHabitsStore } from '../src/core/stores/habits-store.js';
 import { canDo, glanceInstructions, glanceLine, parseGlance } from '../src/prompt/glance.js';
-import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED } from '../src/prompt/thought.js';
+import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED, TALKING_TO_THEM } from '../src/prompt/thought.js';
 import { bidMade, NO_BIDS, wish, type BidRecord } from '../src/shared/bids.js';
 import { makeState } from '../src/shared/emotion.js';
 import { coerceHabits, NO_HABITS, pattern, PATTERN_REST_MS, saidPattern, seen, SETTLING_MS, type Habits, type Noticing } from '../src/shared/habits.js';
@@ -73,9 +73,9 @@ describe('a pattern', () => {
 describe('what she is handed', () => {
   it('says what she saw and leaves the words to her', () => {
     const asked = noticeBody({ kind: 'newApp', app: 'Blender' }, { title: 'fairy.blend' });
-    expect(asked).toBe(`They have just opened Blender, window "fairy.blend". You have never seen them use Blender before. ${ASK_ABOUT_NEW}`);
+    expect(asked).toBe(`They have just opened Blender, window "fairy.blend". You have never seen them use Blender before. ${ASK_ABOUT_NEW} ${TALKING_TO_THEM}`);
     const again = noticeBody({ kind: 'pattern', app: 'Godot', days: 4 }, { remembered: ['They are making a game.'] });
-    expect(again).toBe(`They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You remember: They are making a game. ${SAY_YOU_NOTICED}`);
+    expect(again).toBe(`They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You remember: They are making a game. ${SAY_YOU_NOTICED} ${TALKING_TO_THEM}`);
   });
 });
 
@@ -151,7 +151,7 @@ describe('wish', () => {
 });
 
 describe('the loop', () => {
-  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean; glance?: 'unknown' | 'could' | 'personal' | 'nothing' } = {}) {
+  function setup(notices: Record<string, Noticing>, opts: { said?: string; mayWonder?: boolean; power?: number; glance?: 'unknown' | 'could' | 'personal' | 'nothing' } = {}) {
     let glances = 0;
     let now = T0;
     let bids: BidRecord = NO_BIDS;
@@ -161,7 +161,7 @@ describe('the loop', () => {
       clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} },
       settings: () => DEFAULTS,
       emotion: {
-        load: () => makeState({ courage: 5, wisdom: 5, power: 5 }),
+        load: () => makeState({ courage: 5, wisdom: 5, power: opts.power ?? 5 }),
         spokeAt: () => T0 - 10 * MIN,
         bids: () => bids,
         bidMade: () => { bids = bidMade(bids, now); },
@@ -222,12 +222,22 @@ describe('the loop', () => {
       return t;
     };
     const unknown = await run('unknown');
-    expect(unknown.thoughts[0]).toContain('window "Flights to Lisbon". You do not understand what that is');
+    expect(unknown.thoughts[0]).toContain('window "Flights to Lisbon". You\'re curious about this.');
     expect(unknown.calls).toEqual(['wonder wisdom']);
     expect((await run('could')).calls).toEqual(['wonder power']);
     expect((await run('personal')).calls).toEqual(['wonder courage']);
     // An ordinary window is nothing.
     expect((await run('nothing')).thoughts).toEqual([]);
+  });
+
+  it('keeps a chance to help to herself while her Power is Low', async () => {
+    const t = setup({}, { glance: 'could', power: -5 });
+    t.loop.attention({ idleMs: 1000, app: 'Safari', appSinceMs: 90_000, title: 'Flights to Lisbon' });
+    await Promise.resolve();
+    await Promise.resolve();
+    await t.loop.tick();
+    expect(t.thoughts).toEqual([]);
+    expect(t.calls).toEqual([]);
   });
 
   it('does not glance at the same window twice in a sitting, or without a title', async () => {

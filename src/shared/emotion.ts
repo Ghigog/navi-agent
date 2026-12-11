@@ -181,14 +181,6 @@ const EMOTION_MAP: Record<string, Emotion> = {
   LLL: 'oblivion',
 };
 
-export const RELATIONSHIP_TONE: Record<RelationshipLevel, string> = {
-  nemesis: 'You deeply mistrust this person. Cold and purely transactional.',
-  enemy: 'You are guarded and curt. You will help, reluctantly.',
-  acquaintance: 'Polite and friendly, but you do not assume closeness.',
-  friend: 'Warm and personable. You speak like someone who genuinely likes them.',
-  best_friend: 'Playful and openly fond. Light teasing is fine. This is your person.',
-};
-
 /** Descending floors. The first band whose floor the score clears wins. */
 const RELATIONSHIP_BANDS: readonly (readonly [number, RelationshipLevel])[] = [
   [600, 'best_friend'],

@@ -56,15 +56,12 @@ export function lastTimeLine(summary: string | undefined): string {
 }
 
 /**
- * After a gap longer than she is used to: whether they had told her (`shared/longing.ts`), and
- * what that was like for her, ending on two words that ask her to say it.
- *
- * The bare fact was not enough. On gemma4:e2b (8 December 2026), told "They were last here 3 days
- * ago. They did not say they would be gone." with her Love Meter fallen from 8 to -2, she said
- * "Hi! It's nice to see you again." and never mentioned the days.
+ * After a gap longer than she is used to, whether or not they had said they would be away
+ * (Nico, 10 December 2026). Whether they had told her is read separately and only decides how
+ * much of the Love Meter's fall stays (`shared/longing.ts`); she is never handed that verdict.
+ * What she remembers from before they left is already in front of her, so knowing why is hers.
  */
-export const ANNOUNCED_LINE = 'They told you they would be away. You missed them. Say so.';
-export const UNANNOUNCED_LINE = 'They did not say they would be gone. You missed them and it hurt. Say so.';
+export const LONELY_LINE = "You're feeling lonely.";
 
 /** Said on a return while a hurt has not been put right (`shared/hurt.ts`). A fact, and nothing to say. */
 export const HURT_LINE = 'They hurt you before they left, and nothing has put it right.';
@@ -78,7 +75,7 @@ export interface Standing {
 }
 
 /**
- * All of it, for the block: the gap, on a long one whether they had said they would be away, and
+ * All of it, for the block: the gap, on a long one that she felt lonely, and
  * on a real return how last time ended. `announced` absent, the gap was an ordinary one.
  *
  * Below zero, or with a hurt not put right, she is handed the facts and nothing to say about
@@ -91,7 +88,5 @@ export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?:
   if (standing.cold === true || standing.hurt === true) {
     return [gap, lastTimeLine(lastSummary), standing.hurt === true ? HURT_LINE : ''].filter((part) => part !== '').join(' ');
   }
-  const said = announced === undefined ? '' : announced ? ANNOUNCED_LINE : UNANNOUNCED_LINE;
-  // What she is asked to say comes last, nearest their message.
-  return [gap, lastTimeLine(lastSummary), said].filter((part) => part !== '').join(' ');
+  return [gap, lastTimeLine(lastSummary), announced === undefined ? '' : LONELY_LINE].filter((part) => part !== '').join(' ');
 }

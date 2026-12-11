@@ -44,7 +44,6 @@
  */
 
 import type { ToolSchema } from '../prompt/types.js';
-import { ONLY_WHEN_ASKED } from './screen.js';
 import type { Tool, ToolResult } from './tools.js';
 
 /** Where a call goes: the old tool's name and the arguments it takes. */
@@ -244,8 +243,16 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'recall':
       return { tool: 'recall', args: { query: text(args['query']) ?? '' } };
     case 'guide_through':
-    case 'act_on_ui':
       return { tool: name, args };
+    case 'act_on_ui': {
+      // An item from her look named under the inner tool's other field ("handle": "e9") is still that item.
+      const handle = text(args['handle']);
+      if (text(args['id']) === undefined && handle !== undefined && /^e\d+$/.test(handle)) {
+        const { handle: _, ...rest } = args;
+        return { tool: name, args: { ...rest, id: handle } };
+      }
+      return { tool: name, args };
+    }
     default:
       return { error: `No tool named "${name}".` };
   }
@@ -274,13 +281,13 @@ const str = (description: string) => ({ type: 'string', description });
 const num = (description: string) => ({ type: 'number', description });
 
 /**
- * The schemas. Each description says when to use the tool and nothing it does not need to
- * choose; every closed choice is an enum (NAV-173: the tools are about half the static prefix).
+ * The schemas. Each description says what the tool does, never when to use it (CLAUDE.md); every
+ * closed choice is an enum (NAV-173: the tools are about half the static prefix).
  */
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'Look at the user\'s screen. Use first whenever they ask about something on it ("what\'s this?", an error, an app) or ask you to click, select or copy something there or in an app they name.' + ONLY_WHEN_ASKED,
+    description: 'Read what is on the user\'s screen.',
     parameters: obj({
       where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons (apps, folders, the Bin), "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
@@ -293,12 +300,12 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   save_note: {
     name: 'save_note',
-    description: 'Save a note. Use when they say "note that", "write this down", "jot down" or "save that".',
+    description: 'Save a note for them to find later, in their words.',
     parameters: obj({ text: str('The note, in their words.') }, ['text']),
   },
   find_notes: {
     name: 'find_notes',
-    description: 'Look up their notes and reminders. Use when they ask what they wrote down, noted or have coming up.',
+    description: 'Look up their notes and reminders.',
     parameters: obj({ query: str('Words to look for, or empty for all.') }),
   },
   set_reminder: {
@@ -315,7 +322,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   save_memory: {
     name: 'save_memory',
-    description: 'Save something to your memory of them. Use when they say "remember that", tell you a lasting fact or preference, or say they liked or disliked how you answered.',
+    description: 'Save something to your memory of them, kept across days.',
     parameters: obj({
       text: str('One short sentence, e.g. "Their sister is Maya."'),
       liked: { type: 'boolean', description: 'Only for feedback on you: true if they liked it.' },
@@ -324,12 +331,12 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   forget_memory: {
     name: 'forget_memory',
-    description: 'Forget one thing in your memory of them, when they ask or it is no longer true.',
+    description: 'Forget one thing in your memory of them.',
     parameters: obj({ id: str('Its id in your memory.') }, ['id']),
   },
   recall: {
     name: 'recall',
-    description: 'Search your past conversations. Use when they mention something from before.',
+    description: 'Search your past conversations.',
     parameters: obj({ query: str('Words to look for.') }, ['query']),
   },
   guide_through: {
@@ -341,10 +348,10 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
   },
   act_on_ui: {
     name: 'act_on_ui',
-    description: 'Click, right-click, drag, type, press a key or scroll on something from your look, when they ask you to. Pick the item whose words match theirs, nearest their pointer; if none matches or two could, ask which one instead. Never to send, post or create anything.',
+    description: 'Click, right-click, drag, type, press a key or scroll on something from your look.',
     parameters: obj({
       op: oneOf(UI_OPS, 'What to do.'),
-      id: str('For "click", "right_click" or "drag": the item that is what they asked for, e.g. "e1". If no item is, or two could be, do not call this: ask them.'),
+      id: str('The item to act on, e.g. "e1".'),
       to: str('For "drag": the item id to let go at.'),
       handle: str('Element handle from look "window".'),
       text: str('For "type".'),

@@ -178,7 +178,7 @@ describe('each memory result states how full the store is', () => {
 
     for (let i = 1; i < MAX_PREFERENCES; i++) await c.registry.run('save_memory', { text: `thing ${i}`, liked: true });
     expect((await c.registry.run('save_memory', { text: 'one more', liked: true })).content)
-      .toMatch(/Likes 100% full\. Replace or forget one you no longer need\. To make room, forgot: "short answers"\.$/);
+      .toMatch(/Likes 100% full\. To make room, forgot: "short answers"\.$/);
   });
 
   it('says what the fact budget pushed out', async () => {

@@ -53,6 +53,25 @@ export function similarApps(said: string, names: readonly string[]): string[] {
     .map(({ n }) => n);
 }
 
+/** Several names, the one closest in spelling to what they said first. */
+export function closestFirst(said: string, names: readonly string[]): string[] {
+  const want = compact(normaliseApp(said));
+  return [...names].sort((x, y) => distance(compact(normaliseApp(x)), want) - distance(compact(normaliseApp(y)), want));
+}
+
+/**
+ * How sure she is (her Courage and Power High), for a choice code makes for her among several
+ * that fit (Nico, 10 December 2026). Courage High: she takes one herself rather than being handed
+ * the list. Power High: the closest; Power Low: any of them, so she may take a worse one.
+ */
+export interface Sure { courage: boolean; power: boolean }
+
+/** Which of several to take, or null when she is not sure enough to take one. */
+export function takeOne<T>(ranked: readonly T[], sure: Sure | undefined, random: () => number = Math.random): T | null {
+  if (sure?.courage !== true || ranked.length === 0) return null;
+  return sure.power ? ranked[0]! : ranked[Math.floor(random() * ranked.length)]!;
+}
+
 export function pickApp(said: string, names: readonly string[]): Pick {
   const want = normaliseApp(said);
   if (want === '') return null;

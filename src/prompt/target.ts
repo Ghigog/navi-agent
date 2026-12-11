@@ -51,11 +51,11 @@ export function twin(seen: string, picked: string): boolean {
 export function targetRefusal(v: TargetVerdict, picked: string): string | null {
   switch (v.kind) {
     case 'none':
-      return `Nothing was done, so do not say you clicked: ${picked} is not what they asked for, and nothing near their pointer is. Tell them what you do see there and ask which one they mean`;
+      return `Nothing was clicked: ${picked} does not look like what they asked for`;
     case 'two':
-      return 'Nothing was done, so do not say you clicked: more than one thing there could be what they asked for. Ask them which one, naming the choices';
+      return 'Nothing was clicked: more than one thing there could be what they asked for';
     case 'other':
-      return `Nothing was done: they more likely mean ${v.id}, not ${picked}. Click ${v.id} if that is what they asked for; if you are not sure, ask them`;
+      return `Nothing was clicked: ${v.id} looks more like what they asked for than ${picked}`;
     default:
       return null;
   }

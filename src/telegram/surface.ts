@@ -100,7 +100,7 @@ export function createTelegramSurface(opts: TelegramSurfaceOptions): TelegramSur
         receipts = [];
         return;
       case 'action':
-        if (event.ok) receipts.push(receiptFor(event.tool, true).label);
+        if (event.ok) receipts.push(receiptFor(event.tool, true, event.detail).label);
         return;
       case 'emotion':
         latest = { emotion: event.emotion, relationship: event.relationship };

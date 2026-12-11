@@ -32,7 +32,7 @@ export interface AgentEvents {
   /** What a tool call returned, as the model read it: for the session transcript (NAV-171). */
   onToolResult?(name: string, ok: boolean, content: string): void;
   /** A tool that changes something the user owns finished, well or not (NAV-155): a receipt. */
-  onAction?(name: string, ok: boolean): void;
+  onAction?(name: string, ok: boolean, detail?: string): void;
 }
 
 export interface RunOptions {
@@ -74,9 +74,12 @@ export interface RunOptions {
   checkAfter?: boolean;
   /**
    * Asked before a click or right-click by id goes out, with what this turn's last look saw and the
-   * id she picked: why it must not go ahead, or null to let it (`prompt/target.ts`).
+   * id she picked: why it must not go ahead, another id to click instead (`use`), or null to let it
+   * (`prompt/target.ts`).
    */
-  checkTarget?: (seen: string, picked: string) => Promise<string | null>;
+  checkTarget?: (seen: string, picked: string) => Promise<string | { use: string } | null>;
+  /** Her Power is Low: what she is about to try is said to her as something that may not work. */
+  powerLow?: boolean;
 }
 
 export interface RunResult {
@@ -209,21 +212,19 @@ export const ANSWER_IN_WORDS =
   'user now in plain words, as yourself. Do not write JSON and do not mention any tool.';
 
 /** Asked of the model, with no tools, when it is about to act without a word. */
-export function announceRequest(calls: ReadonlyArray<{ name: string; args: Record<string, unknown> }>): string {
+export function announceRequest(calls: ReadonlyArray<{ name: string; args: Record<string, unknown> }>, doubtful = true): string {
   const what = calls.map((c) => `${c.name} ${JSON.stringify(c.args)}`).join('; ');
-  // No example sentence: given ("let me try…") she said exactly that, nearly every time.
-  return `(Not from them: you are about to try this for them: ${what}. It may not work. Before ` +
-    'you try, tell them in one short sentence, in your own voice and mood, what you are about to ' +
-    'try. Do not ask anything, do not say it is happening or done, do not write JSON and do not ' +
-    'mention any tool.)';
+  // No example sentence: given ("let me try…") she said exactly that, nearly every time. Nor what to
+  // say: what she is about to try is all she is told (Nico, 10 December 2026).
+  // The doubt is there only while her Power is Low (Nico, 10 December 2026).
+  return `(Not from them: you are about to try this for them: ${what}. ${doubtful ? 'It may not work, and it' : 'It'} has ` +
+    'not started yet. Do not write JSON and do not mention any tool.)';
 }
 
 /** Asked of the model, with no tools, when it fell silent after something it tried failed. */
 export function saySoRequest(failed: readonly string[]): string {
-  return `(Not from them: what you just tried did not work — ${failed.join('; ')}. If you told them ` +
-    'you were doing it, that is now untrue. Tell them in one or two short sentences, in your own ' +
-    'voice, that you tried and it did not work, and why if you know. Do not say it worked, do not ' +
-    'write JSON and do not mention any tool.)';
+  return `(Not from them: what you just tried did not work: ${failed.join('; ')}. If you told them ` +
+    'you were doing it, that is now untrue. Do not write JSON and do not mention any tool.)';
 }
 
 /**
@@ -238,9 +239,8 @@ export function checkRequest(done: readonly string[]): string {
   // every action (Nico, 10 December 2026). It says only what she does not know yet; their next
   // message is read for an answer whether she asks or not.
   return `(Not from them: you just did this for them${what === '' ? '' : `: ${what}`}. You have not ` +
-    'done it for them before, and they have not said yet whether it is what they meant. Say one ' +
-    'short thing to them, in your own voice and mood. It has already happened. Do not write JSON ' +
-    'and do not mention any tool.)';
+    'done it for them before, and they have not said yet whether it is what they meant. It has ' +
+    'already happened. Do not write JSON and do not mention any tool.)';
 }
 
 /** A reply that is nothing but `{"name": "...", "parameters"|"arguments": ...}`. */
@@ -399,7 +399,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
           return parsed.ok && opts.announce!.includes(c.name) ? [{ name: c.name, args: parsed.args }] : [];
         })
       : [];
-    if (acting.length > 0) content = await sayOneLine(announceRequest(acting));
+    if (acting.length > 0) content = await sayOneLine(announceRequest(acting, opts.powerLow === true));
 
     text += content;
 
@@ -466,7 +466,10 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
       const pickedId = call.name === 'act_on_ui' && (parsed.args['op'] === 'click' || parsed.args['op'] === 'right_click') && typeof parsed.args['id'] === 'string' ? parsed.args['id'] : undefined;
       if (pickedId !== undefined && opts.checkTarget && lastLook !== '') {
-        const refusal = await opts.checkTarget(lastLook, pickedId);
+        const checked = await opts.checkTarget(lastLook, pickedId);
+        // Sure enough of them, she clicks the better match herself (Nico, 10 December 2026).
+        if (checked !== null && typeof checked === 'object') parsed.args['id'] = checked.use;
+        const refusal = typeof checked === 'string' ? checked : null;
         if (refusal !== null) {
           // Not run, and not counted as a failure of hers (no Power lost): she is asked to ask.
           const content = withStatus(false, refusal);
@@ -489,7 +492,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       }
       if (hasImage && !(await acceptsImages())) {
         // Never a pretend success, and never an image_url the endpoint would reject with a 400.
-        const content = withStatus(false, `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot accept images, so nothing on screen was seen. Do not guess at what is there. If the user asked about their screen, tell them in your own voice that you can't see it on this model; otherwise don't bring it up`);
+        const content = withStatus(false, `The capture from "${call.name}" was taken, but the current model (${opts.provider.model}) cannot take in pictures, so nothing on screen was seen`);
         ended(call.name, false, content);
         if (changed) opts.events?.onAction?.(call.name, false);
         messages.push({ role: 'tool', tool_call_id: call.id, content });
@@ -497,7 +500,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       }
       ended(call.name, result.isError !== true, result.content);
       if (result.isError === true) failedLastRound.push(result.content.replace(/^(FAILED:\s*)+/, '').trim().slice(0, 240));
-      if (changed) opts.events?.onAction?.(call.name, result.isError !== true);
+      if (changed) opts.events?.onAction?.(call.name, result.isError !== true, result.isError === true ? undefined : result.receipt);
       if (changed && result.isError !== true && result.settled === true && !hasImage) {
         settledSaid.push((result.content.startsWith(DONE) ? result.content.slice(DONE.length) : result.content).trim());
       } else {

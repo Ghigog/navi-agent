@@ -102,7 +102,8 @@ having worked and nothing failed, what you asked and what she called is kept
 
 The next request that shares most of its words with that one (six tenths of the words either
 has) is handed the trick before she replies: "You have done this before. For "close all my
-windows" this worked: close_app(name: all). If they are asking for the same thing, do that." The
+windows" this worked: close_app(name: all)." Unless the trick is confirmed and her Courage is
+High, it ends "Maybe it will work again." The
 line quotes the request it came from, so she can tell "close Safari" from "close all my windows",
 and a request that shares only a verb is not handed it at all. Being handed a trick counts as
 needing something and finding it (Wisdom +3).

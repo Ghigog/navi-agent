@@ -237,7 +237,7 @@ export function remember(memory: Memory, text: string, at = Date.now(), opts: { 
 
   const facts = [...memory.facts, { id: newId(at), text: clean, at }];
   const trace = opts.core === true ? coreTrace(at) : newTrace(at);
-  return consolidateFacts(setTrace({ ...memory, facts }, { kind: 'fact', text: clean }, trace));
+  return consolidateFacts(setTrace({ ...memory, facts }, { kind: 'fact', text: clean }, trace), at);
 }
 
 export function forget(memory: Memory, id: string): Memory {
@@ -283,13 +283,19 @@ export function prefer(memory: Memory, text: string, liked: boolean, at = Date.n
   (liked ? likes : dislikes).unshift(clean);
 
   const moved = setTrace(setTrace(memory, { kind: other, text: clean }, undefined), { kind, text: clean }, trace);
-  // Over the cap, the oldest that is not core goes first.
+  // Over the cap, the weakest that is not core goes first (Nico, 10 December 2026): the one she
+  // holds least, not the oldest. The one just said is never the one to go; with every other one
+  // core, the oldest goes as before.
   const capped = (list: string[], of: EntryKind): string[] => {
     const kept = [...list];
     while (kept.length > MAX_PREFERENCES) {
       let drop = kept.length - 1;
+      let weakest = Infinity;
       for (let i = kept.length - 1; i > 0; i--) {
-        if (!isCore(moved, { kind: of, text: kept[i]! })) { drop = i; break; }
+        const trace = traceOf(moved, { kind: of, text: kept[i]! });
+        if (trace === undefined || trace.core) continue;
+        const held = strengthAt(trace, at);
+        if (held < weakest) { weakest = held; drop = i; }
       }
       kept.splice(drop, 1);
     }
@@ -312,7 +318,7 @@ export function factTokens(facts: readonly Fact[]): number {
 }
 
 /**
- * Keeps the facts she holds but is not shown inside a budget of their own, by dropping the oldest.
+ * Keeps the facts she holds but is not shown inside a budget of their own, by dropping the weakest.
  *
  * Core facts are the fact sheet in her prompt, and `snapshotEntries` holds that to `FACT_BUDGET`.
  * The rest are only ever searched, and fading is what really bounds them (memory.md); this is the
@@ -321,15 +327,19 @@ export function factTokens(facts: readonly Fact[]): number {
  *
  * It is never silent. The caller is told what was dropped so the user can be.
  */
-export function consolidateFacts(memory: Memory): Memory {
+export function consolidateFacts(memory: Memory, now = Date.now()): Memory {
   const core = (f: Fact): boolean => isCore(memory, { kind: 'fact', text: f.text });
   const held = memory.facts.filter((f) => !core(f));
   if (factTokens(held) <= FACT_BUDGET) return memory;
 
-  // Newest first, keeping as many as fit.
+  // Best held first, newest first among equals, keeping as many as fit: the weakest go.
+  const strength = (f: Fact): number => {
+    const trace = traceOf(memory, { kind: 'fact', text: f.text });
+    return trace === undefined ? Infinity : strengthAt(trace, now);
+  };
   const kept = new Set<string>();
   const fits: Fact[] = [];
-  for (const fact of [...held].sort((a, b) => b.at - a.at)) {
+  for (const fact of [...held].sort((a, b) => strength(b) - strength(a) || b.at - a.at)) {
     if (factTokens([...fits, fact]) > FACT_BUDGET) break;
     fits.push(fact);
     kept.add(fact.id);
@@ -524,7 +534,7 @@ export function findEntry(memory: Memory, id: string): Entry | { error: string }
   const want = cleanId(id);
   const found = entries(memory).filter((e) => e.id === want);
   if (found.length === 0) return { error: `nothing in your memory has the id "${want}"` };
-  if (found.length > 1) return { error: `two memories share the id "${want}"; ask the user to remove one in Settings` };
+  if (found.length > 1) return { error: `two memories share the id "${want}"` };
   return found[0]!;
 }
 

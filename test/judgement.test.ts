@@ -192,7 +192,7 @@ describe('judge', () => {
     expect(requests[0]?.maxTokens).toBe(160);
   });
 
-  it('sends identical facts but different tone across two emotional states', async () => {
+  it('sends identical facts but a different state across two emotional states', async () => {
     const low = fakeClient('SILENT');
     const high = fakeClient('SILENT');
 
@@ -209,8 +209,8 @@ describe('judge', () => {
     expect(lowMessages.user).toBe(highMessages.user);
     // The tone folded into the system message is not.
     expect(lowMessages.system).not.toBe(highMessages.system);
-    expect(lowMessages.system).toMatch(/mistrust/i);
-    expect(highMessages.system).toMatch(/fond/i);
+    expect(lowMessages.system).toMatch(/nemesis/i);
+    expect(highMessages.system).toMatch(/best friend/i);
   });
 
   it('reflects a truthful number even when the screen tries to claim otherwise (NAV-91)', async () => {

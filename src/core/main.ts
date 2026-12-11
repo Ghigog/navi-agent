@@ -151,6 +151,7 @@ async function main(): Promise<void> {
       notesStore.save(deleteNote(notesStore.load(), id));
       reminders?.refresh();
     },
+    guesses: () => emotion.load().levels.courage === 'high',
   })) builtIn.push(tool);
 
   for (const tool of createMemoryTools({

@@ -48,7 +48,7 @@ describe('the behaviour line (emotions.md §7)', () => {
 
   it('tells her she does not know only when the search found nothing', () => {
     expect(behaviourLine({ levels: levels({ wisdom: 'low' }), type: 'question', found: [] })).toBe(DONT_KNOW_LINE);
-    expect(DONT_KNOW_LINE).toBe("You don't know this. Say so.");
+    expect(DONT_KNOW_LINE).toBe("You don't know.");
   });
 
   it('says nothing about what she knows when no search was made', () => {
@@ -70,7 +70,7 @@ describe('the behaviour line (emotions.md §7)', () => {
   });
 
   it('has the can\'t-do line behind a hook that nothing sets, at every Power level', () => {
-    expect(CANT_LINE).toBe("You can't do this yet. Say what would let you.");
+    expect(CANT_LINE).toBe("You can't do this yet.");
     for (const power of EITHER) {
       expect(behaviourLine({ levels: levels({ power }), type: 'request', lacksSkill: true })).toBe(CANT_LINE);
       expect(behaviourLine({ levels: levels({ power }), type: 'request' })).toBe('');
@@ -160,7 +160,7 @@ describe('Power Low: what she is missing', () => {
 
   it('tells her the first two things she lacks and what would change them', () => {
     expect(behaviourLine({ levels: low, type: 'question', missing })).toBe(
-      'You are missing: seeing the screen: needs Screen Recording access; email, calendar: not set up yet, in Settings. If they ask how to help, tell them this.',
+      'You are missing: seeing the screen: needs Screen Recording access; email, calendar: not set up yet, in Settings.',
     );
   });
 
@@ -177,6 +177,6 @@ describe('Power Low: what she is missing', () => {
     const pain = { courage: 'high', wisdom: 'low', power: 'low' } as const;
     expect(behaviourLine({ levels: pain, type: 'question', found: [], missing })).toMatch(/^You are missing:/);
     expect(behaviourLine({ levels: pain, type: 'question', found: ['Their sister is Hannah.'], missing })).toMatch(/^You remember:/);
-    expect(behaviourLine({ levels: pain, type: 'question', found: [], missing: [] })).toBe("You don't know this. Say so.");
+    expect(behaviourLine({ levels: pain, type: 'question', found: [], missing: [] })).toBe("You don't know.");
   });
 });

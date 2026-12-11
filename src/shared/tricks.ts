@@ -92,9 +92,12 @@ export function findTrick(asked: string, texts: readonly string[]): string | und
   return best?.text;
 }
 
-/** A trick as she is shown it before she replies. */
-export function trickLine(text: string): string {
-  return `You have done this before. ${text} If they are asking for the same thing, do that.`;
+/**
+ * A trick as she is shown it before she replies. `sure`: they confirmed it and her Courage is High,
+ * so it simply worked; otherwise she is left doubtful (Nico, 10 December 2026).
+ */
+export function trickLine(text: string, sure = false): string {
+  return sure ? `You have done this before. ${text}` : `You have done this before. ${text} Maybe it will work again.`;
 }
 
 // --- The list ----------------------------------------------------------------------------------

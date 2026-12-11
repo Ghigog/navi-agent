@@ -16,7 +16,6 @@ import {
   emotionPatterns,
   feelingWords,
   makeState,
-  RELATIONSHIP_TONE,
   type Emotion,
   type EmotionState,
   type RelationshipLevel,
@@ -238,7 +237,6 @@ describe('capabilities', () => {
     const body = capabilitiesBody(TOOLS);
     expect(body).toContain('they do things; words alone do nothing.');
     expect(body).toContain('Never write a tool call out in your reply.');
-    expect(body).toContain('If a tool fails, say so in your own words');
   });
 
   it('does not change with which tools are offered, only with whether any are', () => {
@@ -301,9 +299,6 @@ describe('the slim turn block (NAV-150)', () => {
     expect(block).not.toMatch(/courage|wisdom|power|love/i);
     expect(block).not.toContain('Let this shape your tone');
     expect(block).not.toContain('If they ask');
-    for (const tone of Object.values(RELATIONSHIP_TONE)) {
-      expect(block).not.toContain(tone);
-    }
   });
 
   it('moved what the one-word fields mean into the static prefix', () => {
@@ -334,6 +329,6 @@ describe('the slim turn block (NAV-150)', () => {
     // The judgement turn (NAV-111) sends emotionBody with no system prompt behind it.
     const body = emotionBody(mood(5, 5, -5, 800));
     expect(body).toContain('courage +5');
-    expect(body).toContain('If they ask how you are, answer from this honestly.');
+    expect(body).toContain('Your feeling colours your tone. It does not change what is true.');
   });
 });

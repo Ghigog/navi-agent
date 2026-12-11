@@ -262,6 +262,8 @@ export function createBids(deps: BidsDeps): Bids {
         void deps.glance(app, title).catch(() => null).then((kind) => {
           glancing = false;
           if (kind === null || kind === 'nothing') return;
+          // Offering a hand takes Power: at Low she keeps it to herself.
+          if (kind === 'could' && deps.emotion.load().levels.power !== 'high') return;
           if (noticing === null) noticing = { what: { kind, app, title }, at: clock.now() };
         });
       }

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Provider } from '../src/agent/client.js';
 import { wasAnnounced } from '../src/agent/sentiment.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
-import { ANNOUNCED_LINE, apartBody, UNANNOUNCED_LINE } from '../src/shared/apart.js';
+import { apartBody, LONELY_LINE } from '../src/shared/apart.js';
 import { makeState } from '../src/shared/emotion.js';
 import { DEFAULT_USUAL_MS, felt, isLongGap, learnUsual, mobility, moodFactor, ordinaryMs, reunite, USUAL_MAX_MS, USUAL_MIN_MS } from '../src/shared/longing.js';
 
@@ -222,8 +222,8 @@ describe('the reunion read', () => {
   });
 
   it('is said to her on the first message back', () => {
-    expect(apartBody(T0, T0 + 8 * DAY, 'They fixed the build.', true)).toBe(`They were last here 8 days ago. Last time: They fixed the build. ${ANNOUNCED_LINE}`);
-    expect(apartBody(T0, T0 + 8 * DAY, '', false)).toBe(`They were last here 8 days ago. ${UNANNOUNCED_LINE}`);
+    expect(apartBody(T0, T0 + 8 * DAY, 'They fixed the build.', true)).toBe(`They were last here 8 days ago. Last time: They fixed the build. ${LONELY_LINE}`);
+    expect(apartBody(T0, T0 + 8 * DAY, '', false)).toBe(`They were last here 8 days ago. ${LONELY_LINE}`);
     expect(apartBody(T0, T0 + 8 * HOUR, '')).toBe('They were last here 8 hours ago.');
   });
 });

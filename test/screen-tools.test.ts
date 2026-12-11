@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createScreenTools,
-  NO_ANCHOR,
   NO_SCREEN_ACCESS,
   type CapturedImage,
   type ScreenAccess,
@@ -128,12 +127,11 @@ describe('look_near_cursor', () => {
     expect(s.marked).toEqual([{ x: 300, y: 200 }]);
   });
 
-  it('says so rather than capturing when the cursor was never sampled', async () => {
+  it('looks at the whole screen when the cursor was never sampled', async () => {
     const s = stand();
     const result = await s.run('look_near_cursor');
-    expect(result.isError).toBe(true);
-    expect(result.content).toBe(NO_ANCHOR);
-    expect(s.captures).toHaveLength(0);
+    expect(result.isError).toBeFalsy();
+    expect(s.captures).toHaveLength(1);
   });
 });
 

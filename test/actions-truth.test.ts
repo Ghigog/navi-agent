@@ -195,14 +195,13 @@ describe('receipts', () => {
 });
 
 describe('the rule in her prompt', () => {
-  it('says to claim an action only when a tool did it, to call the tool rather than say it, and what to say on failure', () => {
+  it('says to claim an action only when a tool did it, and that words alone do nothing', () => {
     const tools = [{ name: 'look', description: '', parameters: { type: 'object' as const, properties: {} } }];
     const body = capabilitiesBody(tools);
     expect(assembleStatic({ personality: '', tools })).toContain(NEVER_CLAIM_A_SEND);
     expect(NEVER_CLAIM_A_SEND).toContain('only if a tool did it this turn');
     expect(body).toContain('they do things; words alone do nothing.');
-    expect(body).toContain('call the tool');
-    expect(body).toContain('If a tool fails, say so in your own words, and say what you need: the skill may need checking in Settings.');
+    expect(body).toContain('Never write a tool call out in your reply.');
     // NAV-173: "Every tool result begins DONE. or FAILED:" taught a 2B model to write "DONE:" as
     // its reply instead of calling the tool. The status words stay in the results only.
     expect(body).not.toMatch(/DONE|FAILED/);

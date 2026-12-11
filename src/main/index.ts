@@ -26,7 +26,7 @@ import { createBubbleWindow, type BubbleWindow } from './bubble-window.js';
 import { fairyMenuTemplate, registerQuit } from './quit.js';
 import { createSettingsWindow, type SettingsWindow } from './settings-window.js';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel.js';
-import { needsFrom, PAGE_PIECE, triforceLevels, type Piece } from '../shared/triforce.js';
+import { needsFrom, PAGE_PIECE, triforceLevels, type Piece, type TriforceLevels } from '../shared/triforce.js';
 import { bundleOf, forgetOnFreshInstall } from './fresh-install.js';
 import { createOnboardingWindow, type OnboardingWindow } from './onboarding-window.js';
 import { helperAccessibilityStatus, ollamaModels, ollamaReachable, ollamaVersion, permissions, request } from './permissions.js';
@@ -91,7 +91,6 @@ import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, whisperPaths } from './exec.js';
 import { babble, BABBLE_RATE, noise, voiceMood, type Noise } from '../shared/babble.js';
 import { isBabble } from '../shared/voices.js';
-import type { TriforceLevels } from '../shared/triforce.js';
 import { feelingsGuide } from '../shared/feelings-view.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
@@ -138,6 +137,8 @@ const CALENDAR_OAUTH_PORT = 53682;
 declare const __dirname: string;
 
 let win: BrowserWindow | null = null;
+/** High above the middle of each scale (`HIGH_ABOVE`), for a choice code makes for her (`takeOne`). */
+const sure = (): { courage: boolean; power: boolean } => ({ courage: (feelingsNow?.courage ?? 0) > 0.5, power: (feelingsNow?.power ?? 0) > 0.5 });
 let chat: ChatWindow | null = null;
 let bubble: BubbleWindow | null = null;
 let settings: SettingsWindow | null = null;
@@ -1567,6 +1568,7 @@ app.whenReady().then(() => {
     Promise.race([follow?.flyTo(spot, { hold: 300 }) ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))]);
   appPort = createMacApps({
     runner: createRunner(),
+    sure,
     desk: {
       dockItems: () => helper!.dockItems(),
       appWindows: (pid, reach) => helper!.appWindows(pid, reach),
@@ -1588,6 +1590,7 @@ app.whenReady().then(() => {
   const fileTools = createFileTools({
     port: createMacFiles({
       runner: createRunner(),
+      sure,
       writeClipboard: (text) => clipboard.writeText(text),
       pasteKey: () => helper!.port.key('cmd+v'),
       focus: () => helper!.port.focusedElementSecure(),
