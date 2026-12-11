@@ -251,6 +251,19 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     for (let i = 0; i < opts.cold; i++) {
       const c = selected[i % selected.length]!;
       await unload(base, opts.model);
+      const turn = await runCase(harness, c);
+      cold.push({ id: c.id, ...record(turn) });
+      say(`cold ${i + 1}/${opts.cold}  ${c.id}  first token ${whole(turn.ttftMs)} ms${turn.error ? `  ERROR ${turn.error}` : ''}`);
+    }
+  }
+
+  // Unscored: it loads the model and puts the static prefix in the cache for the warm cases.
+  const priming = await runCase(harness, { id: 'priming', category: 'greeting', message: 'hello', expect: 'either' });
+  if (priming.error !== undefined) throw new Error(`The model did not answer: ${priming.error}`);
+
+  const results = [];
+  for (let run = 1; run <= opts.repeat; run++) {
+    for (const [i, c] of selected.entries()) {
       // A touch case asks how she holds herself first, as the app does (emotions.md §14): one
       // word. Her words are then told what her body did.
       let stance: { got: string | null; want: readonly string[]; ok: boolean } | undefined;
