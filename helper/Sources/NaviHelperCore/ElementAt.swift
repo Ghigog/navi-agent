@@ -19,6 +19,13 @@ public protocol ElementSource {
   func children(_ node: Node) -> [Node]
   func app(_ node: Node) -> AppInfo?
   func same(_ a: Node, _ b: Node) -> Bool
+  /// Asks the node's application to build its accessibility tree, if it holds it back until
+  /// asked. True when it was switched on just now, so the point is worth hitting again.
+  func wake(_ node: Node) -> Bool
+}
+
+public extension ElementSource {
+  func wake(_ node: Node) -> Bool { false }
 }
 
 public struct WindowSummary: Equatable {
@@ -78,10 +85,12 @@ public struct ElementFinder<Source: ElementSource> {
   }
 
   public func find(x: Double, y: Double, radius: Double, deny: DenyList) throws -> ElementAtResult {
-    guard let hit = source.hit(x: x, y: y) else { return ElementAtResult(element: nil, neighbours: []) }
+    guard var hit = source.hit(x: x, y: y) else { return ElementAtResult(element: nil, neighbours: []) }
     // Before a single attribute is read.
     let hitApp = source.app(hit)
     if deny.denies(hitApp) { throw HelperError.appDenied(hitApp?.name ?? "That application") }
+    // An Electron app's first answer is its bare window; once woken, the point has a button under it.
+    if source.wake(hit), let again = source.hit(x: x, y: y), !deny.denies(source.app(again)) { hit = again }
 
     // The element and its ancestors, innermost first, stopping short of the application.
     var chain = [hit]
@@ -133,7 +142,7 @@ public struct ElementFinder<Source: ElementSource> {
       role: neutralRole(role: source.string(node, "AXRole"), subrole: source.string(node, "AXSubrole")),
       title: text(node, "AXTitle"),
       value: text(node, "AXValue"),
-      description: text(node, "AXDescription"),
+      description: text(node, "AXDescription") ?? text(node, "AXHelp"),
       frame: frame, app: app, window: window
     )
   }
@@ -204,4 +213,5 @@ public struct AXElementSource: ElementSource {
   public func children(_ node: AXUIElement) -> [AXUIElement] { axElements(node, kAXChildrenAttribute) ?? [] }
   public func app(_ node: AXUIElement) -> AppInfo? { appInfo(for: node) }
   public func same(_ a: AXUIElement, _ b: AXUIElement) -> Bool { CFEqual(a, b) }
+  public func wake(_ node: AXUIElement) -> Bool { pidOf(node).map { wakeAccessibility(pid: $0) } ?? false }
 }

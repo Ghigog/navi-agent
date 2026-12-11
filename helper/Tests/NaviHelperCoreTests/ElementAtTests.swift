@@ -95,6 +95,15 @@ final class ElementAtTests: XCTestCase {
     XCTAssertEqual(element.window, WindowSummary(title: "Sign in", frame: window.frame))
   }
 
+  func testAnIconOnlyButtonIsNamedByItsTooltip() throws {
+    let send = FakeNode("AXButton", save.frame.x, save.frame.y, save.frame.width, save.frame.height, ["AXHelp": "Send message"])
+    window.add(send)
+    tree.hitNode = send
+    let element = try XCTUnwrap(try find().element)
+    XCTAssertNil(element.title)
+    XCTAssertEqual(element.description, "Send message")
+  }
+
   func testNeighboursAreLabelledWithinTheRadiusNearestFirstAndExcludeTheElementAndItsAncestors() throws {
     tree.hitNode = save
     let label = FakeNode("AXStaticText", 100, 160, 50, 20, ["AXValue": "Name"])

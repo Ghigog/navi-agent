@@ -167,12 +167,37 @@ func appInfo(for element: AXUIElement) -> AppInfo? {
   return appInfo(forPid: pid)
 }
 
+/// The applications already asked to build their accessibility tree, by pid.
+private var wokenPids = Set<pid_t>()
+
+/// How long an Electron app is given to build its tree after it is first asked for.
+private let wakeSettle: TimeInterval = 0.3
+
+/// An Electron or Chromium app (Slack, Discord, VS Code) keeps its web content out of the
+/// accessibility tree until an outside tool sets `AXManualAccessibility` on it (Electron's
+/// accessibility guide): without this its window reads as a few empty groups. Any other app
+/// refuses the attribute, which costs one round trip, once. True when it was switched on just
+/// now; the caller has then already waited `wakeSettle` for the tree.
+@discardableResult
+func wakeAccessibility(pid: pid_t) -> Bool {
+  guard !wokenPids.contains(pid) else { return false }
+  wokenPids.insert(pid)
+  // Pids are reused over a long run; the set is only a way not to ask twice in a row.
+  if wokenPids.count > 512 { wokenPids = [pid] }
+  let app = AXUIElementCreateApplication(pid)
+  let err = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  guard err == .success else { return false }
+  Thread.sleep(forTimeInterval: wakeSettle)
+  return true
+}
+
 /// The frontmost app's focused (falling back to main) window, as a raw element. Shared by
 /// `WindowList.focusedWindow()` (which summarises it) and `AXTree.dumpTree(handle: nil, …)`
 /// (which walks it) so there is one definition of "the window `observe_ui` means" rather than two
 /// that can drift apart.
 func focusedWindowAXElement() throws -> AXUIElement {
   guard let running = NSWorkspace.shared.frontmostApplication else { throw HelperError.windowGone }
+  wakeAccessibility(pid: running.processIdentifier)
   let appElement = AXUIElementCreateApplication(running.processIdentifier)
   guard let window = axElement(appElement, kAXFocusedWindowAttribute) ?? axElement(appElement, kAXMainWindowAttribute) else {
     throw HelperError.windowGone
