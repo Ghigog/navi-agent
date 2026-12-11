@@ -382,7 +382,7 @@ export const ALL_NEAR_MAX = 6;
 export const ALL_WINDOW_MAX = 30;
 export const ALL_MENU_MAX = 14;
 /** Whether a whole look carries the picture every time, or only when its list is thin (under `THIN`). */
-export const WHOLE_LOOK_PICTURE: 'always' | 'thin' = 'always';
+export const WHOLE_LOOK_PICTURE: 'always' | 'thin' = 'thin';
 
 /** The most of a highlight she is shown. */
 export const HIGHLIGHT_MAX = 2000;
