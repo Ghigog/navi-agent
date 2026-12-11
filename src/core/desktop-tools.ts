@@ -16,6 +16,9 @@ import { createUiTools } from '../agent/ui.js';
 import { createWebTools, SEARCH_WEB } from '../agent/web.js';
 import type { ToolSchema } from '../prompt/types.js';
 
+/** Her ways of putting a fix in front of them: lighting a triforce piece, asking macOS for an access. */
+export const SETUP_TOOLS: readonly string[] = ['ask_permission', 'show_settings'];
+
 const never = (): never => { throw new Error('runs on the desktop, not in core'); };
 const stub = <T>(): T => new Proxy({}, { get: () => never }) as T;
 

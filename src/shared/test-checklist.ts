@@ -9,7 +9,7 @@
  * new step a new id. Sections run in priority order.
  */
 
-export const UPDATED = '2026-12-10';
+export const UPDATED = '2026-12-11';
 
 export interface TestStep {
   /** Stable, unique across the whole list: the key a tick is kept under. */
@@ -65,6 +65,7 @@ export const TEST_CHECKLIST: readonly TestSection[] = [
       { id: 'talk-end', do: 'Chat with her without asking for anything: say hi, tell her about your day, tell her she is useless.', watch: 'She answers as herself and ends on a thought of her own or a question about you, not on "What can I do for you?".' },
       { id: 'talk-apart', do: 'In the installed app (or npm run dev, which keeps her), talk to her, leave her for more than an hour, then say hello.', watch: 'She knows you were gone and roughly how long, and may bring up how last time ended. Open Settings › Diagnostics › last prompt: the block on your message says "They were last here … ago."' },
       { id: 'talk-need', do: 'Turn off Navi\'s Accessibility permission in System Settings, ask her to close a window, then chat about something else. Later turn the permission back on and ask again.', watch: 'When it fails she says so and says what she needs. If she did not, she brings it up on the next message. Her Power (Settings › Diagnostics) drops on the failure, does not recover while she has said nothing, rises a little once she tells you, and jumps when the window closes.' },
+      { id: 'talk-email-access', do: 'With no email connector set up, ask her "do you have access to my email?", then "what do you need so I can give you access?"', watch: 'She says email is not set up yet, and the red triangle on the chat bar starts to glow. Pressing it opens the connections page.' },
       { id: 'talk-ask', do: 'Give her something vague ("fix it"), then answer her question.', watch: 'Asking does not cost her Courage; your answer raises it by 3. Correct her instead ("no, I meant the other one") after she asked: Courage goes up by 1, not down. (This is for asking what you meant before acting; a check after acting is in the trick steps.)' },
       { id: 'feelings-panel', do: 'Open Settings › Diagnostics and look under Feelings. Then be unkind to her once and press its Refresh.', watch: 'It shows her feeling and its name (fear, anger…), the Love Meter with Friend, Acquaintance and so on, and Courage, Wisdom and Power with High or Low, each with a bar, plus the colour swatch. The swatch matches her glow. After the unkind message the numbers have moved and the feeling matches what the sidebar line under Navi says.' },
       { id: 'feelings-wheel', do: 'Under Feelings in Settings › Diagnostics, look at the colour guide below the numbers.', watch: 'Six feelings round a coloured hexagon (Anger at red, Fear at magenta…) and Happiness/Oblivion on a strip beside it. A dot in her current colour sits on both, and the feeling she actually has is outlined, even when the dot is nearer another one.' },

@@ -30,7 +30,7 @@ import { join } from 'node:path';
 import { redactText } from '../shared/redact.js';
 import { PROVIDERS, type ProviderEntry } from '../shared/providers.js';
 import { resetOnRedeploy } from './redeploy.js';
-import { DESKTOP_TOOLS } from './desktop-tools.js';
+import { DESKTOP_TOOLS, SETUP_TOOLS } from './desktop-tools.js';
 import { createMcpManager } from './mcp/index.js';
 import { toViews } from './mcp/view.js';
 import { createBotApi } from '../telegram/bot-api.js';
@@ -342,6 +342,11 @@ async function main(): Promise<void> {
       },
       changes: () => false,
     });
+  }
+  // Showing them where something is set up (a triforce piece lights), and asking macOS for an access:
+  // the ability lines name both, so both are offered. Last, so the order the rest were measured in stands.
+  for (const { schema, needs } of DESKTOP_TOOLS) {
+    if (SETUP_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => false });
   }
 
   reminders = createReminders({
