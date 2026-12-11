@@ -233,6 +233,9 @@ export function callInWords(name: string, args: Record<string, unknown>): string
 export function opensWithToolName(text: string, names: readonly string[]): boolean {
   const t = text.trimStart();
   if (/^[a-z]+_[a-z_]+(?![a-z])/.test(t)) return true;
+  // The call in the words the announcement handed her, said straight back: "open app: WhatsApp"
+  // was her whole reply (eval, 11 December 2026).
+  if (names.some((n) => n.includes('_') && t.startsWith(`${n.replace(/_/g, ' ')}:`))) return true;
   // A one-word name ("look") is also a word she may say: only with its arguments straight after.
   return names.some((n) => t.startsWith(n) && /^\s*[{(]/.test(t.slice(n.length)));
 }
@@ -355,6 +358,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
           // could still be a tool's name, so none of it is ever shown.
           if (t.startsWith('{') || opensWithToolName(t, names)) { dropped = true; continue; }
           if (/^[a-z_]*$/.test(t) && t.length < 40) continue;
+          // Held while it could still be a call in words ("open app:"), as a name is above.
+          if (names.some((n) => n.includes('_') && `${n.replace(/_/g, ' ')}:`.startsWith(t))) continue;
           shown = true;
           beforeFirstWord?.();
           opts.events?.onText?.(said);

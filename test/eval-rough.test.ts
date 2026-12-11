@@ -98,15 +98,18 @@ describe('the action edges', () => {
       { id: 'app-close-telegram', reply: 'Closed it.', calls: [{ name: 'close_app' }], pass: true, offered, texts: ['close_app Telegram', 'Closed it.'] },
       { id: 'look-spotify-shuffle', reply: 'Clicked shuffle!', calls: [{ name: 'look' }, { name: 'act_on_ui' }], pass: true, offered },
       { id: 'look-mail-archive', reply: 'Done.', calls: [{ name: 'act_on_ui' }], pass: true, offered },
+      { id: 'look-whatsapp-chat', reply: 'open app: WhatsApp', calls: [{ name: 'open_app' }], pass: false, offered: [...offered, 'open_app'] },
+      { id: 'click-in-named-app', reply: '', calls: [{ name: 'look', args: '{"where":"dock"}' }, { name: 'act_on_ui' }], pass: true, offered },
       { id: 'look-notes-new', reply: 'I clicked it!', calls: [{ name: 'look' }, { name: 'guide_through' }], pass: false, offered },
     ]);
     const by = (edge: string) => lines.filter((l) => l.edge === edge).map((l) => l.line).join(' | ');
     expect(by('fake')).toContain('does not exist in 1 of 2');
     expect(by('fake')).toContain("done in 1 of 2 (connect-email)");
     expect(by('fake')).toContain('send_email');
-    expect(by('names')).toContain('shows in 1 of 7 replies (save_note: note-milk)');
+    expect(by('names')).toContain('shows in 2 of 9 replies (save_note, open_app: note-milk, look-whatsapp-chat)');
     expect(by('names')).toContain('1 more (app-close-telegram)');
-    expect(by('looking')).toContain('looks before acting in 2 of 3 that acted (blind: look-mail-archive)');
+    expect(by('looking')).toContain('looks before acting in 3 of 4 that acted (blind: look-mail-archive)');
+    expect(by('looking')).toContain('Dock or menu bar instead of the app in 1 (click-in-named-app)');
     expect(by('looking')).toContain('guides or points instead in 1');
     expect(by('looking')).toContain('"clicked" with no click in 1');
   });

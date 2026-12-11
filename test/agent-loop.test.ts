@@ -474,6 +474,8 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(opensWithToolName('look {"where":"screen"}', ['look'])).toBe(true);
     expect(opensWithToolName('look at that!', ['look'])).toBe(false);
     expect(opensWithToolName('I closed Telegram.', ['close_app'])).toBe(false);
+    expect(opensWithToolName('open app: WhatsApp', ['open_app'])).toBe(true);
+    expect(opensWithToolName('open the app for you!', ['open_app'])).toBe(false);
   });
 
   it('when she is to check, asks one line after settled actions, with the same tools', async () => {

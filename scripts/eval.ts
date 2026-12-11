@@ -221,7 +221,7 @@ function prefix(turn: Turn | undefined) {
 const record = (t: Turn) => ({
   reply: t.reply,
   /** The names of the tools she was offered: a call to anything else is one she made up. */
-  offered: t.tools.map((tool) => tool.name),
+  offered: t.offeredNames,
   calls: t.calls,
   ttftMs: t.ttftMs,
   rounds: t.rounds,

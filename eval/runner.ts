@@ -36,6 +36,8 @@ export interface Turn {
   /** The system prompt and tools of the first request, for the record. */
   system: string;
   tools: OfferedTool[];
+  /** Every tool offered in any round: some (act_on_ui) are offered only after a look. */
+  offeredNames: string[];
   exhausted: boolean;
   /** Why the turn ended early, when it did. The rest is what had arrived by then. */
   error?: string;
@@ -88,6 +90,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
   const rounds: Round[] = [];
   let system = '';
   let tools: OfferedTool[] = [];
+  const offeredNames = new Set<string>();
   let ttftMs: number | null = null;
   let streamed = '';
   let started = 0;
@@ -101,6 +104,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
         system = req.system;
         tools = req.tools;
       }
+      for (const t of req.tools ?? []) offeredNames.add(t.name);
       const sent = clock();
       let stats: StreamStats = {};
       const calls = new Map<number, ModelCall>();
@@ -134,7 +138,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
   };
 
   const done = (reply: string, exhausted: boolean): Turn => ({
-    reply, rounds, calls: rounds.flatMap((r) => r.calls), ttftMs, system, tools, exhausted,
+    reply, rounds, calls: rounds.flatMap((r) => r.calls), ttftMs, system, tools, offeredNames: [...offeredNames], exhausted,
   });
 
   started = clock();

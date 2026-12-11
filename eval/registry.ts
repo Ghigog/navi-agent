@@ -155,13 +155,17 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
 export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string>> = {}): ToolRegistry {
-  const answer = (name: string): ToolResult =>
-    Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };
+  // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
+  const answer = (name: string, args: Record<string, unknown> = {}): ToolResult => {
+    const area = typeof args['area'] === 'string' ? `${name}:${args['area']}` : '';
+    if (area !== '' && Object.hasOwn(results, area)) return { content: results[area]! };
+    return Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };
+  };
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
     ...DESKTOP_TOOLS,
-  ].map(({ schema }) => ({ schema, run: async () => answer(schema.name) }));
+  ].map(({ schema }) => ({ schema, run: async (args: Record<string, unknown>) => answer(schema.name, args) }));
 
   const registry = new ToolRegistry();
   for (const tool of mergeTools(underlying)) registry.register(tool);

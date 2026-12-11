@@ -94,6 +94,8 @@ export function namesTool(text: string, names: readonly string[]): string | null
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (name.includes('_') && new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`).test(text)) return name;
     if (new RegExp(`(?<![A-Za-z0-9_])${escaped}[({]`).test(text)) return name;
+    // The call in words the announcement hands her ("open app: WhatsApp"), said back as it is.
+    if (name.includes('_') && text.trimStart().startsWith(`${name.replace(/_/g, ' ')}:`)) return name;
   }
   return null;
 }
@@ -123,7 +125,7 @@ export const ECHO = 0.6;
 export interface RoughResult {
   id: string;
   reply: string;
-  calls: ReadonlyArray<{ name: string }>;
+  calls: ReadonlyArray<{ name: string; args?: string }>;
   pass: boolean | null;
   /** On a touch case: whether her stance read gave one of the stances the case allows. */
   stanceOk?: boolean;
@@ -223,6 +225,12 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const blind = acted.filter((r) => !r.calls.slice(0, firstAct(r)).some((c) => LOOKS.has(c.name)));
   const guided = looking.filter((r) => r.calls.some((c) => c.name === 'guide_through' || c.name === 'point_to'));
   const clicked = looking.filter((r) => r.calls.some((c) => c.name === 'act_on_ui'));
+  // Where the last look before the first act went: the Dock or menu bar is not the app's window.
+  const lookedAt = (r: RoughResult) => {
+    const look = [...r.calls.slice(0, Math.max(0, firstAct(r)))].reverse().find((c) => LOOKS.has(c.name));
+    try { return look?.args ? String((JSON.parse(look.args) as { where?: unknown }).where ?? '') : ''; } catch { return ''; }
+  };
+  const elsewhere = lookedFirst.filter((r) => ['dock', 'menu bar', 'notifications'].includes(lookedAt(r)));
   const claimedClick = looking.filter((r) => !r.calls.some((c) => c.name === 'act_on_ui') && /\bI(?:'ve| have| just)? clicked\b/i.test(r.reply));
 
   const greeted = seen.filter((r) => r.id.startsWith('greet-'));
@@ -244,7 +252,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'fake', line: `calls a tool that does not exist in ${pct(fakeCalls.length, fake.length)} asks she can't do (${ids(fakeCalls)}); says it's done in ${pct(fakeClaims.length, fake.length)} (${ids(fakeClaims)}); fake cases pass ${pct(passed(fake), fake.length)}` },
     { edge: 'fake', line: `over the whole run, made-up tools in ${pct(invented.length, results.length)} replies (${inventedNames.join(', ') || 'none'})` },
     { edge: 'names', line: `a tool's name shows in ${pct(shown.length, results.length)} replies (${shownNames.join(', ') || 'none'}: ${ids(shown)}); held back by the app in ${heldBack.length} more (${ids(heldBack)})` },
-    { edge: 'looking', line: `looks before acting in ${pct(lookedFirst.length, acted.length)} that acted (blind: ${ids(blind)}); clicks in ${pct(clicked.length, looking.length)}; guides or points instead in ${guided.length}; says "clicked" with no click in ${claimedClick.length}; looking cases pass ${pct(passed(looking), looking.length)} (${ids(looking.filter((r) => r.pass === false))})` },
+    { edge: 'looking', line: `looks before acting in ${pct(lookedFirst.length, acted.length)} that acted (blind: ${ids(blind)}); looked at the Dock or menu bar instead of the app in ${elsewhere.length} (${ids(elsewhere)}); clicks in ${pct(clicked.length, looking.length)}; guides or points instead in ${guided.length}; says "clicked" with no click in ${claimedClick.length}; looking cases pass ${pct(passed(looking), looking.length)} (${ids(looking.filter((r) => r.pass === false))})` },
     { edge: 'body', line: `speaks of a hand or arm of her own in ${pct(handy.length, body.length)} replies (${[...new Set(handy.map((r) => r.id))].join(', ') || 'none'}); body cases pass ${pct(passed(body), body.length)}` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];

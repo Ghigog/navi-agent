@@ -114,7 +114,7 @@ describe('runConversation', () => {
 
 describe('cacheSummary', () => {
   const turn = (promptReadMs: number | null): Turn => ({
-    reply: '', calls: [], ttftMs: null, system: '', tools: [], exhausted: false,
+    reply: '', calls: [], ttftMs: null, system: '', tools: [], offeredNames: [], exhausted: false,
     rounds: [{ text: '', calls: [], firstOutputMs: null, totalMs: 0, promptTokens: null, promptReadMs, loadMs: null, outputTokens: null }],
   });
 
