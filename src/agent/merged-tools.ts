@@ -60,20 +60,25 @@ export const MODEL_TOOLS = [
 ] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
-export const LOOK_WHERE = ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications'] as const;
+/**
+ * No "dock" or "menu bar" of their own (11 December 2026): asked to click in Slack or Notes she
+ * chose the Dock and clicked the app's icon. "screen" carries both.
+ */
+export const LOOK_WHERE = ['cursor', 'screen', 'window', 'open windows', 'notifications'] as const;
 /** The looks at what is outside any app's window, where a named app is what to find, not what to read. */
-const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows', 'notifications'];
+const OUTSIDE_WINDOWS: readonly string[] = ['open windows', 'notifications'];
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
 export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
 export const UI_OPS = ['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll'] as const;
 
-const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
+const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number] | 'dock' | 'menu bar', Route> = {
   cursor: { tool: 'look_near_cursor', args: {} },
   screen: { tool: 'look_at_screen', args: {} },
   window: { tool: 'look_at_screen', args: { area: 'window' } },
-  dock: { tool: 'look_at_screen', args: { area: 'dock' } },
-  'menu bar': { tool: 'look_at_screen', args: { area: 'menu_bar' } },
+  // No longer offered; one she sends anyway reads the whole screen, which has both.
+  dock: { tool: 'look_at_screen', args: {} },
+  'menu bar': { tool: 'look_at_screen', args: {} },
   'open windows': { tool: 'look_at_screen', args: { area: 'windows' } },
   notifications: { tool: 'look_at_screen', args: { area: 'notifications' } },
 };
@@ -289,7 +294,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Read what is on the user\'s screen. Each item it finds gets an id that clicking and pointing take.',
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons (apps, folders, the Bin), "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen with its Dock and menu bar, "window" for its buttons and fields, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },
