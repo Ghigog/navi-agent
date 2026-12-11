@@ -52,6 +52,15 @@ contextBridge.exposeInMainWorld('naviSettings', {
   resetEmotion: () => ipcRenderer.invoke('emotion:reset'),
   /** How she feels now, as numbers: emotion, Love Meter, Courage, Wisdom, Power, colour. */
   feelings: () => ipcRenderer.invoke('feelings:get'),
+  /** Her numbers whenever core says how she feels has changed. */
+  onFeelings: (cb: (guide: unknown) => void) => {
+    ipcRenderer.on('feelings:changed', (_e, guide: unknown) => cb(guide));
+  },
+  /** Everything that has reached her since the app started, and each new entry as it comes. */
+  senses: () => ipcRenderer.invoke('senses:list'),
+  onSense: (cb: (entry: unknown) => void) => {
+    ipcRenderer.on('senses:entry', (_e, entry: unknown) => cb(entry));
+  },
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
   /** Core's failures and this app's, newest first (NAV-157). `seen` marks them looked at. */
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),

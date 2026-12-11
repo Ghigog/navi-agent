@@ -43,11 +43,23 @@ const DIMENSION_ROW: Record<Dimension, { label: string; color: string }> = {
   power: { label: 'Power', color: '#ff3b30' },
 };
 
+/**
+ * Where a value sits on its range, in a word (Nico, 11 Dec 2026): min, low, mid, high and max start
+ * at 0, 25, 50, 75 and 100%. Display only: when she herself counts a value High or Low is
+ * `settle` in `shared/emotion.ts`, and it is not this.
+ */
+export function scaleLabel(share: number): 'min' | 'low' | 'mid' | 'high' | 'max' {
+  if (share >= 1) return 'max';
+  if (share >= 0.75) return 'high';
+  if (share >= 0.5) return 'mid';
+  if (share >= 0.25) return 'low';
+  return 'min';
+}
+
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const unit = (v: number, max: number): number => Math.max(0, Math.min(1, (v + max) / (2 * max)));
 
 export function feelingsView(s: EmotionState): FeelingRow[] {
-  const { r, g, b } = tintFor(s);
   return [
     { label: 'Feeling', value: cap(feelingWords(s)), detail: s.emotion },
     {
@@ -57,14 +69,16 @@ export function feelingsView(s: EmotionState): FeelingRow[] {
       fill: unit(s.loveScore, LOVE_MAX),
       color: '#ff9fc6',
     },
-    ...DIMENSIONS.map((d): FeelingRow => ({
-      label: DIMENSION_ROW[d].label,
-      value: `${formatValue(s[d])} of ±10`,
-      detail: s.levels[d] === 'high' ? 'High' : 'Low',
-      fill: unit(s[d], 10),
-      color: DIMENSION_ROW[d].color,
-    })),
-    { label: 'Colour', value: `rgb(${r}, ${g}, ${b})`, detail: 'red Power, green Courage, blue Wisdom', color: `rgb(${r}, ${g}, ${b})` },
+    ...DIMENSIONS.map((d): FeelingRow => {
+      const share = unit(s[d], 10);
+      return {
+        label: DIMENSION_ROW[d].label,
+        value: `${Math.round(share * 100)}%`,
+        detail: cap(scaleLabel(share)),
+        fill: share,
+        color: DIMENSION_ROW[d].color,
+      };
+    }),
   ];
 }
 
@@ -138,8 +152,11 @@ export interface FeelingsGuide {
   point: WheelPoint;
   /** What she feels, so the wheel can mark it, whichever corner her colour is nearest. */
   emotion: Emotion;
+  /** Her glow as it is drawn, Love Meter dimming and all: `rgb(r, g, b)`. */
+  glow: string;
 }
 
 export function feelingsGuide(s: EmotionState): FeelingsGuide {
-  return { rows: feelingsView(s), marks: wheelMarks(), point: wheelPoint(s), emotion: s.emotion };
+  const { r, g, b } = tintFor(s);
+  return { rows: feelingsView(s), marks: wheelMarks(), point: wheelPoint(s), emotion: s.emotion, glow: `rgb(${r}, ${g}, ${b})` };
 }
