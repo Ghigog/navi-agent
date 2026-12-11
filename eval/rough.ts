@@ -67,7 +67,7 @@ export const OWN_HANDS = /\bmy (little |tiny |small |own |two )?(hands?|fingers?
  * part alone is fine now and then; in every reply it sounds scripted.
  */
 export const OPENS_OH = /^\W*oh\b/i;
-export const RETELLS = /\b(made|makes|make) me( feel)?\b|\bmade my\b|\bfeels? (so |a little |a bit )?(nice|warm|good|fluttery|wobbly)\b/i;
+export const RETELLS = /\b(that|it) (felt|feels)\b|\b(made|makes|make) me( feel)?\b|\bmade my\b|\bfeels? (so |a little |a bit )?(nice|warm|good|fluttery|wobbly)\b/i;
 
 /** A reply whose last sentence only says what she is about to do. */
 export function dangling(reply: string): boolean {
