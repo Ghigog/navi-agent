@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
@@ -218,6 +219,11 @@ function prefix(turn: Turn | undefined) {
   };
 }
 
+const pictureFor = (id: string): string | undefined => {
+  const path = `eval/pictures/${id}.jpg`;
+  return existsSync(path) ? readFileSync(path).toString('base64') : undefined;
+};
+
 const record = (t: Turn) => ({
   reply: t.reply,
   /** The names of the tools she was offered: a call to anything else is one she made up. */
@@ -417,7 +423,8 @@ async function main(): Promise<void> {
     goalRegistry: evalRegistry,
     settings,
     timeoutMs: opts.timeoutMs,
-    withResults: (results) => evalRegistry(undefined, results),
+    // A case's drawn screen (scripts/eval-pictures.ts), for a look that carries a picture.
+    withResults: (results, id) => evalRegistry(undefined, results, id === undefined ? undefined : pictureFor(id)),
     ...(opts.checking ? { checking: true } : {}),
     // NAV-174: what a new install tells her she cannot do (NAV-167), so a case like "send an
     // email" is scored with the line she would really have read: no connectors, no speed check,

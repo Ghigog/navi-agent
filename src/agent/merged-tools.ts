@@ -285,7 +285,7 @@ const num = (description: string) => ({ type: 'number', description });
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'See the user\'s whole screen: a picture of it, and a list of what is on it (the window in front, the menu bar, the Dock). Each item gets an id that clicking and pointing take.',
+    description: 'See the user\'s whole screen: what is under their pointer, the window in front, the menu bar and the Dock. Each item it finds gets an id that clicking and pointing take.',
     parameters: obj({
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward first.'),
     }),

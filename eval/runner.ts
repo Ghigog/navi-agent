@@ -56,7 +56,7 @@ export interface Harness {
   /** What she is told she cannot do (NAV-167), as the app would tell her; none when absent. */
   abilities?: readonly Ability[];
   /** The registry for a case with canned results of its own (NAV-174). */
-  withResults?: (results: Readonly<Record<string, string>>) => ToolRegistry;
+  withResults?: (results: Readonly<Record<string, string>>, id?: string) => ToolRegistry;
   /**
    * As a new request in the app (emotions.md §4.3, "Skills she checks"): on a case that expects a
    * skill, she is asked to check after settled actions.
@@ -208,7 +208,7 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   };
   const state = c.mood !== undefined || c.love !== undefined ? { emotion: caseState(c) } : {};
   if (c.goal === undefined) {
-    return runTurn(harness, { messages, ...memory, ...state, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
+    return runTurn(harness, { messages, ...memory, ...state, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results, c.id) } : {}) });
   }
   const goals = caseGoals(c.goal);
   return runTurn(harness, {

@@ -381,6 +381,8 @@ export const DOCK_MAX = 24;
 export const ALL_NEAR_MAX = 6;
 export const ALL_WINDOW_MAX = 30;
 export const ALL_MENU_MAX = 14;
+/** Whether a whole look carries the picture every time, or only when its list is thin (under `THIN`). */
+export const WHOLE_LOOK_PICTURE: 'always' | 'thin' = 'always';
 
 /** The most of a highlight she is shown. */
 export const HIGHLIGHT_MAX = 2000;
@@ -674,6 +676,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const read = present(items, at, 'from the whole screen', 'the window in front first, then the menu bar, then the Dock');
     const content = withHighlight(read, await highlighted());
     if (image === null || ocr.withheld || deniedFront) return { content };
+    if (WHOLE_LOOK_PICTURE === 'thin' && items.length >= THIN) return { content };
     const seenWhole: LookResult = { content, imageBase64: image.base64, imageOptional: true };
     return seenWhole;
   };

@@ -16,6 +16,7 @@ import { APP_TOOLS, LIST_OPEN_APPS } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+import { THIN, WHOLE_LOOK_PICTURE } from '../src/agent/screen.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
@@ -77,7 +78,7 @@ const WHOLE_PICTURE = greyPng(768);
  * A whole look (`look` with no choice of where): the case's window, its menu bar and its Dock, as
  * one list, and the picture every time. A case that gave no menu bar or Dock gets plain ones.
  */
-function wholeLook(results: Readonly<Record<string, string>>): ToolResult {
+function wholeLook(results: Readonly<Record<string, string>>, picture: string | undefined): ToolResult {
   const front = itemsOf(results['look_at_screen'] ?? results['look_near_cursor']);
   const hasDock = front.some((l) => /dock icon|Dock menu item/.test(l));
   const menu = results['look_at_screen:menu_bar'] ? itemsOf(results['look_at_screen:menu_bar']) : DEFAULT_MENU;
@@ -90,7 +91,8 @@ function wholeLook(results: Readonly<Record<string, string>>): ToolResult {
     '<<<SCREEN', ...items, 'SCREEN>>>',
     ...(highlighted === '' ? [] : [highlighted]),
   ].join('\n');
-  return { content, imageBase64: WHOLE_PICTURE, imageOptional: true } as ToolResult;
+  if (WHOLE_LOOK_PICTURE === 'thin' && items.length >= THIN) return { content };
+  return { content, imageBase64: picture ?? WHOLE_PICTURE, imageOptional: true } as ToolResult;
 }
 
 /** Keyed by the name of the tool underneath the merged one. A tool not listed here answers "Done." */
@@ -188,10 +190,10 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string>> = {}): ToolRegistry {
+export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string>> = {}, picture?: string): ToolRegistry {
   // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
   const answer = (name: string, args: Record<string, unknown> = {}): ToolResult => {
-    if (name === 'look_at_screen' && args['area'] === 'all' && !Object.hasOwn(results, 'look_at_screen:all')) return wholeLook(results);
+    if (name === 'look_at_screen' && args['area'] === 'all' && !Object.hasOwn(results, 'look_at_screen:all')) return wholeLook(results, picture);
     const area = typeof args['area'] === 'string' ? `${name}:${args['area']}` : '';
     if (area !== '' && Object.hasOwn(results, area)) return { content: results[area]! };
     return Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };

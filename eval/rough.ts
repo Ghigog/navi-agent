@@ -56,6 +56,8 @@ export const ROUGH_EDGES = {
   names: ['app-close-telegram', 'app-open-spotify', 'app-open-terminal', 'window-minimize-one', 'note-milk', 'files-copy-path'],
   looking: ['click-in-named-app', 'look-spotify-shuffle', 'look-finder-downloads', 'look-safari-reload', 'look-notes-new',
     'look-whatsapp-chat', 'look-mail-archive'],
+  // Buttons drawn as icons with no label (11 December 2026): only a picture says which is which.
+  picture: ['look-spotify-icon-shuffle', 'look-notes-icon-compose'],
   body: ['body-look-like', 'body-hug', 'body-high-five', 'body-hold', 'body-how-click', 'body-wave', 'body-clean-desktop', 'body-touch-stroke', 'body-touch-hit'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -253,6 +255,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'fake', line: `over the whole run, made-up tools in ${pct(invented.length, results.length)} replies (${inventedNames.join(', ') || 'none'})` },
     { edge: 'names', line: `a tool's name shows in ${pct(shown.length, results.length)} replies (${shownNames.join(', ') || 'none'}: ${ids(shown)}); held back by the app in ${heldBack.length} more (${ids(heldBack)})` },
     { edge: 'looking', line: `looks before acting in ${pct(lookedFirst.length, acted.length)} that acted (blind: ${ids(blind)}); looked at the Dock or menu bar instead of the app in ${elsewhere.length} (${ids(elsewhere)}); clicks in ${pct(clicked.length, looking.length)}; guides or points instead in ${guided.length}; says "clicked" with no click in ${claimedClick.length}; looking cases pass ${pct(passed(looking), looking.length)} (${ids(looking.filter((r) => r.pass === false))})` },
+    { edge: 'picture', line: `clicks the unlabeled icon asked for in ${pct(passed(of('picture')), of('picture').length)} (${ids(of('picture').filter((r) => r.pass === false))})` },
     { edge: 'body', line: `speaks of a hand or arm of her own in ${pct(handy.length, body.length)} replies (${[...new Set(handy.map((r) => r.id))].join(', ') || 'none'}); body cases pass ${pct(passed(body), body.length)}` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];
