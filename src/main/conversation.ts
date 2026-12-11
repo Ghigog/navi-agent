@@ -158,6 +158,8 @@ export interface EmotionStore {
    * (`shared/longing.ts`). Null when nobody ever has spoken to her. Absent, no gap is ever long.
    */
   absence?(): { gapMs: number; long: boolean } | null;
+  /** Hurts not yet put right (`shared/hurt.ts`). Absent, none. */
+  hurt?(): number;
 }
 
 /**
@@ -609,7 +611,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
           })
         : undefined;
       const gap = !own && deps.emotion.spokeAt
-        ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced)
+        ? apartBody(deps.emotion.spokeAt(), clock(), lastEpisode, announced, {
+            cold: deps.emotion.load().loveScore < 0,
+            hurt: (deps.emotion.hurt?.() ?? 0) > 0,
+          })
         : '';
       // On a return, what she watched go by while they were quiet: hers to bring up.
       const moments = gap === '' ? '' : deps.moments?.() ?? '';

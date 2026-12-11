@@ -41,6 +41,7 @@ Saved after every change and kept across restarts.
 | `relationshipLevel` | one of five | derived from `loveScore` |
 | `at` | clock time in ms, or null | when the values were last brought up to the clock |
 | `lastTurn` | `askedQuestion`, `knowledge` | what the next turn's events need to know about the last one |
+| `hurt` | 0 to 5 | hurts not yet put right: mean messages and hits add one, a kind message, a press of liked or a touch she leaned into takes one off. Above 0, drift and a grudge's easing are held. Saved beside the state |
 | `manner` | up to 50 letters, `k` / `m` / `n` | the tone of the last 50 scored messages, oldest first (§6). Saved in the same file, beside the engine's state and not part of it |
 
 There is no Confidence score.
@@ -155,8 +156,10 @@ fade to −2 and turn Low.
 
 ## How you speak to her (§6)
 
-The read's tone word (kind / mean / neutral) does three things. None of them touches Courage,
-Wisdom or Power. A read that failed or timed out counts as neutral.
+The read's tone word (kind / mean / neutral) does three things. Kind touches none of Courage,
+Wisdom or Power. Mean hurts: Courage −3 and Power −3 (`stung`, `helpless` in `EVENTS`), and one
+more hurt held in `hurt` beside the state (`src/shared/hurt.ts`, emotions.md §6 "Being hurt"). A
+hit does the same through `wasHit` on the store. A read that failed or timed out counts as neutral.
 
 **In the moment, before she replies.** On a kind or mean message the emotion event sent before the
 reply carries `reaction: 'kind' | 'mean'`. Each surface answers it:

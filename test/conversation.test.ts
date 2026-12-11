@@ -378,9 +378,11 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
     expect(blockOf(asked)).toContain('You are feeling: a little afraid.');
-    // Being mean did not make her more afraid, and chat does not move Courage either way.
-    expect(emotion.current().courage).toBe(-4);
-    expect(emotion.current().emotion).toBe('fear');
+    // The reply was written in the mood she was in. Being hurt is scored after it (emotions.md §6):
+    // she understands them less, and could do nothing about it.
+    expect(emotion.current().courage).toBe(-7);
+    expect(emotion.current().power).toBe(-3);
+    expect(emotion.current().emotion).toBe('sadness');
   });
 
   it('reacts to a kind message before she replies, and tells her so for that turn only (§6)', async () => {
@@ -439,8 +441,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // Six kind against one mean is still a lead of five.
     expect(block(7)).toContain('They were just mean to you. They are usually warm.');
     expect(emotion.manner()).toBe('kkkkkknm');
-    // Eight messages of praise and abuse moved no dimension at all.
-    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0 });
+    // Praise moved no dimension at all. The one mean message hurt: Courage and Power, -3 each.
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3 });
   });
 
   it('does not remember the manner of a turn that never reached the model', async () => {
@@ -459,12 +461,12 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: 2 });
   });
 
-  it('lets a mean message move the Love Meter and no dimension', async () => {
+  it('lets a mean message hurt: Courage and Power fall, and the Love Meter with them', async () => {
     const { conversation, emotion } = setup({ sentiment: 'mean', fit: 'fits' });
     await conversation.send('you are useless');
 
-    // Mean is Love -5 and nothing else, whatever the read's clarity.
-    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: -5 });
+    // Stung -3, helpless -3, and mean -5 on the meter (emotions.md §6).
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3, loveScore: -11 });
   });
 
   it('moves only Courage on an ordinary request she goes ahead with', async () => {
