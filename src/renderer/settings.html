@@ -525,6 +525,20 @@
   }
   #feelings-wheel .strip .dot { left: 50%; }
 
+  /* The log: one line per thing that reached her or that she said, its tag in its kind's colour. */
+  #senses-log {
+    max-height: 340px;
+    overflow-y: auto;
+    padding: 8px 14px;
+    font-size: 12px;
+    user-select: text;
+  }
+  #senses-log .sense { display: flex; gap: 8px; padding: 2px 0; align-items: baseline; }
+  #senses-log .sense .time { opacity: 0.5; font-variant-numeric: tabular-nums; flex: none; }
+  #senses-log .sense .tag { font-weight: 600; flex: none; }
+  #senses-log .sense .text { overflow-wrap: anywhere; }
+  #feelings-wheel .dot { cursor: copy; }
+
   /* Diagnostics (NAV-157). */
   .diagnostic {
     margin: 10px 0;
@@ -554,36 +568,7 @@
     color: var(--ink-2);
   }
 
-  /* The hands-on test checklist (src/shared/test-checklist.ts). */
-  #test-sections details.more > summary .count {
-    margin-left: 6px;
-    font-weight: 400;
-    color: var(--ink-3);
-  }
-  #test-sections details.more > summary .count.done {
-    color: var(--aqua-deep);
-  }
-  .test-step {
-    display: grid;
-    grid-template-columns: 18px 1fr;
-    gap: 2px 8px;
-    padding: 5px 0;
-    cursor: default;
-  }
-  .test-step input {
-    margin: 2px 0 0;
-    accent-color: var(--aqua-deep);
-  }
-  .test-step .watch {
-    grid-column: 2;
-    font-size: var(--t-s);
-    color: var(--ink-2);
-  }
-  .test-step:has(input:checked) > span {
-    opacity: 0.55;
-  }
-
-  /* Prompt inspector, folded into the chat log it documents. */
+  /* Prompt inspector, folded into the log. */
   #panel-prompt .when {
     color: var(--ink-3);
     font-size: var(--t-xs);
@@ -660,46 +645,6 @@
   }
 
   /* The chat log: one fold per kept conversation, the whole of it inside. */
-  #chat-log details {
-    padding: 9px 0;
-  }
-  #chat-log details + details {
-    border-top: 1px solid var(--hairline);
-  }
-  #chat-log summary {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    cursor: default;
-    list-style: none;
-  }
-  #chat-log summary .text {
-    flex: 1;
-    min-width: 0;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #chat-log summary .when {
-    color: var(--ink-3);
-    font-size: var(--t-xs);
-    white-space: nowrap;
-  }
-  #chat-log .lines {
-    margin: 8px 0 0;
-    max-height: 320px;
-    overflow-y: auto;
-    -webkit-user-select: text;
-    user-select: text;
-  }
-  #chat-log .lines p {
-    margin: 0 0 6px;
-    font-size: var(--t-s);
-  }
-  #chat-log .lines b {
-    font-weight: 600;
-  }
 
   /* Saved, and anything a save could not do, in one small glass toast. */
   #toast {
@@ -994,8 +939,6 @@
     <div class="group glass">
       <div class="actions">
         <button class="btn small primary" id="wake-her" type="button">Wake her</button>
-        <button class="btn small" id="copy-diagnostics" type="button">Copy details</button>
-        <button class="btn small" id="refresh-diagnostics" type="button">Refresh</button>
         <button class="btn small" id="open-log" type="button">Open log</button>
         <button class="btn small" id="clear-diagnostics" type="button">Clear all</button>
       </div>
@@ -1004,33 +947,17 @@
 
     <div class="group-title">Feelings</div>
     <div class="group glass">
-      <div class="field">
-        <span class="note">How she feels right now, as the numbers in her state. Each value runs from -10 to +10 and the Love Meter from -1000 to +1000. A value turns Low at -2 and High again once it is above 0.</span>
-        <div><button class="btn small" id="refresh-feelings" type="button">Refresh</button></div>
-      </div>
-      <div id="feelings-list" style="padding: 0 14px 10px"></div>
-      <div class="field">
-        <span class="note">Her colour guide. Each value lights one colour of her glow: Power red, Courage green, Wisdom blue. The dot is her colour now; the outlined name is what she feels. A value near 0 is half lit and may be High or Low, so the dot can sit nearer another feeling. Happiness and oblivion share the middle and differ in how lit she is (the strip). A low Love Meter also dims her glow.</span>
-      </div>
+      <div id="feelings-list" style="padding: 10px 14px"></div>
       <div id="feelings-wheel"></div>
     </div>
 
-    <div class="group-title">Touch</div>
+    <div class="group-title">Log</div>
     <div class="group glass">
-      <div class="field">
-        <span class="note">What she has felt from the mouse since the app started. A bump crossed her without slowing, a pat stopped on her, a stroke went back and forth, a hit came in fast and stopped.</span>
-        <div><button class="btn small" id="refresh-touches" type="button">Refresh</button></div>
-      </div>
-      <div id="touch-list" style="padding: 0 14px 10px"></div>
-    </div>
-
-    <div class="group-title">Test checklist</div>
-    <div class="group glass">
-      <div class="field">
-        <span class="note" id="test-progress"></span>
-        <div><button class="btn small" id="test-clear" type="button">Clear ticks</button></div>
-      </div>
-      <div id="test-sections"></div>
+      <div id="senses-log"></div>
+      <details class="more" id="panel-prompt">
+        <summary>The exact prompt she was last sent <span id="prompt-when" class="when"></span></summary>
+        <div id="prompt-body"></div>
+      </details>
     </div>
 
     <div class="group-title">Memory</div>
@@ -1048,15 +975,6 @@
       </div>
     </div>
     <div id="memory-body"></div>
-
-    <div class="group-title">Chat log</div>
-    <div class="group glass">
-      <div id="chat-log"></div>
-      <details class="more" id="panel-prompt">
-        <summary>The exact prompt she was last sent <span id="prompt-when" class="when"></span></summary>
-        <div id="prompt-body"></div>
-      </details>
-    </div>
   </div>
 </main>
 

@@ -33,6 +33,8 @@ export interface ToolHostDeps {
   beginTurn(): void;
   /** core-link's `result`. */
   result(callId: string, outcome: { ok: boolean; data?: unknown; reason?: string }): void;
+  /** Told what each call came to, for the senses log (`shared/senses-log.ts`). */
+  observed?(tool: string, ok: boolean, content: string): void;
 }
 
 export interface ToolHost {
@@ -65,6 +67,7 @@ export function createToolHost(deps: ToolHostDeps): ToolHost {
 
     async handleCall(call) {
       const answer = (r: ToolResult): void => {
+        try { deps.observed?.(call.tool, r.isError !== true, r.content); } catch { /* a log must not fail a call */ }
         if (r.isError) { deps.result(call.callId, { ok: false, reason: r.content }); return; }
         const { isError: _unused, ...data } = r;
         deps.result(call.callId, { ok: true, data });
