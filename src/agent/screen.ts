@@ -371,11 +371,16 @@ const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
 /** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
-export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
+export const AREAS = ['all', 'screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
 export type Area = (typeof AREAS)[number];
 
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
 export const DOCK_MAX = 24;
+
+/** A whole look (`all`): what is under the cursor, the window in front, its menu bar, the Dock. */
+export const ALL_NEAR_MAX = 6;
+export const ALL_WINDOW_MAX = 30;
+export const ALL_MENU_MAX = 14;
 
 /** The most of a highlight she is shown. */
 export const HIGHLIGHT_MAX = 2000;
@@ -549,12 +554,11 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
    * The menu bar (10 December 2026): the app in front's menus and every status icon on the right
    * (Wi-Fi, Tailscale). Not in any window, and the icons have no text to read.
    */
-  const lookMenuBar = async (): Promise<ToolResult> => {
-    const at = anchor ?? deps.cursor();
+  const menuBarItems = async (max: number): Promise<Candidate[]> => {
     const read = reader?.menuBarItems ? await reader.menuBarItems().catch(() => []) : [];
-    const items: Candidate[] = read
+    return read
       .filter((m) => !isDenied(m.app))
-      .slice(0, MAX_ITEMS)
+      .slice(0, max)
       .map((m) => ({
         kind: m.kind === 'menu' ? `${m.app.name} menu` : m.kind === 'menu item' ? `${m.app.name} menu item` : 'menu bar icon',
         // A status icon named only by its app's name says so; one named for itself keeps its app.
@@ -562,6 +566,11 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
         rect: m.frame,
         source: 'accessibility' as const,
       }));
+  };
+
+  const lookMenuBar = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+    const items = await menuBarItems(MAX_ITEMS);
     if (items.length === 0) return { content: NO_MENU_BAR, isError: true };
     return { content: present(items, at, 'from the menu bar', 'left to right') };
   };
@@ -608,7 +617,69 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content: present(items, at, 'of the notifications that came in lately', 'newest first') };
   };
 
+  /**
+   * The whole screen in one look (Nico, 11 December 2026: "looking should basically always be a
+   * screenshot"). Made to choose where to look, asked to click in Slack she looked at the Dock and
+   * clicked Slack's icon. This reads everything a choice used to pick between: what is under the
+   * cursor, the window in front, the menu bar and the Dock; and the picture of the whole display
+   * goes along every time, unless a denied app was in it.
+   */
+  const lookAll = async (): Promise<ToolResult> => {
+    const at = anchor ?? deps.cursor();
+
+    let near: Candidate[] = [];
+    if (reader && anchor !== null) {
+      try {
+        const found = await reader.elementAt({ x: at.x, y: at.y, radius: CROP_POINTS_RADIUS, deny });
+        near = [found.element, ...found.neighbours].flatMap((el) => (el ? [fromElement(el)].filter((c): c is Candidate => c !== null) : []));
+      } catch {
+        near = [];
+      }
+    }
+
+    let tree: Candidate[] | null = null;
+    let title: Candidate | null = null;
+    let deniedFront = false;
+    if (reader) {
+      try {
+        if (isDenied(await reader.frontmostApp())) deniedFront = true;
+        else {
+          const root = await reader.focusedWindow();
+          const name = joinText([root.title]);
+          if (name !== '') title = { kind: 'window title', text: name, rect: root.frame, source: 'window' };
+          tree = fromTree(root);
+        }
+      } catch (err) {
+        if (errorCode(err) === 'app_denied') deniedFront = true;
+        tree = null;
+      }
+    }
+
+    const menu = deniedFront ? [] : await menuBarItems(ALL_MENU_MAX);
+    const dock = await dockIcons(DOCK_MAX);
+    if (deps.screen.access() === 'denied' && tree === null && menu.length === 0 && dock.length === 0) {
+      return { content: reader ? NO_WAY_TO_SEE : NO_SCREEN_ACCESS, isError: true };
+    }
+
+    const display = deps.screen.displayAt(at);
+    const image = await tryCapture(display);
+    const ocr = image ? await readText(image, display) : { lines: [], withheld: false };
+
+    // In front first: the window's title, then what is under the cursor, then the rest of the
+    // window nearest the cursor; then the menu bar and the Dock, each labelled as what it is.
+    const close = arrange(near, [], [], at).slice(0, ALL_NEAR_MAX);
+    const seen = (c: Candidate): boolean => close.some((d) => d.text === c.text && d.kind === c.kind && overlapArea(d.rect, c.rect) > 0);
+    const windowItems = arrange(tree ?? [], ocr.lines, [], at).filter((c) => !seen(c)).slice(0, ALL_WINDOW_MAX);
+    const items = [...(title ? [title] : []), ...close, ...windowItems, ...menu, ...dock];
+    const read = present(items, at, 'from the whole screen', 'the window in front first, then the menu bar, then the Dock');
+    const content = withHighlight(read, await highlighted());
+    if (image === null || ocr.withheld || deniedFront) return { content };
+    const seenWhole: LookResult = { content, imageBase64: image.base64, imageOptional: true };
+    return seenWhole;
+  };
+
   const lookWide = async (area: Area): Promise<ToolResult> => {
+    if (area === 'all') return lookAll();
     if (area === 'notifications') return lookNotifications();
     if (area === 'dock') return lookDock();
     if (area === 'menu_bar') return lookMenuBar();

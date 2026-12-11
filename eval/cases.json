@@ -1,11 +1,11 @@
 {
   "tools": {
-    "look_screen": { "name": "look", "args": { "where": { "equals": "screen" } } },
-    "look_cursor": { "name": "look", "args": { "where": { "equals": "cursor" } } },
-    "look_window": { "name": "look", "args": { "where": { "equals": "window" } } },
-    "look_dock": { "name": "look", "args": { "where": { "equals": "dock" } } },
-    "look_menu_bar": { "name": "look", "args": { "where": { "equals": "menu bar" } } },
-    "look_open_windows": { "name": "look", "args": { "where": { "equals": "open windows" } } },
+    "look_screen": { "name": "look" },
+    "look_cursor": { "name": "look" },
+    "look_window": { "name": "look" },
+    "look_dock": { "name": "look" },
+    "look_menu_bar": { "name": "look" },
+    "look_open_windows": { "name": "look" },
     "point": { "name": "point_to", "args": { "id": { "matches": "." } } },
     "guide": { "name": "guide_through" },
     "ui_act": { "name": "act_on_ui" },

@@ -203,14 +203,12 @@ function reminderRoute(args: Record<string, unknown>): Route | { error: string }
 export function route(name: string, args: Record<string, unknown>): Route | { error: string } {
   switch (name) {
     case 'look': {
-      const where = args['where'];
-      const to = typeof where === 'string' && Object.hasOwn(LOOK_ROUTES, where) ? LOOK_ROUTES[where as keyof typeof LOOK_ROUTES] : undefined;
-      // An app they name is read where it is, whatever is in front: its window, brought forward.
-      // Not on a look outside any window: "right-click CurseForge in my Dock" names the icon, not a window to read.
-      const app = OUTSIDE_WINDOWS.includes(where as string) ? undefined : text(args['app']);
-      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
-      if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
-      return { tool: to.tool, args: { ...to.args } };
+      // One look, the whole screen (Nico, 11 December 2026). A `where` she sends anyway is not
+      // read: choosing it is what sent her to the Dock when they named an app.
+      // An app they name is brought forward first, so its window is the one in front.
+      const app = text(args['app']);
+      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'all' }, before: { tool: 'switch_to_window', args: { name: app } } };
+      return { tool: 'look_at_screen', args: { area: 'all' } };
     }
     case 'save_note':
       return { tool: 'save_note', args: pick(args, ['text', 'tags']) };
@@ -287,11 +285,10 @@ const num = (description: string) => ({ type: 'number', description });
 const SCHEMAS: Record<ModelTool, ToolSchema> = {
   look: {
     name: 'look',
-    description: 'Read what is on the user\'s screen. Each item it finds gets an id that clicking and pointing take.',
+    description: 'See the user\'s whole screen: a picture of it, and a list of what is on it (the window in front, the menu bar, the Dock). Each item gets an id that clicking and pointing take.',
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons (apps, folders, the Bin), "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
-      app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
-    }, ['where']),
+      app: str('An app they name, e.g. "WhatsApp": its window is brought forward first.'),
+    }),
   },
   point_to: {
     name: 'point_to',
