@@ -125,8 +125,12 @@ export const SAY_YOU_NOTICED = "You've noticed a pattern.";
 
 export const SAY_ABOUT_NOTIFICATION = "You've noticed a notification.";
 
-/** Experiment (11 Dec 2026): her own turns narrated them as "they"; the situation, not a sentence. */
-export const TALKING_TO_THEM = 'You are talking to them.';
+/**
+ * Her own turns are written about them as "they", and without this she said "they" to their face
+ * (8 of 22 replies with "You are talking to them." alone). Who she is talking to, not what to say
+ * (Nico, 11 Dec 2026).
+ */
+export const TALKING_TO_THEM = 'You are talking to them: call them "you".';
 
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 

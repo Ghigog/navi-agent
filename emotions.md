@@ -771,7 +771,7 @@ she has something else to say or no question left.
 | The glance says | She is handed, after `They are in Safari, window "…".` | Dips, and is paid back by your answer |
 |---|---|---|
 | `unknown` | You're curious about this. | Wisdom |
-| `could` | You can help. Only while her Power is High; at Low she keeps it to herself. | Power |
+| `could` | You can help. You are talking to them: call them "you". Only while her Power is High; at Low she keeps it to herself. | Power |
 | `personal` | You learned something. | Courage |
 
 Each is the same open question as a new app: −2 as she asks, +4 when you answer. `personal` is

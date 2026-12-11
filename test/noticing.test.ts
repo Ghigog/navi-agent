@@ -9,7 +9,7 @@ import { createBids, GLANCE_GAP_MS, NOTICE_FRESH_MS } from '../src/core/presence
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createHabitsStore } from '../src/core/stores/habits-store.js';
 import { canDo, glanceInstructions, glanceLine, parseGlance } from '../src/prompt/glance.js';
-import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED } from '../src/prompt/thought.js';
+import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED, TALKING_TO_THEM } from '../src/prompt/thought.js';
 import { bidMade, NO_BIDS, wish, type BidRecord } from '../src/shared/bids.js';
 import { makeState } from '../src/shared/emotion.js';
 import { coerceHabits, NO_HABITS, pattern, PATTERN_REST_MS, saidPattern, seen, SETTLING_MS, type Habits, type Noticing } from '../src/shared/habits.js';
@@ -73,9 +73,9 @@ describe('a pattern', () => {
 describe('what she is handed', () => {
   it('says what she saw and leaves the words to her', () => {
     const asked = noticeBody({ kind: 'newApp', app: 'Blender' }, { title: 'fairy.blend' });
-    expect(asked).toBe(`They have just opened Blender, window "fairy.blend". You have never seen them use Blender before. ${ASK_ABOUT_NEW}`);
+    expect(asked).toBe(`They have just opened Blender, window "fairy.blend". You have never seen them use Blender before. ${ASK_ABOUT_NEW} ${TALKING_TO_THEM}`);
     const again = noticeBody({ kind: 'pattern', app: 'Godot', days: 4 }, { remembered: ['They are making a game.'] });
-    expect(again).toBe(`They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You remember: They are making a game. ${SAY_YOU_NOTICED}`);
+    expect(again).toBe(`They have just opened Godot. This is the fourth day in a row they have opened Godot around this time. You remember: They are making a game. ${SAY_YOU_NOTICED} ${TALKING_TO_THEM}`);
   });
 });
 
