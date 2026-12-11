@@ -2,7 +2,7 @@ import { noteManner } from '../src/shared/manner.js';
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { createConversation, KEPT_RESULT_CHARS, type ChatEvent } from '../src/main/conversation.js';
+import { createConversation, KEPT_RESULT_CHARS, LATE_READ_TIMEOUT_MS, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
 import { NO_READING, NOTHING_AFTERWARDS, type AfterReplyOptions, type Afterwards } from '../src/agent/sentiment.js';
@@ -410,6 +410,31 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     expect(neutral.events.filter((e) => e.type === 'emotion').every((e) => !('reaction' in e))).toBe(true);
     const block = blockOf((neutral.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
     expect(block).not.toMatch(/kind to you|stung|They are (usually|kind|short)/);
+  });
+
+  it('asks the tone read again after the reply when it did not come back in time', async () => {
+    const { provider } = fakeProvider(['ok', 'ok']);
+    const emotion = fakeStore();
+    const asked: Array<number | undefined> = [];
+    const conversation = createConversation({
+      settings: () => DEFAULTS,
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      emit: () => {},
+      classify: async (o) => {
+        asked.push(o.timeoutMs);
+        return asked.length === 1 ? NO_READING : { sentiment: 'mean', fit: 'fits', type: 'chat' };
+      },
+    });
+    await conversation.send('useless');
+    // Once before the reply with the usual limit, once after it with longer.
+    expect(asked).toEqual([undefined, LATE_READ_TIMEOUT_MS]);
+    expect(emotion.manner()).toBe('m');
+    expect(emotion.current()).toMatchObject({ courage: -3, power: -3 });
+    // A read that came back is not asked twice.
+    await conversation.send('useless');
+    expect(asked).toHaveLength(3);
   });
 
   it('remembers their manner across turns and tells her who she is talking to', async () => {
@@ -1343,7 +1368,8 @@ describe('a mood reading that fails (NAV-150)', () => {
     });
 
     await conversation.send('you are wonderful');
-    expect(completes).toHaveLength(1);
+    // Asked before the reply and once more after it; both fail.
+    expect(completes).toHaveLength(2);
     expect(emotion.scored.at(-1)?.manner).toBe(NO_READING.sentiment);
     expect(emotion.scored.at(-1)?.fit).toBeUndefined();
     expect(events.find((e) => e.type === 'done')).toMatchObject({ text: 'still here', cancelled: false });

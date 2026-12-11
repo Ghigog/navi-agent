@@ -31,6 +31,8 @@ import { afterReply, appraise, askPicture, askWord, NO_READING, readOutcome, was
 
 /** How long a read nobody is waiting on may take: a local model may be busy with her last reply. */
 export const WORD_TIMEOUT_MS = 6000;
+/** How long the tone read gets when it is asked again after the reply (the first try has `TIMEOUT_MS`). */
+export const LATE_READ_TIMEOUT_MS = 8000;
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
 import { behaviourLine, CHAT_LINE, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
@@ -754,6 +756,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
       }
       // Opening the place where it is fixed is telling them, whatever she said beside it.
       const told = after.told || toolsUsed.some((t) => TELLING_TOOLS.has(t));
+      // A read that did not come back in time is asked once more now that the reply is out, with
+      // longer to answer. The reply was written without it; how they spoke still counts (§6).
+      const scored: Appraisal = !own && appraisal.unread && asked.trim() !== ''
+        ? await classify({ provider, model: fastModel, message: asked, before: earlier, signal: controller.signal, timeoutMs: LATE_READ_TIMEOUT_MS })
+        : appraisal;
       const post = deps.emotion.record({
         ...result.outcome,
         corrected: after.corrected,
@@ -767,7 +774,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...(deps.goals?.turnOutcome() ?? {}),
         // The read: manner (the Love Meter and nothing else), what the turn needed, and whether
         // she had to ask. With no reading it is neutral chat and Courage is not judged.
-        ...readOutcome(appraisal, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
+        ...readOutcome(scored, { ...result.outcome, askedQuestion: after.askedQuestion }, feeling.lastTurn.askedQuestion),
       }, { ...result.tools, told });
       emitEmotion(post.state);
       // Tricks. A correction right after one takes it back; a request her tools carried out,
