@@ -209,9 +209,15 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
 /**
  * A reminder's arguments as the app will run them, flattened back to the fields the cases name:
  * a time she put in `on` or `when` that the app moves to `at` is scored where it lands. Every
+ * act_on_ui is scored as routed, so an id she sent as "handle" counts as the id it runs as. Every
  * other call is scored as she sent it.
  */
 export function asRun(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  // An item id sent as "handle", which the app reads as the id (merged-tools.ts).
+  if (name === 'act_on_ui') {
+    const routed = route(name, args);
+    return 'error' in routed ? args : routed.args;
+  }
   if (name !== 'set_reminder') return args;
   const routed = route(name, args);
   if ('error' in routed || routed.tool !== 'set_reminder') return args;

@@ -127,7 +127,9 @@ function stand(helper: FakeHelper | null, access: ScreenAccess = 'granted') {
   // The user moves the mouse after asking; nothing may follow it.
   cursor = { x: 5, y: 5 };
 
-  return { tools, registry, captures, asked, ocrFrames, marked, flights, outlined, windowReads: () => windowReads, look: (where: string) => registry.run('look', { where }) };
+  return { tools, registry, captures, asked, ocrFrames, marked, flights, outlined, windowReads: () => windowReads, look: (where: string) => registry.run('look', { where }),
+    // The Dock and menu bar alone, no longer a look she is offered (11 December 2026) but still read underneath.
+    area: (area: string) => tools.tools.find((t) => t.schema.name === 'look_at_screen')!.run({ area }) };
 }
 
 /** The lines between the fence markers. */
@@ -475,7 +477,7 @@ describe('the Dock', () => {
 
   it('is a look of its own, in order, and an icon from it can be right-clicked (10 December 2026)', async () => {
     const s = stand({ ocr, dock: [...dock, { title: 'CurseForge', frame: box(700, 815) }] });
-    const result = await s.look('dock');
+    const result = await s.area('dock');
     const lines = fenced(result.content);
     expect(result.content).toContain('in order along the Dock');
     expect(lines.map((l) => l.split(' — ')[0])).toEqual(['e1 dock icon "Finder"', 'e2 dock icon "WhatsApp"', 'e3 dock icon "CurseForge"']);
@@ -485,19 +487,29 @@ describe('the Dock', () => {
 
   it('carries the menu open on an icon, after it, so "Empty Bin" can be picked by id', async () => {
     const s = stand({ ocr, dock: [{ title: 'Bin', frame: box(900, 815) }, { title: 'Open', frame: box(880, 700, 120, 22), kind: 'menu item' }, { title: 'Empty Bin', frame: box(880, 724, 120, 22), kind: 'menu item' }] });
-    const lines = fenced((await s.look('dock')).content).map((l) => l.split(' — ')[0]);
+    const lines = fenced((await s.area('dock')).content).map((l) => l.split(' — ')[0]);
     expect(lines).toEqual(['e1 dock icon "Bin"', 'e2 Dock menu item "Open"', 'e3 Dock menu item "Empty Bin"']);
   });
 
   it('says what an icon looks like, when that has been read, so "the anvil" names one', async () => {
     const s = stand({ ocr, dock: [{ title: 'CurseForge', frame: box(700, 815), looks: 'a black anvil' }] });
-    expect(fenced((await s.look('dock')).content)[0]).toContain('dock icon "CurseForge, looks like a black anvil"');
+    expect(fenced((await s.area('dock')).content)[0]).toContain('dock icon "CurseForge, looks like a black anvil"');
   });
 
   it('says so when the Dock gives no icons, rather than an empty look', async () => {
-    const result = await stand({ ocr, dock: fail('unknown_op') }).look('dock');
+    const result = await stand({ ocr, dock: fail('unknown_op') }).area('dock');
     expect(result.isError).toBe(true);
     expect(result.content).toContain('The Dock could not be read');
+  });
+
+  it('rides on a screen look with the menu bar, and an old "dock" or "menu bar" look gets that (11 December 2026)', async () => {
+    const safari = { bundleId: 'com.apple.Safari', name: 'Safari' };
+    const s = stand({ ocr, dock, menuBar: [{ kind: 'menu', title: 'File', app: safari, frame: box(60, 0, 40, 24) }] });
+    for (const where of ['screen', 'dock', 'menu bar']) {
+      const content = (await s.look(where)).content;
+      expect(content, where).toContain('dock icon "WhatsApp"');
+      expect(content, where).toContain('Safari menu "File"');
+    }
   });
 
   it('is not in a window or cursor look, and a look works without it', async () => {
@@ -519,7 +531,7 @@ describe('the menu bar and the open windows (10 December 2026)', () => {
       { kind: 'status', title: 'Wi-Fi', app: controlCenter, frame: box(1200, 0, 24, 24) },
       { kind: 'status', title: '1Password', app: onePassword, frame: box(1000, 0, 24, 24) },
     ] });
-    const result = await s.look('menu bar');
+    const result = await s.area('menu_bar');
     const lines = fenced(result.content).map((l) => l.split(' — ')[0]);
     expect(lines).toEqual(['e1 Safari menu "File"', 'e2 menu bar icon "Tailscale"', 'e3 menu bar icon "Wi-Fi (Control Center)"']);
     await s.registry.run('point_to', { id: 'e2' });
@@ -527,7 +539,7 @@ describe('the menu bar and the open windows (10 December 2026)', () => {
   });
 
   it('says so when the menu bar gives nothing', async () => {
-    const result = await stand({}).look('menu bar');
+    const result = await stand({}).area('menu_bar');
     expect(result.isError).toBe(true);
     expect(result.content).toContain('The menu bar could not be read');
   });

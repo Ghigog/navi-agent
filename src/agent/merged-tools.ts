@@ -66,7 +66,7 @@ export type ModelTool = (typeof MODEL_TOOLS)[number];
  */
 export const LOOK_WHERE = ['cursor', 'screen', 'window', 'open windows', 'notifications'] as const;
 /** The looks at what is outside any app's window, where a named app is what to find, not what to read. */
-const OUTSIDE_WINDOWS: readonly string[] = ['open windows', 'notifications'];
+const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows', 'notifications'];
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
 export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
@@ -372,6 +372,17 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
  * offered when at least one tool it reaches is present; an action whose tool is absent says so,
  * as any unknown tool does.
  */
+/**
+ * "dock" and "menu bar" are no longer offered, but she still sent "menu bar" (2 of 2 on one case,
+ * 11 December 2026) and, refused, gave up. Both are on the screen look, so that is what she gets.
+ */
+export function lookArgs(args: Record<string, unknown>): Record<string, unknown> {
+  // An app named with them is an icon or a menu to find there, not a window to bring forward.
+  if (args['where'] !== 'dock' && args['where'] !== 'menu bar') return args;
+  const { app: _app, ...rest } = args;
+  return { ...rest, where: 'screen' };
+}
+
 export function mergeTools(underlying: readonly Tool[]): Tool[] {
   const byName = new Map(underlying.map((t) => [t.schema.name, t]));
 
@@ -395,7 +406,12 @@ export function mergeTools(underlying: readonly Tool[]): Tool[] {
   const merged: Tool[] = [];
   for (const name of MODEL_TOOLS) {
     if (!ROUTES_TO[name].some((t) => byName.has(t))) continue;
-    merged.push({ schema: SCHEMAS[name], run: (args) => dispatch(name, args), changes: (args) => changes(name, args) });
+    merged.push({
+      schema: SCHEMAS[name],
+      run: (args) => dispatch(name, args),
+      changes: (args) => changes(name, args),
+      ...(name === 'look' ? { prepare: lookArgs } : {}),
+    });
   }
   return merged;
 }
