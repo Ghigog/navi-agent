@@ -289,7 +289,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Read what is on the user\'s screen. Each item it finds gets an id that clicking and pointing take.',
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons (apps, folders, the Bin), "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen, "window" for its buttons and fields, "dock" for the Dock\'s icons, "menu bar" for its menus and status icons, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },
