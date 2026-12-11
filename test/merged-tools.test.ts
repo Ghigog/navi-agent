@@ -266,7 +266,7 @@ describe('the merged schemas', () => {
 
   it('say what look does, not when to use it', () => {
     expect(stand().merged.find((t) => t.schema.name === 'look')!.schema.description)
-      .toBe("Read what is on the user's screen.");
+      .toBe("Read what is on the user's screen. Each item it finds gets an id that clicking and pointing take.");
   });
 
   it('never mention a tool name the model is not given', () => {
