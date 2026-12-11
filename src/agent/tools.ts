@@ -49,6 +49,11 @@ export interface Tool {
    * her memory, their apps), which is what earns a receipt (NAV-155). Absent means it does not.
    */
   changes?(args: Record<string, unknown>): boolean;
+  /**
+   * Her arguments as the tool reads them, before they are checked: a value it no longer offers
+   * but still understands (look's old "menu bar") is put the way it is offered now.
+   */
+  prepare?(args: Record<string, unknown>): Record<string, unknown>;
 }
 
 /** The first word of every result the model sees on success (NAV-155). */
@@ -139,7 +144,7 @@ export class ToolRegistry {
   /** Why a call would be refused before it ran (unknown tool, arguments that do not fit), or null (NAV-176). */
   refusal(name: string, args: Record<string, unknown>): string | null {
     const tool = this.tools.get(name);
-    return tool === undefined ? `No tool named "${name}" exists` : checkArgs(tool.schema, args);
+    return tool === undefined ? `No tool named "${name}" exists` : checkArgs(tool.schema, tool.prepare?.(args) ?? args);
   }
 
   /** Whether this call changes something the user owns, and so earns a receipt (NAV-155). */
@@ -177,9 +182,10 @@ export class ToolRegistry {
     return `No tool named "${name}" exists. Tools with a name like it: ${described} ${all}`;
   }
 
-  private async runBare(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  private async runBare(name: string, given: Record<string, unknown>): Promise<ToolResult> {
     const tool = this.tools.get(name);
     if (!tool) return { content: this.unknown(name), isError: true };
+    const args = tool.prepare?.(given) ?? given;
     const wrong = checkArgs(tool.schema, args);
     if (wrong !== null) return { content: wrong, isError: true };
     try {

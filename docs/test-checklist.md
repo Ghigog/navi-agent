@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-11 (Slack and icon-only buttons are read by name; a click says what it changed).
+Updated 2026-12-11 (looks have no Dock or menu bar choice; Slack and icon-only buttons are read by name; a click says what it changed).
 
 ## Getting her up
 
@@ -171,12 +171,14 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: A fading amber ring marks where the cursor was, and she talks about that thing, not something nearby.
 - [ ] "Point at the search box" (or any visible button).
   - Watch: She flies to it and lands on the right thing.
+- [ ] With Slack open in front: "In Slack, click the DMs button in the sidebar."
+  - Watch: The log shows look with where "window" or "screen", never the Dock, then act_on_ui click on DMs. Slack's DMs view opens; Slack's Dock icon is not clicked.
 - [ ] "Point at Finder in the Dock."
   - Watch: She lands on the Dock icon.
 - [ ] With the pointer over another window, not the Dock: "Right-click the Finder icon on my Dock."
-  - Watch: The log shows look with where "dock", then act_on_ui right_click on the Finder icon. Your pointer glides down to Finder, rests a moment and the Dock menu for Finder opens. Moving the mouse sharply on the way stops her.
+  - Watch: The log shows look with where "screen" (the Dock rides on it), then act_on_ui right_click on the Finder icon. Your pointer glides down to Finder, rests a moment and the Dock menu for Finder opens. Moving the mouse sharply on the way stops her.
 - [ ] Ask her once to look at the Dock ("what's in my Dock?"), wait a minute, then: "Right-click the one in my Dock that looks like an anvil."
-  - Watch: After the first look, icon-looks.json in her data folder fills with a few words per icon. The second time, the log's Dock look says "CurseForge, looks like …" and she right-clicks it. Before the words are read she asks which one you mean instead.
+  - Watch: After the first look, icon-looks.json in her data folder fills with a few words per icon. The second time, the log's look says "CurseForge, looks like …" and she right-clicks it. Before the words are read she asks which one you mean instead.
 - [ ] With something in the Bin: "Empty my bin."
   - Watch: She right-clicks the Bin in the Dock. The log's result for that click lists what it opened ("After it, on screen: … Dock menu item "Empty Bin""), and she clicks that item without another look. macOS then asks whether to erase the items: that answer is yours. She does not say it is empty before it is.
 - [ ] "Click the Wi-Fi icon in my menu bar." Then, with Safari in front, "open the View menu".

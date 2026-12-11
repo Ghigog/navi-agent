@@ -402,6 +402,8 @@ export type Area = (typeof AREAS)[number];
 
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
 export const DOCK_MAX = 24;
+/** At most this many menu bar items ride on a screen look. */
+export const MENU_MAX = 14;
 
 /** The most of a highlight she is shown. */
 export const HIGHLIGHT_MAX = 2000;
@@ -571,10 +573,15 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content: present(icons, at, 'from the Dock', 'in order along the Dock') };
   };
 
-  /** The menu bar's menus, open menu items and status icons, denied apps left out. */
-  const menuBarCandidates = async (): Promise<Candidate[]> =>
-    (reader?.menuBarItems ? await reader.menuBarItems().catch(() => []) : [])
+  /**
+   * The menu bar (10 December 2026): the app in front's menus and every status icon on the right
+   * (Wi-Fi, Tailscale). Not in any window, and the icons have no text to read.
+   */
+  const menuBarItems = async (max: number): Promise<Candidate[]> => {
+    const read = reader?.menuBarItems ? await reader.menuBarItems().catch(() => []) : [];
+    return read
       .filter((m) => !isDenied(m.app))
+      .slice(0, max)
       .map((m) => ({
         kind: m.kind === 'menu' ? `${m.app.name} menu` : m.kind === 'menu item' ? `${m.app.name} menu item` : 'menu bar icon',
         // A status icon named only by its app's name says so; one named for itself keeps its app.
@@ -582,14 +589,11 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
         rect: m.frame,
         source: 'accessibility' as const,
       }));
+  };
 
-  /**
-   * The menu bar (10 December 2026): the app in front's menus and every status icon on the right
-   * (Wi-Fi, Tailscale). Not in any window, and the icons have no text to read.
-   */
   const lookMenuBar = async (): Promise<ToolResult> => {
     const at = anchor ?? deps.cursor();
-    const items = (await menuBarCandidates()).slice(0, MAX_ITEMS);
+    const items = await menuBarItems(MAX_ITEMS);
     if (items.length === 0) return { content: NO_MENU_BAR, isError: true };
     return { content: present(items, at, 'from the menu bar', 'left to right') };
   };
@@ -675,9 +679,11 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // The Dock has no window and its icons no text, so neither the tree nor the OCR has them:
     // asked to point at an app's icon she had nothing to point at. Whole-screen looks only.
     const dock: Candidate[] = area === 'screen' ? await dockIcons(DOCK_MAX) : [];
+    // The menu bar rides on a screen look too (11 December 2026), since it is no look of its own.
+    const menu: Candidate[] = area === 'screen' ? await menuBarItems(MENU_MAX) : [];
     // Dock first: with the icons after forty lines of window text, asked for "the WhatsApp icon"
     // she pointed at the word "icon" in a chat that happened to be on screen.
-    const items = [...dock, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length)];
+    const items = [...dock, ...menu, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length - menu.length)];
     const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     // What is open is not part of a look (10 December 2026): leading with it, asked for suggestions
     // about the window in front she named the apps instead. `list_open_apps` answers that.
@@ -794,7 +800,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     } catch (err) {
       if (errorCode(err) === 'app_denied') return null;
     }
-    found.push(...(await dockIcons(DOCK_MAX)), ...(await menuBarCandidates()));
+    found.push(...(await dockIcons(DOCK_MAX)), ...(await menuBarItems(MAX_ITEMS)));
     const seen = new Set<string>();
     const items: Array<{ key: string; kind: string; text: string; rect: Rect }> = [];
     for (const c of found) {

@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeTools, MODEL_TOOLS, repeatOf, respell, route, tidyWhen } from '../src/agent/merged-tools.js';
+import { lookArgs, mergeTools, MODEL_TOOLS, repeatOf, respell, route, tidyWhen } from '../src/agent/merged-tools.js';
 import { AFTER_A_LOOK, offeredTools } from '../src/agent/loop.js';
 import { createNoteTools } from '../src/agent/notes.js';
 import { createMemoryTools } from '../src/agent/recall.js';
@@ -113,8 +113,9 @@ const ROWS: Row[] = [
   ['look', { where: 'screen' }, 'look_at_screen', {}],
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
   ['look', { where: 'window' }, 'look_at_screen', { area: 'window' }],
-  ['look', { where: 'dock' }, 'look_at_screen', { area: 'dock' }],
-  ['look', { where: 'menu bar' }, 'look_at_screen', { area: 'menu_bar' }],
+  // No longer offered (11 December 2026); sent anyway, they read the whole screen, which has both.
+  ['look', { where: 'dock' }, 'look_at_screen', {}],
+  ['look', { where: 'menu bar' }, 'look_at_screen', {}],
   ['look', { where: 'open windows' }, 'look_at_screen', { area: 'windows' }],
   ['look', { where: 'notifications' }, 'look_at_screen', { area: 'notifications' }],
   ['point_to', { id: 'e1' }, 'point_to', { id: 'e1' }],
@@ -180,7 +181,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
 
   it('a wrong enum or type names the field', async () => {
     const s = registered();
-    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "dock", "menu bar", "open windows", "notifications".');
+    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "open windows", "notifications".');
     expect((await s.registry.run('save_memory', { text: 7 })).content).toBe('FAILED: the "text" field must be text.');
     expect((await s.registry.run('set_reminder', { text: 'x', every: 'fortnight' })).content).toBe('FAILED: the "every" field must be one of "day", "week", "month".');
     expect(s.reached).toEqual([]);
@@ -259,7 +260,7 @@ describe('the merged schemas', () => {
   it('use an enum for every closed choice', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications']);
+    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'open windows', 'notifications']);
     expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
@@ -302,7 +303,8 @@ describe('routing', () => {
   });
 
   it('reads the Dock, not an app, when a Dock look names one (10 December 2026)', () => {
-    expect(route('look', { where: 'dock', app: 'CurseForge' })).toEqual({ tool: 'look_at_screen', args: { area: 'dock' } });
+    expect(route('look', { where: 'dock', app: 'CurseForge' })).toEqual({ tool: 'look_at_screen', args: {} });
+    expect(lookArgs({ where: 'dock', app: 'CurseForge' })).toEqual({ where: 'screen' });
   });
 
   it('stops before reading when the app cannot be brought forward', async () => {

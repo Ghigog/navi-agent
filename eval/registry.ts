@@ -59,6 +59,14 @@ const picture: ToolResult = {
   imageMime: 'image/png',
 };
 
+/** The items of a canned look: the lines between its fence markers. */
+const itemsOf = (text: string | undefined): string[] => {
+  if (text === undefined) return [];
+  const open = text.indexOf('<<<SCREEN');
+  const close = text.indexOf('SCREEN>>>');
+  return open < 0 || close < open ? [] : text.slice(open + '<<<SCREEN'.length, close).split('\n').filter((l) => /^e\d+ /.test(l.trim()));
+};
+
 /** Keyed by the name of the tool underneath the merged one. A tool not listed here answers "Done." */
 const CANNED: Record<string, ToolResult> = {
   find_files: { content: 'Found one, best first:\n- /Users/me/Documents/' },
@@ -165,8 +173,18 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     served.set(key, n + 1);
     return canned[Math.min(n, canned.length - 1)]!;
   };
+  const first = (canned: string | readonly string[] | undefined): string | undefined => (canned === undefined || typeof canned === 'string' ? canned : canned[0]);
   const answer = (name: string, args: Record<string, unknown> = {}): ToolResult => {
     const area = typeof args['area'] === 'string' ? `${name}:${args['area']}` : '';
+    // A screen look carries the Dock and menu bar, as the app's does: the case's own, after its screen.
+    if (name === 'look_at_screen' && args['area'] === undefined && Object.hasOwn(results, name)) {
+      const extra = ['look_at_screen:dock', 'look_at_screen:menu_bar'].flatMap((k) => itemsOf(first(results[k])));
+      if (extra.length > 0) {
+        const text = next(name);
+        const at = text.indexOf('SCREEN>>>');
+        return { content: at < 0 ? text : `${text.slice(0, at)}${extra.join('\n')}\n${text.slice(at)}` };
+      }
+    }
     if (area !== '' && Object.hasOwn(results, area)) return { content: next(area) };
     return Object.hasOwn(results, name) ? { content: next(name) } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   };
@@ -201,9 +219,15 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
 /**
  * A reminder's arguments as the app will run them, flattened back to the fields the cases name:
  * a time she put in `on` or `when` that the app moves to `at` is scored where it lands. Every
+ * act_on_ui is scored as routed, so an id she sent as "handle" counts as the id it runs as. Every
  * other call is scored as she sent it.
  */
 export function asRun(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  // An item id sent as "handle", which the app reads as the id (merged-tools.ts).
+  if (name === 'act_on_ui') {
+    const routed = route(name, args);
+    return 'error' in routed ? args : routed.args;
+  }
   if (name !== 'set_reminder') return args;
   const routed = route(name, args);
   if ('error' in routed || routed.tool !== 'set_reminder') return args;
