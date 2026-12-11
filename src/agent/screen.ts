@@ -26,7 +26,6 @@ import type { Bounds, Point } from '../shared/geometry.js';
 import { DENIED_APPS } from '../shared/policy.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from '../prompt/screen.js';
-import { matchByName } from '../shared/name-match.js';
 import type { Tool, ToolResult } from './tools.js';
 
 /** Whether the platform will let us read the screen at all. macOS is the one that says no. */
@@ -179,18 +178,7 @@ export interface ScreenTools {
    * follows "Clicked e3, the button." New items get ids of this turn. Null when it cannot be read.
    */
   since(before: Snapshot, at: Point): Promise<string | null>;
-  /**
-   * The item on screen called `name` (`shared/name-match.ts`), among what `snapshot` reads. One
-   * that fits: it gets an id of this turn. Several, or none: what she is told, with ids for what
-   * there is. Null when nothing can be read.
-   */
-  find(name: string): Promise<Found | null>;
 }
-
-export type Found = { ok: true; id: string } | { ok: false; reason: string };
-
-/** At most this many items are listed when a name fits several, or none. */
-export const MAX_LISTED = 20;
 
 /** The named things on screen at one moment. Opaque outside this file. */
 export interface Snapshot {
@@ -811,11 +799,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const items: Array<{ key: string; kind: string; text: string; rect: Rect }> = [];
     for (const c of found) {
       const key = `${c.kind}\u0000${cleanText(c.text)}`;
-      // The same element read twice (in the window's tree and under the pointer) is one item;
-      // two that say the same in different places are two, and a name that fits both fits neither.
-      const where = `${key}\u0000${Math.round(c.rect.x)},${Math.round(c.rect.y)},${Math.round(c.rect.width)},${Math.round(c.rect.height)}`;
-      if (seen.has(where)) continue;
-      seen.add(where);
+      if (seen.has(key)) continue;
+      seen.add(key);
       items.push({ key, kind: c.kind, text: c.text, rect: c.rect });
     }
     return front === null && items.length === 0 ? null : { front, items };
@@ -853,41 +838,9 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return ['After it, on screen:', SCREEN_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n');
   };
 
-  const find = async (name: string): Promise<Found | null> => {
-    const at = anchor ?? deps.cursor();
-    const now = await snapshot(at);
-    if (now === null) return null;
-    const label = (i: { kind: string; text: string }): string => (i.text === '' ? i.kind : `${i.kind} ${JSON.stringify(cleanText(i.text))}`);
-    const give = (i: Snapshot['items'][number]): string => {
-      const id = `e${table.size + 1}`;
-      table.set(id, { rect: { ...i.rect }, source: 'accessibility', secure: i.kind === 'password field', label: label(i) });
-      return id;
-    };
-    const said = cleanText(name);
-    const fits = matchByName(name, now.items);
-    if (fits.length === 1) return { ok: true, id: give(fits[0]!) };
-    // Several, or none: she is shown what there is, nearest the pointer first, and nothing is done.
-    const shown = (fits.length > 1 ? fits : now.items)
-      .map((i, n) => ({ i, n, d: centreDistance(i.rect, at) }))
-      .sort((a, b) => a.d - b.d || a.n - b.n)
-      .slice(0, MAX_LISTED)
-      .map(({ i }) => i);
-    looked = true;
-    const head = fits.length > 1
-      ? `${fits.length} things on screen are called ${JSON.stringify(said)}`
-      : said === '' ? 'no item was named' : `nothing on screen is called ${JSON.stringify(said)}`;
-    if (shown.length === 0) return { ok: false, reason: `Nothing was done: ${head}.` };
-    const lines = shown.map((i) => `${give(i)} ${label(i)} — ${positionWord(i.rect, at)}`);
-    return {
-      ok: false,
-      reason: [`Nothing was done: ${head}. ${fits.length > 1 ? 'They are' : 'On screen, nearest the cursor first'}:`, SCREEN_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n'),
-    };
-  };
-
   return {
     snapshot,
     since,
-    find,
     tools: [lookAtScreen, lookNearCursor, pointTo],
     freeze(sample) {
       anchor = { ...(sample ?? deps.cursor()) };

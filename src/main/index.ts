@@ -1625,8 +1625,6 @@ app.whenReady().then(() => {
     // A click by id lands on an item from her look this turn.
     item: (id) => screenTools.item(id),
     // The screen read before and after a click, so its result says what the click changed.
-    // A click by name: the item is found among what macOS names on screen.
-    find: (name) => screenTools.find(name),
     watch: { snapshot: (at) => screenTools.snapshot(at), since: (before, at) => screenTools.since(before, at) },
     // Their hand on the mouse while she steers it is a touch, felt like any other (emotions.md §14).
     felt: (steering) => {

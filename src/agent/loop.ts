@@ -20,7 +20,7 @@
 
 import type { ChatCompletionMessageParam, Provider, StreamRequest } from './client.js';
 import { DONE, shortReason, withStatus, type ToolRegistry, type ToolResult } from './tools.js';
-import { FENCE_OPEN, imageIsOptional, SIGHT_TOOLS } from './screen.js';
+import { imageIsOptional, SIGHT_TOOLS } from './screen.js';
 
 export interface AgentEvents {
   /** A chunk of user-visible reply text. Passed through verbatim — never rewritten. */
@@ -181,9 +181,6 @@ export function imageMessage(name: string, result: ToolResult, note?: string): C
 export const AFTER_A_LOOK: readonly string[] = ['act_on_ui', 'guide_through'];
 /** The tools that count as a look: the model-facing one and the names underneath it. */
 export const LOOKS: readonly string[] = ['look', 'look_at_screen', 'look_near_cursor', 'observe_ui'];
-
-/** The tool that finds an item by its name: it reads the screen as a look does. */
-export const READS_BY_NAME = 'click';
 
 /** Told to the model when it called a tool that waits for a look, before one. */
 export const LOOK_FIRST = 'Nothing was done: there is nothing to act on until a look this turn finds it. Answer in words';
@@ -560,12 +557,6 @@ export async function run(opts: RunOptions): Promise<RunResult> {
         quiet = false;
       }
       if (result.isError !== true && LOOKS.includes(call.name)) {
-        looked = true;
-        lastLook = result.content;
-      }
-      // A click by name has read the screen: its result lists items with ids (what the click
-      // opened, or what there is when the name fitted none or several), so they can be acted on.
-      if (call.name === READS_BY_NAME && result.content.includes(FENCE_OPEN)) {
         looked = true;
         lastLook = result.content;
       }

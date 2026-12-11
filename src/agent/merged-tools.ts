@@ -37,8 +37,7 @@
  *
  * NAV-171 adds replace, remove and search to memory as the smallest flat shapes, after NAV-173
  * found `remember { action, kind }` was almost never called: replace is one optional field on the
- * tool she already calls, and remove and search are tools of their own. Ten was the ceiling;
- * `click` (11 December 2026) is the eleventh: a click by name, offered before any look.
+ * tool she already calls, and remove and search are tools of their own. Ten is the ceiling.
  *
  * What comes back is the old tool's result, with any old tool name in its text rewritten to the
  * new spelling, so a result never tells the model to call a tool it was not given.
@@ -55,9 +54,9 @@ export interface Route {
   before?: { tool: string; args: Record<string, unknown> };
 }
 
-/** The model-facing names, in the order they are registered: `click` before the two that wait for a look. */
+/** The ten model-facing names, in the order they are registered. */
 export const MODEL_TOOLS = [
-  'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'click', 'guide_through', 'act_on_ui',
+  'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'guide_through', 'act_on_ui',
 ] as const;
 export type ModelTool = (typeof MODEL_TOOLS)[number];
 
@@ -67,7 +66,6 @@ const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows', 
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
 export const BRING_FORWARD_MS = 300;
 export const REPEAT_EVERY = ['day', 'week', 'month'] as const;
-export const CLICK_BUTTONS = ['left', 'right'] as const;
 export const UI_OPS = ['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll'] as const;
 
 const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number], Route> = {
@@ -92,7 +90,6 @@ export const ROUTES_TO: Record<ModelTool, readonly string[]> = {
   recall: ['recall'],
   guide_through: ['guide_through'],
   act_on_ui: ['act_on_ui'],
-  click: ['act_on_ui', 'switch_to_window'],
 };
 
 /** How an old name is spelled to the model now. */
@@ -256,15 +253,6 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       }
       return { tool: name, args };
     }
-    case 'click': {
-      // The item is found by its name among what is on screen (`shared/name-match.ts`). In an app
-      // they name, that app's window is brought forward first, then searched.
-      const called = text(args['name']);
-      if (called === undefined) return { error: 'the "name" field is missing' };
-      const app = text(args['app']);
-      const to = { tool: 'act_on_ui', args: { op: args['button'] === 'right' ? 'right_click' : 'click', name: called } };
-      return app === undefined ? to : { ...to, before: { tool: 'switch_to_window', args: { name: app } } };
-    }
     default:
       return { error: `No tool named "${name}".` };
   }
@@ -281,7 +269,6 @@ export function changes(name: string, _args: Record<string, unknown>): boolean {
     case 'save_memory':
     case 'forget_memory':
     case 'act_on_ui':
-    case 'click':
       return true;
     default:
       return false;
@@ -351,15 +338,6 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'recall',
     description: 'Search your past conversations.',
     parameters: obj({ query: str('Words to look for.') }, ['query']),
-  },
-  click: {
-    name: 'click',
-    description: 'Click something on their screen by what it is called.',
-    parameters: obj({
-      name: str('What it is called, e.g. "Save".'),
-      app: str('The app it is in, e.g. "Slack": its window is brought forward.'),
-      button: oneOf(CLICK_BUTTONS, 'The mouse button.'),
-    }, ['name']),
   },
   guide_through: {
     name: 'guide_through',

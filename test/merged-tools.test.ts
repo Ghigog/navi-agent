@@ -71,8 +71,7 @@ function stand() {
     describeElement: async () => ({ app: APP, secure: false, role: 'button', title: 'Save', enabled: true }),
     focusedElementSecure: async () => ({ secure: false, app: APP }),
     clickElement: async () => undefined, setValue: async () => undefined, focusWindow: async () => undefined,
-    clickPoint: async () => undefined, rightClickPoint: async () => undefined,
-    glide: async () => ({ arrived: true, handMs: 0, yank: null }), typeText: async () => undefined, key: async () => undefined,
+    clickPoint: async () => undefined, typeText: async () => undefined, key: async () => undefined,
     scroll: async () => undefined, appAtPoint: async () => APP, frontmostApp: async () => APP,
   } as unknown as UiPort;
   const gate = createGate({ allowedApps: () => [APP.bundleId], confirm: async () => true, now: () => 0 });
@@ -86,7 +85,7 @@ function stand() {
   const underlying: Tool[] = [
     ...screenTools.tools,
     createGuidanceTool({ displayAt: screen.displayAt, cursor: () => ({ x: 0, y: 0 }), guide: async (s) => ({ shown: s.length }) }),
-    ...createUiTools({ port, gate, item: (id) => screenTools.item(id), find: (name) => screenTools.find(name) }),
+    ...createUiTools({ port, gate }),
     ...createNoteTools({
       save: (text, tags) => { const r = addNote(notes, text, tags); notes = r.store; return r.note; },
       remind: (text, due, repeat) => { const r = addReminder(notes, text, due, Date.now(), repeat); notes = r.store; return r.note; },
@@ -135,8 +134,6 @@ const ROWS: Row[] = [
   ['act_on_ui', { op: 'click', handle: 'el_1' }, 'act_on_ui', { op: 'click', handle: 'el_1' }],
   ['act_on_ui', { op: 'type', text: 'hello' }, 'act_on_ui', { op: 'type', text: 'hello' }],
   ['act_on_ui', { op: 'key', combo: 'cmd+a' }, 'act_on_ui', { op: 'key', combo: 'cmd+a' }],
-  ['click', { name: 'Save' }, 'act_on_ui', { op: 'click', name: 'Save' }],
-  ['click', { name: 'Save', button: 'right' }, 'act_on_ui', { op: 'right_click', name: 'Save' }],
 ];
 
 /** Note ids (`newNoteId`) replaced by a placeholder, wherever they appear. */
@@ -194,7 +191,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
     const changed = ROWS.filter(([n, a]) => s.registry.changes(n, a)).map(([n]) => n);
     expect(changed).toEqual([
       'save_note', 'set_reminder', 'set_reminder', 'set_reminder', 'set_reminder',
-      'save_memory', 'save_memory', 'save_memory', 'forget_memory', 'act_on_ui', 'act_on_ui', 'act_on_ui', 'click', 'click',
+      'save_memory', 'save_memory', 'save_memory', 'forget_memory', 'act_on_ui', 'act_on_ui', 'act_on_ui',
     ]);
   });
 });
@@ -245,10 +242,10 @@ describe('every merged action does what the old tool did', () => {
 });
 
 describe('the merged schemas', () => {
-  it('are eleven, in order, over the full set of today\'s tools', () => {
+  it('are ten, in order, over the full set of today\'s tools', () => {
     expect(stand().merged.map((t) => t.schema.name)).toEqual([...MODEL_TOOLS]);
     expect(MODEL_TOOLS).toEqual([
-      'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'click', 'guide_through', 'act_on_ui',
+      'look', 'point_to', 'save_note', 'find_notes', 'set_reminder', 'save_memory', 'forget_memory', 'recall', 'guide_through', 'act_on_ui',
     ]);
   });
 
@@ -294,10 +291,6 @@ describe('the merged schemas', () => {
 describe('routing', () => {
   it('takes an item from her look given as "handle" as the id', () => {
     expect(route('act_on_ui', { op: 'right_click', handle: 'e9' })).toEqual({ tool: 'act_on_ui', args: { op: 'right_click', id: 'e9' } });
-    expect(route('click', { name: 'DMs', app: 'Slack' })).toEqual({
-      tool: 'act_on_ui', args: { op: 'click', name: 'DMs' }, before: { tool: 'switch_to_window', args: { name: 'Slack' } },
-    });
-    expect(route('click', { app: 'Slack' })).toEqual({ error: 'the "name" field is missing' });
     expect(route('act_on_ui', { op: 'click', handle: 'AXButton-3' })).toEqual({ tool: 'act_on_ui', args: { op: 'click', handle: 'AXButton-3' } });
   });
 

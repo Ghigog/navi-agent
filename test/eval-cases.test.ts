@@ -71,8 +71,6 @@ describe('eval/cases.json', () => {
       for (const path of Object.keys(wanted)) {
         const [head, ...rest] = path.split('.');
         const actual = [alias.rename?.[head!] ?? head!, ...rest].join('.');
-        // A click by name is scored as the click it becomes (`asRun`): its op, and the id of the item its name fits.
-        if (alias.name === 'click' && ['op', 'id'].includes(actual)) continue;
         expect(has(schemas.get(alias.name)!, actual), `${where}: ${alias.name} has no "${actual}"`).toBe(true);
       }
     };

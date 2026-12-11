@@ -17,7 +17,7 @@
 
 import type { Action } from '../shared/policy.js';
 import type { Steering } from '../shared/touch.js';
-import type { Found as FoundByName, ItemLookup, Snapshot } from './screen.js';
+import type { ItemLookup, Snapshot } from './screen.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import type { Tool, ToolResult } from './tools.js';
 
@@ -89,8 +89,6 @@ export interface UiToolsDeps {
     snapshot(at: { x: number; y: number }): Promise<Snapshot | null>;
     since(before: Snapshot, at: { x: number; y: number }): Promise<string | null>;
   };
-  /** Finds an item on screen by what it is called (`agent/screen.ts`). Absent, a click takes an id. */
-  find?(name: string): Promise<FoundByName | null>;
   /** Waits for the screen to answer an action before it is read again. Absent: `SETTLE_MS`. */
   settle?(): Promise<void>;
 }
@@ -104,9 +102,6 @@ export const DWELL_MS = 700;
 /** What she is told when they took the mouse back: not a failure of hers to hide, a question to ask. */
 export const TAKEN_BACK =
   'Nothing was done: they took the mouse back while you were moving it.';
-
-/** A click by name when macOS names nothing on screen (no helper, or an app she never reads in front). */
-export const NO_NAMES = 'Nothing was done: nothing on screen could be read by name.';
 
 /** Said after an action when the screen could not be read to see what it did. */
 export const UNREAD_AFTER = 'What it did could not be read.';
@@ -186,8 +181,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
     async run(args): Promise<ToolResult> {
       const op = args['op'];
       if (typeof op !== 'string') return { content: '"op" must be one of click, right_click, drag, type, focus, key, scroll.', isError: true };
-      let id = typeof args['id'] === 'string' && args['id'].trim() !== '' ? args['id'].trim() : undefined;
-      const name = typeof args['name'] === 'string' ? args['name'].trim() : undefined;
+      const id = typeof args['id'] === 'string' && args['id'].trim() !== '' ? args['id'].trim() : undefined;
       const to = typeof args['to'] === 'string' && args['to'].trim() !== '' ? args['to'].trim() : undefined;
 
       const handle = typeof args['handle'] === 'string' ? args['handle'] : undefined;
@@ -203,13 +197,6 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
           case 'click':
           case 'right_click': {
             const right = op === 'right_click';
-            // By name: found among what is on screen now, or she is shown what there is.
-            if (id === undefined && handle === undefined && x === undefined && deps.find && deps.item) {
-              const named = await deps.find(name ?? '');
-              if (named === null) return { content: NO_NAMES, isError: true };
-              if (!named.ok) return { content: named.reason, isError: true };
-              id = named.id;
-            }
             if (id !== undefined) {
               const found = lookUp(deps, id);
               if (!found.ok) return { content: found.reason, isError: true };

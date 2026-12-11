@@ -278,7 +278,7 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     for (const [i, c] of selected.entries()) {
       const turn = await runCase(harness, c);
       const score = turn.error === undefined
-        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, (name, args) => asRun(name, args, c.results))
+        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
         : null;
       // A touch case also asks how she holds herself, as the app does (emotions.md §14): one word.
       let stance: { got: string | null; want: readonly string[]; ok: boolean } | undefined;
