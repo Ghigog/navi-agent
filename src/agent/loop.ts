@@ -172,8 +172,13 @@ export function imageMessage(name: string, result: ToolResult, note?: string): C
  * tools on (2 to 3.5 s on an M1 Air, against 1 to 1.4 s before), and the next turn's first
  * request reads a little more than usual (about 0.45 s against 0.25 s). Turns with no look pay
  * nothing, and the static prefix is about 240 tokens shorter.
+ *
+ * `guide_through` waits too (11 December 2026): its steps are places on the screen, so before a
+ * look it has no places but made-up ones. Asked to "click on the DMs button" in Slack with no look
+ * yet, she had `guide_through` and not `act_on_ui`, and showed a step at 500,200, nowhere near the
+ * sidebar, instead of clicking.
  */
-export const AFTER_A_LOOK: readonly string[] = ['act_on_ui'];
+export const AFTER_A_LOOK: readonly string[] = ['act_on_ui', 'guide_through'];
 /** The tools that count as a look: the model-facing one and the names underneath it. */
 export const LOOKS: readonly string[] = ['look', 'look_at_screen', 'look_near_cursor', 'observe_ui'];
 

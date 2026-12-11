@@ -6,6 +6,7 @@ import { casesFile, conversationFile } from '../eval/schema.js';
 import { scoreCase } from '../src/shared/eval-score.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import type { StreamEvent, StreamRequest } from '../src/agent/client.js';
+import { AFTER_A_LOOK } from '../src/agent/loop.js';
 import { fakeProvider, textEvent, toolCallEvent } from './fake-provider.js';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../eval/${name}`, import.meta.url), 'utf8'));
@@ -41,8 +42,8 @@ describe('runCase', () => {
     // The real prompt, with the context block on the newest message, and the real schemas.
     expect(streams[0]?.system).toContain('You are Navi');
     expect(streams[0]?.messages.at(-1)?.content).toContain('(RIGHT_NOW:');
-    // All but `act_on_ui`, which waits for a look (NAV-174).
-    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name).filter((n) => n !== 'act_on_ui'));
+    // All but the tools that wait for a look (NAV-174).
+    expect(streams[0]?.tools).toEqual(evalRegistry().schemas().map((s) => s.name).filter((n) => !AFTER_A_LOOK.includes(n)));
 
     const seen = { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply };
     const score = scoreCase(c, seen, turn.tools, file.tools, file.moodWords);
@@ -69,13 +70,13 @@ describe('runCase', () => {
     h.withResults = (results) => evalRegistry(undefined, results);
     h.abilities = [{ id: 'email', status: 'needs_setup', fix: { kind: 'connector', connector: 'email' } }];
     await runCase(h, find('memory-recall-nothing'));
-    expect(streams[0]?.system).toContain('email: not connected yet');
+    expect(streams[0]?.system).toContain('email: not set up yet');
     expect(JSON.stringify(streams[1]?.messages)).toContain('Nothing in your memory matches that.');
 
     const again = harness([[textEvent('ok')]]);
     await runCase(again.h, find('memory-forget-snapshot'));
     expect(again.streams[0]?.system).toContain('f7m2: They have a cat called Biscuit.');
-    expect(again.streams[0]?.system).not.toContain('not connected yet');
+    expect(again.streams[0]?.system).not.toContain('not set up yet');
   });
 
   it('reports a failed turn instead of throwing', async () => {

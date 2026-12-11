@@ -33,9 +33,9 @@ export function createSettingsHintTool(deps: SettingsHintDeps): Tool {
     schema: {
       name: 'show_settings',
       description:
-        'Lights a triangle on their chat bar; pressing it opens a page of Settings. ' +
-        'actions (red): connecting email, calendar and other apps. interact (blue): voice, keys, vision. ' +
-        'navi (green): your model and mind.',
+        'Lights the place on their chat bar where something is configured. ' +
+        'actions: connections (calendar, email, apps, tools). interact: voice, keys, vision (seeing the screen). ' +
+        'navi: your model and mind.',
       parameters: {
         type: 'object',
         properties: {
