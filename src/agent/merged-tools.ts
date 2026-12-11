@@ -206,6 +206,10 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       // One look, the whole screen (Nico, 11 December 2026). A `where` she sends anyway is not
       // read: choosing it is what sent her to the Dock when they named an app.
       // An app they name is brought forward first, so its window is the one in front.
+      // Near the pointer (Nico, 11 December 2026): without a choice tied to "this", she stopped
+      // looking when they said "click this". One yes-or-no brings that back without the Dock.
+      const pointer = args['pointer'] === true || args['pointer'] === 'true';
+      if (pointer) return { tool: 'look_near_cursor', args: {} };
       const app = text(args['app']);
       if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'all' }, before: { tool: 'switch_to_window', args: { name: app } } };
       return { tool: 'look_at_screen', args: { area: 'all' } };
@@ -287,6 +291,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'See the user\'s whole screen: what is under their pointer, the window in front, the menu bar and the Dock. Each item it finds gets an id that clicking and pointing take.',
     parameters: obj({
+      pointer: { type: 'boolean', description: 'True: only what is under and around their pointer.' },
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward first.'),
     }),
   },
