@@ -125,6 +125,9 @@ export const SAY_YOU_NOTICED = "You've noticed a pattern.";
 
 export const SAY_ABOUT_NOTIFICATION = "You've noticed a notification.";
 
+/** Experiment (11 Dec 2026): her own turns narrated them as "they"; the situation, not a sentence. */
+export const TALKING_TO_THEM = 'You are talking to them.';
+
 const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
 /** What she is told for each thing her glance can make of a window (`prompt/glance.ts`). */
@@ -146,16 +149,17 @@ export function noticeBody(noticing: Noticing, seen: { title?: string; remembere
       said,
       'SCREEN>>>',
       SAY_ABOUT_NOTIFICATION,
+      TALKING_TO_THEM,
     ].join('\n');
   }
   const app = flat(noticing.app, 40);
   if ('title' in noticing) {
-    return `They are in ${app}, window "${flat(noticing.title, TITLE_MAX_CHARS)}". ${GLANCED[noticing.kind]}`;
+    return `They are in ${app}, window "${flat(noticing.title, TITLE_MAX_CHARS)}". ${GLANCED[noticing.kind]} ${TALKING_TO_THEM}`;
   }
   const title = flat(seen.title ?? '', TITLE_MAX_CHARS);
   const window = title === '' ? '' : `, window "${title}"`;
   if (noticing.kind === 'newApp') {
-    return `They have just opened ${app}${window}. You have never seen them use ${app} before. ${ASK_ABOUT_NEW}`;
+    return `They have just opened ${app}${window}. You have never seen them use ${app} before. ${ASK_ABOUT_NEW} ${TALKING_TO_THEM}`;
   }
   const remembered = flat((seen.remembered ?? []).join(' '), REMEMBERED_MAX_CHARS);
   const nth = NTH[noticing.days] ?? `${noticing.days}th`;
@@ -164,5 +168,6 @@ export function noticeBody(noticing: Noticing, seen: { title?: string; remembere
     `This is the ${nth} day in a row they have opened ${app} around this time.`,
     remembered === '' ? '' : `You remember: ${remembered}`,
     SAY_YOU_NOTICED,
+    TALKING_TO_THEM,
   ].filter((line) => line !== '').join(' ');
 }
