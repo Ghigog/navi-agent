@@ -211,9 +211,30 @@ export const ANSWER_IN_WORDS =
   'Your last reply was a tool call written out as text, and the user never saw it. Reply to the ' +
   'user now in plain words, as yourself. Do not write JSON and do not mention any tool.';
 
+/**
+ * A call as plain words: "close app: Telegram". Handed to her as the tool's name and its JSON, she
+ * said "close_app Telegram I... I just closed Telegram." (Nico, 11 December 2026).
+ */
+export function callInWords(name: string, args: Record<string, unknown>): string {
+  const values = Object.values(args).filter((v) => v !== undefined && v !== null && v !== '')
+    .map((v) => (typeof v === 'string' ? v : JSON.stringify(v)));
+  return `${name.replace(/_/g, ' ')}${values.length > 0 ? `: ${values.join(', ')}` : ''}`;
+}
+
+/**
+ * Words that open with a tool's name ("close_app Telegram", "copy_to_clipboard{…}") are a call
+ * written out, not something said to them.
+ */
+export function opensWithToolName(text: string, names: readonly string[]): boolean {
+  const t = text.trimStart();
+  if (/^[a-z]+_[a-z_]+(?![a-z])/.test(t)) return true;
+  // A one-word name ("look") is also a word she may say: only with its arguments straight after.
+  return names.some((n) => t.startsWith(n) && /^\s*[{(]/.test(t.slice(n.length)));
+}
+
 /** Asked of the model, with no tools, when it is about to act without a word. */
 export function announceRequest(calls: ReadonlyArray<{ name: string; args: Record<string, unknown> }>, doubtful = true): string {
-  const what = calls.map((c) => `${c.name} ${JSON.stringify(c.args)}`).join('; ');
+  const what = calls.map((c) => callInWords(c.name, c.args)).join('; ');
   // No example sentence: given ("let me try…") she said exactly that, nearly every time. Nor what to
   // say: what she is about to try is all she is told (Nico, 10 December 2026).
   // The doubt is there only while her Power is Low (Nico, 10 December 2026).
@@ -308,6 +329,9 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   /** One short line from her, streamed as it comes, asked for by `request`. Never throws. */
   const sayOneLine = async (request: string, beforeFirstWord?: () => void): Promise<string> => {
     let said = '';
+    let shown = false;
+    let dropped = false;
+    const names = offered.map((t) => t.name);
     try {
       for await (const ev of opts.provider.stream({
         system,
@@ -319,15 +343,31 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       })) {
         if (ev.type !== 'text') continue;
         said += ev.text;
-        // A written-out call is not words for them; the receipt will have to do.
-        if (said.trimStart().startsWith('{')) continue;
-        beforeFirstWord?.();
+        if (dropped) continue;
+        if (!shown) {
+          const t = said.trimStart();
+          // A written-out call is not words for them; the receipt will have to do. Held while it
+          // could still be a tool's name, so none of it is ever shown.
+          if (t.startsWith('{') || opensWithToolName(t, names)) { dropped = true; continue; }
+          if (/^[a-z_]*$/.test(t) && t.length < 40) continue;
+          shown = true;
+          beforeFirstWord?.();
+          opts.events?.onText?.(said);
+          continue;
+        }
         opts.events?.onText?.(ev.text);
       }
     } catch {
       return '';
     }
-    return said.trimStart().startsWith('{') ? '' : said;
+    if (dropped) return '';
+    if (!shown) {
+      const t = said.trimStart();
+      if (t === '' || opensWithToolName(t, names)) return '';
+      beforeFirstWord?.();
+      opts.events?.onText?.(said);
+    }
+    return said;
   };
 
   for (let iteration = 0; iteration < maxIterations; iteration++) {
