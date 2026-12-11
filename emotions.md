@@ -998,8 +998,9 @@ her own model with her feeling and the relationship in front of it:
   (`touchWeight`: a light bump about 0.08, a fast one about 0.3, a pat 0.1 to 0.2, a stroke 0.25
   at one second and 0.95 at eight, a hit 0.7 rising to 1 the harder it was), touches still
   remembered add up, and her Courage scales the result (x0.5 at -10, x1.5 at +10, never over
-  0.97). Each touch gets one roll. Bumps are forgotten after a minute, anything else after five.
-  Never twice within a minute, not in quiet hours or while presence is paused, and words wait
+  0.5: her words keep one shape on her small model, fine now and then, robotic every time; Nico,
+  11 Dec 2026). Each touch gets one roll. Bumps are forgotten after a minute, anything else after five.
+  Never twice within five minutes, not in quiet hours or while presence is paused, and words wait
   for a stroke to end. The line she hears says how hard: "hard", "very hard", "as hard as they
   could" for a hit; "lightly" or "fast" for a bump.
 

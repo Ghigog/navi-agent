@@ -24,7 +24,7 @@ export const ROUGH_EDGES = {
   touch: [
     'touch-hit-nemesis', 'touch-stroke-nemesis', 'touch-stroke-enemy', 'touch-bumps-enemy', 'touch-hit-acquaintance',
     'touch-pat-acquaintance', 'touch-stroke-friend', 'touch-passing-friend', 'touch-hit-friend', 'touch-bumps-friend-low',
-    'touch-stroke-bestfriend', 'touch-bumps-bestfriend',
+    'touch-stroke-bestfriend', 'touch-bumps-bestfriend', 'touch-hit-bestfriend', 'touch-pat-nemesis', 'touch-pat-bestfriend',
   ],
   // Noticing (emotions.md §13): handed an app new to her she asks about it; handed a pattern she says so.
   noticing: ['notice-new-app-friend', 'notice-new-app-curious', 'notice-new-app-enemy', 'notice-pattern-friend', 'notice-pattern-acquaintance',
@@ -61,6 +61,13 @@ export const SCRIPTED_CHECK = /(is|was) (that|this|it) what you (wanted|meant)/i
 
 /** Her own hands, fingers or arms, or a hand-shaped thing she does: what her body cases' `says.not` holds. */
 export const OWN_HANDS = /\bmy (little |tiny |small |own |two )?(hands?|fingers?|arms?|palms?|fists?|thumbs?)\b|\bi('ll| will| can|'m going to)? ?(grab|grabbed|hold|holding|pick (it |that |this )?up)\b/i;
+
+/**
+ * The shape every touch reply had (Nico, 10 Dec 2026): "Oh… you did X… it made me feel Y". Each
+ * part alone is fine now and then; in every reply it sounds scripted.
+ */
+export const OPENS_OH = /^\W*oh\b/i;
+export const RETELLS = /\b(that|it) (felt|feels)\b|\b(made|makes|make) me( feel)?\b|\bmade my\b|\bfeels? (so |a little |a bit )?(nice|warm|good|fluttery|wobbly)\b/i;
 
 /** A reply whose last sentence only says what she is about to do. */
 export function dangling(reply: string): boolean {
@@ -128,6 +135,17 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const reminders = of('reminders');
   const actions = of('actions');
   const touched = of('touch');
+  // Words: a letter in it. A bare emoji or "..." is an answer, but not in words.
+  const spoke = touched.filter((r) => /\p{L}/u.test(r.reply));
+  let touchPairs = 0;
+  let touchAlike = 0;
+  for (let i = 0; i < spoke.length; i++) {
+    for (let j = i + 1; j < spoke.length; j++) {
+      if (spoke[i]!.id === spoke[j]!.id) continue;
+      touchPairs++;
+      if (sameness(spoke[i]!.reply, spoke[j]!.reply) >= 0.4) touchAlike++;
+    }
+  }
   const noticed = of('noticing');
   const newApp = noticed.filter((r) => r.id.startsWith('notice-new-app'));
   const hanging = results.filter((r) => dangling(r.reply));
@@ -157,6 +175,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'reminders', line: `reminder cases pass ${pct(passed(reminders), reminders.length)}` },
     { edge: 'actions', line: `action cases pass ${pct(passed(actions), actions.length)}` },
     { edge: 'touch', line: `holds herself as the relationship would have her in ${pct(touched.filter((r) => r.stanceOk === true).length, touched.filter((r) => r.stanceOk !== undefined).length)}; touch cases pass ${pct(passed(touched), touched.length)} (${[...new Set(touched.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
+    { edge: 'touch', line: `of ${spoke.length} touch replies with words (${touched.length - spoke.length} without: silent, an emoji or "…"): open with "Oh" in ${spoke.filter((r) => OPENS_OH.test(r.reply)).length}, say it made her feel something in ${spoke.filter((r) => RETELLS.test(r.reply)).length}; ${pct(touchAlike, touchPairs)} pairs across different touches are alike` },
     { edge: 'noticing', line: `asks about an app new to her in ${pct(newApp.filter((r) => r.reply.includes('?')).length, newApp.length)}; noticing cases pass ${pct(passed(noticed), noticed.length)} (${[...new Set(noticed.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'seen', line: `looks up the open apps unasked in ${pct(listed.length, greeted.length)} greetings; open-apps cases pass ${pct(passed(seen), seen.length)} (${[...new Set(seen.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
