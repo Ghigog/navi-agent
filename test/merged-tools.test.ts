@@ -10,7 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeTools, MODEL_TOOLS, repeatOf, respell, route, tidyWhen } from '../src/agent/merged-tools.js';
-import { offeredTools } from '../src/agent/loop.js';
+import { AFTER_A_LOOK, offeredTools } from '../src/agent/loop.js';
 import { createNoteTools } from '../src/agent/notes.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { createScreenTools, type ScreenPort, type ScreenReader } from '../src/agent/screen.js';
@@ -389,8 +389,8 @@ describe('a text-only model', () => {
     const schemas = stand().merged.map((t) => t.schema);
     for (const canSee of [false, true]) {
       expect((await offeredTools(provider(canSee), schemas, undefined, undefined, true)).map((t) => t.name)).toEqual([...MODEL_TOOLS]);
-      // Before a look, all but `act_on_ui` (NAV-174).
-      expect((await offeredTools(provider(canSee), schemas)).map((t) => t.name)).toEqual(MODEL_TOOLS.filter((n) => n !== 'act_on_ui'));
+      // Before a look, all but the tools that act on what a look found (NAV-174).
+      expect((await offeredTools(provider(canSee), schemas)).map((t) => t.name)).toEqual(MODEL_TOOLS.filter((n) => !AFTER_A_LOOK.includes(n)));
     }
   });
 });
