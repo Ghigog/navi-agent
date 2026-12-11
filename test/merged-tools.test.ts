@@ -289,6 +289,11 @@ describe('the merged schemas', () => {
 });
 
 describe('routing', () => {
+  it('takes an item from her look given as "handle" as the id', () => {
+    expect(route('act_on_ui', { op: 'right_click', handle: 'e9' })).toEqual({ tool: 'act_on_ui', args: { op: 'right_click', id: 'e9' } });
+    expect(route('act_on_ui', { op: 'click', handle: 'AXButton-3' })).toEqual({ tool: 'act_on_ui', args: { op: 'click', handle: 'AXButton-3' } });
+  });
+
   it('reads an app they name by bringing it forward first', () => {
     expect(route('look', { where: 'window', app: ' WhatsApp ' })).toEqual({
       tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: 'WhatsApp' } },

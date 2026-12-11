@@ -243,8 +243,16 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'recall':
       return { tool: 'recall', args: { query: text(args['query']) ?? '' } };
     case 'guide_through':
-    case 'act_on_ui':
       return { tool: name, args };
+    case 'act_on_ui': {
+      // An item from her look named under the inner tool's other field ("handle": "e9") is still that item.
+      const handle = text(args['handle']);
+      if (text(args['id']) === undefined && handle !== undefined && /^e\d+$/.test(handle)) {
+        const { handle: _, ...rest } = args;
+        return { tool: name, args: { ...rest, id: handle } };
+      }
+      return { tool: name, args };
+    }
     default:
       return { error: `No tool named "${name}".` };
   }
