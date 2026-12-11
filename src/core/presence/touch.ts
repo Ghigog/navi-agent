@@ -53,7 +53,13 @@ export function worthAStance(felt: Felt): boolean {
 /** She is asked whether she makes a sound no more often than this, unless she is hit. */
 export const SOUND_GAP_MS = 4000;
 /** She does not speak about touch more often than this. */
-export const SPEAK_GAP_MS = 60_000;
+/**
+ * Five minutes, and at most an even chance (`SPEAK_AT_MOST`): her words about touch keep one shape
+ * on her small model ("Oh… you did X… it made me feel Y"), which is fine now and then and robotic
+ * every time (Nico, 11 Dec 2026). Her body and her sounds answer every touch.
+ */
+export const SPEAK_GAP_MS = 5 * 60_000;
+export const SPEAK_AT_MOST = 0.5;
 /** How she took it moves the Love Meter at most this often, each way. */
 export const LOVE_GAP_MS = 3 * 60_000;
 /** The same sizes as a kind and a mean message (emotions.md §5). */
@@ -110,12 +116,12 @@ export function touchWeight(kind: TouchKind, force: number, durationMs: number):
 /**
  * The chance she says something about what she has felt: each touch a separate chance to get a
  * word out of her, so touches that keep coming add up. Her Courage moves it: bold, she speaks up
- * more; low, she keeps it to herself more often. Never certain, never nothing for a real blow.
+ * more; low, she keeps it to herself more often. At most an even chance, never nothing for a real blow.
  */
 export function chanceToSpeak(weights: readonly number[], courage: number): number {
   const none = weights.reduce((p, w) => p * (1 - Math.min(1, Math.max(0, w))), 1);
   const c = Number.isFinite(courage) ? Math.max(-10, Math.min(10, courage)) : 0;
-  return Math.min(0.97, (1 - none) * (1 + c / 20));
+  return Math.min(SPEAK_AT_MOST, (1 - none) * (1 + c / 20));
 }
 
 export interface TouchFeltDeps {

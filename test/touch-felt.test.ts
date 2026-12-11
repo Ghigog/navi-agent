@@ -72,9 +72,10 @@ describe('when touch is worth her attention', () => {
   it('adds touches up, and lets her Courage move the chance', () => {
     const one = chanceToSpeak([0.1], 0);
     expect(chanceToSpeak([0.1, 0.1, 0.1], 0)).toBeGreaterThan(one);
-    expect(chanceToSpeak([0.5], 8)).toBeGreaterThan(chanceToSpeak([0.5], 0));
-    expect(chanceToSpeak([0.5], -8)).toBeLessThan(chanceToSpeak([0.5], 0));
+    expect(chanceToSpeak([0.2], 8)).toBeGreaterThan(chanceToSpeak([0.2], 0));
+    expect(chanceToSpeak([0.2], -8)).toBeLessThan(chanceToSpeak([0.2], 0));
     expect(chanceToSpeak([1], 10)).toBeLessThan(1);
+    expect(chanceToSpeak([1, 1, 1], 10)).toBeLessThanOrEqual(0.5);
     expect(chanceToSpeak([], 0)).toBe(0);
   });
 });
