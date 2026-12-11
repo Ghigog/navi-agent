@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatCompletionMessageParam, Provider, StreamEvent } from '../src/agent/client.js';
-import { ANSWER_IN_WORDS, checkRequest, DEFAULT_MAX_ITERATIONS, parseToolArgs, run } from '../src/agent/loop.js';
+import { ANSWER_IN_WORDS, checkRequest, DEFAULT_MAX_ITERATIONS, opensWithToolName, parseToolArgs, run } from '../src/agent/loop.js';
 import { toOpenAITools } from '../src/agent/providers/chat-completions.js';
 import type { ToolSchema } from '../src/prompt/types.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
@@ -450,6 +450,30 @@ describe('settled actions end the turn without a follow-up request', () => {
     expect(calls[1]!.tools).toEqual(calls[0]!.tools);
     expect(result.text).toBe('On it, one terminal coming up.');
     expect(result.settled).toBe('A new Terminal window is open.');
+  });
+
+  it('drops an announce that opens with a tool name, shows none of it, and hands her the call in words', async () => {
+    const { provider, calls } = fakeProvider([toolCallChunks('open_app', '{"name":"Telegram"}'), textChunks('open_app Telegram')]);
+    let shown = '';
+    const result = await run({
+      provider, systemPrompt: 's', messages: [{ role: 'user', content: 'open telegram' }],
+      registry: registryWith(action({ content: 'Telegram is open.', settled: true })),
+      announce: ['open_app'],
+      events: { onText: (t) => { shown += t; } },
+    });
+    expect(shown).toBe('');
+    expect(result.text).toBe('');
+    const note = calls[1]!.messages.at(-1) as { content: string };
+    expect(note.content).toContain('open app: Telegram');
+    expect(note.content).not.toContain('open_app');
+  });
+
+  it('knows a written-out call from words', () => {
+    expect(opensWithToolName('close_app Telegram', ['close_app'])).toBe(true);
+    expect(opensWithToolName('copy_to_clipboard{"text":"hi"}', [])).toBe(true);
+    expect(opensWithToolName('look {"where":"screen"}', ['look'])).toBe(true);
+    expect(opensWithToolName('look at that!', ['look'])).toBe(false);
+    expect(opensWithToolName('I closed Telegram.', ['close_app'])).toBe(false);
   });
 
   it('when she is to check, asks one line after settled actions, with the same tools', async () => {
