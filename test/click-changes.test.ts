@@ -50,6 +50,7 @@ function stand(app: { bundleId: string; name: string } | null = APP) {
     gate: createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 }),
     item: (id) => screenTools.item(id),
     watch: screenTools,
+    find: (name) => screenTools.find(name),
     settle: async () => {},
   });
   const look = (area: string) => screenTools.tools.find((t) => t.schema.name === 'look_at_screen')!.run({ area });
@@ -94,5 +95,33 @@ describe('a click says what it changed', () => {
     await s.look('dock');
     const result = await s.act.run({ op: 'click', id: 'e1' });
     expect(result.content).toBe(`Clicked e1, the dock icon "Bin". ${UNREAD_AFTER}`);
+  });
+});
+
+describe('a click by name', () => {
+  it('clicks the one item called that, with no look before it', async () => {
+    const s = stand();
+    const result = await s.act.run({ op: 'click', name: 'new note' });
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toContain('Clicked e1, the button "New Note".');
+  });
+
+  it('clicks nothing and lists what there is when nothing is called that', async () => {
+    const s = stand();
+    const result = await s.act.run({ op: 'click', name: 'save' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('Nothing was done: nothing on screen is called "save". On screen, nearest the cursor first:');
+    expect(result.content).toContain('e1 button "New Note"');
+    expect(result.content).toContain('e2 dock icon "Bin"');
+    // The ids it listed are this turn's: the next click takes one.
+    expect((await s.act.run({ op: 'click', id: 'e1' })).content).toContain('Clicked e1, the button "New Note".');
+  });
+
+  it('clicks nothing and lists them when two are called that', async () => {
+    const s = stand();
+    s.state.window = windowOf('Tabs', [node('button', 'Close Tab', 10, 10), node('button', 'Close Tab', 200, 10)]);
+    const result = await s.act.run({ op: 'right_click', name: 'close tab' });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('2 things on screen are called "close tab". They are:');
   });
 });
