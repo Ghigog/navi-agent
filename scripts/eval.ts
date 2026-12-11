@@ -15,7 +15,7 @@ import { caseFelt, caseState, cacheSummary, READ_BUDGET_MS, runCase, runConversa
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
 import { ROUGH_CASES, roughReport } from '../eval/rough.js';
 import { askWord } from '../src/agent/sentiment.js';
-import { feltLine, parseStance, stanceInstructions } from '../src/prompt/touch.js';
+import { feltLine, parseStance, stanceInstructions, type Stance } from '../src/prompt/touch.js';
 import { feelingWords } from '../src/shared/emotion.js';
 import {
   scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type Spread,
@@ -251,24 +251,8 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
     for (let i = 0; i < opts.cold; i++) {
       const c = selected[i % selected.length]!;
       await unload(base, opts.model);
-      const turn = await runCase(harness, c);
-      cold.push({ id: c.id, ...record(turn) });
-      say(`cold ${i + 1}/${opts.cold}  ${c.id}  first token ${whole(turn.ttftMs)} ms${turn.error ? `  ERROR ${turn.error}` : ''}`);
-    }
-  }
-
-  // Unscored: it loads the model and puts the static prefix in the cache for the warm cases.
-  const priming = await runCase(harness, { id: 'priming', category: 'greeting', message: 'hello', expect: 'either' });
-  if (priming.error !== undefined) throw new Error(`The model did not answer: ${priming.error}`);
-
-  const results = [];
-  for (let run = 1; run <= opts.repeat; run++) {
-    for (const [i, c] of selected.entries()) {
-      const turn = await runCase(harness, c);
-      const score = turn.error === undefined
-        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
-        : null;
-      // A touch case also asks how she holds herself, as the app does (emotions.md §14): one word.
+      // A touch case asks how she holds herself first, as the app does (emotions.md §14): one
+      // word. Her words are then told what her body did.
       let stance: { got: string | null; want: readonly string[]; ok: boolean } | undefined;
       if (c.touch !== undefined && c.stance !== undefined) {
         const state = caseState(c);
@@ -278,6 +262,10 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
         ));
         stance = { got, want: c.stance, ok: got !== null && c.stance.includes(got) };
       }
+      const turn = await runCase(harness, c, (stance?.got ?? null) as Stance | null);
+      const score = turn.error === undefined
+        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
+        : null;
       const scored = score !== null && stance !== undefined && !stance.ok ? { ...score, pass: false } : score;
       results.push({ ...c, ...record(turn), score: scored, ...(stance ? { stanceRead: stance } : {}), ...(opts.repeat > 1 ? { run } : {}) });
       const flags = score === null ? '' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');

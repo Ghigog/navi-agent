@@ -171,10 +171,10 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let heldFor: { line: string; at: number } | null = null;
 
   /** Asks how she holds herself after `told`, tells her body, and lets the Love Meter feel it. */
-  async function takeStance(told: string, meant: boolean): Promise<void> {
+  async function takeStance(told: string, meant: boolean): Promise<Stance | null> {
     const state = deps.emotion.load();
     const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), told));
-    if (stance === null) return;
+    if (stance === null) return null;
     deps.stance(stance);
     const at = clock.now();
     if (stance === 'closer' && at - leanedAt >= LOVE_GAP_MS) {
@@ -189,6 +189,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       deps.emotion.touched(LOVE_SHRANK);
     }
     deps.log?.(`touch: ${told} -> ${stance}`);
+    return stance;
   }
 
   const summary = (now: number): Felt => {
@@ -221,10 +222,11 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const line = feltLine(felt);
       if (line === '') return;
 
-      // Words first, when she has something to say, and then her body: the stance read sees what
-      // she just told them. Asked apart, a shy acquaintance said "that was nice" and fled in the
-      // same breath (Dylan, 10 Dec 2026). Words wait for a stroke to end, the pause switch and
-      // the night.
+      // Her body first, then her words, told what her body did: they agree. Asked apart, a shy
+      // acquaintance said "that was nice" and fled in the same breath (Dylan, 10 Dec 2026); that
+      // was fixed by words first, until her words lost the level's sentence (Nico, 10 Dec 2026)
+      // and only her body still knew how she took it. Words wait for a stroke to end, the pause
+      // switch and the night.
       const s = deps.settings();
       const free = !stroking && !s.ambientPaused && !inQuietHours(quietHoursFrom(s), now) && now - spokeAt >= SPEAK_GAP_MS;
       // Only what is new since she last weighed it gets a chance: the same pat must not get a
@@ -243,19 +245,19 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         if (noise !== null) deps.sound(noise);
         deps.log?.(`touch: ${line} -> ${noise === null ? 'no sound' : `${noise.sound} ${noise.loud ? 'loud' : 'soft'} ${noise.long ? 'long' : 'short'}`}`);
       }
+      let stance: Stance | null = null;
+      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
+        stanceAt = now;
+        stance = await takeStance(line, deliberate(felt));
+        if (deliberate(felt)) heldFor = { line, at: clock.now() };
+      }
       const speaking = free && fresh.length > 0 &&
         (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage);
-      const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
+      const said = speaking ? await deps.think(touchBody(felt, stance)) : '';
       if (said !== '') {
         spokeAt = clock.now();
         touches = [];
         deps.log?.(`touch: she said: ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
-      }
-
-      if (worthAStance(felt) && (felt.counts.hit > 0 || now - stanceAt >= STANCE_GAP_MS)) {
-        stanceAt = now;
-        await takeStance(said === '' ? line : `${line} ${youSaid(said)}`, deliberate(felt));
-        if (deliberate(felt)) heldFor = { line, at: clock.now() };
       }
     } catch {
       // Nobody was waiting: a reaction that fails is one she did not have.

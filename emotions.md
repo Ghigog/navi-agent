@@ -940,12 +940,13 @@ her own model with her feeling and the relationship in front of it:
   | push | Follows as usual, and pushes their hand gently away (below). |
   | hit | Follows as usual, and hits their hand back (below). |
 
-  When she is going to speak of the touch she speaks first, and the read is given what she said
-  ("You said to them: \"...\""), so her body agrees with her words. Asked apart, a fresh
-  acquaintance said a pat was nice and fled in the same breath (10 Dec 2026). While her body is
-  still answering a deliberate touch (a minute after the last), each reply she gives in chat
-  asks the read again with what they said and what she answered, so "do you mind?" / "not
-  really" can bring her back.
+  Her body answers first, then her words, and her words are told what her body did ("You pushed
+  the pointer away from you."), so the two agree. Until 10 Dec 2026 it was the other way round
+  (words first, the read given what she said): asked apart, a fresh acquaintance had said a pat
+  was nice and fled in the same breath. Once her words lost the level's sentence, only her body
+  still knew how she took a touch, so the order turned. While her body is still answering a
+  deliberate touch (a minute after the last), each reply she gives in chat asks the read again
+  with what they said and what she answered, so "do you mind?" / "not really" can bring her back.
 
   One careless bump alone does not ask it; two within a minute do, or any other touch. At most
   every 30 seconds, except for a hit. She keeps a stance for a minute after the last touch that

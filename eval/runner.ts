@@ -11,7 +11,7 @@ import type { ToolRegistry } from '../src/agent/tools.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { coerceState, makeState, type EmotionState } from '../src/shared/emotion.js';
 import { noticeBody } from '../src/prompt/thought.js';
-import { touchBody, type Felt } from '../src/prompt/touch.js';
+import { touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
 import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
 import type { EmotionSnapshot } from '../src/prompt/types.js';
 import type { Settings } from '../src/shared/settings.js';
@@ -177,12 +177,12 @@ export function caseFelt(touch: NonNullable<EvalCase['touch']>): Felt {
   };
 }
 
-export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
+export function runCase(harness: Harness, c: EvalCase, stance: Stance | null = null): Promise<Turn> {
   const messages: ChatCompletionMessageParam[] = [...(c.history ?? []), { role: 'user', content: c.message }];
   if (c.touch !== undefined) {
     // A turn of her own about being touched: the line the app would hand her, in the state the case sets.
     const emotion = caseState(c);
-    return runTurn(harness, { messages, emotion, behaviour: touchBody(caseFelt(c.touch), emotion.relationshipLevel) });
+    return runTurn(harness, { messages, emotion, behaviour: touchBody(caseFelt(c.touch), stance) });
   }
   if (c.notice !== undefined) {
     // A turn of her own about what she just noticed: the line the app would hand her.

@@ -33,7 +33,7 @@ describe('feltLine', () => {
     expect(feltLine(felt({}))).toBe('');
   });
   it('gives her what was done and leaves the answer to her, words or none', () => {
-    expect(touchBody(felt({ pat: 1 }), 'friend')).toBe(
+    expect(touchBody(felt({ pat: 1 }))).toBe(
       'They stopped and touched you, gently. They said nothing. Answer them in your own words, or not at all. You are talking to them: call them "you".',
     );
   });
@@ -211,11 +211,12 @@ describe('createTouchFelt', () => {
     const { touch, seen, advance } = setup('closer');
     touch.felt({ kind: 'stroke', durationMs: 4000 });
     await advance(SETTLE_MS);
-    // She speaks first, and her body hears what she said.
-    expect(seen.reads[0]?.user).toBe('They stroked you, gently, for 4 seconds. You said to them: "Hey."');
+    // Her body first, and her words hear what her body did.
+    expect(seen.reads[0]?.user).toBe('They stroked you, gently, for 4 seconds.');
     expect(seen.stances).toEqual(['closer']);
     expect(seen.love).toEqual([LOVE_LEANED]);
-    expect(seen.thoughts).toEqual([touchBody(felt({ stroke: 1 }, { strokedMs: 4000, overMs: SETTLE_MS }), NEW_NAVI.relationshipLevel)]);
+    expect(seen.thoughts).toEqual([touchBody(felt({ stroke: 1 }, { strokedMs: 4000, overMs: SETTLE_MS }), 'closer')]);
+    expect(seen.thoughts[0]).toContain('You leaned into their touch.');
     // A touch that was not a careless bump is turning to her.
     expect(seen.noticed).toBe(1);
   });
@@ -295,7 +296,7 @@ describe('createTouchFelt', () => {
     const { touch, seen, advance } = setup('still');
     touch.felt({ kind: 'hit', durationMs: 200 });
     await advance(0);
-    expect(seen.reads[0]?.user).toBe('They hit you, hard. You said to them: "Hey."');
+    expect(seen.reads[0]?.user).toBe('They hit you, hard.');
     expect(seen.stances).toEqual(['still']);
     expect(seen.love).toEqual([]);
   });

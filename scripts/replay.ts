@@ -718,7 +718,7 @@ async function touchOnly(settings: Settings, label: string, runs: number, out: s
             emit: () => {},
           });
           const sayStarted = performance.now();
-          const said = await conversation.think(touchBody(felt, state.relationshipLevel));
+          const said = await conversation.think(touchBody(felt, parseStance(raw)));
           const sayMs = Math.round(performance.now() - sayStarted);
           await rm(dir, { recursive: true, force: true });
           results.push({ mood: mood.name, love, level: state.relationshipLevel, felt: line, stance: parseStance(raw), raw, said: said.replace(/\s+/g, ' '), readMs, sayMs });

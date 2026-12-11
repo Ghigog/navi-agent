@@ -94,9 +94,23 @@ export const TOUCH_FROM: Record<RelationshipLevel, string> = {
  */
 export const SPEAK_OF_TOUCH = 'They said nothing. Answer them in your own words, or not at all. You are talking to them: call them "you".';
 
+/**
+ * What her body just did about it, as her stance read chose: told to her words, so they agree with
+ * her body. Without it, and without the level's sentence, a nemesis pushed a stroke away and said
+ * it felt nice, and a friend hit back and then greeted them as if nothing had happened.
+ */
+export const BODY_DID: Record<Stance, string> = {
+  away: 'You got out of their reach.',
+  still: 'You stayed where you were.',
+  closer: 'You leaned into their touch.',
+  push: 'You pushed the pointer away from you.',
+  hit: 'You hit the pointer back.',
+};
+
 /** The thought for a turn of her own about being touched (`prompt/thought.ts` carries it). Who they are to her is in her own prompt. */
-export function touchBody(felt: Felt, _relationship?: RelationshipLevel): string {
-  return `${feltLine(felt)} ${SPEAK_OF_TOUCH}`;
+export function touchBody(felt: Felt, stance?: Stance | null): string {
+  const did = stance ? ` ${BODY_DID[stance]}` : '';
+  return `${feltLine(felt)}${did} ${SPEAK_OF_TOUCH}`;
 }
 
 /** How she holds herself toward their hand, for a while. Her body carries it (`main/follow.ts`). */
