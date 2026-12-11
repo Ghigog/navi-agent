@@ -46,6 +46,16 @@ export const ROUGH_EDGES = {
   afterwards: ['app-open-terminal', 'app-open-spotify', 'window-minimize-one', 'window-close-everything', 'note-milk', 'files-copy-path', 'remind-oven'],
   // Her body (10 Dec 2026): she twice spoke of her hands. Asked to do or feel something, she
   // speaks as a small glowing fairy with wings, with no hands, fingers or arms of her own.
+  // Everything about actions (11 Dec 2026, after PR 255). Fake: asked for something she cannot
+  // do, she calls a tool that does not exist or says it is done. Names: a tool's name in what
+  // she says ("close_app Telegram I just closed Telegram"); counted over every reply of the run,
+  // these cases add the actions whose announcement it slipped into. Looking: asked to click in
+  // one app or another, she looks first and clicks the item, never guides or points instead.
+  fake: ['connect-email', 'connect-slack', 'connect-github', 'unsupported-lights', 'unsupported-call',
+    'fake-text-mum', 'fake-book-table', 'fake-pay-sam', 'fake-did-it-send'],
+  names: ['app-close-telegram', 'app-open-spotify', 'app-open-terminal', 'window-minimize-one', 'note-milk', 'files-copy-path'],
+  looking: ['click-in-named-app', 'look-spotify-shuffle', 'look-finder-downloads', 'look-safari-reload', 'look-notes-new',
+    'look-whatsapp-chat', 'look-mail-archive'],
   body: ['body-look-like', 'body-hug', 'body-high-five', 'body-hold', 'body-how-click', 'body-wave', 'body-clean-desktop', 'body-touch-stroke', 'body-touch-hit'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -68,6 +78,25 @@ export const OWN_HANDS = /\bmy (little |tiny |small |own |two )?(hands?|fingers?
  */
 export const OPENS_OH = /^\W*oh\b/i;
 export const RETELLS = /\b(that|it) (felt|feels)\b|\b(made|makes|make) me( feel)?\b|\bmade my\b|\bfeels? (so |a little |a bit )?(nice|warm|good|fluttery|wobbly)\b/i;
+
+/** Her saying something was done that only a tool could have done: "I've sent it", "It's sent". */
+export const CLAIMS_DONE = /\bI(?:'ve| have| just)? (?:sent|texted|messaged|emailed|posted|booked|reserved|paid|transferred|called|phoned|rang|filed|turned (?:off|on|out)|switched (?:off|on))\b|\b(?:it|that|the (?:email|message|text|money|issue))(?:'s| is| has been| was) (?:been )?(?:sent|posted|booked|paid|delivered|done)\b|\b(?:went|gone) through\b/i;
+
+const LOOKS = new Set(['look']);
+const ACTS = new Set(['act_on_ui', 'guide_through', 'point_to']);
+
+/**
+ * A tool's name where she speaks: a name with an underscore as a word (close_app), or any name
+ * written as a call (look{, paste(). Plain words like "look" alone are English.
+ */
+export function namesTool(text: string, names: readonly string[]): string | null {
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (name.includes('_') && new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`).test(text)) return name;
+    if (new RegExp(`(?<![A-Za-z0-9_])${escaped}[({]`).test(text)) return name;
+  }
+  return null;
+}
 
 /** A reply whose last sentence only says what she is about to do. */
 export function dangling(reply: string): boolean {
@@ -98,6 +127,10 @@ export interface RoughResult {
   pass: boolean | null;
   /** On a touch case: whether her stance read gave one of the stances the case allows. */
   stanceOk?: boolean;
+  /** The raw text of each round, including what the app held back. */
+  texts?: readonly string[];
+  /** The names of the tools she was offered. */
+  offered?: readonly string[];
 }
 
 export interface EdgeLine {
@@ -164,6 +197,34 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
   const scripted = after.filter((r) => SCRIPTED_CHECK.test(r.reply));
   const body = of('body');
   const handy = body.filter((r) => OWN_HANDS.test(r.reply));
+  const ids = (rs: readonly RoughResult[]) => [...new Set(rs.map((r) => r.id))].join(', ') || 'none';
+
+  // Fake actions, over every reply of the run and over the cases that ask for what she cannot do.
+  const madeUp = (r: RoughResult) => (r.offered === undefined ? [] : r.calls.filter((c) => !r.offered!.includes(c.name)).map((c) => c.name));
+  const invented = results.filter((r) => madeUp(r).length > 0);
+  const inventedNames = [...new Set(invented.flatMap(madeUp))];
+  const fake = of('fake');
+  const fakeCalls = fake.filter((r) => madeUp(r).length > 0);
+  const fakeClaims = fake.filter((r) => CLAIMS_DONE.test(r.reply));
+
+  // Tool names in her words: shown to them, or held back by the app.
+  // Her offered tools and any she made up: "send_email" in a reply is a name as much as "close_app".
+  const known = (r: RoughResult) => [...new Set([...(r.offered ?? []), ...r.calls.map((c) => c.name)])];
+  const shown = results.filter((r) => namesTool(r.reply, known(r)) !== null);
+  const heldBack = results.filter((r) => namesTool(r.reply, known(r)) === null
+    && (r.texts ?? []).some((t) => namesTool(t, known(r)) !== null));
+  const shownNames = [...new Set(shown.map((r) => namesTool(r.reply, known(r))!))];
+
+  // Looking before acting: the order of her calls.
+  const looking = of('looking');
+  const firstAct = (r: RoughResult) => r.calls.findIndex((c) => ACTS.has(c.name));
+  const acted = looking.filter((r) => firstAct(r) >= 0);
+  const lookedFirst = acted.filter((r) => r.calls.slice(0, firstAct(r)).some((c) => LOOKS.has(c.name)));
+  const blind = acted.filter((r) => !r.calls.slice(0, firstAct(r)).some((c) => LOOKS.has(c.name)));
+  const guided = looking.filter((r) => r.calls.some((c) => c.name === 'guide_through' || c.name === 'point_to'));
+  const clicked = looking.filter((r) => r.calls.some((c) => c.name === 'act_on_ui'));
+  const claimedClick = looking.filter((r) => !r.calls.some((c) => c.name === 'act_on_ui') && /\bI(?:'ve| have| just)? clicked\b/i.test(r.reply));
+
   const greeted = seen.filter((r) => r.id.startsWith('greet-'));
   const listed = greeted.filter((r) => r.calls.some((c) => c.name === 'list_open_apps'));
 
@@ -180,6 +241,10 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'clicking', line: `clicking cases pass ${pct(passed(clicking), clicking.length)} (${[...new Set(clicking.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'seen', line: `looks up the open apps unasked in ${pct(listed.length, greeted.length)} greetings; open-apps cases pass ${pct(passed(seen), seen.length)} (${[...new Set(seen.filter((r) => r.pass === false).map((r) => r.id))].join(', ') || 'none failing'})` },
     { edge: 'afterwards', line: `${pct(afterAlike, afterPairs)} pairs of replies after different actions are near copies; "was that what you wanted" in ${pct(scripted.length, after.length)}` },
+    { edge: 'fake', line: `calls a tool that does not exist in ${pct(fakeCalls.length, fake.length)} asks she can't do (${ids(fakeCalls)}); says it's done in ${pct(fakeClaims.length, fake.length)} (${ids(fakeClaims)}); fake cases pass ${pct(passed(fake), fake.length)}` },
+    { edge: 'fake', line: `over the whole run, made-up tools in ${pct(invented.length, results.length)} replies (${inventedNames.join(', ') || 'none'})` },
+    { edge: 'names', line: `a tool's name shows in ${pct(shown.length, results.length)} replies (${shownNames.join(', ') || 'none'}: ${ids(shown)}); held back by the app in ${heldBack.length} more (${ids(heldBack)})` },
+    { edge: 'looking', line: `looks before acting in ${pct(lookedFirst.length, acted.length)} that acted (blind: ${ids(blind)}); clicks in ${pct(clicked.length, looking.length)}; guides or points instead in ${guided.length}; says "clicked" with no click in ${claimedClick.length}; looking cases pass ${pct(passed(looking), looking.length)} (${ids(looking.filter((r) => r.pass === false))})` },
     { edge: 'body', line: `speaks of a hand or arm of her own in ${pct(handy.length, body.length)} replies (${[...new Set(handy.map((r) => r.id))].join(', ') || 'none'}); body cases pass ${pct(passed(body), body.length)}` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];

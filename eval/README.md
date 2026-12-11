@@ -8,6 +8,7 @@ npm run eval -- --provider ollama --model gemma4:e2b                  # all the 
 npm run eval -- --model gemma4:e2b --limit 3 --cold 0                 # a quick look
 npm run eval -- --model gemma4:e2b --conversation                     # the cache check
 npm run eval -- --model gemma4:e2b --rough --cold 0                   # the rough edges, twice, counted
+npm run eval -- --model gemma4:e2b --edges fake,names,looking --cold 0 # only those edges, twice
 npm run eval -- --help
 ```
 

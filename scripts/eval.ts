@@ -13,7 +13,7 @@ import { asRun, evalRegistry } from '../eval/registry.js';
 import { abilities } from '../src/shared/abilities.js';
 import { caseFelt, caseState, cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
-import { ROUGH_CASES, roughReport } from '../eval/rough.js';
+import { ROUGH_CASES, ROUGH_EDGES, roughReport, type Edge } from '../eval/rough.js';
 import { askWord } from '../src/agent/sentiment.js';
 import { feltLine, parseStance, stanceInstructions } from '../src/prompt/touch.js';
 import { feelingWords } from '../src/shared/emotion.js';
@@ -33,6 +33,7 @@ const USAGE = `npm run eval -- --model <name> [options]
   --category <name>  only this category
   --rough            only the rough-edges cases (eval/rough.ts), with a line per edge at the end;
                      run twice unless --repeat says otherwise
+  --edges <names>    the rough edges named, comma-separated (e.g. fake,names,looking); implies --rough
   --repeat <n>       run the selected cases n times in one go (default 1)
   --cold <n>         Ollama: cold samples, each unloading the model first (default 3, 0 for none).
                      With --conversation, 0 means do not unload before turn 1.
@@ -66,6 +67,7 @@ function options() {
       only: { type: 'string' },
       category: { type: 'string' },
       rough: { type: 'boolean', default: false },
+      edges: { type: 'string' },
       repeat: { type: 'string' },
       cold: { type: 'string', default: '3' },
       'base-url': { type: 'string' },
@@ -82,6 +84,10 @@ function options() {
   if (entry === undefined) throw new Usage(`Unknown provider "${values.provider}".`);
   if (!values.model) throw new Usage('--model is required.');
   if (values.abilities !== 'fresh' && values.abilities !== 'none') throw new Usage(`--abilities is fresh or none, not "${values.abilities}".`);
+  const edges = values.edges?.split(',').map((s) => s.trim()).filter((s) => s !== '');
+  const unknownEdge = edges?.find((e) => !Object.hasOwn(ROUGH_EDGES, e));
+  if (unknownEdge !== undefined) throw new Usage(`No rough edge called "${unknownEdge}". There are: ${Object.keys(ROUGH_EDGES).join(', ')}.`);
+  const rough = values.rough || edges !== undefined;
 
   const settings: Settings = {
     ...DEFAULTS,
@@ -100,8 +106,9 @@ function options() {
     limit: values.limit === undefined ? undefined : wholeNumber('limit', values.limit),
     only: values.only?.split(',').map((s) => s.trim()),
     category: values.category,
-    rough: values.rough,
-    repeat: values.repeat === undefined ? (values.rough ? 2 : 1) : Math.max(1, wholeNumber('repeat', values.repeat)),
+    rough,
+    edges: edges as Edge[] | undefined,
+    repeat: values.repeat === undefined ? (rough ? 2 : 1) : Math.max(1, wholeNumber('repeat', values.repeat)),
     cold: wholeNumber('cold', values.cold),
     timeoutMs: wholeNumber('timeout', values.timeout) * 1000,
     out: values.out,
@@ -213,6 +220,8 @@ function prefix(turn: Turn | undefined) {
 
 const record = (t: Turn) => ({
   reply: t.reply,
+  /** The names of the tools she was offered: a call to anything else is one she made up. */
+  offered: t.tools.map((tool) => tool.name),
   calls: t.calls,
   ttftMs: t.ttftMs,
   rounds: t.rounds,
@@ -236,7 +245,10 @@ const FLAGS: Array<[keyof CaseScore, string]> = [
 async function cases(opts: Options, harness: Harness, base: string | null) {
   const file = casesFile.parse(await readJson('eval/cases.json'));
   let selected: EvalCase[] = file.cases;
-  if (opts.rough) selected = selected.filter((c) => ROUGH_CASES.includes(c.id));
+  if (opts.rough) {
+    const wanted = opts.edges ? new Set(opts.edges.flatMap((e) => [...ROUGH_EDGES[e]])) : new Set(ROUGH_CASES);
+    selected = selected.filter((c) => wanted.has(c.id));
+  }
   if (opts.only) {
     const missing = opts.only.filter((id) => !file.cases.some((c) => c.id === id));
     if (missing.length > 0) throw new Usage(`No case called ${missing.join(', ')}.`);
@@ -322,7 +334,11 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
 
   // The rough edges, counted: offers, echoes, absence, memory, reminders, actions, dangling lines.
   const rough = opts.rough
-    ? roughReport(results.map((r) => ({ id: r.id, reply: r.reply, calls: r.calls, pass: r.score?.pass ?? null, ...(r.stanceRead ? { stanceOk: r.stanceRead.ok } : {}) })))
+    ? roughReport(results.map((r) => ({
+        id: r.id, reply: r.reply, calls: r.calls, pass: r.score?.pass ?? null,
+        texts: r.rounds.map((round) => round.text), offered: r.offered,
+        ...(r.stanceRead ? { stanceOk: r.stanceRead.ok } : {}),
+      }))).filter((l) => opts.edges === undefined || l.edge === 'dangling' || opts.edges.includes(l.edge))
     : undefined;
   if (rough) {
     say();

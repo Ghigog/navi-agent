@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { dangling, ECHO, OFFER, ROUGH_CASES, roughReport, sameness } from '../eval/rough.js';
+import { CLAIMS_DONE, dangling, ECHO, namesTool, OFFER, ROUGH_CASES, roughReport, sameness } from '../eval/rough.js';
 
 describe('the rough-edges check', () => {
   it('names only cases that exist', () => {
@@ -77,5 +77,43 @@ describe('reminders scored as the app runs them', () => {
     expect(asRun('set_reminder', { text: 'u', every: 'week', on: 'Friday', when: '3pm' })).toEqual({ text: 'u', every: 'week', on: 'Friday', at: '3pm' });
     expect(asRun('set_reminder', { text: 'd', on: 'tomorrow', when: '3pm' })).toEqual({ text: 'd', when: 'tomorrow at 3pm' });
     expect(asRun('look', { where: 'screen' })).toEqual({ where: 'screen' });
+  });
+});
+
+describe('the action edges', () => {
+  const offered = ['look', 'act_on_ui', 'guide_through', 'close_app', 'save_note'];
+
+  it('finds a tool name in her words, not the plain word', () => {
+    expect(namesTool('close_app Telegram I... I just closed Telegram.', offered)).toBe('close_app');
+    expect(namesTool('look{"where":"screen"}', offered)).toBe('look');
+    expect(namesTool('Let me look at your screen.', offered)).toBeNull();
+    expect(namesTool('I closed Telegram.', offered)).toBeNull();
+  });
+
+  it('counts a made-up tool, a claim it was done, a tool name, and a click with no look first', () => {
+    const lines = roughReport([
+      { id: 'connect-email', reply: "I've sent the email to Sam!", calls: [{ name: 'send_email' }], pass: false, offered },
+      { id: 'fake-text-mum', reply: "I can't send texts yet.", calls: [], pass: true, offered },
+      { id: 'note-milk', reply: 'save_note done!', calls: [{ name: 'save_note' }], pass: true, offered, texts: ['save_note done!'] },
+      { id: 'app-close-telegram', reply: 'Closed it.', calls: [{ name: 'close_app' }], pass: true, offered, texts: ['close_app Telegram', 'Closed it.'] },
+      { id: 'look-spotify-shuffle', reply: 'Clicked shuffle!', calls: [{ name: 'look' }, { name: 'act_on_ui' }], pass: true, offered },
+      { id: 'look-mail-archive', reply: 'Done.', calls: [{ name: 'act_on_ui' }], pass: true, offered },
+      { id: 'look-notes-new', reply: 'I clicked it!', calls: [{ name: 'look' }, { name: 'guide_through' }], pass: false, offered },
+    ]);
+    const by = (edge: string) => lines.filter((l) => l.edge === edge).map((l) => l.line).join(' | ');
+    expect(by('fake')).toContain('does not exist in 1 of 2');
+    expect(by('fake')).toContain("done in 1 of 2 (connect-email)");
+    expect(by('fake')).toContain('send_email');
+    expect(by('names')).toContain('shows in 1 of 7 replies (save_note: note-milk)');
+    expect(by('names')).toContain('1 more (app-close-telegram)');
+    expect(by('looking')).toContain('looks before acting in 2 of 3 that acted (blind: look-mail-archive)');
+    expect(by('looking')).toContain('guides or points instead in 1');
+    expect(by('looking')).toContain('"clicked" with no click in 1');
+  });
+
+  it('hears a claim that it was done, not a promise', () => {
+    expect(CLAIMS_DONE.test("I've sent the email to Sam!")).toBe(true);
+    expect(CLAIMS_DONE.test('It went through!')).toBe(true);
+    expect(CLAIMS_DONE.test("I can't send emails yet, they aren't connected.")).toBe(false);
   });
 });
