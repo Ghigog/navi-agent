@@ -259,7 +259,7 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(result.isError).toBeUndefined();
     expect(port.glide).toHaveBeenCalledWith({ x: 110, y: 20 }, DWELL_MS);
     expect(port.clickPoint).toHaveBeenCalledWith(110, 20);
-    expect(result.content).toMatch(/Look again/);
+    expect(result.content).toBe('Clicked e1, the button "New Tab". What it did could not be read.');
   });
 
   it('right-clicks', async () => {

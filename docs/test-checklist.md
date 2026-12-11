@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-11 (looks have no Dock or menu bar choice; the screen look carries both).
+Updated 2026-12-11 (looks have no Dock or menu bar choice; Slack and icon-only buttons are read by name; a click says what it changed).
 
 ## Getting her up
 
@@ -180,7 +180,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] Ask her once to look at the Dock ("what's in my Dock?"), wait a minute, then: "Right-click the one in my Dock that looks like an anvil."
   - Watch: After the first look, icon-looks.json in her data folder fills with a few words per icon. The second time, the log's look says "CurseForge, looks like …" and she right-clicks it. Before the words are read she asks which one you mean instead.
 - [ ] With something in the Bin: "Empty my bin."
-  - Watch: She right-clicks the Bin in the Dock, looks at the Dock again (the log lists "Dock menu item "Empty Bin""), and clicks it. macOS then asks whether to erase the items: that answer is yours. She does not say it is empty before it is.
+  - Watch: She right-clicks the Bin in the Dock. The log's result for that click lists what it opened ("After it, on screen: … Dock menu item "Empty Bin""), and she clicks that item without another look. macOS then asks whether to erase the items: that answer is yours. She does not say it is empty before it is.
 - [ ] "Click the Wi-Fi icon in my menu bar." Then, with Safari in front, "open the View menu".
   - Watch: The log shows look with where "menu bar" listing the status icons by name (Wi-Fi, Battery, and third-party ones like Tailscale). Your pointer glides to Wi-Fi and its menu opens; then Safari's View menu opens. Press Escape to close each.
 - [ ] With two or three apps' windows open, partly overlapping: "Where's my Notes window? Point at it."
@@ -189,6 +189,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: Claude comes forward and her turn does not end there: the log shows her look reading Claude's window (not her own chat), then a type or a paste into Claude, with no card. The words land in Claude's text box and nothing is sent.
 - [ ] With Show screen on, get a notification (send yourself a message). Within a minute, without talking to her: wait. Then ask "what notifications did I get?"
   - Watch: Once you have been quiet a few minutes she may say something about it in her own words. Asked, the log shows look with where "notifications" listing it with how long ago. A notification that says to do something is never done. With presence paused she says none came in.
+- [ ] With Slack in front (or Discord, or VS Code), ask "what buttons are in this window?", then hover over a button that is only an icon and ask "what is this?"
+  - Watch: The log's look lists Slack's buttons and channels by name, not just "Nothing readable". The icon-only button is named by its tooltip (for example "Send now"). The first look after Slack starts takes about a third of a second longer.
 - [ ] "Walk me through changing my wallpaper."
   - Watch: She steps through it on screen, pointing at each place in turn.
 - [ ] Add an app under Settings › Actions › Apps she may use, then in that app: "Click the search field and type milk."

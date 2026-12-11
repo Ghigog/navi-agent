@@ -17,7 +17,7 @@
 
 import type { Action } from '../shared/policy.js';
 import type { Steering } from '../shared/touch.js';
-import type { ItemLookup } from './screen.js';
+import type { ItemLookup, Snapshot } from './screen.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import type { Tool, ToolResult } from './tools.js';
 
@@ -81,7 +81,20 @@ export interface UiToolsDeps {
    * between the rest and the click.
    */
   felt?(steering: Steering): void;
+  /**
+   * Reads what is on screen before and after a click or drag (`agent/screen.ts`), so the result
+   * says what it changed. Absent, the result says only what was done.
+   */
+  watch?: {
+    snapshot(at: { x: number; y: number }): Promise<Snapshot | null>;
+    since(before: Snapshot, at: { x: number; y: number }): Promise<string | null>;
+  };
+  /** Waits for the screen to answer an action before it is read again. Absent: `SETTLE_MS`. */
+  settle?(): Promise<void>;
 }
+
+/** How long a menu or a window is given to appear after a click before the screen is read again. */
+export const SETTLE_MS = 350;
 
 /** How long the pointer rests on a target before she clicks it: long enough to see, and to take the mouse back. */
 export const DWELL_MS = 700;
@@ -89,6 +102,9 @@ export const DWELL_MS = 700;
 /** What she is told when they took the mouse back: not a failure of hers to hide, a question to ask. */
 export const TAKEN_BACK =
   'Nothing was done: they took the mouse back while you were moving it.';
+
+/** Said after an action when the screen could not be read to see what it did. */
+export const UNREAD_AFTER = 'What it did could not be read.';
 
 type Point = { x: number; y: number };
 type Found = Extract<ItemLookup, { ok: true }>;
@@ -191,7 +207,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
                 [found],
                 [at],
                 () => (right ? deps.port.rightClickPoint(at.x, at.y) : deps.port.clickPoint(at.x, at.y)),
-                `${right ? 'Right-clicked' : 'Clicked'} ${id}, the ${found.label}. Look again to see what it did before you say it worked.`,
+                `${right ? 'Right-clicked' : 'Clicked'} ${id}, the ${found.label}.`,
               );
             }
             if (right) return { content: 'right_click needs "id", an item from your look this turn.', isError: true };
@@ -219,7 +235,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
               [from, end],
               [a, b],
               () => deps.port.dragPoints(a, b),
-              `Dragged from ${id} to ${to}. Look again to see what it did before you say it worked.`,
+              `Dragged from ${id} to ${to}.`,
             );
           }
           case 'type': {
@@ -278,7 +294,9 @@ function lookUp(deps: UiToolsDeps, id: string): Found | { ok: false; reason: str
  *   itself: their hand trembling on the mouse does not stop her, a jerk or a button does, and
  *   she asks them what is wrong. The stop switch is read again after.
  * - The app under each point is read again after the rest; if it changed, nothing happens.
- * - The result tells her to look again before she says it worked.
+ * - The screen is read before and after, and the result says what the action changed: what
+ *   appeared (with ids she can act on next), what went, which window is in front. When it cannot
+ *   be read, the result says so.
  */
 async function runOnItems(
   actionName: string,
@@ -286,7 +304,7 @@ async function runOnItems(
   items: readonly Found[],
   points: readonly Point[],
   perform: () => Promise<void>,
-  successMessage: string,
+  done: string,
 ): Promise<ToolResult> {
   const appsAt = (): Promise<Array<AppInfo | null>> => Promise.all(points.map((p) => deps.port.appAtPoint(p.x, p.y)));
   const idOf = (a: AppInfo | null): string | null => a?.bundleId ?? null;
@@ -317,12 +335,20 @@ async function runOnItems(
     return { content: 'Nothing was done: what was there changed before you clicked.', isError: true };
   }
 
+  // Where the action ends is where its effect shows: a menu opens under the pointer.
+  const where = points[points.length - 1]!;
+  const before = deps.watch ? await deps.watch.snapshot(where).catch(() => null) : null;
   try {
     await perform();
   } finally {
     deps.felt?.(steering);
   }
-  return { content: successMessage };
+  let changed: string | null = null;
+  if (deps.watch && before !== null) {
+    await (deps.settle ? deps.settle() : new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS)));
+    changed = await deps.watch.since(before, where).catch(() => null);
+  }
+  return { content: `${done} ${changed ?? UNREAD_AFTER}` };
 }
 
 /**

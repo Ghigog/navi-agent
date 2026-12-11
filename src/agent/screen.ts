@@ -167,7 +167,33 @@ export interface ScreenTools {
   beginTurn(): void;
   /** What an id from a look this turn refers to, or why it refers to nothing. */
   item(id: string): ItemLookup;
+  /**
+   * What macOS can name on screen right now: the window in front, the Dock, the menu bar and what
+   * is around `at`. Taken before an action so `since` can say what the action changed. Null when
+   * nothing can be read (no helper, or a denied app in front).
+   */
+  snapshot(at: Point): Promise<Snapshot | null>;
+  /**
+   * What is on screen now that was not in `before`, and what was and is gone, as a sentence that
+   * follows "Clicked e3, the button." New items get ids of this turn. Null when it cannot be read.
+   */
+  since(before: Snapshot, at: Point): Promise<string | null>;
 }
+
+/** The named things on screen at one moment. Opaque outside this file. */
+export interface Snapshot {
+  /** The app and window in front, as said to her: `Notes, "Shopping"`. */
+  front: string | null;
+  items: ReadonlyArray<{ key: string; kind: string; text: string; rect: Rect }>;
+}
+
+/** At most this many new items are listed after an action; the nearest the action are kept. */
+export const MAX_CHANGED = 20;
+/** At most this many gone items are named after an action. */
+export const MAX_GONE = 6;
+
+/** Said after an action when the snapshot after it reads the same as the one before. */
+export const NOTHING_CHANGED = 'Nothing that can be read on screen changed after it.';
 
 /**
  * What she says when the OS will not let her look.
@@ -747,7 +773,80 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     },
   };
 
+  /**
+   * Everything macOS names on screen, without a capture or OCR: an action's effect is read twice
+   * within a second, and recognising text in two pictures would cost more than the click.
+   */
+  const snapshot = async (at: Point): Promise<Snapshot | null> => {
+    if (!reader) return null;
+    let front: string | null = null;
+    const found: Candidate[] = [];
+    try {
+      const app = await reader.frontmostApp();
+      if (isDenied(app)) return null;
+      const root = await reader.focusedWindow();
+      front = app ? (joinText([root.title]) === '' ? app.name : `${app.name}, ${JSON.stringify(cleanText(root.title ?? ''))}`) : null;
+      found.push(...fromTree(root));
+    } catch (err) {
+      if (errorCode(err) === 'app_denied') return null;
+    }
+    // A menu opened by a right-click belongs to no window: it is what is under the pointer.
+    try {
+      const near = await reader.elementAt({ x: at.x, y: at.y, radius: CROP_POINTS_RADIUS, deny });
+      for (const el of [near.element, ...near.neighbours]) {
+        const c = el ? fromElement(el) : null;
+        if (c) found.push(c);
+      }
+    } catch (err) {
+      if (errorCode(err) === 'app_denied') return null;
+    }
+    found.push(...(await dockIcons(DOCK_MAX)), ...(await menuBarItems(MAX_ITEMS)));
+    const seen = new Set<string>();
+    const items: Array<{ key: string; kind: string; text: string; rect: Rect }> = [];
+    for (const c of found) {
+      const key = `${c.kind}\u0000${cleanText(c.text)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({ key, kind: c.kind, text: c.text, rect: c.rect });
+    }
+    return front === null && items.length === 0 ? null : { front, items };
+  };
+
+  const since = async (before: Snapshot, at: Point): Promise<string | null> => {
+    const now = await snapshot(at);
+    if (now === null) return null;
+    const had = new Set(before.items.map((i) => i.key));
+    const has = new Set(now.items.map((i) => i.key));
+    const fresh = now.items.filter((i) => !had.has(i.key));
+    const gone = before.items.filter((i) => !has.has(i.key));
+    const moved = now.front !== before.front && now.front !== null;
+    if (fresh.length === 0 && gone.length === 0 && !moved) return NOTHING_CHANGED;
+
+    const nearest = fresh
+      .map((i, n) => ({ i, n, d: centreDistance(i.rect, at) }))
+      .sort((a, b) => a.d - b.d || a.n - b.n)
+      .slice(0, MAX_CHANGED)
+      .map(({ i }) => i);
+    const label = (i: { kind: string; text: string }): string => (i.text === '' ? i.kind : `${i.kind} ${JSON.stringify(cleanText(i.text))}`);
+    const lines: string[] = [];
+    if (moved) lines.push(`in front now: ${now.front}`);
+    for (const i of nearest) {
+      const id = `e${table.size + 1}`;
+      table.set(id, { rect: { ...i.rect }, source: 'accessibility', secure: i.kind === 'password field', label: label(i) });
+      lines.push(`${id} ${label(i)} — ${positionWord(i.rect, at)}`);
+    }
+    if (fresh.length > nearest.length) lines.push(`and ${fresh.length - nearest.length} more new`);
+    if (gone.length > 0) {
+      const named = gone.slice(0, MAX_GONE).map(label).join(', ');
+      lines.push(`no longer there: ${named}${gone.length > MAX_GONE ? `, and ${gone.length - MAX_GONE} more` : ''}`);
+    }
+    looked = true;
+    return ['After it, on screen:', SCREEN_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n');
+  };
+
   return {
+    snapshot,
+    since,
     tools: [lookAtScreen, lookNearCursor, pointTo],
     freeze(sample) {
       anchor = { ...(sample ?? deps.cursor()) };

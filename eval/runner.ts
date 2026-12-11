@@ -52,11 +52,11 @@ export interface Harness {
   /** Milliseconds, monotonic. */
   clock?: () => number;
   /** The registry for a case with a goal in hand (NAV-166): the step tools are offered then. */
-  goalRegistry?: (goals: Goals, results?: Readonly<Record<string, string>>) => ToolRegistry;
+  goalRegistry?: (goals: Goals, results?: Readonly<Record<string, string | readonly string[]>>) => ToolRegistry;
   /** What she is told she cannot do (NAV-167), as the app would tell her; none when absent. */
   abilities?: readonly Ability[];
   /** The registry for a case with canned results of its own (NAV-174). */
-  withResults?: (results: Readonly<Record<string, string>>) => ToolRegistry;
+  withResults?: (results: Readonly<Record<string, string | readonly string[]>>) => ToolRegistry;
   /**
    * As a new request in the app (emotions.md §4.3, "Skills she checks"): on a case that expects a
    * skill, she is asked to check after settled actions.

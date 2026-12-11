@@ -162,21 +162,31 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string>> = {}): ToolRegistry {
+export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string | readonly string[]>> = {}): ToolRegistry {
   // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
+  // A list is answered in order, its last entry from then on.
+  const served = new Map<string, number>();
+  const next = (key: string): string => {
+    const canned = results[key]!;
+    if (typeof canned === 'string') return canned;
+    const n = served.get(key) ?? 0;
+    served.set(key, n + 1);
+    return canned[Math.min(n, canned.length - 1)]!;
+  };
+  const first = (canned: string | readonly string[] | undefined): string | undefined => (canned === undefined || typeof canned === 'string' ? canned : canned[0]);
   const answer = (name: string, args: Record<string, unknown> = {}): ToolResult => {
     const area = typeof args['area'] === 'string' ? `${name}:${args['area']}` : '';
     // A screen look carries the Dock and menu bar, as the app's does: the case's own, after its screen.
     if (name === 'look_at_screen' && args['area'] === undefined && Object.hasOwn(results, name)) {
-      const extra = ['look_at_screen:dock', 'look_at_screen:menu_bar'].flatMap((k) => itemsOf(results[k]));
+      const extra = ['look_at_screen:dock', 'look_at_screen:menu_bar'].flatMap((k) => itemsOf(first(results[k])));
       if (extra.length > 0) {
-        const text = results[name]!;
+        const text = next(name);
         const at = text.indexOf('SCREEN>>>');
         return { content: at < 0 ? text : `${text.slice(0, at)}${extra.join('\n')}\n${text.slice(at)}` };
       }
     }
-    if (area !== '' && Object.hasOwn(results, area)) return { content: results[area]! };
-    return Object.hasOwn(results, name) ? { content: results[name]! } : { ...(CANNED[name] ?? { content: 'Done.' }) };
+    if (area !== '' && Object.hasOwn(results, area)) return { content: next(area) };
+    return Object.hasOwn(results, name) ? { content: next(name) } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   };
   const underlying: Tool[] = [
     ...createNoteTools(unused()),

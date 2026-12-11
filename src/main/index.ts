@@ -1624,6 +1624,8 @@ app.whenReady().then(() => {
     gate: { attempt: (action) => gate!.attempt(action), stops: () => gate?.stops() ?? 0 },
     // A click by id lands on an item from her look this turn.
     item: (id) => screenTools.item(id),
+    // The screen read before and after a click, so its result says what the click changed.
+    watch: { snapshot: (at) => screenTools.snapshot(at), since: (before, at) => screenTools.since(before, at) },
     // Their hand on the mouse while she steers it is a touch, felt like any other (emotions.md §14).
     felt: (steering) => {
       const touched = touchFromSteering(steering, Date.now());

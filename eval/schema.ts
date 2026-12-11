@@ -87,8 +87,12 @@ const evalCase = z.strictObject({
    * `glance` what her glance made of the window (it needs `title`); with neither the app is new to her.
    */
   notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional(), banner: z.array(z.string().min(1)).min(1).max(6).optional() }).optional(),
-  /** Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. */
-  results: z.record(z.string(), z.string()).optional(),
+  /**
+   * Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. A list is
+   * answered in order, one per call, and its last entry answers every call after: a look, a click,
+   * then a look that shows what the click did.
+   */
+  results: z.record(z.string(), z.union([z.string(), z.array(z.string()).min(1)])).optional(),
   /** What the reply must say (`matches`) or must not (`not`), as regular expressions, case ignored. */
   says: z.strictObject({
     matches: z.string().min(1).refine(isRegExp, 'not a regular expression').optional(),

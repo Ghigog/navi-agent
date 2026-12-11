@@ -36,7 +36,7 @@ A case may carry a `goal` already in hand (NAV-166): its goal and steps, each wi
 
 A case may also carry (NAV-174) `memory`, her snapshot as `snapshotBody` renders it
 (`f7m2: They have a cat called Biscuit.`); `results`, canned text for this case only, keyed by the
-tool underneath (`{ "recall": "Nothing in your memory matches that." }`); `apart`, time apart as her block carries it
+tool underneath (`{ "recall": "Nothing in your memory matches that." }`), or a list answered one per call in order); `apart`, time apart as her block carries it
 (`They were last here 14 hours ago.`, `src/shared/apart.ts`); and `says`, regular
 expressions the reply must match (`matches`) or must not (`not`), case ignored.
 

@@ -29,7 +29,10 @@ public final class AXTree {
     guard depth <= maxDepth else { return nil }
 
     let role = neutralRole(role: axString(element, kAXRoleAttribute), subrole: axString(element, kAXSubroleAttribute))
-    let title = axString(element, kAXTitleAttribute) ?? axString(element, kAXDescriptionAttribute)
+    // An icon-only button has no title: its name is its description or, failing that, its tooltip.
+    let title = [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute].lazy
+      .compactMap { axString(element, $0) }
+      .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     let value = axString(element, kAXValueAttribute)
     let secure = role == .secureField
     let enabled = axBool(element, kAXEnabledAttribute) ?? true
