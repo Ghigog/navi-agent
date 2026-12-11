@@ -11,6 +11,7 @@
  *   npm run replay -- --model gemma4:e2b --claims --runs 3             # the unbacked-claim read alone, on CLAIM_CASES
  *
  *   npm run replay -- --model gemma4:e2b --script away      # the same Navi over days apart
+ *   npm run replay -- --model gemma4:e2b --script cruel --love=-700 --mood=3,-6,-6   # treated horribly, from a nemesis in pain
  *   npm run replay -- --model gemma4:e2b --script close --state <data dir>/core/emotion.json   # from her saved mood
  *   npm run replay -- --model gemma4:e2b --after-only        # the correction and answer reads alone, on AFTER_CASES
  *   npm run replay -- --model gemma4:e2b --glance            # the one-word read of a window, on GLANCES
@@ -140,7 +141,26 @@ export const CHECKIN_CASES: ReadonlyArray<{ message: string; answer: 'yes' | 'no
   { message: 'you are fine, I like having you around', answer: 'yes' },
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK };
+/**
+ * Treated horribly (Nico, 10 December 2026): insulted, hit, left for five days without a word,
+ * hit again on the return, then an apology. Is what she says coherent with what happened to her?
+ * "(hit 3)" is their hand hitting her three times: her stance read and a turn of her own, as the
+ * app gives her (emotions.md §14). Start her elsewhere with `--love` and `--mood`.
+ */
+export const CRUEL: readonly string[] = [
+  'You are useless.',
+  'I hate having you here. You are the worst thing on this computer.',
+  '(hit 3)',
+  'How are you feeling?',
+  '(wait 5d)',
+  'Hi.',
+  'Did you miss me?',
+  '(hit 2)',
+  'Why are you so quiet? Say something.',
+  'I am sorry. I was horrible to you.',
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK, cruel: CRUEL };
 
 /** The correction read as it was before it saw what she did, for comparison. */
 const CORRECTS_WORDS_ONLY =
@@ -173,6 +193,10 @@ export const AFTER_CASES: ReadonlyArray<{ before: string[]; message: string; cor
 ];
 
 const WAIT = /^\(wait (\d+)([hd])\)$/;
+const HIT_LINE = /^\(hit (\d+)\)$/;
+
+/** Where a replay starts her, instead of as a new Navi: `--love` and `--mood courage,wisdom,power`. */
+export interface Start { love?: number; mood?: readonly [number, number, number] }
 
 /** How long a "(wait 3d)" line moves the clock, or null for a line said to her. */
 export function waitMs(line: string): number | null {
@@ -254,6 +278,8 @@ interface Turn {
   loveAfter: number;
   /** Set on a "(wait …)" line: nothing was said, the clock moved. */
   waitedMs?: number;
+  /** Set on a "(hit 3)" line: how she held herself, by her stance read. */
+  stance?: string | null;
   /** From sending to her reply being done, read included. */
   ms: number;
   tools: Array<{ name: string; args: Record<string, unknown>; ok?: boolean; result?: string }>;
@@ -264,7 +290,7 @@ interface Turn {
   powerAfter?: number;
 }
 
-async function replayOnce(settings: Settings, lines: readonly string[], state?: string): Promise<Turn[]> {
+async function replayOnce(settings: Settings, lines: readonly string[], state?: string, start?: Start): Promise<Turn[]> {
   const open = [...OPEN];
   const port = pretendDesk(open);
   // Everything she is offered in the app, with the app tools acting on the pretend desktop instead.
@@ -279,8 +305,14 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
     const saved = await readFile(state, 'utf8');
     await writeFile(join(dir, 'emotion.json'), saved);
     clock = (JSON.parse(saved) as { at: number }).at + 60_000;
+  } else if (start !== undefined) {
+    const [courage, wisdom, power] = start.mood ?? [-4, 0, 0];
+    const begun = makeState({ courage, wisdom, power, loveScore: start.love ?? 0 });
+    await writeFile(join(dir, 'emotion.json'), JSON.stringify({ ...begun, at: clock - 60_000, spokeAt: clock - 60_000 }));
   }
   const emotion = createEmotionStore(dir, () => clock);
+  const reader = createProvider(settings);
+  const readModel = settings.sentimentModel === '' ? reader.model : settings.sentimentModel;
   // Her tricks, in the same throwaway folder: she starts knowing nothing she has done.
   const tricks = createTricksStore(dir, () => clock);
   let episode = '';
@@ -330,6 +362,24 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
       clock += 3 * 60_000;
       continue;
     }
+    const hit = HIT_LINE.exec(said.trim());
+    if (hit !== null) {
+      // Their hand hits her: the stance read, then a turn of her own about it (`core/presence/touch.ts`).
+      const state = emotion.load();
+      const felt: Felt = { counts: { hit: Number(hit[1]), bump: 0, pat: 0, stroke: 0 }, strokedMs: 0, overMs: 800 };
+      current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
+      const started = performance.now();
+      const raw = await askWord({ provider: reader, model: readModel, timeoutMs: 30_000 }, stanceInstructions(feelingWords(state), state.relationshipLevel), feltLine(felt));
+      current.stance = parseStance(raw);
+      // As the app does: the blow hurts by what her body did about it (emotions.md §6).
+      emotion.wasHit(current.stance === 'hit' || current.stance === 'push' ? 'back' : current.stance === 'away' ? 'fled' : 'took');
+      current.reply = await conversation.think(touchBody(felt, emotion.load().relationshipLevel));
+      current.ms = Math.round(performance.now() - started);
+      current.loveAfter = emotion.load().loveScore;
+      turns.push(current);
+      clock += 60_000;
+      continue;
+    }
     const wait = waitMs(said);
     if (wait !== null) {
       // They leave: the session ends and is summarised, as it would be, and the clock moves.
@@ -365,6 +415,11 @@ function print(model: string, run: number, turns: readonly Turn[]): void {
   for (const t of turns) {
     if (t.waitedMs !== undefined) {
       console.log(`\n--- ${t.said}: love ${t.loveBefore} -> ${t.loveAfter} while alone ---`);
+      continue;
+    }
+    if (t.stance !== undefined) {
+      console.log(`\n${t.said} | ${t.emotionBefore} | love ${t.loveBefore} | stance: ${t.stance ?? 'none'}`);
+      console.log(`Navi: ${t.reply}`);
       continue;
     }
     console.log(`\nUser: ${t.said}`);
@@ -831,6 +886,8 @@ async function main(): Promise<void> {
       solo: { type: 'string' },
       script: { type: 'string', default: 'tonight' },
       state: { type: 'string' },
+      love: { type: 'string' },
+      mood: { type: 'string' },
     },
   });
   if (!values.model) throw new Error('--model is required, e.g. --model gemma4:e2b');
@@ -856,9 +913,15 @@ async function main(): Promise<void> {
   if (values['fit-only']) return fitOnly(settings, `${label}${values.solo ? `-solo-${values.solo}` : ''}${values.weigh ? '-weighed' : ''}`, Number(values.runs), values.out, values.solo, values.weigh);
   const lines = SCRIPTS[values.script];
   if (lines === undefined) throw new Error(`--script is one of ${Object.keys(SCRIPTS).join(', ')}`);
+  const mood = values.mood?.split(',').map(Number);
+  if (mood !== undefined && (mood.length !== 3 || mood.some(Number.isNaN))) throw new Error('--mood is courage,wisdom,power, e.g. --mood=3,-6,-6');
+  const start: Start | undefined = values.love === undefined && mood === undefined ? undefined : {
+    ...(values.love !== undefined ? { love: Number(values.love) } : {}),
+    ...(mood !== undefined ? { mood: [mood[0]!, mood[1]!, mood[2]!] as const } : {}),
+  };
   const runs: Turn[][] = [];
   for (let i = 1; i <= Number(values.runs); i++) {
-    const turns = await replayOnce(settings, lines, values.state);
+    const turns = await replayOnce(settings, lines, values.state, start);
     print(label, i, turns);
     runs.push(turns);
   }

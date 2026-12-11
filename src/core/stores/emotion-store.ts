@@ -35,6 +35,7 @@ import { checkedIn, coerceStuck, mayCheckIn, noteExchange, NOT_STUCK, type Stuck
 import type { Dimension } from '../../shared/emotion.js';
 import { ANSWER_PAYS, answeredWonder, coerceWonder, mayWonder, NOT_WONDERING, unwondered, wondered, WONDER_DIP, type Wonder } from '../../shared/wonder.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
+import { coerceHurt, hurtLess, hurtMore } from '../../shared/hurt.js';
 
 export interface EmotionStore {
   load(): EmotionState;
@@ -66,6 +67,13 @@ export interface EmotionStore {
   /** How she took being touched moved the Love Meter (emotions.md §14). Returns her state after. */
   touched(loveDelta: number): EmotionState;
   /**
+   * They hit her, and what her body did about it (emotions.md §6, "Being hurt"): it lowers how
+   * she feels and the Love Meter, and is held against them until they put it right.
+   */
+  wasHit(did: 'back' | 'fled' | 'took'): EmotionState;
+  /** Hurts not yet put right, 0 for none (`shared/hurt.ts`). */
+  hurt(): number;
+  /**
    * The value she would check in about now, or null (`shared/checkin.ts`): one stuck Low through
    * exchanges where she did things, a couple of minutes after the last one.
    */
@@ -96,12 +104,14 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
   let bids: BidRecord = NO_BIDS;
   let stuck: Stuck = NOT_STUCK;
   let wonder: Wonder = NOT_WONDERING;
+  /** Hurts not yet put right (`shared/hurt.ts`). */
+  let hurt = 0;
 
-  const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number } =>
-    ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs });
+  const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number; hurt: boolean } =>
+    ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs, hurt: hurt > 0 });
 
-  /** Power does not heal by itself while something she failed at is unspoken. */
-  const hold = (): { power: boolean } => ({ power: hasUnspoken(current(needs, now())) });
+  /** Power does not heal by itself while something she failed at is unspoken, and nothing does while a hurt is not put right. */
+  const hold = (): { power: boolean; hurt: boolean } => ({ power: hasUnspoken(current(needs, now())), hurt: hurt > 0 });
 
   function read(): EmotionState {
     if (cached === null) {
@@ -117,6 +127,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
         bids = coerceBids((stored as { bids?: unknown } | null)?.bids);
         stuck = coerceStuck((stored as { stuck?: unknown } | null)?.stuck);
         wonder = coerceWonder((stored as { wonder?: unknown } | null)?.wonder);
+        hurt = coerceHurt((stored as { hurt?: unknown } | null)?.hurt);
         say(`emotion restored: ${describe(cached)}`);
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
@@ -129,6 +140,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
         bids = NO_BIDS;
         stuck = NOT_STUCK;
         wonder = NOT_WONDERING;
+        hurt = 0;
         say(`emotion starting fresh: ${describe(cached)}`);
       }
     }
@@ -156,7 +168,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck, wonder }, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck, wonder, hurt }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -187,10 +199,14 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       }, now(), hold());
       // Only an exchange that was read: liked / not liked and a new connector carry no manner.
       if (outcome.manner !== undefined) manner = noteManner(manner, outcome.manner);
+      // A hurt is held against them until they put it right: a kind word or a press of liked
+      // takes one off, and time alone takes none.
+      if (outcome.manner === 'mean') hurt = hurtMore(hurt);
+      else if (outcome.manner === 'kind' || outcome.approved === true) hurt = hurtLess(hurt);
       if (exchange) {
         spokeAt = now();
         // How she is left, should they go now: it sets how fast the time alone will run.
-        leftMood = moodFactor(result.state.emotion, hasUnspoken(needs));
+        leftMood = moodFactor(result.state.emotion, hasUnspoken(needs), hurt > 0);
         // Their words answer whatever she said first.
         bids = bidAnswered(bids);
         // Whether what she does is moving anything (`shared/checkin.ts`).
@@ -221,6 +237,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       bids = NO_BIDS;
       stuck = NOT_STUCK;
       wonder = NOT_WONDERING;
+      hurt = 0;
       persist(fresh);
       return fresh;
     },
@@ -258,10 +275,25 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       say(`emotion: a bid went unanswered (${bids.unanswered} in a row; love -${lapsed.cost})`);
       return load();
     },
+    wasHit(did) {
+      const result = evaluate(read(), { hit: did }, now(), hold());
+      hurt = hurtMore(hurt);
+      // Hit and left is a bad way to be left.
+      leftMood = Math.max(leftMood, moodFactor(result.state.emotion, hasUnspoken(needs), true));
+      persist(result.state);
+      say(`emotion: ${describe(result.state)}  (hit, ${did}; love ${result.loveDelta}; ${result.events.map((e) => e.name).join(', ')})`);
+      return load();
+    },
+    hurt() {
+      read();
+      return hurt;
+    },
     touched(loveDelta) {
       const state = read();
+      // A touch she leaned into is a kindness.
+      if (loveDelta > 0) hurt = hurtLess(hurt);
       const loveScore = Math.max(-1000, Math.min(1000, state.loveScore + loveDelta));
-      if (loveScore === state.loveScore) return load();
+      if (loveScore === state.loveScore) { persist(state); return load(); }
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
       say(`emotion: touched (love ${loveDelta >= 0 ? '+' : ''}${loveDelta})`);
       return load();

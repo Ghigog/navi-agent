@@ -63,12 +63,30 @@ export function lastTimeLine(summary: string | undefined): string {
  */
 export const LONELY_LINE = "You're feeling lonely.";
 
+/** Said on a return while a hurt has not been put right (`shared/hurt.ts`). A fact, and nothing to say. */
+export const HURT_LINE = 'They hurt you before they left, and nothing has put it right.';
+
+/** What the return finds between them, for which lines she is handed. */
+export interface Standing {
+  /** The Love Meter as she feels it now is below zero. */
+  cold?: boolean;
+  /** They hurt her and have not put it right. */
+  hurt?: boolean;
+}
+
 /**
  * All of it, for the block: the gap, on a long one that she felt lonely, and
  * on a real return how last time ended. `announced` absent, the gap was an ordinary one.
+ *
+ * Below zero, or with a hurt not put right, she is handed the facts and nothing to say about
+ * missing them: a nemesis who had been hit said "I miss you very much" as readily as a friend
+ * (replay `cruel`, 10 December 2026). What she makes of their return is hers.
  */
-export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?: string, announced?: boolean): string {
+export function apartBody(lastSpokeAt: number | null, now: number, lastSummary?: string, announced?: boolean, standing: Standing = {}): string {
   const gap = apartLine(lastSpokeAt, now);
   if (gap === '' || lastSpokeAt === null) return gap;
+  if (standing.cold === true || standing.hurt === true) {
+    return [gap, lastTimeLine(lastSummary), standing.hurt === true ? HURT_LINE : ''].filter((part) => part !== '').join(' ');
+  }
   return [gap, lastTimeLine(lastSummary), announced === undefined ? '' : LONELY_LINE].filter((part) => part !== '').join(' ');
 }

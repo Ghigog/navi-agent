@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
-import {
+import { HURT_GAP_MS,
   chanceToSpeak, createTouchFelt, HELD_FOR_MS, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, touchWeight, worthAStance,
 } from '../src/core/presence/touch.js';
 import { DEFAULTS } from '../src/shared/settings.js';
@@ -72,9 +72,10 @@ describe('when touch is worth her attention', () => {
   it('adds touches up, and lets her Courage move the chance', () => {
     const one = chanceToSpeak([0.1], 0);
     expect(chanceToSpeak([0.1, 0.1, 0.1], 0)).toBeGreaterThan(one);
-    expect(chanceToSpeak([0.5], 8)).toBeGreaterThan(chanceToSpeak([0.5], 0));
-    expect(chanceToSpeak([0.5], -8)).toBeLessThan(chanceToSpeak([0.5], 0));
+    expect(chanceToSpeak([0.2], 8)).toBeGreaterThan(chanceToSpeak([0.2], 0));
+    expect(chanceToSpeak([0.2], -8)).toBeLessThan(chanceToSpeak([0.2], 0));
     expect(chanceToSpeak([1], 10)).toBeLessThan(1);
+    expect(chanceToSpeak([1, 1, 1], 10)).toBeLessThanOrEqual(0.5);
     expect(chanceToSpeak([], 0)).toBe(0);
   });
 });
@@ -125,11 +126,11 @@ function fakeClock() {
 
 function setup(answer: string | null, state: EmotionState = NEW_NAVI, roll: number | (() => number) = 0.3) {
   const c = fakeClock();
-  const seen = { reads: [] as { system: string; user: string }[], stances: [] as Stance[], thoughts: [] as string[], love: [] as number[], noticed: 0 };
+  const seen = { reads: [] as { system: string; user: string }[], stances: [] as Stance[], thoughts: [] as string[], love: [] as number[], hits: [] as string[], noticed: 0 };
   const touch = createTouchFelt({
     clock: c.clock,
     settings: () => DEFAULTS,
-    emotion: { load: () => state, touched: (d) => void seen.love.push(d) },
+    emotion: { load: () => state, touched: (d) => void seen.love.push(d), wasHit: (did) => void seen.hits.push(did) },
     random: typeof roll === 'number' ? () => roll : roll,
     word: async (system, user) => {
       seen.reads.push({ system, user });
@@ -152,7 +153,7 @@ describe('the sound read', () => {
     const touch = createTouchFelt({
       clock: c.clock,
       settings: () => DEFAULTS,
-      emotion: { load: () => NEW_NAVI, touched: () => {} },
+      emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {} },
       random: () => 0.99,
       word: async (system) => {
         const sound = system.includes('wordless sounds');
@@ -284,11 +285,50 @@ describe('createTouchFelt', () => {
     expect(seen.thoughts).toEqual([]);
   });
 
-  it('getting away from a hit still costs', async () => {
+  it('a hit hurts by what she did about it, and getting away is not charged twice', async () => {
     const { touch, seen, advance } = setup('away');
     touch.felt({ kind: 'hit', durationMs: 0 });
     await advance(SETTLE_MS);
     expect(seen.stances).toEqual(['away']);
+    expect(seen.hits).toEqual(['fled']);
+    expect(seen.love).toEqual([]);
+  });
+
+  it('hitting or pushing back is fighting back', async () => {
+    for (const stance of ['hit', 'push']) {
+      const { touch, seen, advance } = setup(stance);
+      touch.felt({ kind: 'hit', durationMs: 0 });
+      await advance(SETTLE_MS);
+      expect(seen.hits).toEqual(['back']);
+    }
+  });
+
+  it('a hit hurts even when she could not say what her body does', async () => {
+    const { touch, seen, advance } = setup(null);
+    touch.felt({ kind: 'hit', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.hits).toEqual(['took']);
+    expect(seen.stances).toEqual([]);
+  });
+
+  it('a flurry of blows hurts once in half a minute', async () => {
+    const { touch, seen, advance } = setup('away');
+    for (let i = 0; i < 4; i++) {
+      touch.felt({ kind: 'hit', durationMs: 0 });
+      await advance(2000);
+    }
+    expect(seen.hits).toEqual(['fled']);
+    await advance(HURT_GAP_MS);
+    touch.felt({ kind: 'hit', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.hits).toEqual(['fled', 'fled']);
+  });
+
+  it('a pat is not a hit', async () => {
+    const { touch, seen, advance } = setup('away');
+    touch.felt({ kind: 'pat', durationMs: 300 });
+    await advance(SETTLE_MS);
+    expect(seen.hits).toEqual([]);
     expect(seen.love).toEqual([LOVE_SHRANK]);
   });
 
@@ -298,6 +338,7 @@ describe('createTouchFelt', () => {
     await advance(0);
     expect(seen.reads[0]?.user).toBe('They hit you, hard. You said to them: "Hey."');
     expect(seen.stances).toEqual(['still']);
+    expect(seen.hits).toEqual(['took']);
     expect(seen.love).toEqual([]);
   });
 

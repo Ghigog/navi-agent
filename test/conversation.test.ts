@@ -2,7 +2,7 @@ import { noteManner } from '../src/shared/manner.js';
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { createConversation, KEPT_RESULT_CHARS, type ChatEvent } from '../src/main/conversation.js';
+import { createConversation, KEPT_RESULT_CHARS, LATE_READ_TIMEOUT_MS, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
 import { NO_READING, NOTHING_AFTERWARDS, type AfterReplyOptions, type Afterwards } from '../src/agent/sentiment.js';
@@ -378,9 +378,11 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // On the message itself, not the system prompt (NAV-147).
     const asked = (bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
     expect(blockOf(asked)).toContain('You are feeling: a little afraid.');
-    // Being mean did not make her more afraid, and chat does not move Courage either way.
-    expect(emotion.current().courage).toBe(-4);
-    expect(emotion.current().emotion).toBe('fear');
+    // The reply was written in the mood she was in. Being hurt is scored after it (emotions.md §6):
+    // she understands them less, and could do nothing about it.
+    expect(emotion.current().courage).toBe(-7);
+    expect(emotion.current().power).toBe(-3);
+    expect(emotion.current().emotion).toBe('sadness');
   });
 
   it('reacts to a kind message before she replies, and tells her so for that turn only (§6)', async () => {
@@ -408,6 +410,31 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     expect(neutral.events.filter((e) => e.type === 'emotion').every((e) => !('reaction' in e))).toBe(true);
     const block = blockOf((neutral.bodies[0]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '');
     expect(block).not.toMatch(/kind to you|stung|They are (usually|kind|short)/);
+  });
+
+  it('asks the tone read again after the reply when it did not come back in time', async () => {
+    const { provider } = fakeProvider(['ok', 'ok']);
+    const emotion = fakeStore();
+    const asked: Array<number | undefined> = [];
+    const conversation = createConversation({
+      settings: () => DEFAULTS,
+      createProvider: () => provider,
+      registry: new ToolRegistry(),
+      emotion: emotion.store,
+      emit: () => {},
+      classify: async (o) => {
+        asked.push(o.timeoutMs);
+        return asked.length === 1 ? NO_READING : { sentiment: 'mean', fit: 'fits', type: 'chat' };
+      },
+    });
+    await conversation.send('useless');
+    // Once before the reply with the usual limit, once after it with longer.
+    expect(asked).toEqual([undefined, LATE_READ_TIMEOUT_MS]);
+    expect(emotion.manner()).toBe('m');
+    expect(emotion.current()).toMatchObject({ courage: -3, power: -3 });
+    // A read that came back is not asked twice.
+    await conversation.send('useless');
+    expect(asked).toHaveLength(3);
   });
 
   it('remembers their manner across turns and tells her who she is talking to', async () => {
@@ -439,8 +466,8 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     // Six kind against one mean is still a lead of five.
     expect(block(7)).toContain('They were just mean to you. They are usually warm.');
     expect(emotion.manner()).toBe('kkkkkknm');
-    // Eight messages of praise and abuse moved no dimension at all.
-    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0 });
+    // Praise moved no dimension at all. The one mean message hurt: Courage and Power, -3 each.
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3 });
   });
 
   it('does not remember the manner of a turn that never reached the model', async () => {
@@ -459,12 +486,12 @@ describe('one scoring pass, after the reply (emotions.md §4.3)', () => {
     expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: 2 });
   });
 
-  it('lets a mean message move the Love Meter and no dimension', async () => {
+  it('lets a mean message hurt: Courage and Power fall, and the Love Meter with them', async () => {
     const { conversation, emotion } = setup({ sentiment: 'mean', fit: 'fits' });
     await conversation.send('you are useless');
 
-    // Mean is Love -5 and nothing else, whatever the read's clarity.
-    expect(emotion.current()).toMatchObject({ courage: 0, wisdom: 0, power: 0, loveScore: -5 });
+    // Stung -3, helpless -3, and mean -5 on the meter (emotions.md §6).
+    expect(emotion.current()).toMatchObject({ courage: -3, wisdom: 0, power: -3, loveScore: -11 });
   });
 
   it('moves only Courage on an ordinary request she goes ahead with', async () => {
@@ -1342,7 +1369,8 @@ describe('a mood reading that fails (NAV-150)', () => {
     });
 
     await conversation.send('you are wonderful');
-    expect(completes).toHaveLength(1);
+    // Asked before the reply and once more after it; both fail.
+    expect(completes).toHaveLength(2);
     expect(emotion.scored.at(-1)?.manner).toBe(NO_READING.sentiment);
     expect(emotion.scored.at(-1)?.fit).toBeUndefined();
     expect(events.find((e) => e.type === 'done')).toMatchObject({ text: 'still here', cancelled: false });

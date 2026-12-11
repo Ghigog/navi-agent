@@ -149,9 +149,9 @@ describe('what she is told', () => {
 });
 
 describe('manner and the three dimensions', () => {
-  it('moves the Love Meter and nothing else', () => {
+  it('kind and neutral move the Love Meter and nothing else', () => {
     const start = makeState({ courage: 3, wisdom: -4, power: 1, loveScore: 10 });
-    for (const [manner, love] of [['kind', 12], ['mean', 5], ['neutral', 10]] as Array<[Sentiment, number]>) {
+    for (const [manner, love] of [['kind', 12], ['neutral', 10]] as Array<[Sentiment, number]>) {
       const { state, events } = evaluate(start, { manner });
       expect(events, manner).toEqual([]);
       expect([state.courage, state.wisdom, state.power], manner).toEqual([3, -4, 1]);

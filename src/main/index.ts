@@ -91,6 +91,7 @@ import { createSpeaker, createTranscriber, type Speaker } from './voice.js';
 import { createPlayer, createRunner, speakerPaths, voiceInstalled, voiceReady, whisperPaths } from './exec.js';
 import { babble, BABBLE_RATE, noise, voiceMood, type Noise } from '../shared/babble.js';
 import { isBabble } from '../shared/voices.js';
+import { feelingsGuide } from '../shared/feelings-view.js';
 import { describe, NEW_NAVI, paceFor, settleRadius, tintFor, type EmotionState } from '../shared/emotion.js';
 import { ambientEnabled, DEFAULTS, view, type Settings } from '../shared/settings.js';
 import { hotkeyProblem } from '../shared/hotkey.js';
@@ -1467,6 +1468,8 @@ app.whenReady().then(() => {
   }
   handle('emotion:get', async () => describe(await askCore<EmotionState>('emotion:get')));
   handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
+  // The numbers behind the emotion line, for Settings › Diagnostics. Read only.
+  handle('feelings:get', async () => feelingsGuide(await askCore<EmotionState>('emotion:get')));
   handle('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);
   });

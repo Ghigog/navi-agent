@@ -24,6 +24,7 @@ const PANEL_GRIP_PX = 22;
 declare const __NAVI_COMMIT__: string | undefined;
 const buildLine = document.getElementById('build-commit');
 if (buildLine) buildLine.textContent = `Build ${typeof __NAVI_COMMIT__ === 'string' ? __NAVI_COMMIT__ : 'from source'}`;
+import type { FeelingsGuide, WheelMark } from '../shared/feelings-view.js';
 import { PAGE_PIECE, PIECE_COLOR } from '../shared/triforce.js';
 import { VOICE_CHOICES } from '../shared/voices.js';
 import { VOICE_OFFER, type SetupProgress, type SetupScope, type SetupStep } from '../shared/mind-setup.js';
@@ -67,6 +68,7 @@ declare global {
       mcpRemove(name: string): Promise<McpServerView[]>;
       onMcpServers(cb: (servers: McpServerView[]) => void): void;
       emotion(): Promise<string>;
+      feelings?(): Promise<FeelingsGuide>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
@@ -178,6 +180,7 @@ function showPage(name: PageName): void {
   document.querySelector('main')?.scrollTo({ top: 0 });
   if (name === 'diagnostics') {
     void loadDiagnostics();
+    void loadFeelings();
     void loadMemory();
     void loadChatLog();
     void loadPrompt();
@@ -1107,10 +1110,111 @@ async function loadTouches(): Promise<void> {
 }
 $('refresh-touches').addEventListener('click', () => void loadTouches());
 
+// How she feels, as the numbers in her state: read only, nothing here changes her.
+const feelingsList = $('feelings-list');
+const feelingsWheel = $('feelings-wheel');
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** A unit-hexagon position (y up) as a percentage of the wheel's box. */
+const at = (x: number, y: number, el: HTMLElement): void => {
+  el.style.left = `${50 + 50 * x}%`;
+  el.style.top = `${50 - 50 * y}%`;
+};
+
+/**
+ * The colour guide: six emotions round a hexagon at the colour their High values light, happiness
+ * and oblivion on a strip beside it (both sit in the hexagon's middle and differ only in how lit
+ * she is), her colour as a dot on each, and what she actually feels outlined.
+ */
+function drawWheel(guide: FeelingsGuide): void {
+  const hex = document.createElement('div');
+  hex.className = 'hex';
+  const face = document.createElement('div');
+  face.className = 'face';
+  hex.append(face);
+  const middle = (m: WheelMark): boolean => Math.abs(m.x) < 0.01 && Math.abs(m.y) < 0.01;
+  const tag = (m: WheelMark): HTMLElement => {
+    const el = document.createElement('span');
+    el.className = m.emotion === guide.emotion ? 'tag now' : 'tag';
+    el.textContent = cap(m.emotion);
+    el.title = m.high.length ? `${m.high.map(cap).join(', ')} High; the rest Low` : 'All three Low';
+    return el;
+  };
+  for (const m of guide.marks.filter((m) => !middle(m))) {
+    const el = tag(m);
+    at(m.x * 1.38, m.y * 1.2, el);
+    hex.append(el);
+  }
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+  dot.style.background = guide.point.color;
+  dot.title = `Her colour: ${guide.point.color}`;
+  at(guide.point.x, guide.point.y, dot);
+  hex.append(dot);
+
+  const strip = document.createElement('div');
+  strip.className = 'strip';
+  const ends = guide.marks.filter(middle).sort((a, b) => b.lightness - a.lightness);
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const mark = document.createElement('span');
+  mark.className = 'dot';
+  mark.style.background = guide.point.color;
+  mark.style.top = `${100 - 100 * guide.point.lightness}%`;
+  bar.append(mark);
+  strip.append(...(ends[0] ? [tag(ends[0])] : []), bar, ...(ends[1] ? [tag(ends[1])] : []));
+
+  feelingsWheel.append(hex, strip);
+}
+async function loadFeelings(): Promise<void> {
+  const guide = await window.naviSettings?.feelings?.().catch(() => null);
+  feelingsList.replaceChildren();
+  feelingsWheel.replaceChildren();
+  if (!guide) {
+    const none = document.createElement('div');
+    none.className = 'note';
+    none.textContent = 'She is asleep, so there is nothing to read.';
+    feelingsList.append(none);
+    return;
+  }
+  for (const row of guide.rows) {
+    const line = document.createElement('div');
+    line.className = 'feeling';
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = row.label;
+    const value = document.createElement('span');
+    value.className = 'value';
+    value.textContent = row.value;
+    const bar = document.createElement('span');
+    bar.className = row.fill === undefined ? 'swatch' : 'bar';
+    if (row.fill !== undefined) {
+      const fill = document.createElement('i');
+      fill.style.width = `${Math.round(row.fill * 100)}%`;
+      if (row.color) fill.style.background = row.color;
+      bar.append(fill);
+    } else if (row.color) {
+      bar.style.background = row.color;
+    } else {
+      bar.style.visibility = 'hidden';
+    }
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = row.detail ?? '';
+    line.append(label, bar, value, detail);
+    feelingsList.append(line);
+  }
+  drawWheel(guide);
+  // The emotion line in the sidebar comes from the same state; keep the two in step.
+  showRelationship((await window.naviSettings?.emotion().catch(() => '')) ?? '');
+}
+$('refresh-feelings').addEventListener('click', () => void loadFeelings());
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     void loadDiagnostics();
     void loadTouches();
+    void loadFeelings();
   }
 });
 void loadDiagnostics();
