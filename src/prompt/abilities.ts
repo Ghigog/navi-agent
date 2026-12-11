@@ -60,7 +60,7 @@ export function abilityLines(all: readonly Ability[]): string[] {
   }
 
   const setup = missing.filter((a) => a.status === 'needs_setup' && a.fix?.kind !== 'permission');
-  if (setup.length > 0) lines.push(`${list(setup)}: not connected yet; they connect it on the red triangle's page, which show_settings lights`);
+  if (setup.length > 0) lines.push(`${list(setup)}: not connected yet; they connect it on the red triangle's page`);
 
   for (const a of missing.filter((m) => m.status === 'beyond_this_home')) {
     lines.push(a.reason === 'speed'

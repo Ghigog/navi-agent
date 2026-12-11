@@ -15,7 +15,7 @@ import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js'
 import { APP_TOOLS, LIST_OPEN_APPS } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
-import { DESKTOP_TOOLS, SETUP_TOOLS } from '../src/core/desktop-tools.js';
+import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
@@ -182,9 +182,6 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => (FILE_WRITES.includes(schema.name) ? { settled: true, ...answer(schema.name) } : answer(schema.name)), changes: () => FILE_WRITES.includes(schema.name) });
   }
   for (const { schema } of createWebTools()) registry.register({ schema, run: async () => answer(schema.name) });
-  for (const { schema } of DESKTOP_TOOLS) {
-    if (SETUP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => answer(schema.name), changes: () => false });
-  }
   return registry;
 }
 

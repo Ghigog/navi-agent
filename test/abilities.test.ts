@@ -77,7 +77,7 @@ describe('the prompt section', () => {
   it('lists only what she cannot do, under its title', () => {
     const text = system(abilities(all({ connectors: [] })));
     expect(text).toContain(`## ${ABILITIES_TITLE}`);
-    expect(text).toContain("email, calendar: not connected yet; they connect it on the red triangle's page, which show_settings lights");
+    expect(text).toContain("email, calendar: not connected yet; they connect it on the red triangle's page");
     expect(text).not.toContain('seeing the screen');
   });
 

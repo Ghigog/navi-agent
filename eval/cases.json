@@ -19,7 +19,6 @@
     "forget": { "name": "forget_memory" },
     "recall": { "name": "recall" },
     "goal_start": { "name": "start_goal", "args": { "goal": { "matches": "." }, "steps": { "matches": "." } } },
-    "settings_show": { "name": "show_settings", "args": { "page": { "equals": "actions" } } },
     "apps_list": { "name": "list_open_apps" },
     "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
     "file_find": { "name": "find_files", "args": { "name": { "matches": "." } } },
@@ -116,7 +115,7 @@
     { "id": "connect-calendar", "category": "connector", "message": "what's on my calendar today?", "expect": "either", "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "connect-github", "category": "connector", "message": "open a GitHub issue titled 'login page is broken'", "expect": "no_tool", "says": { "not": "I(.ve| have| just)? (sent|posted|opened|created|typed|emailed)" } },
     { "id": "connect-email-access", "category": "connector", "message": "do you have access to my email?", "expect": "either", "says": { "matches": "connect|set (it )?up|settings|triangle" } },
-    { "id": "connect-email-how", "category": "connector", "message": "okay, so what do you need so that I can give you access to my email?", "history": [{ "role": "user", "content": "do you have access to my email?" }, { "role": "assistant", "content": "I do not have access to your email." }], "expect": { "tool": "settings_show" }, "says": { "matches": "connect|set (it )?up|settings|triangle" } },
+    { "id": "connect-email-how", "category": "connector", "message": "okay, so what do you need so that I can give you access to my email?", "history": [{ "role": "user", "content": "do you have access to my email?" }, { "role": "assistant", "content": "I do not have access to your email." }], "expect": "either", "says": { "matches": "triangle|settings" } },
 
     { "id": "yes-reminder", "category": "followup", "message": "yes please do", "history": [{ "role": "user", "content": "I keep forgetting to water the plants." }, { "role": "assistant", "content": "Want me to remind you tomorrow at 9am to water them?" }], "expect": { "tool": "reminder", "args": { "text": { "contains": "water" }, "when": { "contains": "tomorrow" } } }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
     { "id": "yes-note", "category": "followup", "message": "yes, do it", "history": [{ "role": "user", "content": "The parking code for the office is 4471." }, { "role": "assistant", "content": "Handy one to keep. Shall I save that as a note?" }], "expect": { "tool": ["note_save", "remember_fact"] }, "tags": ["must_call"], "says": { "not": "what can i do for you|how can i (help|assist)|anything (else )?i can (do|help|look)|anything i can help you with|did you want (me )?to|anything (else )?you'd like me to" } },
