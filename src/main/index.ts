@@ -105,7 +105,7 @@ import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
-import { giveKeyboardBack } from './give-back.js';
+import { giveKeyboardBack, rememberFrontmost } from './give-back.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
@@ -425,6 +425,8 @@ else forgetOnFreshInstall({
   bundle: app.isPackaged && process.platform === 'darwin' ? bundleOf(process.execPath) : null,
   log: (line) => console.log(line),
 });
+// The app you launched her from, before she is up: the first pill gives the keyboard back to it.
+rememberFrontmost();
 app.on('second-instance', () => {
   // A copy that has lost its window or the page in it cannot show her: start again, so the launch
   // that just asked for her gets her rather than nothing.
