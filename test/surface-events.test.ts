@@ -89,6 +89,23 @@ describe('surface events', () => {
     expect(onOwnTurn).toHaveBeenCalledTimes(1);
   });
 
+  it('brings her bubble up for her answer to something said here, not to another surface', () => {
+    const onOwnTurn = vi.fn();
+    const events = createSurfaceEvents({
+      chat: { send: vi.fn() }, fairy: { send: vi.fn() }, bubble: vi.fn(),
+      voice: { enabled: () => false, out: () => null }, surfaceId: 'desktop', onOwnTurn,
+    });
+    events.handle(frame({ type: 'user', text: 'hi', from: 'telegram' } as WireEvent));
+    events.handle(frame({ type: 'start' }));
+    expect(onOwnTurn).not.toHaveBeenCalled();
+    events.handle(frame({ type: 'user', text: "Don't worry about it.", from: 'desktop' } as WireEvent));
+    events.handle(frame({ type: 'start' }));
+    expect(onOwnTurn).toHaveBeenCalledTimes(1);
+    // Only the turn that answers it.
+    events.handle(frame({ type: 'start' }));
+    expect(onOwnTurn).toHaveBeenCalledTimes(1);
+  });
+
   it('sends a reminder to the bubble and never shows or focuses a window', () => {
     const { events, chat, fairy, bubble } = setup(true);
     events.handle(frame({ type: 'reminder', text: 'stand up' }));

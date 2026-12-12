@@ -412,6 +412,12 @@ export interface TurnOutcome {
    * she pushed or hit their hand, `fled` she got away, `took` neither.
    */
   hit?: 'back' | 'fled' | 'took';
+  /**
+   * What her body did about a blow already counted as `hit: 'took'`: the Power half alone, once
+   * her stance read answers. The blow itself lands the moment it is felt, so a turn that starts
+   * in between already feels it (Nico, 12 Dec 2026: hit hard, she answered his next words happy).
+   */
+  hitAnswer?: 'back' | 'fled';
 
   /**
    * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
@@ -549,6 +555,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
     if (outcome.hit === 'fled') names.push('helpless');
     if (outcome.hit === 'back') names.push('foughtBack');
   }
+  if (outcome.hitAnswer === 'fled') names.push('helpless');
+  if (outcome.hitAnswer === 'back') names.push('foughtBack');
 
   return names;
 }
@@ -580,7 +588,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const loveScore = clamp(base.loveScore + loveDelta, LOVE_MIN, LOVE_MAX);
 
   // Pressing liked or not liked is not a turn, so what is remembered of the last one stands.
-  const lastTurn = outcome.approved !== undefined || outcome.hit !== undefined
+  const lastTurn = outcome.approved !== undefined || outcome.hit !== undefined || outcome.hitAnswer !== undefined
     ? base.lastTurn
     : {
         // Only a turn where she had to ask leaves a question for the next message to answer. One

@@ -130,7 +130,7 @@ function setup(answer: string | null, state: EmotionState = NEW_NAVI, roll: numb
   const touch = createTouchFelt({
     clock: c.clock,
     settings: () => DEFAULTS,
-    emotion: { load: () => state, touched: (d) => void seen.love.push(d), wasHit: (did) => void seen.hits.push(did) },
+    emotion: { load: () => state, touched: (d) => void seen.love.push(d), wasHit: (did) => void seen.hits.push(did), answeredHit: (did) => void seen.hits.push(did) },
     random: typeof roll === 'number' ? () => roll : roll,
     word: async (system, user) => {
       seen.reads.push({ system, user });
@@ -153,7 +153,7 @@ describe('the sound read', () => {
     const touch = createTouchFelt({
       clock: c.clock,
       settings: () => DEFAULTS,
-      emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {} },
+      emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {}, answeredHit: () => {} },
       random: () => 0.99,
       word: async (system) => {
         const sound = system.includes('wordless sounds');
@@ -172,7 +172,8 @@ describe('the sound read', () => {
     const { touch, seen, advance } = withSound({ sound: 'yelp loud short', stance: 'away' });
     touch.felt({ kind: 'hit', durationMs: 0, force: 1.2 });
     await advance(0);
-    expect(seen.reads).toEqual(['sound', 'stance']);
+    // Then, done with it, what the next blow would get out of her is read ahead.
+    expect(seen.reads).toEqual(['sound', 'stance', 'sound']);
     expect(seen.sounds).toEqual([{ sound: 'yelp', loud: true, long: false }]);
   });
   it('makes no sound when she says quiet', async () => {
@@ -194,6 +195,25 @@ describe('the sound read', () => {
     await advance(0);
     expect(seen.sounds).toEqual([{ sound: 'coo', loud: false, long: true }]);
   });
+  it('a blow gets the sound read ahead the moment it lands, and is not asked about again', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'yelp loud short', stance: 'away' });
+    await touch.readAhead();
+    expect(seen.reads).toEqual(['sound']);
+    touch.felt({ kind: 'hit', durationMs: 0, force: 3 });
+    // Before any timer, before any read.
+    expect(seen.sounds).toEqual([{ sound: 'yelp', loud: true, long: false }]);
+    await advance(0);
+    expect(seen.reads).toEqual(['sound', 'stance']);
+    expect(seen.sounds).toHaveLength(1);
+  });
+
+  it('reads ahead only when how she feels has changed', async () => {
+    const { touch, seen } = withSound({ sound: 'squeak', stance: 'still' });
+    await touch.readAhead();
+    await touch.readAhead();
+    expect(seen.reads).toEqual(['sound']);
+  });
+
   it('tells her the sounds she can make, and not which to make', () => {
     const text = soundInstructions('happy', 'friend');
     for (const s of SOUNDS) expect(text).toContain(s);
@@ -290,7 +310,7 @@ describe('createTouchFelt', () => {
     touch.felt({ kind: 'hit', durationMs: 0 });
     await advance(SETTLE_MS);
     expect(seen.stances).toEqual(['away']);
-    expect(seen.hits).toEqual(['fled']);
+    expect(seen.hits).toEqual(['took', 'fled']);
     expect(seen.love).toEqual([]);
   });
 
@@ -299,7 +319,7 @@ describe('createTouchFelt', () => {
       const { touch, seen, advance } = setup(stance);
       touch.felt({ kind: 'hit', durationMs: 0 });
       await advance(SETTLE_MS);
-      expect(seen.hits).toEqual(['back']);
+      expect(seen.hits).toEqual(['took', 'back']);
     }
   });
 
@@ -317,11 +337,18 @@ describe('createTouchFelt', () => {
       touch.felt({ kind: 'hit', durationMs: 0 });
       await advance(2000);
     }
-    expect(seen.hits).toEqual(['fled']);
+    expect(seen.hits).toEqual(['took', 'fled']);
     await advance(HURT_GAP_MS);
     touch.felt({ kind: 'hit', durationMs: 0 });
     await advance(SETTLE_MS);
-    expect(seen.hits).toEqual(['fled', 'fled']);
+    expect(seen.hits).toEqual(['took', 'fled', 'took', 'fled']);
+  });
+
+  it('a hit hurts the moment it lands, before any read of her model answers', () => {
+    const { touch, seen } = setup('away');
+    touch.felt({ kind: 'hit', durationMs: 0 });
+    expect(seen.hits).toEqual(['took']);
+    expect(seen.reads).toEqual([]);
   });
 
   it('a pat is not a hit', async () => {

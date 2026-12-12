@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (a hit hurts the moment it lands and her sound for it plays at once; her answer comes up in her bubble even when the pill went while she was busy; the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -362,6 +362,12 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
   - Watch: Text is selected and copies. Only the bar at the top moves the panel, with the pill.
 - [ ] With any voice picked (British, American or Babble, even with Voice off), hit her hard, then another time stroke her slowly.
   - Watch: Now and then she makes a wordless sound as it happens: a squeak, yelp, gasp, coo, giggle, hum, whimper or sigh, soft or loud, in her babble voice. Which one, and whether she makes any, is hers. navi.log has a "touch: … -> yelp loud short" (or "no sound") line for each.
+- [ ] After talking with her once, hit her hard, then hit her again a minute later.
+  - Watch: Her sound for a hit plays with the blow, like a flinch, not a few seconds after. navi.log has "touch: They hit you, hard. (read ahead) -> …" for those. Only the very first hit after `npm start`, before you have said anything to her, may still lag.
+- [ ] With Settings › Diagnostics open, hit her hard and straight away say something to her by voice.
+  - Watch: Her numbers drop at the blow (Courage and Wisdom), before she answers, and her answer is written with that feeling. navi.log's "emotion: … (hit, took …)" line comes before her reply.
+- [ ] Ask her something slow (open a chat in an app), and while she is still busy open the pill, say something else and click away into another app.
+  - Watch: When she answers what you said, her bubble comes up beside her with the words on it, not just her voice.
 - [ ] Rub the pointer back and forth over her violently for a second.
   - Watch: the Diagnostics log shows a hit Touch, not a stroke, and she does not glow as she does under a stroke. If she speaks, it is about being hit.
 - [ ] Move the pointer onto her very slowly and rest it there.

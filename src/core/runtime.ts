@@ -78,7 +78,7 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
    */
   bids?: { attention(report: unknown): void; noticed(): void };
   /** What the desktop reports of the mouse touching her (`presence/touch.ts`). */
-  touch?: { felt(report: unknown): void; talked?(heard: string, said: string): Promise<void> };
+  touch?: { felt(report: unknown): void; talked?(heard: string, said: string): Promise<void>; readAhead?(): Promise<void> };
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
@@ -465,6 +465,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     running = false;
     warmer.turnsDone();
     afterTurn();
+    // Her turns move how she feels: what a blow would get out of her is read again, now the
+    // model is free.
+    void deps.touch?.readAhead?.();
   }
 
   async function think(thought: string, checkIn?: { skill?: string }): Promise<string> {
@@ -494,6 +497,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       afterTurn();
       // Anything they sent while she was speaking is answered next.
       if (queue.length > 0) void drain();
+      else void deps.touch?.readAhead?.();
     }
   }
 
