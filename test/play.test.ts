@@ -285,7 +285,7 @@ describe('createPlay', () => {
     h.at(T0 + 63 * MIN);
     h.play.attention({ idleMs: 0 });
     await h.tick();
-    expect(h.thoughts[0]).toContain('While they were away you read about "Common starling"');
+    expect(h.thoughts[0]).toContain('While they were away, you spent some time on your own reading about "Common starling"');
     expect(h.store.load().share).toBeNull();
     expect(h.play.interrupted()).toBe('');
   });

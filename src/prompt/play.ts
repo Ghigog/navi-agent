@@ -75,9 +75,9 @@ export function interruptedLine(about: string): string {
  * read and kept, and how it went. Whether and how she tells them is hers.
  */
 export function shareBody(share: Share): string {
-  const lines = [`While they were away you read about "${flat(readText(share.about), 80)}".`];
+  const lines = [`While they were away, you spent some time on your own reading about "${flat(readText(share.about), 80)}".`];
   const kept = share.kept.slice(-2).map((k) => `"${flat(readText(k))}"`);
-  if (kept.length > 0) lines.push(`You kept: ${kept.join('; ')}.`);
+  if (kept.length > 0) lines.push(`What you learned: ${kept.join('; ')}.`);
   if (share.tried > 0 && share.failed * 2 > share.tried) lines.push('Most of the pages you tried would not open.');
   if (share.maybeThem !== undefined) lines.push(`You read something that may be about them: "${flat(readText(share.maybeThem))}". You do not know yet if it is them.`);
   return lines.join(' ');
