@@ -209,6 +209,10 @@ func focusedWindowAXElement() throws -> AXUIElement {
 /// what an `AXRole` string looks like — see the doc comment on `UiRole` in `Protocol.swift`.
 func neutralRole(role: String?, subrole: String?) -> UiRole {
   if subrole == "AXSecureTextField" || role == "AXSecureTextField" { return .secureField }
+  // An alert or confirm is a window with a dialog subrole; a sheet is its own role, a child of
+  // the window it slid down from. Either one is waiting for an answer before its app goes on.
+  if role == "AXSheet" { return .sheet }
+  if role == "AXWindow" && (subrole == "AXDialog" || subrole == "AXSystemDialog") { return .dialog }
   // Raw role strings throughout rather than the `kAX*Role` constants: several roles used here
   // (links, scroll areas, tables) have no predefined Swift constant in ApplicationServices, and
   // mixing "some constants, some strings" is a worse trap than just being consistent.

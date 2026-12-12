@@ -50,7 +50,7 @@ const frameSchema = z.object({ x: z.number(), y: z.number(), width: z.number().m
 
 const labelledRole = z.enum([
   'button', 'link', 'checkbox', 'radio', 'menu', 'menuItem', 'tab', 'text', 'textField',
-  'image', 'list', 'row', 'group', 'window', 'scrollArea', 'slider', 'other',
+  'image', 'list', 'row', 'group', 'window', 'scrollArea', 'slider', 'dialog', 'sheet', 'other',
 ] as const satisfies readonly Exclude<UiRole, 'secureField'>[]);
 
 /** Strict: a secure field that arrives carrying anything else is a broken helper, and is refused. */
