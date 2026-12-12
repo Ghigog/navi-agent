@@ -1,0 +1,89 @@
+/**
+ * What she is told when she plays (`shared/play.ts`), and the side-call that asks what she keeps.
+ *
+ * A play turn is a turn on her ordinary prompt with reading tools only. Nobody spoke, so the
+ * message is `SILENCE` and the situation rides in her per-turn block, in the behaviour line's
+ * place, as on a turn she starts (`prompt/thought.ts`). The lines say the situation, never what to
+ * do or say: what she searches and what she thinks of it are hers.
+ *
+ * Text from a page reaches her only as a tool result, fenced, with the sentence that says it is
+ * not an instruction (`agent/web.ts`). A memory or a title that rides on a line here is quoted
+ * and cut short.
+ *
+ * Every sentence here is new wording, measured on pairs of runs before it shipped
+ * (`scripts/play-trial.ts`).
+ */
+
+import type { Seed, Share } from '../shared/play.js';
+import { readText } from '../shared/play.js';
+
+/** The most of a memory or a title on one line. */
+export const TOPIC_MAX_CHARS = 120;
+
+const flat = (text: string, max = TOPIC_MAX_CHARS): string => {
+  const one = text.replace(/\s+/g, ' ').replace(/["“”]/g, "'").replace(/<{3,}|>{3,}/g, ' ').trim();
+  return one.length <= max ? one : `${one.slice(0, max - 1).trimEnd()}…`;
+};
+
+/** Where she is: alone, with time of her own. */
+export const ALONE = 'They are away. You have time to yourself.';
+
+/** What her mind is on as a session starts, by where the seed came from. */
+export function seedLine(seed: Seed): string {
+  const topic = flat(seed.kind === 'interest' ? readText(seed.topic) : seed.topic);
+  if (seed.kind === 'them') return `You remember about them: "${topic}".`;
+  if (seed.kind === 'interest') return `You remember reading: "${topic}".`;
+  return `You came across something called "${topic}".`;
+}
+
+/** The first turn of a session. */
+export function playBody(seed: Seed): string {
+  return `${ALONE} ${seedLine(seed)}`;
+}
+
+/** Every turn after the first: the pages so far are in front of her. */
+export const PLAY_ON = 'They are still away. You still have time to yourself.';
+
+/** Their first turn after they interrupted her. */
+export function interruptedLine(about: string): string {
+  return `You were reading about "${flat(about, 80)}" when they came.`;
+}
+
+/**
+ * When she speaks first after a session that moved her (`shared/play.ts`, `CHIME_AT`): what she
+ * read and kept, and how it went. Whether and how she tells them is hers.
+ */
+export function shareBody(share: Share): string {
+  const lines = [`While they were away you read about "${flat(readText(share.about), 80)}".`];
+  const kept = share.kept.slice(-2).map((k) => `"${flat(readText(k))}"`);
+  if (kept.length > 0) lines.push(`You kept: ${kept.join('; ')}.`);
+  if (share.tried > 0 && share.failed * 2 > share.tried) lines.push('Most of the pages you tried would not open.');
+  if (share.maybeThem !== undefined) lines.push(`You read something that may be about them: "${flat(readText(share.maybeThem))}". You do not know yet if it is them.`);
+  return lines.join(' ');
+}
+
+/**
+ * What she keeps from a turn of reading. A side-call, like the memory nudge (`prompt/memory.ts`),
+ * and dull on purpose: what it writes she will believe.
+ */
+export const KEEP_SYSTEM = `You help a small companion called Navi remember what she reads.
+
+You are shown what she just read on the web and what she thought of it. Write the one thing from it most worth remembering, as one short plain sentence of fact, in this form:
+READ: <the sentence>
+
+Use only what the pages say. Nothing about Navi, nothing about the pages themselves, nothing guessed. If nothing in it is worth remembering, reply with exactly: NOTHING`;
+
+/** What the keep side-call is shown. Tool results already carry their fences. */
+export function keepUser(read: readonly string[], thought: string): string {
+  return `What she read:\n${read.join('\n\n')}\n\nWhat she thought: ${thought.trim() === '' ? '(nothing)' : flat(thought, 400)}`;
+}
+
+/** The sentence the keep side-call wrote, or null for nothing. */
+export function parseKeep(reply: string | null): string | null {
+  if (reply === null) return null;
+  const m = /READ:\s*(.+)/i.exec(reply);
+  if (!m) return null;
+  const text = m[1]!.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '');
+  if (text === '' || /^nothing\b/i.test(text) || text.length < 12) return null;
+  return text.length > 150 ? `${text.slice(0, 149).trimEnd()}…` : text;
+}

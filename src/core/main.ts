@@ -13,14 +13,19 @@ import { createFatigueMeter } from './fatigue.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
-import { createWebLedger, createWebTools, SEARCH_WEB } from '../agent/web.js';
+import { createWebLedger, createWebTools, curlFetch, randomTitle, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
+import { takeTurn } from '../agent/session.js';
+import { createPlay } from './presence/play.js';
+import { KEEP_SYSTEM, keepUser, parseKeep } from '../prompt/play.js';
+import { isRead, readText } from '../shared/play.js';
+import { keywords, stripEmoji } from '../shared/text.js';
 import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
-import { addCues, applyWrite, entries, findEntry, prefer, recall, recordEpisode, traceKey, useEntries, type Entry, type Memory } from '../shared/memory.js';
+import { addCues, applyWrite, entries, findEntry, prefer, recall, recordEpisode, remember, strengthOf, traceKey, useEntries, type Entry, type Memory } from '../shared/memory.js';
 import { knownBody, snapshotBody } from '../prompt/memory.js';
 import { FOUND_MAX_CHARS } from '../prompt/behaviour.js';
 import { search } from '../shared/lookup.js';
@@ -51,7 +56,7 @@ import { createCoreServer } from './server.js';
 import {
   createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createHabitsStore, createInterruptionStore, createTricksStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
-  createDesktopReportStore, createFatigueStore,
+  createDesktopReportStore, createFatigueStore, createPlayStore,
 } from './stores/index.js';
 import { newestUnconfirmed } from '../shared/tricks.js';
 
@@ -279,13 +284,96 @@ async function main(): Promise<void> {
     log,
   });
 
+  // Time to herself when they are away (`presence/play.ts`). Her reading tools only, registered
+  // below once the runtime can route a search to the desktop.
+  const playRegistry = new ToolRegistry();
+  const play = createPlay({
+    clock: {
+      now: Date.now,
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    },
+    settings: settings.load,
+    store: createPlayStore(dir),
+    emotion,
+    room: () => fatigue.room(),
+    memory: {
+      aboutThem: () => entries(memoryStore.load()).filter((e) => !isRead(e.text))
+        .map((e) => (e.kind === 'fact' ? e.text : e.kind === 'like' ? `They like ${e.text}` : `They dislike ${e.text}`)),
+      interests: () => {
+        const memory = memoryStore.load();
+        const now = Date.now();
+        return entries(memory).filter((e) => e.kind === 'fact' && isRead(e.text))
+          .sort((a, b) => strengthOf(memory, b, now) - strengthOf(memory, a, now)).map((e) => e.text);
+      },
+      name: () => memoryStore.load().relationship.name,
+      keep: (text) => {
+        const memory = memoryStore.load();
+        // The same thing read again, in other words, is a use of what she holds, not a new memory.
+        const words = keywords(readText(text));
+        const held = entries(memory).find((e) => {
+          if (e.kind !== 'fact' || !isRead(e.text)) return false;
+          const theirs = keywords(readText(e.text));
+          const shared = [...words].filter((w) => theirs.has(w)).length;
+          return shared >= Math.max(2, Math.ceil(0.6 * Math.min(words.size, theirs.size)));
+        });
+        if (held !== undefined) {
+          memoryStore.save(useEntries(memory, [held]));
+          return 'again';
+        }
+        memoryStore.save(remember(memory, text));
+        return 'new';
+      },
+    },
+    random: () => randomTitle(curlFetch),
+    session: (work) => runtime.play(work),
+    turn: async (t) => {
+      const s = settings.load();
+      const result = await takeTurn({
+        provider: createProvider(s),
+        registry: playRegistry,
+        settings: s,
+        messages: t.messages,
+        emotion: emotion.load(),
+        memory: snapshotBody(memoryStore.load()),
+        behaviour: t.behaviour,
+        events: t.events,
+        onStats: t.onStats,
+        signal: t.signal,
+      });
+      return { text: stripEmoji(result.text), messages: result.messages };
+    },
+    keep: async (read, thought, signal) => {
+      const s = settings.load();
+      const provider = createProvider(s);
+      const reply = await provider.complete({
+        system: KEEP_SYSTEM,
+        user: keepUser(read, thought),
+        model: s.sentimentModel === '' ? provider.model : s.sentimentModel,
+        temperature: 0.2,
+        maxTokens: 80,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      }).catch(() => null);
+      return parseKeep(reply);
+    },
+    think: (thought) => runtime.think(thought),
+    log,
+  });
+
   /** The facts and preferences the last search put in front of her, until that turn is scored. */
   let handed: Entry[] = [];
 
   runtime = createRuntime({
     presence,
-    bids,
+    // Play hears their attention too: it plays only while they are away.
+    bids: {
+      attention: (report) => { bids.attention(report); play.attention(report); },
+      noticed: () => bids.noticed(),
+    },
     touch: touchFelt,
+    played: () => play.interrupted(),
     // What she watched go by, said once on their return, and what has worked for her before.
     moments: () => bids.moments(),
     tricks: tricksStore,
@@ -309,6 +397,7 @@ async function main(): Promise<void> {
       goals,
       devices: () => runtime.connected(),
       fatigue,
+      play,
     }),
     // What she has on a question, searched for her before she replies (emotions.md §7, memory.md).
     lookUp: (message) => {
@@ -374,6 +463,23 @@ async function main(): Promise<void> {
     });
   }
 
+  // Play's reading tools: the same three, numbered on their own, and a search that never shows
+  // DuckDuckGo's check window, since nobody is there to pass it.
+  const playLedger = createWebLedger();
+  for (const tool of createWebTools({ log, ledger: playLedger })) {
+    if (tool.schema.name !== SEARCH_WEB) { playRegistry.register(tool); continue; }
+    const desk = DESKTOP_TOOLS.find((t) => t.schema.name === SEARCH_WEB)!;
+    const routed = runtime.routedTool({ ...desk.schema, name: SEARCH_WEB_QUIET }, desk.needs);
+    playRegistry.register({
+      schema: desk.schema,
+      run: async (args) => {
+        const out = await routed.run(args);
+        return out.isError === true ? out : { ...out, content: playLedger.adopt(out.content) };
+      },
+      changes: () => false,
+    });
+  }
+
   reminders = createReminders({
     read: notesStore.load,
     write: (next) => { notesStore.save(next); },
@@ -392,6 +498,7 @@ async function main(): Promise<void> {
   reminders.start();
   presence.start();
   bids.start();
+  play.start();
 
   const telegramSettings = readTelegramSettings();
   const telegram = telegramSettings
@@ -428,6 +535,7 @@ async function main(): Promise<void> {
     reminders?.stop();
     presence.stop();
     bids.stop();
+    play.stop();
     await telegram?.stop();
     await Promise.race([runtime.endSession(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_MS))]);
     await mcp.close();

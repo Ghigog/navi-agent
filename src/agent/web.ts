@@ -24,6 +24,12 @@ import type { Tool, ToolResult } from './tools.js';
 export const SEARCH_WEB = 'search_web';
 export const SEARCH_WIKIPEDIA = 'search_wikipedia';
 export const READ_WEB_PAGE = 'read_web_page';
+/**
+ * `search_web` as the desktop runs it for play (`presence/play.ts`): the same search, but a
+ * DuckDuckGo check is only reported, never shown, since nobody is there to pass it. Never offered
+ * to her by this name.
+ */
+export const SEARCH_WEB_QUIET = 'search_web_quiet';
 export const WEB_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
 
 /** Hits shown from one search. */
@@ -278,6 +284,23 @@ export function createWebLedger(): WebLedger {
     get: (n) => kept.get(n),
     last: () => next - 1,
   };
+}
+
+// MARK: - something random
+
+/** A random Wikipedia article's title, for play to start from. Undefined when none came. */
+export async function randomTitle(get: Fetch): Promise<string | undefined> {
+  try {
+    const res = await get('https://en.wikipedia.org/api/rest_v1/page/random/summary', {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: AbortSignal.timeout(WEB_TIMEOUT_MS),
+    });
+    if (!res.ok) return undefined;
+    const title = (await res.json() as { title?: unknown }).title;
+    return typeof title === 'string' && title.trim() !== '' ? plain(title).slice(0, 120) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // MARK: - tools
