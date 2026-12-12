@@ -101,6 +101,7 @@ import { hotkeyProblem } from '../shared/hotkey.js';
 import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
+import { giveKeyboardBack } from './give-back.js';
 import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
@@ -1111,6 +1112,8 @@ app.whenReady().then(() => {
     // The renderer is ours, but the boundary is still a boundary. The cursor is sampled now, the
     // instant the message is accepted, so a crop is centred where it was when they asked (NAV-99).
     if (typeof text === 'string') void sendToHer(text);
+    // Said: the keyboard goes back to the app you were in, and her reply comes in her bubble.
+    giveKeyboardBack();
   });
   ipcMain.on('chat:cancel', () => {
     link?.cancel();
@@ -1143,7 +1146,15 @@ app.whenReady().then(() => {
 
   /** The audit log, for the panel that shows it. Read-only from the renderer's side. */
   handle('policy:log', () => gate?.log() ?? []);
-  ipcMain.on('chat:hide', () => chat?.hide());
+  ipcMain.on('chat:hide', () => {
+    chat?.hide();
+    // Put away with Escape or the key, the pill leaves the keyboard with Navi and no window of
+    // hers to type in, unless one of her own pages is what has it now.
+    setTimeout(() => {
+      const focused = BrowserWindow.getFocusedWindow();
+      if (focused === null || focused === win) giveKeyboardBack();
+    }, 50);
+  });
   ipcMain.on('chat:drag', (_e, phase: unknown) => {
     if (phase === 'start' || phase === 'move' || phase === 'end') chat?.drag(phase);
   });
@@ -1226,6 +1237,8 @@ app.whenReady().then(() => {
       chat?.send('voice:draft', '');
       return;
     }
+    // A take going to her is said, as Enter is: the keyboard goes back while it is heard.
+    if (!draft) giveKeyboardBack();
     if (!(wav instanceof Uint8Array) || wav.byteLength === 0) {
       // Nothing worth sending, but the pill was opened to listen (NAV-182): without this it sits
       // there with nothing happening and nothing left to close it.

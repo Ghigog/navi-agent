@@ -662,8 +662,17 @@ function linger(): void {
   if (!settled || drawn < glyphs.length || speech.hidden || herVoiceActive) return;
   speech.classList.remove('typing');
   if (lingerTimer !== null) clearTimeout(lingerTimer);
-  if (speech.matches(':hover')) return;
+  if (readingHold()) return;
   lingerTimer = setTimeout(evaporate, lingerMs(target));
+}
+
+/**
+ * The pointer resting on her words holds them, but only while the window has the keyboard. She
+ * sits by the pointer and her words by her, so a pointer left there while you work elsewhere held
+ * a bubble up for minutes (Nico, 12 Dec 2026).
+ */
+function readingHold(): boolean {
+  return speech.matches(':hover') && document.hasFocus();
 }
 
 function evaporate(): void {
@@ -696,10 +705,13 @@ function evaporate(): void {
 
 // Reading it is a reason to keep it: the pointer on the bubble holds it, and leaving restarts the clock.
 speech.addEventListener('mouseenter', () => {
+  if (!document.hasFocus()) return;
   if (lingerTimer !== null) clearTimeout(lingerTimer);
   lingerTimer = null;
 });
 speech.addEventListener('mouseleave', () => {
+  // Not held, so its clock is already running: passing over it does not start it again.
+  if (!document.hasFocus() && lingerTimer !== null) return;
   // Words you have selected stay until you have copied them and clicked away.
   const picked = window.getSelection();
   if (picked && !picked.isCollapsed && speech.contains(picked.anchorNode)) return;
@@ -707,7 +719,7 @@ speech.addEventListener('mouseleave', () => {
 });
 document.addEventListener('selectionchange', () => {
   const picked = window.getSelection();
-  if (picked && picked.isCollapsed && !speech.matches(':hover') && lingerTimer === null && !speech.hidden && settled) linger();
+  if (picked && picked.isCollapsed && !readingHold() && lingerTimer === null && !speech.hidden && settled) linger();
 });
 
 /** A one-off line in her bubble (a reminder), typed and evaporating like a reply. */
@@ -979,6 +991,10 @@ function clickedAway(): void {
   dismiss();
 }
 window.addEventListener('blur', clickedAway);
+// The keyboard gone (sent, or clicked away) with the pointer on her words: they are no longer held.
+window.addEventListener('blur', () => {
+  if (lingerTimer === null && !speech.hidden && !speech.classList.contains('gone')) linger();
+});
 
 /**
  * Opening an input cuts her off: her words dissolve now, and the rest of the turn she was in is
