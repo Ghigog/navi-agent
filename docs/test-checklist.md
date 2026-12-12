@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (fatigue's meter and hard stop).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; fatigue's meter and hard stop).
 
 ## Getting her up
 
@@ -181,6 +181,10 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: She flies to it and lands on the right thing.
 - [ ] With Slack open in front: "In Slack, click the DMs button in the sidebar."
   - Watch: The log shows look with where "window" or "screen", never the Dock, then act_on_ui click on DMs. Slack's DMs view opens; Slack's Dock icon is not clicked.
+- [ ] Talk to her (so she is the active app), point at Slack's Activity bell, and say "click this".
+  - Watch: Slack comes to the front and Activity opens on her one click. The click's result in the log says what changed, not "Nothing that can be read on screen changed".
+- [ ] Ask her to click a menu bar icon (Wi-Fi, Tailscale) while she is the active app.
+  - Watch: Only the icon's menu opens. No app window opens because of it.
 - [ ] "Point at Finder in the Dock."
   - Watch: She lands on the Dock icon.
 - [ ] With the pointer over another window, not the Dock: "Right-click the Finder icon on my Dock."
@@ -202,7 +206,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] "Walk me through changing my wallpaper."
   - Watch: She steps through it on screen, pointing at each place in turn.
 - [ ] Add an app under Settings › Actions › Apps she may use, then in that app: "Click the search field and type milk."
-  - Watch: She clicks without asking and asks before typing. In an app not on the list, the typing card says "just this once".
+  - Watch: She clicks and types without asking, in that app or any other. Then ask her to press Cmd+A there: she asks first. In an app not on the list, that card says "just this once".
 - [ ] In Chrome or Safari, rest the pointer near the new-tab "+" and say "Click the plus."
   - Watch: No card. She drives the real pointer there, rests on it for under a second, then clicks, and a new tab opens. Needs the helper rebuilt (./build_helper.sh) when running from source.
 - [ ] Point near a link: "Right-click this link."
@@ -212,7 +216,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] Where two "+" buttons sit together, point between them: "Click the plus."
   - Watch: Nothing is clicked: she does not guess between two that look the same.
 - [ ] Point at the first line of a paragraph: "Select these three lines."
-  - Watch: She drags from the start of the first line to the end of the last, and the text is highlighted.
+  - Watch: She drags from the start of the first line to the end of the last, and the text is highlighted. The log may show op "select" or "drag": both run the same drag. She never only points.
 - [ ] In WhatsApp, with a message on screen: "Copy the last message and paste it into Claude."
   - Watch: The message text lands in Claude's input. She never tells you to copy it yourself.
 
@@ -222,6 +226,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: She says a word first, then acts while she is still talking.
 - [ ] "Open a terminal."
   - Watch: A new Terminal window opens. She never claims one she did not make.
+- [ ] With WhatsApp closed: "Open my chat with Mum in WhatsApp." (any chat name you have)
+  - Watch: WhatsApp opens, then she looks at its window and clicks the chat. She does not stop once the app is open.
 - [ ] "Minimize this window", "Maximize it", "Close it."
   - Watch: She flies to the button first, then it happens.
 - [ ] With Terminal windows on two desktops: "Minimize all my Terminal windows."

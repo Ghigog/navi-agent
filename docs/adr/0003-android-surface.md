@@ -77,7 +77,8 @@ and `caps`, and answers `call` frames with `result`. It does not register tool d
 
 `look_near_cursor`, `act_on_ui` and `guide_through` are **refused** with a plain reason in `result`
 (`"this phone has no cursor"`, `"I can't tap or type in other apps"`): there is no cursor, and
-Android gives no input synthesis to this app. The phone therefore never advertises `act_on_ui`'s
+tapping and typing in other apps is not built. (Android does allow it: an `AccessibilityService`
+can tap with `dispatchGesture` and set text on a field; this ADR first said otherwise, wrongly.) The phone therefore never advertises `act_on_ui`'s
 `ui` actions beyond observing; core's capability routing already handles a tool no surface serves
 (0002 § 6, NAV-97). A capability is advertised only while it works: no accessibility service
 enabled means no `ui`; the "what Navi sees" switch off means neither `ui` nor `screen`.

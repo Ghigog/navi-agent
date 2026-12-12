@@ -80,7 +80,7 @@ import { createUiTools } from '../agent/ui.js';
 import { createAppTools, type AppPort } from '../agent/apps.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
-import { createMacApps } from './apps.js';
+import { bringAppForward, createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
 import { createStrain, type Strain } from './strain.js';
@@ -1657,6 +1657,8 @@ app.whenReady().then(() => {
       const touched = touchFromSteering(steering, Date.now());
       if (touched) touch?.feel(touched);
     },
+    // The app under her click comes forward first, as it would under their own click.
+    bringForward: (app) => bringAppForward(createRunner(), app.bundleId),
   });
 
   /**

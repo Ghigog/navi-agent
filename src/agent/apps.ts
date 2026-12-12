@@ -183,8 +183,10 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
         content: tool === OPEN_APP
           ? openedText(out)
           : `${out.name} was asked to quit. If it has unsaved work it will ask them first.`,
-        // "Already open" is a surprise worth a word; a plain open or quit is not.
-        ...(tool === OPEN_APP && out.was === 'already-open' ? {} : { settled: true }),
+        // A quit is the end of it. An open is not settled: like bringing a window forward, it is
+        // how working in an app starts, and its receipt ended "open my chat with Mum in WhatsApp"
+        // at the open, before she could look for the chat (12 December 2026).
+        ...(tool === OPEN_APP ? {} : { settled: true }),
       };
     } catch (err) {
       return { content: err instanceof Error ? err.message : String(err), isError: true };
@@ -237,8 +239,9 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
 
     if (done.length === 0 && failed.length === 0) return { content: `there was nothing to ${TO[verb]}${idle > 0 ? ': no app had a window for it' : ''}`, isError: true };
     if (done.length === 0) return { content: setText(verb, done, failed), isError: true };
-    // With a failure there is something to say; without, the receipt is the whole reply.
-    return { content: setText(verb, done, failed), ...(failed.length === 0 ? { settled: true } : {}) };
+    // With a failure there is something to say; without, the receipt is the whole reply. Opening
+    // is never the whole of it (see the single open above).
+    return { content: setText(verb, done, failed), ...(failed.length === 0 && verb !== 'open' ? { settled: true } : {}) };
   }
 
   return [

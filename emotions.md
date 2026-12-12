@@ -716,6 +716,9 @@ decides how long she waits and what she reaches for.
   mouse. Five minutes idle and she holds it until you are back.
 - **Never** during quiet hours or while presence is paused, never before you have spoken to her at
   all, never two within ten minutes, and at most eight a day.
+  Quiet hours (`quietHoursStart`, `quietHoursEnd`, minutes past midnight) and the pause
+  (`ambientPaused`) are settings with no control in Settings: both are off unless set in her
+  settings file.
 
 **The thought.** A bid is an ordinary turn on her ordinary prompt and tools, so she is the same
 character speaking first as answering, and her cached prefix survives. Nobody said anything, so
