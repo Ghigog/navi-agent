@@ -13,7 +13,7 @@ import { createFatigueMeter } from './fatigue.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
-import { createWebLedger, createWebTools, curlFetch, randomTitle, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
+import { createWebLedger, createWikipediaReader, createWebTools, curlFetch, randomTitle, SEARCH_WEB, SEARCH_WEB_QUIET, SEARCH_WIKIPEDIA } from '../agent/web.js';
 import { takeTurn } from '../agent/session.js';
 import { createPlay } from './presence/play.js';
 import { KEEP_SYSTEM, keepUser, parseKeep } from '../prompt/play.js';
@@ -466,7 +466,11 @@ async function main(): Promise<void> {
   // Play's reading tools: the same three, numbered on their own, and a search that never shows
   // DuckDuckGo's check window, since nobody is there to pass it.
   const playLedger = createWebLedger();
+  playRegistry.register(createWikipediaReader({ log }));
   for (const tool of createWebTools({ log, ledger: playLedger })) {
+    // read_wikipedia stands in search_wikipedia's place: offered both, she mixed their arguments
+    // up (12 Dec 2026, `emotions.md` §13 Play).
+    if (tool.schema.name === SEARCH_WIKIPEDIA) continue;
     if (tool.schema.name !== SEARCH_WEB) { playRegistry.register(tool); continue; }
     const desk = DESKTOP_TOOLS.find((t) => t.schema.name === SEARCH_WEB)!;
     const routed = runtime.routedTool({ ...desk.schema, name: SEARCH_WEB_QUIET }, desk.needs);

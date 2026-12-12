@@ -138,7 +138,7 @@ describe('a session, scored', () => {
 describe('play lines', () => {
   it('say the situation, quoting what she remembers', () => {
     expect(playBody({ part: 'courage', kind: 'them', topic: 'They like "birdwatching"' })).toBe(
-      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search Wikipedia and the web, and read pages.',
+      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can read Wikipedia, search the web and read web pages.',
     );
     expect(playBody({ part: 'wisdom', kind: 'interest', topic: 'You read on x.org: Starlings murmurate.' })).toContain('You remember reading: "Starlings murmurate."');
     expect(interruptedLine('Starling')).toBe('You were reading about "Starling" when they came.');
@@ -233,7 +233,7 @@ describe('createPlay', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.turns[0]!.behaviour).toContain('You remember about them');
-    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search Wikipedia and the web, and read pages.');
+    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can read Wikipedia, search the web and read web pages.');
     expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.', 'You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
     expect(h.played).toEqual([{ moves: { courage: 3, wisdom: 3, power: 2 }, worked: ['read_web_page', 'read_web_page', 'read_web_page'] }]);
     expect(h.log.some((l) => l.startsWith('play: end (nothing new)'))).toBe(true);
@@ -299,13 +299,42 @@ describe('createPlay, after a search', () => {
       t.events.onToolResult?.('search_web', true, 'DONE. Top results for "starlings":\n[1] Starling — a bird (en.wikipedia.org)');
       return 'Ooh.<channel|>';
     };
-    const h = harness({ steps: [searches, () => 'Hmm.', reads, () => '', () => ''], keeps: ['NicoBuddy is somebody else\'s app.', 'Nico Galvarez builds a fairy.'] });
+    const h = harness({ steps: [searches, () => 'Hmm.', reads, () => '', () => ''], keeps: ['Nico Galvarez builds a fairy.'] });
     await h.tick();
     expect(h.turns[1]!.behaviour).toContain('You have not opened any of those pages yet.');
     expect(h.turns[2]!.behaviour).not.toContain('You have not opened');
     expect(h.turns.length).toBe(5);
     expect(h.log).toContain('play: she thought: Ooh.');
     expect(h.store.load().share?.maybeThem).toBe('You read on en.wikipedia.org: Nico Galvarez builds a fairy.');
+  });
+});
+
+describe('createPlay, what she keeps', () => {
+  const searches = (t: PlayTurn): string => {
+    t.events.onToolStart?.('search_wikipedia', { query: 'starlings' });
+    t.events.onToolResult?.('search_wikipedia', true, 'DONE. Top results for "starlings":\n[1] Starling — a bird (en.wikipedia.org)');
+    return 'Ooh.';
+  };
+
+  it('comes from pages, never from a search, and each search after one she opened nothing from is dull', async () => {
+    const h = harness({ steps: [searches, searches, searches, searches], keeps: ['A snippet taken for the page.'] });
+    await h.tick();
+    expect(h.turns.length).toBe(3);
+    expect(h.kept).toEqual([]);
+  });
+
+});
+
+describe('createPlay, read_wikipedia', () => {
+  it('is a page she opened, and what she keeps comes from it', async () => {
+    const wiki = (t: PlayTurn): string => {
+      t.events.onToolStart?.('read_wikipedia', { topic: 'Starling' });
+      t.events.onToolResult?.('read_wikipedia', true, `DONE. ${PAGE}`);
+      return 'Oh!';
+    };
+    const h = harness({ steps: [wiki, () => '', () => ''], keeps: ['Starlings gather in flocks at dusk.'] });
+    await h.tick();
+    expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
   });
 });
 

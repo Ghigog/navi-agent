@@ -20,7 +20,7 @@
 import type { ChatCompletionMessageParam } from '../../agent/client.js';
 import type { StreamStats } from '../../agent/client.js';
 import type { AgentEvents } from '../../agent/loop.js';
-import { isPersonCheck, READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
+import { isPersonCheck, READ_WEB_PAGE, READ_WIKIPEDIA, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
 import { actedIn } from '../../main/conversation.js';
 import { BID_FLOOR_MS, BIDS_A_DAY, NOTICE_QUIET_MS, present, type BidRecord } from '../../shared/bids.js';
 import { usageOf } from '../../shared/fatigue.js';
@@ -45,7 +45,7 @@ export const SHARE_RETRY_MS = 10 * 60_000;
 export const KEEP_STEPS = 2;
 
 /** The reading tools: all she holds while she plays. */
-export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
+export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE, READ_WIKIPEDIA];
 const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
 
 /**
@@ -226,13 +226,14 @@ export function createPlay(deps: PlayDeps): Play {
           let used = 0;
           let searched = false;
           let opened = false;
+          const offered = [...closed];
           const result = await deps.turn({
             messages,
             behaviour: step === 0
-              ? (deps.wording?.first(seed, closed) ?? playBody(seed, closed))
-              : `${deps.wording?.next(closed) ?? playOn(closed)}${unopened ? ` ${NOT_OPENED}` : ''}`,
+              ? (deps.wording?.first(seed, offered) ?? playBody(seed, offered))
+              : `${deps.wording?.next(offered) ?? playOn(offered)}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
-            closed: [...closed],
+            closed: offered,
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {
               onToolStart: () => { used++; },
@@ -260,17 +261,16 @@ export function createPlay(deps: PlayDeps): Play {
                 }
                 s.worked++;
                 worked.push(tool);
-                if (tool === READ_WEB_PAGE) {
+                if (tool === READ_WEB_PAGE || tool === READ_WIKIPEDIA) {
                   opened = true;
                   read.push(body);
                   const title = titleOf(body);
                   if (title !== '') s.reading = title;
                   log(`play: page ${short(body.split('\n')[0] ?? '', 140)}`);
                 } else {
+                  // A search's lines are where to go, not what she read: what she keeps comes
+                  // from pages (Nico, 12 Dec 2026), so a snippet is never taken for the page.
                   searched = true;
-                  // The results without the line that repeats what she searched for, which the
-                  // keep would otherwise take for something the page said.
-                  read.push(body.split('\n').filter((l) => !/^Top results for /.test(l)).join('\n'));
                   log(`play: ${tool} worked: ${short(body.split('\n')[0] ?? '', 120)}`);
                 }
               },
@@ -283,6 +283,7 @@ export function createPlay(deps: PlayDeps): Play {
           if (thought !== '') messages.push({ role: 'assistant', content: thought });
           if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);
           // A first turn with no tool is a thought, as a later quiet one is: she gets one more.
+          const wasUnopened = unopened;
           unopened = searched && !opened;
           searched = false;
           opened = false;
@@ -294,6 +295,8 @@ export function createPlay(deps: PlayDeps): Play {
           if (s.failed >= FAILED_STEPS) { why = 'nothing would open'; break; }
           // Only failures this turn: nothing came to bore her, and somewhere is still left to try.
           if (read.length === 0 && s.failed > failedBefore) continue;
+          // Searched and opened nothing: somewhere to go, once; twice running is dull.
+          if (read.length === 0 && unopened && !wasUnopened) continue;
           const kept = read.length > 0 ? await deps.keep(read, thought, signal) : null;
           if (kept === null) {
             dull++;
