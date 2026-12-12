@@ -93,7 +93,7 @@ export interface PlayDeps {
   dice?(): number;
   log?(line: string): void;
   /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
-  wording?: { first(seed: import('../../shared/play.js').Seed): string; next: string };
+  wording?: { first(seed: import('../../shared/play.js').Seed): string; next: string; message?: string };
 }
 
 export interface Play {
@@ -206,7 +206,7 @@ export function createPlay(deps: PlayDeps): Play {
             for (let i = 0; i < starts.length; i++) starts[i]! -= cut;
           }
           starts.push(messages.length);
-          messages.push({ role: 'user', content: SILENCE });
+          messages.push({ role: 'user', content: deps.wording?.message ?? SILENCE });
           const read: string[] = [];
           let used = 0;
           let searched = false;

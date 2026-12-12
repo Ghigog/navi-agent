@@ -48,13 +48,29 @@ export const PLAY_CAN = 'You can search the web and read pages.';
 export interface PlayWording {
   first(seed: Seed): string;
   next: string;
+  /** What stands where their message would be. Absent, `SILENCE`, as on a turn she starts. */
+  message?: string;
 }
+
+/** Said to her as what is: nobody hears what she says while she plays. */
+export const PLAY_UNHEARD = 'Nobody can hear you right now.';
+/** A play turn's message, for the wording that does not pretend they spoke. */
+export const ON_YOUR_OWN = '(You are on your own.)';
 
 /** The wordings measured with `npm run play-trial -- --wording …`; `now` is the one she runs. */
 export const PLAY_WORDINGS: Record<string, PlayWording> = {
   bare: { first: (seed) => `${ALONE} ${seedLine(seed)}`, next: 'They are still away. You still have time to yourself.' },
   reach: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH}`, next: `They are still away. You still have time to yourself. ${PLAY_REACH}` },
   now: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`, next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}` },
+  unheard: {
+    first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN} ${PLAY_UNHEARD}`,
+    next: `They are still away. ${PLAY_REACH} ${PLAY_CAN} ${PLAY_UNHEARD}`,
+  },
+  own: {
+    first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`,
+    next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}`,
+    message: ON_YOUR_OWN,
+  },
 };
 
 /** After a turn that searched and opened nothing: what is so, said once. */

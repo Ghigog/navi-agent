@@ -211,6 +211,9 @@ async function main(): Promise<void> {
       failed: calls.filter((t) => !t.ok).length,
       pagesRead: calls.filter((t) => t.tool === 'read_web_page' && t.ok).length,
       kept: rs.reduce((n, r) => n + r.kept.length, 0),
+      // Turns where she said she would search or read and called nothing.
+      promisedNoCall: rs.flatMap((r) => r.steps).filter((s) => s.tools.length === 0 && /\b(I'?ll|I will|I'm going to|let me)\b[^.]*\b(search|look|read|find)/i.test(s.thought)).length,
+      turns: rs.reduce((n, r) => n + r.steps.length, 0),
     };
   };
   const summary = {
