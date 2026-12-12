@@ -46,7 +46,7 @@
     "app_quit_several": { "name": "close_app", "args": { "name": { "oneOf": ["Notes, Calculator", "notes, calculator", "Calculator, Notes", "calculator, notes"] } } }
   },
   "moodWords": [
-    "curiosity", "curious", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
+    "curiosity", "curious", "confused", "happiness", "boredom", "fear", "sadness", "anger", "pain", "oblivion",
     "bright", "warm", "inquisitive", "confident", "effortless", "afraid", "eager", "playful", "measured",
     "flat", "restless", "careful", "tentative", "gentle", "earnest", "melancholy", "clipped",
     "blunt", "determined", "strained", "sparse", "minimal", "hollow", "steady", "assured", "unsure"

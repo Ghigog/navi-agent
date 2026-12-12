@@ -287,7 +287,8 @@ export function intensityOf(s: Pick<EmotionState, Dimension | 'levels'>): Intens
 /** How she is feeling in words, weakest to strongest. Happiness has one form. */
 const FEELING: Record<Emotion, readonly [string, string, string]> = {
   happiness: ['happy', 'happy', 'happy'],
-  curiosity: ['a little curious', 'curious', 'very curious'],
+  // Low Wisdom is named confused, not curious: after a hit she said "I feel a little curious" (Nico, 12 Dec 2026).
+  curiosity: ['a little confused', 'confused', 'very confused'],
   boredom: ['a little bored', 'bored', 'very bored'],
   fear: ['a little afraid', 'afraid', 'very afraid'],
   sadness: ['a little sad', 'sad', 'very sad'],
