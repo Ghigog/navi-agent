@@ -30,6 +30,10 @@ export type UiRole =
   | 'window'
   | 'scrollArea'
   | 'slider'
+  /** A window waiting for an answer: an alert or a confirm. */
+  | 'dialog'
+  /** Slid down from a window's title bar, waiting for an answer the same way. */
+  | 'sheet'
   | 'other';
 
 export interface Frame {

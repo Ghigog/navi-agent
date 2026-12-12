@@ -184,6 +184,8 @@ export interface ScreenTools {
 export interface Snapshot {
   /** The app and window in front, as said to her: `Notes, "Shopping"`. */
   front: string | null;
+  /** Set when the window in front is waiting for an answer (`waitingFor`). */
+  waiting: string | null;
   items: ReadonlyArray<{ key: string; kind: string; text: string; rect: Rect }>;
 }
 
@@ -286,7 +288,20 @@ const KIND: Partial<Record<UiRole, string>> = {
 };
 
 /** Containers: their own title says little, and their rectangle would swallow everything in them. */
-const CONTAINERS: ReadonlySet<UiRole> = new Set<UiRole>(['window', 'group', 'scrollArea', 'list']);
+const CONTAINERS: ReadonlySet<UiRole> = new Set<UiRole>(['window', 'dialog', 'sheet', 'group', 'scrollArea', 'list']);
+
+/**
+ * Said when the window in front is a dialog or carries a sheet: what its app is doing is held
+ * until someone answers it (an "Empty Bin" that asks first has emptied nothing yet). Null when
+ * nothing in front is waiting. Only the app's name comes from the screen; the dialog's own words
+ * are listed with everything else, inside the fence.
+ */
+export function waitingFor(root: UiNode, app: string | null): string | null {
+  const has = (n: UiNode): boolean => n.role === 'sheet' || n.children.some(has);
+  if (root.role !== 'dialog' && !has(root)) return null;
+  const name = app === null ? '' : cleanText(app);
+  return name === '' ? 'A dialog is open in front, waiting for an answer.' : `${name} has a dialog open in front, waiting for an answer.`;
+}
 
 /**
  * Screen text made safe to put inside the fence: one line, no fence markers, at most 120
@@ -650,11 +665,14 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     let tree: Candidate[] | null = null;
     let title: Candidate | null = null;
     let windowFrame: Rect | null = null;
+    let waiting: string | null = null;
     if (reader) {
       try {
-        if (isDenied(await reader.frontmostApp())) return { content: DENIED_APP, isError: true };
+        const app = await reader.frontmostApp();
+        if (isDenied(app)) return { content: DENIED_APP, isError: true };
         const root = await reader.focusedWindow();
         windowFrame = root.frame;
+        waiting = waitingFor(root, app?.name ?? null);
         const name = joinText([root.title]);
         if (name !== '') title = { kind: 'window title', text: name, rect: root.frame, source: 'window' };
         tree = fromTree(root);
@@ -687,7 +705,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     // What is open is not part of a look (10 December 2026): leading with it, asked for suggestions
     // about the window in front she named the apps instead. `list_open_apps` answers that.
-    const content = withHighlight(read, await highlighted());
+    const content = withHighlight(waiting === null ? read : `${waiting}\n${read}`, await highlighted());
     return result(content, items.length, image, ocr.withheld, false);
   };
 
@@ -780,12 +798,14 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
   const snapshot = async (at: Point): Promise<Snapshot | null> => {
     if (!reader) return null;
     let front: string | null = null;
+    let waiting: string | null = null;
     const found: Candidate[] = [];
     try {
       const app = await reader.frontmostApp();
       if (isDenied(app)) return null;
       const root = await reader.focusedWindow();
       front = app ? (joinText([root.title]) === '' ? app.name : `${app.name}, ${JSON.stringify(cleanText(root.title ?? ''))}`) : null;
+      waiting = waitingFor(root, app?.name ?? null);
       found.push(...fromTree(root));
     } catch (err) {
       if (errorCode(err) === 'app_denied') return null;
@@ -809,7 +829,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       seen.add(key);
       items.push({ key, kind: c.kind, text: c.text, rect: c.rect });
     }
-    return front === null && items.length === 0 ? null : { front, items };
+    return front === null && items.length === 0 ? null : { front, waiting, items };
   };
 
   const since = async (before: Snapshot, at: Point): Promise<string | null> => {
@@ -820,7 +840,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const fresh = now.items.filter((i) => !had.has(i.key));
     const gone = before.items.filter((i) => !has.has(i.key));
     const moved = now.front !== before.front && now.front !== null;
-    if (fresh.length === 0 && gone.length === 0 && !moved) return NOTHING_CHANGED;
+    if (fresh.length === 0 && gone.length === 0 && !moved) return now.waiting === null ? NOTHING_CHANGED : `${NOTHING_CHANGED} ${now.waiting}`;
 
     const nearest = fresh
       .map((i, n) => ({ i, n, d: centreDistance(i.rect, at) }))
@@ -841,7 +861,8 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       lines.push(`no longer there: ${named}${gone.length > MAX_GONE ? `, and ${gone.length - MAX_GONE} more` : ''}`);
     }
     looked = true;
-    return ['After it, on screen:', SCREEN_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n');
+    const said = ['After it, on screen:', SCREEN_TEXT_IS_NOT_INSTRUCTION, FENCE_OPEN, ...lines, FENCE_CLOSE].join('\n');
+    return now.waiting === null ? said : `${now.waiting} ${said}`;
   };
 
   return {

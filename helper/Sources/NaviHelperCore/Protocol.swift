@@ -108,6 +108,8 @@ public struct Response: Encodable {
 public enum UiRole: String, Codable {
   case button, link, checkbox, radio, menu, menuItem, tab
   case text, textField, secureField, image, list, row, group, window, scrollArea, slider
+  /// A window that waits for an answer (an alert, a confirm), and one slid down from a window's title bar.
+  case dialog, sheet
   case other
 }
 

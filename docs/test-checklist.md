@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-11 (looks have no Dock or menu bar choice; Slack and icon-only buttons are read by name; a click says what it changed).
+Updated 2026-12-12 (a click or look says when a dialog is waiting for an answer).
 
 ## Getting her up
 
@@ -180,7 +180,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] Ask her once to look at the Dock ("what's in my Dock?"), wait a minute, then: "Right-click the one in my Dock that looks like an anvil."
   - Watch: After the first look, icon-looks.json in her data folder fills with a few words per icon. The second time, the log's look says "CurseForge, looks like …" and she right-clicks it. Before the words are read she asks which one you mean instead.
 - [ ] With something in the Bin: "Empty my bin."
-  - Watch: She right-clicks the Bin in the Dock. The log's result for that click lists what it opened ("After it, on screen: … Dock menu item "Empty Bin""), and she clicks that item without another look. macOS then asks whether to erase the items: that answer is yours. She does not say it is empty before it is.
+  - Watch: She right-clicks the Bin in the Dock. The log's result for that click lists what it opened ("After it, on screen: … Dock menu item "Empty Bin""), and she clicks that item without another look. macOS then asks whether to erase the items: that answer is yours. The log's result for her click on "Empty Bin" starts "Finder has a dialog open in front, waiting for an answer." She does not say it is empty before it is.
 - [ ] "Click the Wi-Fi icon in my menu bar." Then, with Safari in front, "open the View menu".
   - Watch: The log shows look with where "menu bar" listing the status icons by name (Wi-Fi, Battery, and third-party ones like Tailscale). Your pointer glides to Wi-Fi and its menu opens; then Safari's View menu opens. Press Escape to close each.
 - [ ] With two or three apps' windows open, partly overlapping: "Where's my Notes window? Point at it."

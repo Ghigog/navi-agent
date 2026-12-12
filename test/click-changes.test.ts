@@ -89,6 +89,37 @@ describe('a click says what it changed', () => {
     expect(result.content).toBe(`Clicked e1, the dock icon "Bin". ${NOTHING_CHANGED}`);
   });
 
+  it('says a dialog that appeared is waiting for an answer', async () => {
+    const s = stand();
+    await s.look('dock');
+    s.onClick.then = () => {
+      s.state.window = { ...windowOf('', [node('text', 'Are you sure you want to permanently erase the items in the Bin?', 10, 10), node('button', 'Cancel', 10, 40), node('button', 'Empty Bin', 80, 40)]), role: 'dialog' };
+    };
+
+    const result = await s.act.run({ op: 'click', id: 'e1' });
+
+    expect(result.content).toMatch(/^Clicked e1, the dock icon "Bin"\. Notes has a dialog open in front, waiting for an answer\. After it, on screen:/);
+    expect(result.content).toContain('button "Empty Bin"');
+  });
+
+  it('says a sheet over the window is waiting, even when nothing else changed', async () => {
+    const s = stand();
+    const sheet: UiNode = { ...node('sheet', '', 0, 0), children: [node('button', 'Save', 10, 40)] };
+    s.state.window = windowOf('Shopping', [sheet]);
+    await s.look('dock');
+
+    const result = await s.act.run({ op: 'click', id: 'e1' });
+
+    expect(result.content).toBe(`Clicked e1, the dock icon "Bin". ${NOTHING_CHANGED} Notes has a dialog open in front, waiting for an answer.`);
+  });
+
+  it('a look says so too', async () => {
+    const s = stand();
+    s.state.window = { ...windowOf('', [node('button', 'Cancel', 10, 40)]), role: 'dialog' };
+    const result = await s.look('window');
+    expect(result.content).toMatch(/^Notes has a dialog open in front, waiting for an answer\.\n/);
+  });
+
   it('reads nothing with a denied app in front', async () => {
     const s = stand({ bundleId: 'com.1password.1password', name: '1Password' });
     await s.look('dock');
