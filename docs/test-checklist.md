@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn, so she can go on inside it).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op).
 
 ## Getting her up
 
@@ -204,7 +204,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] Where two "+" buttons sit together, point between them: "Click the plus."
   - Watch: Nothing is clicked: she does not guess between two that look the same.
 - [ ] Point at the first line of a paragraph: "Select these three lines."
-  - Watch: She drags from the start of the first line to the end of the last, and the text is highlighted.
+  - Watch: She drags from the start of the first line to the end of the last, and the text is highlighted. The log may show op "select" or "drag": both run the same drag. She never only points.
 - [ ] In WhatsApp, with a message on screen: "Copy the last message and paste it into Claude."
   - Watch: The message text lands in Claude's input. She never tells you to copy it yourself.
 
