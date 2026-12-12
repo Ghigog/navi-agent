@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('naviSettings', {
   calendarStatus: () => ipcRenderer.invoke('calendar:status'),
   calendarConnect: () => ipcRenderer.invoke('calendar:connect'),
   calendarDisconnect: () => ipcRenderer.invoke('calendar:disconnect'),
+  /** The Mac's own Mail, Calendar, Contacts and Messages: macOS asks once per app. */
+  macConnect: () => ipcRenderer.invoke('mac:connect'),
+  macAutomationSettings: () => ipcRenderer.invoke('mac:automation-settings'),
   ambientDeleteData: () => ipcRenderer.invoke('ambient:deleteData'),
   /** The "what Navi sees" panel (NAV-118). Read-only: a snapshot of what section 5 already has. */
   ambientSnapshot: () => ipcRenderer.invoke('ambient:snapshot'),

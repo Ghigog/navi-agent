@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -432,6 +432,10 @@ Look for anything confusing, broken or ugly.
   - Watch: System Settings opens at Screen Recording within a couple of seconds, with both listed; the switch stays off with no note under it. After you switch both on and choose Quit & Reopen, Vision is on.
 - [ ] Settings › Actions › Add a connection: try Google Calendar and Apps on this computer.
   - Watch: Calendar signs in, and she can then answer "What’s on my calendar tomorrow?"
+- [ ] Settings › Actions › Add a connection › Mail, Calendar and Messages.
+  - Watch: macOS asks once each whether Navi may control Mail, Calendar, Contacts and Messages. The row then lists what you allowed; anything you refused shows as not allowed, with a button that opens System Settings at Automation.
+- [ ] Ask her "Any new email from Sam?", "What’s on my calendar today?", then "Email Sam saying I’ll be ten minutes late" and "Text Mum I’m on my way".
+  - Watch: She reads the inbox and the day from the Mac’s own apps. Each send shows a card with who it goes to and the exact text, and goes only on Let her; No sends nothing. A name with two people in Contacts is named back, not guessed. Disconnect, and she no longer has these tools.
 - [ ] Settings › Diagnostics › Log, and The exact prompt she was last sent.
   - Watch: The log matches the conversation you just had, and the prompt updates after her reply without reopening the page.
 - [ ] Open Diagnostics from the pill's hollow triangle, then click into another app and start typing.

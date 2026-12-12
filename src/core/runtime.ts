@@ -85,6 +85,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
   log?: (line: string) => void;
   /** The fatigue meter: told each minute of the Mac's strain, and says when she must rest. */
   fatigue?: Pick<FatigueMeter, 'minute' | 'stopped'>;
+  /** What the connected surfaces offer changed: one connected, left, or sent new `caps`. */
+  onCapabilities?: () => void;
 };
 
 export interface Runtime {
@@ -94,6 +96,8 @@ export interface Runtime {
   emit(event: ChatEvent | Extract<WireEvent, { type: 'mcp' | 'near' }>): void;
   /** A tool the model can call, run by a connected surface that offers `needs`. Register it. */
   routedTool(schema: ToolSchema, needs: string): Tool;
+  /** Whether a connected surface offers `needs` now. */
+  offers(needs: string): boolean;
   /**
    * Asks the surfaces to approve an action (the gate's `confirm`): a `confirm` event, answered by
    * the first surface's `answer` frame. With no surface connected the answer is no.
@@ -538,7 +542,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         if (surface.hello.surface.kind !== 'android') deps.presence?.interacted(surface.hello.surface.kind);
         return send(frame.text, surface.hello.surface.id, frame.context, frame.images);
       case 'draft_answer': deps.drafts?.answer(frame); return;
-      case 'caps': capabilities.set(surface, frame.capabilities); return;
+      case 'caps': capabilities.set(surface, frame.capabilities); capabilitiesChanged(); return;
       case 'result': {
         const relay = relays.get(frame.callId);
         if (relay) {
@@ -667,6 +671,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     else warmer.requestIfIdle();
   }
 
+  function capabilitiesChanged(): void {
+    try { deps.onCapabilities?.(); } catch (err) { deps.log?.(`capabilities: ${err instanceof Error ? err.message : String(err)}`); }
+  }
+
   function routedTool(schema: ToolSchema, needs: string): Tool {
     const name = schema.name;
     return {
@@ -702,6 +710,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       surfaces.add(surface);
       connectedAt.set(surface, now());
       capabilities.set(surface, [...surface.hello.capabilities]);
+      capabilitiesChanged();
       surface.onFrame((frame) => handle(surface, frame));
       const detach = surface.hello.surface.kind === 'desktop' ? deps.presence?.attach(createDesktopSurface(surface)) : undefined;
       surface.onClose(() => {
@@ -709,6 +718,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         surfaces.delete(surface);
         connectedAt.delete(surface);
         capabilities.delete(surface);
+        capabilitiesChanged();
         if (surfaces.size === 0) for (const settle of [...confirming.values()]) settle(false, 'core');
         for (const call of [...pending.values()]) {
           if (call.surface === surface) call.finish({ content: 'The desktop disconnected before it answered.', isError: true });
@@ -729,6 +739,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     },
     emit,
     routedTool,
+    offers: (needs) => [...capabilities.values()].some((list) => list.includes(needs)),
     confirm,
     gate,
     warmUp: prime,

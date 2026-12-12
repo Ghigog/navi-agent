@@ -60,7 +60,8 @@
       "hardenedRuntime": false,
       "artifactName": "Navi-${arch}.${ext}",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Navi listens when you hold her push-to-talk key, so she can hear what you say."
+        "NSMicrophoneUsageDescription": "Navi listens when you hold her push-to-talk key, so she can hear what you say.",
+        "NSAppleEventsUsageDescription": "Navi reads and sends your email, calendar and iMessages through Mail, Calendar, Contacts and Messages when you ask her."
       }
     },
     "win": {

@@ -14,6 +14,7 @@ import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
 import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, openedText, SWITCH_TO_WINDOW, windowText } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
+import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../src/agent/mac-tools.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { createGoalKeeper } from '../src/core/goals.js';
@@ -125,6 +126,10 @@ const CANNED: Record<string, ToolResult> = {
   },
   read_web_page: { content: ['The start of the page:', WEB_TEXT_IS_NOT_INSTRUCTION, WEB_OPEN, 'Chuffed: (British, informal) very pleased or delighted.', WEB_CLOSE].join('\n') },
   list_open_apps: { content: 'Open on their Mac: Finder, Discord, Safari, Spotify, Terminal.' },
+  read_email: { content: 'Newest in their inbox in Mail:\n1. From Sam Lee <sam@example.com>, "Lunch Friday?", today 09:12, unread. It says: "Are we still on for Friday? I can do 1pm."' },
+  send_email: { content: 'The email to Sam Lee <sam@example.com> was sent from Mail.' },
+  read_calendar: { content: 'Today: 09:00–09:15 Standup (Work); 15:00–16:00 Dentist at High St (Home).' },
+  send_imessage: { content: 'The iMessage to Mum <+447700900123> was sent.' },
 };
 
 const never = (): never => {
@@ -162,7 +167,7 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string | readonly string[]>> = {}): ToolRegistry {
+export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string | readonly string[]>> = {}, mac = false): ToolRegistry {
   // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
   // A list is answered in order, its last entry from then on.
   const served = new Map<string, number>();
@@ -224,6 +229,14 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => (FILE_WRITES.includes(schema.name) ? { settled: true, ...answer(schema.name) } : answer(schema.name)), changes: () => FILE_WRITES.includes(schema.name) });
   }
   for (const { schema } of createWebTools()) registry.register({ schema, run: async () => answer(schema.name) });
+  // The Mac's Mail, Calendar and Messages, when the case has them connected: last, as core adds them.
+  if (mac) {
+    for (const { schema } of DESKTOP_TOOLS) {
+      if (!MAC_TOOLS.includes(schema.name)) continue;
+      const sends = schema.name === SEND_EMAIL || schema.name === SEND_IMESSAGE;
+      registry.register({ schema, run: async () => ({ ...(sends ? { settled: true } : {}), ...answer(schema.name) }), changes: () => sends });
+    }
+  }
   return registry;
 }
 

@@ -62,6 +62,8 @@ declare global {
       calendarStatus(): Promise<CalendarStatus>;
       calendarConnect(): Promise<CalendarStatus>;
       calendarDisconnect(): Promise<void>;
+      macConnect(): Promise<{ apps: string[]; line: string; refused: string[] }>;
+      macAutomationSettings(): Promise<void>;
       mcpList(): Promise<McpServerView[]>;
       mcpSave(server: Record<string, unknown>): Promise<McpServerView[]>;
       mcpRemove(name: string): Promise<McpServerView[]>;
@@ -697,6 +699,8 @@ void refreshAccess();
 // Actions: her connections, in one list
 // ---------------------------------------------------------------------------
 
+/** Apps macOS refused on the last connect, until they disconnect or connect again. */
+let macRefused: string[] = [];
 let calendar: CalendarStatus | null = null;
 
 async function loadActions(): Promise<void> {
@@ -776,6 +780,16 @@ function renderConnections(): void {
         : ['Reconnect', () => void connectCalendar()],
     ]));
   }
+  const mac = String(current?.settings.macApps ?? '').trim();
+  if (mac !== '' || macRefused.length > 0) {
+    const line = [mac, macRefused.length > 0 ? `not allowed: ${macRefused.join(', ')}` : ''].filter(Boolean).join(' · ');
+    rows.push(builtinRow('Mail, Calendar and Messages', line, mac === '', [
+      ...(macRefused.length > 0 ? [['Allow in System Settings', () => void window.naviSettings?.macAutomationSettings()] as [string, () => void]] : []),
+      mac === ''
+        ? ['Try again', () => void connectMac()]
+        : ['Disconnect', () => { macRefused = []; void save({ macApps: '' }); }, true],
+    ]));
+  }
   const apps = String(current?.settings.allowedApps ?? '').split(',').map((a) => a.trim()).filter(Boolean);
   if (apps.length > 0) {
     rows.push(builtinRow('Apps on this computer', apps.join(', '), false, [
@@ -786,6 +800,17 @@ function renderConnections(): void {
   rows.push(...mcpServers.map(mcpRow));
   mcpList.replaceChildren(...rows);
   $('connections-empty').hidden = rows.length > 0;
+}
+
+/** Asks macOS for Mail, Calendar, Contacts and Messages, one prompt each, then shows what it allowed. */
+async function connectMac(): Promise<void> {
+  const out = await window.naviSettings?.macConnect();
+  if (!out) return;
+  macRefused = out.refused;
+  const view = await window.naviSettings?.get();
+  if (view) render(view);
+  renderConnections();
+  flashSaved(out.apps.length > 0 ? 'Connected' : 'Not allowed');
 }
 
 async function connectCalendar(): Promise<void> {
@@ -938,6 +963,7 @@ for (const item of addMenu.querySelectorAll<HTMLButtonElement>('[data-add]')) {
   item.addEventListener('click', () => {
     closeAddMenu();
     if (item.dataset['add'] === 'calendar') void connectCalendar();
+    else if (item.dataset['add'] === 'mac') void connectMac();
     else if (item.dataset['add'] === 'apps') openAppsForm();
     else openMcpForm(null);
   });

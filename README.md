@@ -108,7 +108,11 @@ own press into `userData/voice`, and found there before `bin/`. **Interact**: th
 Voice switch (speaking and hearing together; turning it on asks for the microphone) and "See
 the screen" (`seeScreen`; off withholds her screen tools, on asks for Screen Recording).
 **Actions**: her connections in one list, like Claude desktop's, with one "Add a connection"
-menu for the calendar, apps on this computer and custom MCP connectors. **Diagnostics** (in the
+menu for Mail, Calendar and Messages, the Google calendar, apps on this computer and custom MCP
+connectors. Mail, Calendar and Messages are the Mac's own apps with the accounts already in them:
+connecting asks macOS once per app, and `read_email`, `send_email`, `read_calendar` and
+`send_imessage` (`src/agent/mac-tools.ts`) are offered to her only for the apps it allowed. A send
+always shows its card with the recipient and exact text. **Diagnostics** (in the
 Settings window, ⌘, from the chat): what went wrong, her memory, the chat log (every kept conversation, whole, from the `sessions:get`
 query) and the last prompt.
 

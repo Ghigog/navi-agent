@@ -45,7 +45,7 @@ import { createCoreLink, probe, SURFACE_ID, type CoreLink, type LinkState } from
 import { resolveCore, type ResolvedCore } from './local-core.js';
 import { tailscaleAddress } from '../core/bind.js';
 import { createResumeStore } from './resume-store.js';
-import { createToolHost } from './tool-host.js';
+import { createToolHost, type Capability } from './tool-host.js';
 import { createWebCheck } from './web-check.js';
 import { createWebTools, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
 import { createPermissionTool } from '../agent/permission.js';
@@ -81,6 +81,9 @@ import { createAppTools, type AppPort } from '../agent/apps.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
 import { bringAppForward, createMacApps } from './apps.js';
+import { createMacTools } from '../agent/mac-tools.js';
+import { createMacConnector } from './mac-connector.js';
+import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
 import { createStrain, type Strain } from './strain.js';
@@ -1488,6 +1491,19 @@ app.whenReady().then(() => {
     if (status.state === 'connected') void calendarSync?.refreshNow();
     return status;
   });
+  /**
+   * The Mac's own Mail, Calendar, Contacts and Messages (12 Dec 2026). Connecting asks each app
+   * once, which is when macOS shows "Navi wants to control Mail"; what it allowed is kept, and the
+   * tools for those apps are offered to core at once.
+   */
+  handle('mac:connect', async () => {
+    const results = await macConnector.connect();
+    const allowed = MAC_APPS.filter((a) => results[a] === 'allowed');
+    save({ macApps: allowed.join(', ') });
+    link?.caps(desktopCapabilities());
+    return { apps: allowed, line: macStatusLine(results), refused: MAC_APPS.filter((a) => results[a] === 'not-allowed') };
+  });
+  handle('mac:automation-settings', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'));
   handle('calendar:disconnect', async () => {
     await calendarConnection.disconnect();
     calendarSync?.stop();
@@ -1641,6 +1657,9 @@ app.whenReady().then(() => {
           app: action.app ?? '',
           detail: action.detail ?? '',
           reason: decision.reason,
+          // A send (agent/mac-tools.ts) shows exactly what will go, as an MCP card does.
+          ...(action.server !== undefined ? { server: action.server, tool: action.name } : {}),
+          ...(action.args !== undefined ? { args: action.args } : {}),
         });
       }),
     // The user must always know when she is reaching outside her own window.
@@ -1739,6 +1758,21 @@ app.whenReady().then(() => {
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
   });
+  // Mail, Calendar and Messages on this Mac (agent/mac-tools.ts): the same gate, and the same wait for her words.
+  const macConnector = createMacConnector(createRunner());
+  const macTools = createMacTools({
+    port: macConnector,
+    gate: { attempt: (action) => gate!.attempt(action) },
+    before: () => (voiceOn() && speaker
+      ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
+      : Promise.resolve()),
+  });
+  const macCapabilityOf: Record<string, Capability> = {
+    read_email: MAC_CAPABILITY.Mail as Capability,
+    send_email: MAC_CAPABILITY.Mail as Capability,
+    read_calendar: MAC_CAPABILITY.Calendar as Capability,
+    send_imessage: MAC_CAPABILITY.Messages as Capability,
+  };
   // Her DuckDuckGo search, here so its check can be shown to them (main/web-check.ts).
   const webCheck = createWebCheck((line) => console.log(line));
   const searchWeb = createWebTools({ fetch: webCheck.fetch, showCheck: webCheck.showCheck, log: (line) => console.log(line) })
@@ -1757,8 +1791,12 @@ app.whenReady().then(() => {
       ...fileTools.map((tool) => ({ capability: 'apps' as const, tool })),
       { capability: 'web', tool: searchWeb },
       { capability: 'web', tool: searchWebQuiet },
+      ...macTools.map((tool) => ({ capability: macCapabilityOf[tool.schema.name]!, tool })),
     ],
-    enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] : ['pointing', 'ui', 'setup', 'apps', 'web']),
+    enabled: () => [
+      ...(load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] as const : ['pointing', 'ui', 'setup', 'apps', 'web'] as const),
+      ...(macCapabilities(allowedMacApps(load().macApps)) as Capability[]),
+    ],
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
