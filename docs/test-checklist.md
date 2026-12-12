@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -248,6 +248,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 
 - [ ] "Open Notes", then "Quit Notes".
   - Watch: She says a word first, then acts while she is still talking.
+- [ ] With WhatsApp open: "Close WhatsApp."
+  - Watch: She flies to WhatsApp's Dock icon first, then it quits.
 - [ ] "Open a terminal."
   - Watch: A new Terminal window opens. She never claims one she did not make.
 - [ ] "Minimize this window", "Maximize it", "Close it."
