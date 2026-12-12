@@ -34,6 +34,7 @@ interface Chunk {
   prompt_eval_duration?: number;
   load_duration?: number;
   eval_count?: number;
+  eval_duration?: number;
   logprobs?: unknown;
 }
 
@@ -118,6 +119,7 @@ function statsOf(c: Chunk): StreamStats {
     ...(c.prompt_eval_duration !== undefined ? { promptEvalDuration: c.prompt_eval_duration } : {}),
     ...(c.load_duration !== undefined ? { loadDuration: c.load_duration } : {}),
     ...(c.eval_count !== undefined ? { evalCount: c.eval_count } : {}),
+    ...(c.eval_duration !== undefined ? { evalDuration: c.eval_duration } : {}),
   };
 }
 
@@ -222,6 +224,7 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
     );
     const reply = (await res.json()) as Chunk;
     if (reply.error !== undefined) throw new Error(errorText(reply.error));
+    deps.onUsage?.(statsOf(reply));
     return reply;
   };
 
@@ -257,7 +260,10 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
             argsDelta: JSON.stringify(tc.function?.arguments ?? {}),
           };
         }
-        if (chunk.done === true) req.onStats?.(statsOf(chunk));
+        if (chunk.done === true) {
+          req.onStats?.(statsOf(chunk));
+          deps.onUsage?.(statsOf(chunk));
+        }
       }
     },
 
@@ -268,6 +274,13 @@ export function ollamaProvider(settings: Settings, deps: ProviderDeps = {}): Pro
     async weigh(req: CompleteRequest): Promise<Weighed> {
       const reply = await once(req, true);
       return { text: reply.message?.content ?? '', tokens: oddsOf(reply.logprobs) };
+    },
+
+    // An empty generate with no keep-alive is Ollama's own way to drop a model from memory.
+    async unload(): Promise<void> {
+      const res = await post('/api/generate', { model, keep_alive: 0 });
+      if (!res.ok) throw await httpError(res);
+      await res.body?.cancel();
     },
 
     // Asked at most once per provider, and only when an image is about to be sent.

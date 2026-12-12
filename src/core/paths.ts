@@ -35,3 +35,5 @@ export function logDir({ env = process.env, platform = process.platform, home = 
 export const CORE_LOG = 'navi.log';
 /** What the desktop app prints. */
 export const DESKTOP_LOG = 'desktop.log';
+/** Fatigue's raw values alone: each request's cost, each minute's strain, each day's totals. */
+export const USAGE_LOG = 'usage.log';
