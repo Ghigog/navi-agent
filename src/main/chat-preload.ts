@@ -68,7 +68,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   onListen: (fn: (on: boolean) => void) =>
     ipcRenderer.on('voice:listen', (_e, on: boolean) => fn(on)),
   /** A finished take, as WAV bytes. Null when there was not enough of one to bother with. */
-  audio: (wav: Uint8Array | null) => ipcRenderer.send('voice:audio', wav),
+  audio: (wav: Uint8Array | null, draft = false) => ipcRenderer.send('voice:audio', wav, draft),
+  /** What was said in a take that goes into the box after typed words, not to her. Empty when nothing was caught. */
+  onVoiceDraft: (fn: (text: string) => void) => ipcRenderer.on('voice:draft', (_e, text: string) => fn(text)),
   /** A snapshot of the take so far, mid-recording: a live line while she is still speaking. */
   partialAudio: (wav: Uint8Array) => ipcRenderer.send('voice:partial', wav),
   /** Something went wrong with the microphone. Shown in the transcript, never thrown. */
