@@ -328,7 +328,8 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       return load();
     },
     wasHit(did) {
-      const result = evaluate(read(), { hit: did }, now(), hold());
+      // A hurt still held against them makes this blow a second one: it shakes her, not only puzzles her.
+      const result = evaluate(read(), { hit: did, ...(hurt > 0 ? { hitAgain: true } : {}) }, now(), hold());
       hurt = hurtMore(hurt);
       bondMoved(result.loveDelta);
       // Hit and left is a bad way to be left.

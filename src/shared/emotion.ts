@@ -418,6 +418,13 @@ export interface TurnOutcome {
    * in between already feels it (Nico, 12 Dec 2026: hit hard, she answered his next words happy).
    */
   hitAnswer?: 'back' | 'fled';
+  /**
+   * With `hit`: an earlier hurt (a hit, a mean word) has not been put right yet, so this blow
+   * confirms it. A first blow only puzzles her ("what was that for?"); one that keeps coming also
+   * shakes her (Nico, 12 Dec 2026: a hard hit is like something nasty said, met with confusion
+   * until it is reinforced).
+   */
+  hitAgain?: boolean;
 
   /**
    * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
@@ -548,10 +555,12 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.skill === 'rejected') names.push('skillWrong');
 
   // Being hurt. Mean words: she does not understand what they want, and could not stop them. A
-  // hit: the same doubt, not knowing why, and Power by whether she could do anything about it.
+  // hit: not knowing why, the same doubt once it comes again, and Power by whether she could do
+  // anything about it.
   if (outcome.manner === 'mean') names.push('stung', 'helpless');
   if (outcome.hit !== undefined) {
-    names.push('stung', 'bewildered');
+    if (outcome.hitAgain === true) names.push('stung');
+    names.push('bewildered');
     if (outcome.hit === 'fled') names.push('helpless');
     if (outcome.hit === 'back') names.push('foughtBack');
   }

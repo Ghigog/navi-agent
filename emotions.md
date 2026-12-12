@@ -404,7 +404,7 @@ whenever her state said so; mistreatment never reached her state.
 | What happened | Events |
 |---|---|
 | A mean message | Courage −3 (stung: she does not understand what you want of her), Power −3 (helpless: she could not stop it) |
-| A hit | Courage −3 (stung), Wisdom −3 (bewildered: she does not know why) |
+| A hit | Wisdom −3 (bewildered: she does not know why). Courage −3 (stung) too when an earlier hurt is not yet put right: a first blow puzzles her, one that keeps coming shakes her |
 | …and her body got away (`away`) | Power −3 (helpless) |
 | …and she pushed or hit your hand back | Power +3 (fought back) |
 | …and she stayed, leaned in, or could not say | nothing more |

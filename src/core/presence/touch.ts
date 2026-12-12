@@ -169,6 +169,11 @@ export interface TouchFelt {
    * the Love Meter's level has changed since the last one.
    */
   readAhead(): Promise<void>;
+  /**
+   * A turn of hers has ended: reads ahead (`readAhead`), and if she meant to say something about
+   * a touch while she was busy, she now gets to.
+   */
+  turnEnded(): void;
   stop(): void;
 }
 
@@ -192,6 +197,8 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
   let hurtAt = -Infinity;
+  /** She meant to say something about a touch and could not (she was busy): she says it after. */
+  let owed = false;
   /** A blow has hurt her and her body has not yet answered it. */
   let answerOwed = false;
   /** The sound a blow gets out of her, read ahead for the feeling and level in `key`. */
@@ -312,9 +319,15 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         if (noise !== null) deps.sound(noise);
         deps.log?.(`touch: ${line} -> ${noise === null ? 'no sound' : `${noise.sound} ${noise.loud ? 'loud' : 'soft'} ${noise.long ? 'long' : 'short'}`}`);
       }
-      const speaking = free && fresh.length > 0 &&
-        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage);
+      // A blow is answered, as a mean word is: "what was that for?" (Nico, 12 Dec 2026). Other
+      // touches only now and then. And one she meant to answer while she was busy with something
+      // else is answered once that is done (`turnEnded`), once.
+      const retry = owed;
+      owed = false;
+      const speaking = free && (retry || (fresh.length > 0 && (hit ||
+        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage))));
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
+      if (speaking && said === '' && !retry) owed = true;
       if (said !== '') {
         spokeAt = clock.now();
         touches = [];
@@ -403,6 +416,10 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       }
     },
     readAhead,
+    turnEnded() {
+      if (owed) schedule(SETTLE_MS);
+      void readAhead();
+    },
     stop() {
       if (timer !== null) clock.clearTimeout(timer);
       timer = null;
