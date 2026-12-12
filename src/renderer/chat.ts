@@ -1272,6 +1272,11 @@ function hearForTalk(): void {
       recorder.keepLast(PRE_ROLL_SECONDS);
       return;
     }
+    // The pill has lost the keyboard and is on its way out: a sound now is not you answering it.
+    if (!document.hasFocus()) {
+      disarm();
+      return;
+    }
     armed = false;
     listening = true;
     pauseEnds = true;
@@ -1347,7 +1352,15 @@ function dropTake(): void {
   status.textContent = '';
   dot.classList.remove('listening');
 }
-window.naviChat?.onVoiceDrop?.(dropTake);
+window.naviChat?.onVoiceDrop?.(() => {
+  const was = listening;
+  dropTake();
+  // Dropped by main because the pill had already lost the keyboard: it goes, as a click away does.
+  if (was && asking && !document.hasFocus()) {
+    closeAsk();
+    dismiss();
+  }
+});
 
 window.naviChat?.onVoiceEmpty?.(() => {
   heard();
