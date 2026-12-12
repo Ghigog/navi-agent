@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; a pill you click away from never takes the keyboard back).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill).
 
 ## Getting her up
 
@@ -117,8 +117,14 @@ Turn on Settings › Interact › Senses › Voice first. macOS asks for the mic
   - Watch: The pill opens under the cursor with a few small dots left of the triforce that move with your voice. About a second and a half after you stop, the pill goes, what she heard is right, and she answers it. Navi keeps following the mouse.
 - [ ] Tap right Option twice, click into another app straight away, and keep talking or tapping the desk for a few seconds.
   - Watch: The pill goes and stays gone. The app you clicked keeps the keyboard; desktop.log has no "focus: Navi became the active app" after the click.
-- [ ] Tap right Option twice and type a message instead.
-  - Watch: The dots go as soon as you type the first letter, and the orange microphone dot in the menu bar goes soon after. Talking while you type does not send a voice take.
+- [ ] Tap right Option twice and type a message instead, typing quickly and noisily, then send it.
+  - Watch: The dots stay the whole time and the box stays: nothing switches over. The key clatter never starts a voice take. Once it is sent the orange microphone dot in the menu bar goes soon after.
+- [ ] Tap right Option twice, type a few words, stop typing, say the rest, and pause.
+  - Watch: The pill stays up. What you said appears in the box after what you typed, and nothing is sent until you press Enter. The dots keep moving, so you can say more or type more.
+- [ ] Tap right Option twice, start talking, then type something before you pause.
+  - Watch: Nothing is sent by itself: what you said is written in the box after what you typed. Press Enter to send it all.
+- [ ] Type a few words, start talking, and press Enter while still talking.
+  - Watch: What you said joins the words in the box and the whole lot is sent at once.
 - [ ] Tap right Option twice, say something, and press Enter (or tap right Option twice again) without waiting.
   - Watch: She hears it at once, without the pause.
 - [ ] Tap right Option, then press and hold it, talk, and let go.

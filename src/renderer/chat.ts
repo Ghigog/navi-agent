@@ -69,7 +69,10 @@ declare global {
       onVoiceSettings?(fn: (s: { input: boolean; builtIn: boolean }) => void): void;
       /** A guess at what she's hearing, while she's still hearing it (desktop only). */
       onPartialTranscript?(fn: (text: string) => void): void;
-      audio(wav: Uint8Array | null): void;
+      /** `draft`: what was said goes back into the box (`onVoiceDraft`) rather than to her. */
+      audio(wav: Uint8Array | null, draft?: boolean): void;
+      /** What was said, to write into the box after what was typed (desktop only). Empty when nothing was caught. */
+      onVoiceDraft?(fn: (text: string) => void): void;
       /** A snapshot of the take so far, for a live partial transcript (desktop only). */
       partialAudio?(wav: Uint8Array): void;
       voiceError(message: string): void;
@@ -133,9 +136,9 @@ let asking = false;
 /** Whether this window is recording a take right now. */
 let listening = false;
 /**
- * The pill is up with the microphone open, waiting to see whether you type or talk (her one key,
- * Nico 11 Dec 2026). The first key typed makes it typing and closes the microphone; a voice makes
- * it a take (`speech-start.ts`).
+ * The pill is up with the microphone open, waiting to hear you talk (her one key, Nico 11 Dec
+ * 2026). Typing never closes it (12 Dec): a voice, heard while the keys are still, makes a take
+ * (`speech-start.ts`).
  */
 let armed = false;
 /** This take began by talking into the open pill, so a pause ends it. A held key ends the other kind. */
@@ -145,6 +148,11 @@ let speechStart: SpeechStart | null = null;
 let micSettings = { input: false, builtIn: true };
 /** How much of the open pill's quiet is kept before a take, so its first word is not cut. */
 const PRE_ROLL_SECONDS = 0.6;
+/** When a key was last typed in the pill. Talking is not listened for until the keys have been still this long. */
+let typedAt = -Infinity;
+const TYPING_QUIET_MS = 900;
+/** Enter was pressed mid-take with words in the box: they go once what was said has joined them. */
+let sendWhenHeard = false;
 /** When the current take was asked for, and whether the last one was meant but caught nothing. */
 let listenedAt = 0;
 let missedTake = false;
@@ -341,6 +349,13 @@ function send(): void {
   if (text === '' || busy) return;
   puff(input.value, input);
   emptyHeld();
+  // Sent: the microphone under the pill closes with it, and a take still going is dropped.
+  sendWhenHeard = false;
+  disarm();
+  if (listening) {
+    dropTake();
+    window.naviChat?.dropVoice?.();
+  }
   asking = false;
   ask.classList.remove('shown');
   ask.classList.add('released');
@@ -358,21 +373,19 @@ ask.addEventListener('submit', (e) => {
   send();
 });
 input.addEventListener('input', fit);
-// Typing in the pill that opened ready for either: it is typing, and the microphone closes, even
-// if you had started talking first.
+// Typing and talking both stay open the whole time the pill is up (Nico, 12 Dec 2026): typing
+// never closes the microphone, and talking never takes the box away. Typing only marks when the
+// keys were last going, so their clatter is not heard as you starting to talk.
 input.addEventListener('input', () => {
-  if (armed) disarm();
-  else if (listening && pauseEnds) {
-    dropTake();
-    window.naviChat?.dropVoice?.();
-  }
-  ask.classList.remove('mic', 'voice');
+  typedAt = performance.now();
 });
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !guiding) {
     e.preventDefault();
-    // Talking into the open pill, Enter is "that's it": she hears it now rather than after the pause.
-    if (listening && pauseEnds) {
+    // Talking, Enter is "that's it": she hears it now rather than after the pause. With words in
+    // the box too, what you said joins them and the lot goes together.
+    if (listening) {
+      if (input.value.trim() !== '') sendWhenHeard = true;
       endTake();
       return;
     }
@@ -1245,7 +1258,7 @@ window.naviChat?.onVoiceSettings?.((s) => {
  * sent anywhere until you do: only the last moment is kept while it waits.
  */
 function arm(): void {
-  if (!micSettings.input || armed || listening || !asking || input.value.trim() !== '') return;
+  if (!micSettings.input || armed || listening || !asking) return;
   armed = true;
   speechStart = createSpeechStart();
   void recorder.start();
@@ -1268,6 +1281,12 @@ function hearForTalk(): void {
   if (speechStart === null) return;
   const state = speechStart.hear(recorder.sound(), performance.now());
   if (armed) {
+    // Keys going: their clatter is not you talking. Listening starts afresh once they are still.
+    if (performance.now() - typedAt < TYPING_QUIET_MS) {
+      if (state !== 'waiting') speechStart = createSpeechStart();
+      recorder.keepLast(PRE_ROLL_SECONDS);
+      return;
+    }
     if (state === 'waiting') {
       recorder.keepLast(PRE_ROLL_SECONDS);
       return;
@@ -1397,14 +1416,17 @@ window.naviChat?.onListen((on) => {
   void recorder.start().then(() => {
     if (listening && recorder.recording()) status.textContent = 'listening…';
   });
+  // The box stays as it was, words and keyboard: you can still type while you hold it.
   openAsk();
-  input.value = '';
-  input.blur();
   startWave();
   ask.classList.add('voice');
 });
 
-/** The take is over: the pill goes at once and what was heard goes to main to be transcribed. */
+/**
+ * The take is over. With nothing typed, the pill goes at once and what was heard goes to her, as
+ * before. With words in the box, what was heard is written into the box after them instead, the
+ * pill stays, and it is listening again: you send it all when you are ready.
+ */
 function endTake(): void {
   if (!listening) return;
   listening = false;
@@ -1412,6 +1434,15 @@ function endTake(): void {
   speechStart = null;
   stopWave();
   heard();
+  const intoBox = asking && input.value.trim() !== '';
+  if (intoBox) {
+    ask.classList.remove('voice');
+    void recorder.stop().then((wav) => {
+      window.naviChat?.audio(wav, true);
+      if (asking && !sendWhenHeard) arm();
+    });
+    return;
+  }
   // Put away now: left up with its dots frozen while the take was transcribed, it looked as if
   // the key had not worked, and pressing it again started a new take. The window stays for her
   // answer (`hearing` holds it).
@@ -1425,6 +1456,20 @@ function endTake(): void {
     window.naviChat?.audio(wav);
   });
 }
+
+/** What was said, for the box: written after what was typed, never sent by itself. */
+window.naviChat?.onVoiceDraft?.((text) => {
+  if (text !== '' && asking) {
+    const before = input.value.replace(/\s+$/, '');
+    input.value = before === '' ? text : `${before} ${text}`;
+    fit();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+  if (sendWhenHeard) {
+    sendWhenHeard = false;
+    send();
+  }
+});
 
 ask.hidden = true;
 window.naviChat?.ready();

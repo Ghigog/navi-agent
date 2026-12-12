@@ -83,7 +83,7 @@ export interface Settings {
 
   /**
    * Her one key (Nico, 11 Dec 2026): a modifier on its own, tapped twice to open the pill, where
-   * you type or just start talking; tapped then held to talk until you let go
+   * you type, talk, or both; tapped then held to talk until you let go
    * (`shared/tap-gesture.ts`). It replaces the separate talk key. Watched by the native helper,
    * because Electron's global shortcuts cannot see a modifier alone or any key coming up.
    * `hotkey` still opens the same pill, for a keyboard that has no right Option.

@@ -1210,9 +1210,15 @@ app.whenReady().then(() => {
    * A finished recording. Transcribed locally, then sent as an ordinary turn — so everything
    * downstream, the cursor freeze included, behaves exactly as it does for typing.
    */
-  ipcMain.on('voice:audio', async (_e, wav: unknown) => {
+  ipcMain.on('voice:audio', async (_e, wav: unknown, intoBox: unknown) => {
     setListening(false);
-    console.log(`voice: take of ${wav instanceof Uint8Array ? Math.round(wav.byteLength / 1024) : 0} KB, held ${((Date.now() - listenedAt) / 1000).toFixed(1)} s`);
+    // Typed words were already in the pill: what was said joins them there, and nothing goes to her yet.
+    const draft = intoBox === true;
+    console.log(`voice: take of ${wav instanceof Uint8Array ? Math.round(wav.byteLength / 1024) : 0} KB, held ${((Date.now() - listenedAt) / 1000).toFixed(1)} s${draft ? ', into the box' : ''}`);
+    if (draft && (!(wav instanceof Uint8Array) || wav.byteLength === 0)) {
+      chat?.send('voice:draft', '');
+      return;
+    }
     if (!(wav instanceof Uint8Array) || wav.byteLength === 0) {
       // Nothing worth sending, but the pill was opened to listen (NAV-182): without this it sits
       // there with nothing happening and nothing left to close it.
@@ -1227,6 +1233,11 @@ app.whenReady().then(() => {
       const transcriber = createTranscriber({ runner, ...whisperPaths(s.speechModel) });
       const { text, error } = await transcriber.transcribe(file);
 
+      if (draft) {
+        if (error !== undefined) console.error(`voice: transcription failed: ${error}`);
+        chat?.send('voice:draft', error === undefined ? text : '');
+        return;
+      }
       if (error !== undefined) {
         console.error(`voice: transcription failed: ${error}`);
         fail('voice_failed', error);
