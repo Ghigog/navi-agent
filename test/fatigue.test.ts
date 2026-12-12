@@ -149,6 +149,23 @@ describe('the store and the meter', () => {
     expect(meter.view().days.map((d) => d.slice(0, 10))).toEqual(['2026-12-13', '2026-12-12']);
   });
 
+  it('writes its raw values to usage.log, one line each', () => {
+    const lines: string[] = [];
+    let now = at(12);
+    const meter = createFatigueMeter({ store: createFatigueStore(dir), settings: () => DEFAULTS, now: () => now, usage: (k, t) => lines.push(`${k} ${t}`) });
+    meter.spent({ promptEvalDuration: 1.5e9, evalDuration: 2e9, loadDuration: 4e9, promptEvalCount: 900, evalCount: 40 });
+    meter.minute({ ...calm, battery: null, lowPower: null });
+    meter.stopped();
+    now = at(12) + 24 * 3600_000;
+    meter.today();
+    expect(lines).toEqual([
+      'req think=3500ms load=4000ms in=900 out=40',
+      'min mem=normal heat=nominal power=ac charge=? lpm=? screen=1 appMb=700 modelMb=5000',
+      'stop hard stop: she sleeps, her model unloaded',
+      expect.stringMatching(/^day 2026-12-12: thinking 0\.1 min over 1 requests; 1 model loads/),
+    ]);
+  });
+
   it('counts on battery when the Mac last said so, and logs a change of strain', () => {
     const lines: string[] = [];
     const meter = createFatigueMeter({ store: createFatigueStore(dir), settings: () => DEFAULTS, now: () => at(12), log: (l) => lines.push(l) });

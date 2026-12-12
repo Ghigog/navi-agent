@@ -384,6 +384,8 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
   - Watch: Thinking and requests went up, and on screen went up by about a minute a minute. Nothing she says has changed.
 - [ ] Unplug the charger, or turn on Low Power Mode, and wait a minute.
   - Watch: The Now line says on battery with the charge, or Low Power Mode on. desktop.log has a `fatigue: Low Power Mode on` line. She keeps working as before.
+- [ ] Open ~/Library/Logs/Navi/usage.log after a few minutes.
+  - Watch: Only the meter's values: a `min` line each minute (memory, heat, power, charge, Low Power Mode, on screen, RAM) and a `req` line per request to her model (thinking and load time, tokens in and out). Nothing else from her.
 - [ ] Open desktop.log an hour after starting her.
   - Watch: A `fatigue: today …` line, the same as Diagnostics' bold line.
 - [ ] Optional, to see the hard stop: in Terminal run `memory_pressure -l critical`, wait for it to report critical, and leave it a minute.

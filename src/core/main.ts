@@ -26,7 +26,7 @@ import { FOUND_MAX_CHARS } from '../prompt/behaviour.js';
 import { search } from '../shared/lookup.js';
 import { resolvePort } from './bind.js';
 import { BUILD_STAMP } from './build-stamp.js';
-import { CORE_LOG, dataDir, logDir } from './paths.js';
+import { CORE_LOG, USAGE_LOG, dataDir, logDir } from './paths.js';
 import { createActivityLog, logText, traceLine, type ActivityLog } from './activity-log.js';
 import { join } from 'node:path';
 import { redactText } from '../shared/redact.js';
@@ -134,7 +134,9 @@ async function main(): Promise<void> {
   const diagnostics = createDiagnosticsStore(dir);
   const goalsStore = createGoalsStore(dir);
   // What she spends each day and how strained the Mac is (shared/fatigue.ts).
-  const fatigue = createFatigueMeter({ store: createFatigueStore(dir), settings: settings.load, log });
+  // Its own small log, so a few days of it can be handed over without the rest (Nico, 12 Dec 2026).
+  const usageLog = createActivityLog({ file: join(logDir(), USAGE_LOG), maxBytes: 2 * 1024 * 1024, keep: 1 });
+  const fatigue = createFatigueMeter({ store: createFatigueStore(dir), settings: settings.load, log, usage: (kind, text) => usageLog.write(kind, text) });
   spent = (stats) => fatigue.spent(stats);
   // Before anything loads emotion or memory: a redeploy starts her new (emotions.md § 10).
   resetOnRedeploy({ dir, stamp: BUILD_STAMP, emotion, memory: memoryStore, sessions: sessionStore, log });

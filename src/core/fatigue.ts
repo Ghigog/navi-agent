@@ -39,11 +39,17 @@ export interface FatigueDeps {
   settings: () => Pick<Settings, 'quietHoursStart' | 'quietHoursEnd'>;
   now?: () => number;
   log?: (line: string) => void;
+  /**
+   * usage.log: only the meter's raw values, one compact line each (`req`, `min`, `stop`, `day`),
+   * so a few days of them can be read on their own to set the real thresholds.
+   */
+  usage?: (kind: string, text: string) => void;
 }
 
 export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => {});
+  const usage = deps.usage ?? (() => {});
   let days = deps.store.load();
   let last: StrainReport | null = null;
   let savedAt = 0;
@@ -53,7 +59,10 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
     const key = dayOf(now(), dayEndMinute(deps.settings()));
     const newest = days.at(-1);
     if (newest?.day === key) return newest;
-    if (newest !== undefined) log(`fatigue: day ended ${describeDay(newest)}`);
+    if (newest !== undefined) {
+      log(`fatigue: day ended ${describeDay(newest)}`);
+      usage('day', describeDay(newest));
+    }
     const fresh = emptyDay(key);
     days = [...days, fresh];
     return fresh;
@@ -73,7 +82,9 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
 
   return {
     spent(stats) {
-      put(addUsage(current(), usageOf(stats), last?.onBattery === true), false);
+      const cost = usageOf(stats);
+      usage('req', `think=${Math.round(cost.thinkingMs)}ms load=${Math.round(cost.loadMs)}ms in=${stats.promptEvalCount ?? '?'} out=${stats.evalCount ?? '?'}`);
+      put(addUsage(current(), cost, last?.onBattery === true), false);
     },
     minute(report) {
       const before = last;
@@ -81,10 +92,13 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
       if (before?.memory !== report.memory && report.memory !== null) log(`fatigue: memory pressure ${report.memory}`);
       if (before?.thermal !== report.thermal && report.thermal !== null) log(`fatigue: thermal state ${report.thermal}`);
       if (before?.lowPower !== report.lowPower && report.lowPower !== null) log(`fatigue: Low Power Mode ${report.lowPower ? 'on' : 'off'}`);
+      const v = (x: unknown): string => (x === null ? '?' : String(x));
+      usage('min', `mem=${v(report.memory)} heat=${v(report.thermal)} power=${report.onBattery === null ? '?' : report.onBattery ? 'battery' : 'ac'} charge=${v(report.battery)} lpm=${report.lowPower === null ? '?' : report.lowPower ? 1 : 0} screen=${report.onScreen ? 1 : 0} appMb=${v(report.appMb)} modelMb=${v(report.modelMb)}`);
       put(addMinute(current(), report), true);
       return hardStop(report);
     },
     stopped() {
+      usage('stop', 'hard stop: she sleeps, her model unloaded');
       const day = current();
       put({ ...day, hardStops: day.hardStops + 1 }, true);
     },
