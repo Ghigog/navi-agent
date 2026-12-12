@@ -912,9 +912,16 @@ app.whenReady().then(() => {
   };
   ipcMain.on('voice:drop', dropTake);
   // The pill opened ready for either heard you start talking: from here it is a take like any other.
+  // Only while the pill still has the keyboard: heard as you clicked away, it would bring the chat
+  // back with the keyboard a moment after you left it (Nico, 12 Dec 2026).
   ipcMain.on('voice:begin', () => {
+    if (!chat?.isFocused()) {
+      console.log('voice: talking heard as the pill lost the keyboard; dropped');
+      chat?.send('voice:drop');
+      return;
+    }
     console.log('voice: heard talking in the open pill');
-    setListening(true);
+    setListening(true, false);
   });
   /** Whether the pill opens listening, and with which microphone: the chat window keeps them. */
   const sendVoiceSettings = (s: Settings): void => {
@@ -922,7 +929,8 @@ app.whenReady().then(() => {
   };
   /** When the take was asked for, so the log says how long it was held. */
   let listenedAt = 0;
-  const setListening = (on: boolean): void => {
+  /** `show`: whether a take starting brings the chat up; the open pill a take begins in is already up. */
+  const setListening = (on: boolean, show = true): void => {
     // Stopping what is already stopped does nothing. Without this, `voice:audio` (which stops
     // listening) told the chat window to stop, which sent its empty take back as `voice:audio`,
     // forever: every pill that came up was put away again within milliseconds, her reply to a
@@ -942,7 +950,7 @@ app.whenReady().then(() => {
     // that merely showed it (`showInactive`) never gave it real OS focus, which meant it could
     // never blur either — "click away and it goes" never fired and the window stayed up forever.
     // Like the summon key, it opens where you are looking: under the cursor. Already up, it stays put.
-    if (on && win) {
+    if (on && show && win) {
       if (chat?.isOpen()) chat.show(win);
       else chat?.show(win, screen.getCursorScreenPoint());
     }

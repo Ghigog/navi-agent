@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (a click or look says when a dialog is waiting for an answer).
+Updated 2026-12-12 (a pill you click away from never takes the keyboard back).
 
 ## Getting her up
 
@@ -115,6 +115,8 @@ Turn on Settings › Interact › Senses › Voice first. macOS asks for the mic
 
 - [ ] Tap right Option twice, then just start talking. Stop, and wait.
   - Watch: The pill opens under the cursor with a few small dots left of the triforce that move with your voice. About a second and a half after you stop, the pill goes, what she heard is right, and she answers it. Navi keeps following the mouse.
+- [ ] Tap right Option twice, click into another app straight away, and keep talking or tapping the desk for a few seconds.
+  - Watch: The pill goes and stays gone. The app you clicked keeps the keyboard; desktop.log has no "focus: Navi became the active app" after the click.
 - [ ] Tap right Option twice and type a message instead.
   - Watch: The dots go as soon as you type the first letter, and the orange microphone dot in the menu bar goes soon after. Talking while you type does not send a voice take.
 - [ ] Tap right Option twice, say something, and press Enter (or tap right Option twice again) without waiting.
