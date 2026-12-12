@@ -31,7 +31,7 @@ import {
 } from '../../shared/play.js';
 import type { Part } from '../../shared/restless.js';
 import type { Settings } from '../../shared/settings.js';
-import { interruptedLine, NOT_OPENED, PLAY_ON, playBody, shareBody } from '../../prompt/play.js';
+import { interruptedLine, NOT_OPENED, playBody, playOn, shareBody, type PlayWording } from '../../prompt/play.js';
 import { SILENCE } from '../../prompt/thought.js';
 import { readAttention } from './bids.js';
 import type { PresenceClock, Store } from './index.js';
@@ -95,7 +95,7 @@ export interface PlayDeps {
   dice?(): number;
   log?(line: string): void;
   /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
-  wording?: { first(seed: import('../../shared/play.js').Seed): string; next: string; message?: string };
+  wording?: PlayWording;
 }
 
 export interface Play {
@@ -222,8 +222,8 @@ export function createPlay(deps: PlayDeps): Play {
           const result = await deps.turn({
             messages,
             behaviour: step === 0
-              ? (deps.wording?.first(seed) ?? playBody(seed))
-              : `${deps.wording?.next ?? PLAY_ON}${unopened ? ` ${NOT_OPENED}` : ''}`,
+              ? (deps.wording?.first(seed, closed) ?? playBody(seed, closed))
+              : `${deps.wording?.next(closed) ?? playOn(closed)}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
             closed: [...closed],
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
@@ -274,13 +274,13 @@ export function createPlay(deps: PlayDeps): Play {
           const thought = cleanThought(result.text);
           if (thought !== '') messages.push({ role: 'assistant', content: thought });
           if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);
-          if (used === 0 && step === 0) { why = 'she did not feel like it'; break; }
+          // A first turn with no tool is a thought, as a later quiet one is: she gets one more.
           unopened = searched && !opened;
           searched = false;
           opened = false;
           if (used === 0) {
             dull++;
-            if (dull >= DULL_STEPS) { why = 'she stopped'; break; }
+            if (dull >= DULL_STEPS) { why = s.tried + s.empty === 0 ? 'she did not feel like it' : 'she stopped'; break; }
             continue;
           }
           if (s.failed >= FAILED_STEPS) { why = 'nothing would open'; break; }

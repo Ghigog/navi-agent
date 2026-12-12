@@ -238,6 +238,7 @@ async function main(): Promise<void> {
     return {
       sessions: rs.length,
       reachedForATool: rs.filter((r) => (r.steps[0]?.tools.length ?? 0) > 0).length,
+      usedATool: rs.filter((r) => r.steps.some((s) => s.tools.length > 0)).length,
       toolCalls: calls.length,
       failed: calls.filter((t) => !t.ok).length,
       pagesRead: calls.filter((t) => t.tool === 'read_web_page' && t.ok).length,

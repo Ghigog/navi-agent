@@ -17,7 +17,7 @@ import {
   CHIME_AT, coercePlay, FAILING_SESSIONS, freshShare, isRead, mayPlay, movesOf, NO_PLAY, PLAY_GAP_MS, readMemory, readText,
   seedFor, sessionEnded, type PlayGate, type Session,
 } from '../src/shared/play.js';
-import { interruptedLine, parseKeep, playBody, shareBody } from '../src/prompt/play.js';
+import { interruptedLine, parseKeep, playBody, PLAY_WORDINGS, shareBody } from '../src/prompt/play.js';
 import { PROTOCOL_VERSION, type SurfaceFrame } from '../src/shared/protocol.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { fakeProvider, textEvent } from './fake-provider.js';
@@ -254,10 +254,10 @@ describe('createPlay', () => {
     expect(here.turns.length).toBe(0);
   });
 
-  it('ends when she does not reach for a tool', async () => {
-    const h = harness({ steps: [() => 'I would rather rest.'] });
+  it('gives her a second turn when the first reaches for nothing, and ends after two', async () => {
+    const h = harness({ steps: [() => 'I would rather rest.', () => 'Still resting.'] });
     await h.tick();
-    expect(h.turns.length).toBe(1);
+    expect(h.turns.length).toBe(2);
     expect(h.log.some((l) => l.includes('she did not feel like it'))).toBe(true);
   });
 
@@ -337,6 +337,14 @@ describe('createPlay, when DuckDuckGo checks', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.log.some((l) => l.startsWith('play: end (nothing would open'))).toBe(true);
+  });
+});
+
+describe('wiki wording', () => {
+  it('names only the searches she holds', () => {
+    const seed = { part: 'wisdom' as const, kind: 'random' as const, topic: 'Tardigrade' };
+    expect(PLAY_WORDINGS['wiki']!.first(seed, [])).toContain('You can search Wikipedia and the web, and read pages.');
+    expect(PLAY_WORDINGS['wiki']!.next(['search_web'])).toBe('They are still away. You want to learn more about it. You can search Wikipedia and read pages.');
   });
 });
 
