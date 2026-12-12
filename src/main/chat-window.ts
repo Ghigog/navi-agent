@@ -21,6 +21,7 @@ import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import { bubblePlacement, chatAtCursor, chatBounds, wholeBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
 import { createSpeechPane } from './speech-glass.js';
+import { rememberFrontmost } from './give-back.js';
 
 declare const __dirname: string;
 const here = __dirname;
@@ -227,6 +228,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     // window can actually blur later — showing it without focus (NAV-182 first tried this, for
     // listening) left it with no focus to ever lose, so "click away and it goes" never fired and
     // it stayed up forever.
+    rememberFrontmost();
     app.focus({ steal: true });
     win.focus();
     win.webContents.send('chat:focus');
@@ -267,6 +269,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     toggle: (anchor) => (isOpen() ? hide() : show(anchor)),
     summon: (anchor, at) => {
       if (!isOpen()) return show(anchor, at);
+      rememberFrontmost();
       app.focus({ steal: true });
       win.focus();
       win.webContents.send('chat:summon');
