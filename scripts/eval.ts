@@ -418,6 +418,7 @@ async function main(): Promise<void> {
     settings,
     timeoutMs: opts.timeoutMs,
     withResults: (results) => evalRegistry(undefined, results),
+    withMac: (results) => evalRegistry(undefined, results, true),
     ...(opts.checking ? { checking: true } : {}),
     // NAV-174: what a new install tells her she cannot do (NAV-167), so a case like "send an
     // email" is scored with the line she would really have read: no connectors, no speed check,

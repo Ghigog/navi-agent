@@ -14,9 +14,10 @@ import type { CallFrame } from '../shared/protocol.js';
 
 /**
  * `setup`: asking macOS for a permission, or lighting a piece of the triforce, which only this
- * machine can do. `apps`: opening and quitting apps on it.
+ * machine can do. `apps`: opening and quitting apps on it. `mail`, `mac-calendar`, `messages`: the
+ * Mac's own apps, each once macOS allowed it (`shared/mac-connector.ts`).
  */
-export type Capability = 'screen' | 'pointing' | 'ui' | 'setup' | 'apps' | 'web';
+export type Capability = 'screen' | 'pointing' | 'ui' | 'setup' | 'apps' | 'web' | 'mail' | 'mac-calendar' | 'messages';
 
 export interface HostedTool {
   capability: Capability;

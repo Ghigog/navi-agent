@@ -21,6 +21,7 @@ import { isRead, readText } from '../shared/play.js';
 import { keywords, stripEmoji } from '../shared/text.js';
 import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
+import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../agent/mac-tools.js';
 import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
@@ -365,7 +366,10 @@ async function main(): Promise<void> {
   /** The facts and preferences the last search put in front of her, until that turn is scored. */
   let handed: Entry[] = [];
 
+  /** Set once the tools are registered: offers Mail, Calendar and Messages while a desktop does. */
+  let syncMacTools = (): void => {};
   runtime = createRuntime({
+    onCapabilities: () => syncMacTools(),
     presence,
     // Play hears their attention too: it plays only while they are away.
     bids: {
@@ -445,6 +449,28 @@ async function main(): Promise<void> {
     // Finding, opening, copying and pasting (agent/files.ts). A search changes nothing.
     if (FILE_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => FILE_WRITES.includes(schema.name) });
   }
+  // Mail, Calendar and Messages on their Mac (agent/mac-tools.ts): registered only while a desktop
+  // has that app allowed, so without the connection she is offered no tool she cannot use. Last,
+  // after everything measured before them, and again last each time they come back.
+  const macTools = DESKTOP_TOOLS.filter((t) => MAC_TOOLS.includes(t.schema.name));
+  syncMacTools = () => {
+    const have = new Set(registry.schemas().map((s) => s.name));
+    let changed = false;
+    for (const { schema, needs } of macTools) {
+      const want = runtime.offers(needs);
+      if (want && !have.has(schema.name)) {
+        const sends = schema.name === SEND_EMAIL || schema.name === SEND_IMESSAGE;
+        registry.register({ ...runtime.routedTool(schema, needs), changes: () => sends });
+        changed = true;
+      } else if (!want && have.has(schema.name)) {
+        registry.unregister(schema.name);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    abilityState.refresh();
+    if (started) runtime.warmUp();
+  };
   // Searching the web and reading a page (agent/web.ts): run here in core, change nothing, last.
   // search_web runs on the desktop (main/web-check.ts), where a person can pass DuckDuckGo's check.
   // One numbering for both searches, so "result 2" means what she was shown beside "[2]".

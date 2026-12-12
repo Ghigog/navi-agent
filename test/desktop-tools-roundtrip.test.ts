@@ -135,3 +135,32 @@ describe('desktop tools routed by core', () => {
     ]);
   });
 });
+
+describe('what the desktops offer', () => {
+  it('is known to core, and every change to it is told', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'navi-core-'));
+    let told = 0;
+    const runtime = createRuntime({
+      settings: () => settings,
+      createProvider,
+      registry: new ToolRegistry(),
+      emotion: createEmotionStore(dir),
+      memory: { snapshot: () => '', episode: () => {}, prefer: () => {} },
+      onCapabilities: () => { told++; },
+    });
+    server = await createCoreServer({ port: 0, token: TOKEN, onSurface: runtime.onSurface });
+    expect(runtime.offers('mail')).toBe(false);
+
+    const desktop = await connect('desktop', ['screen']);
+    await desktop.until(() => told === 1);
+    expect(runtime.offers('mail')).toBe(false);
+
+    desktop.ws.send(JSON.stringify({ t: 'caps', capabilities: ['screen', 'mail'] }));
+    await desktop.until(() => told === 2);
+    expect(runtime.offers('mail')).toBe(true);
+
+    desktop.ws.close();
+    await desktop.until(() => told === 3);
+    expect(runtime.offers('mail')).toBe(false);
+  });
+});

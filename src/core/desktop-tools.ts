@@ -9,11 +9,13 @@
 import { createAppTools } from '../agent/apps.js';
 import { createFileTools } from '../agent/files.js';
 import { createGuidanceTool } from '../agent/guidance.js';
+import { createMacTools, MAC_TOOL_APP } from '../agent/mac-tools.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createUiTools } from '../agent/ui.js';
 import { createWebTools, SEARCH_WEB } from '../agent/web.js';
+import { MAC_CAPABILITY } from '../shared/mac-connector.js';
 import type { ToolSchema } from '../prompt/types.js';
 
 const never = (): never => { throw new Error('runs on the desktop, not in core'); };
@@ -41,6 +43,8 @@ const NEEDS: Record<string, string> = {
   paste: 'apps',
   // On the desktop, so DuckDuckGo's check can be shown to them in a window with the same cookies.
   search_web: 'web',
+  // The Mac's own Mail, Calendar and Messages (agent/mac-tools.ts): each needs its own app allowed.
+  ...Object.fromEntries(Object.entries(MAC_TOOL_APP).map(([tool, app]) => [tool, MAC_CAPABILITY[app]])),
 };
 
 const tools = [
@@ -52,6 +56,7 @@ const tools = [
   ...createAppTools(stub()),
   ...createFileTools(stub()),
   ...createWebTools().filter((t) => t.schema.name === SEARCH_WEB),
+  ...createMacTools(stub()),
 ];
 
 export const DESKTOP_TOOLS: Array<{ schema: ToolSchema; needs: string }> = tools.map((t) => ({

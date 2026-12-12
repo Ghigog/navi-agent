@@ -120,6 +120,13 @@ export interface Settings {
    */
   allowedApps: string;
 
+  /**
+   * The Mac's own apps macOS let her use when they connected them on the Actions page,
+   * comma-separated: Mail, Calendar, Contacts, Messages (`shared/mac-connector.ts`). Empty is not
+   * connected. Her mail, calendar and iMessage tools are offered only for the apps named here.
+   */
+  macApps: string;
+
   /** Global shortcut that cancels whatever she is doing, immediately. Nothing stays stopped. */
   killHotkey: string;
 
@@ -201,6 +208,7 @@ export const DEFAULTS: Settings = {
   speechModel: 'ggml-base.en.bin',
   onboarded: false,
   allowedApps: '',
+  macApps: '',
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
   seeScreen: true,

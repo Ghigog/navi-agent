@@ -63,6 +63,8 @@ const evalCase = z.strictObject({
   history: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) })).min(1).optional(),
   expect: expectation,
   goal: goalInHand.optional(),
+  /** The Mac's own Mail, Calendar and Messages are connected: their tools are offered, last, as core offers them then. */
+  mac: z.literal(true).optional(),
   tags: z.array(z.enum([MUST_CALL, VOICE])).optional(),
   /** Her memory snapshot for this case, one `id: text` line each, as `snapshotBody` renders it (NAV-174). */
   memory: z.string().min(1).optional(),

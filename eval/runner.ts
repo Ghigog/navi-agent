@@ -57,6 +57,8 @@ export interface Harness {
   abilities?: readonly Ability[];
   /** The registry for a case with canned results of its own (NAV-174). */
   withResults?: (results: Readonly<Record<string, string | readonly string[]>>) => ToolRegistry;
+  /** The registry for a case with the Mac's Mail, Calendar and Messages connected. */
+  withMac?: (results: Readonly<Record<string, string | readonly string[]>>) => ToolRegistry;
   /**
    * As a new request in the app (emotions.md §4.3, "Skills she checks"): on a case that expects a
    * skill, she is asked to check after settled actions.
@@ -213,6 +215,11 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
     ...(checking ? { checkAfter: true } : {}),
   };
   const state = c.mood !== undefined || c.love !== undefined ? { emotion: caseState(c) } : {};
+  if (c.goal === undefined && c.mac === true && harness.withMac) {
+    // Connected, email and calendar are no longer things she lacks: what core's abilities would say.
+    const connected = harness.abilities?.filter((a) => a.id !== 'email' && a.id !== 'calendar');
+    return runTurn({ ...harness, ...(connected ? { abilities: connected } : {}) }, { messages, ...memory, ...state, registry: harness.withMac(c.results ?? {}) });
+  }
   if (c.goal === undefined) {
     return runTurn(harness, { messages, ...memory, ...state, ...(c.results && harness.withResults ? { registry: harness.withResults(c.results) } : {}) });
   }

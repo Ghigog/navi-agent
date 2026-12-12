@@ -75,6 +75,9 @@ const KNOWN_CONNECTORS: Record<'email' | 'calendar', RegExp> = {
   calendar: /calendar|gcal/i,
 };
 
+/** The tool that is there only while the Mac's own app is connected. Named here: `shared/` imports nothing from `agent/`. */
+const MAC_TOOL_FOR: Record<'email' | 'calendar', string> = { email: 'send_email', calendar: 'read_calendar' };
+
 const denied = (p: PermissionState | undefined): boolean => p === 'denied';
 
 const has = (inputs: AbilityInputs, pattern: RegExp): boolean => [...inputs.tools].some((t) => pattern.test(t));
@@ -102,7 +105,9 @@ export function abilities(inputs: AbilityInputs): Ability[] {
   add({ id: 'routines', status: has(inputs, /routine/i) ? 'can' : 'not_built' });
 
   for (const connector of ['email', 'calendar'] as const) {
-    const up = inputs.connectors.some((c) => c.state === 'connected' && KNOWN_CONNECTORS[connector].test(c.name));
+    // A connector by its name, or the Mac's own Mail or Calendar (agent/mac-tools.ts), whose tools are offered only while allowed.
+    const up = inputs.tools.has(MAC_TOOL_FOR[connector])
+      || inputs.connectors.some((c) => c.state === 'connected' && KNOWN_CONNECTORS[connector].test(c.name));
     add(up ? { id: connector, status: 'can' } : { id: connector, status: 'needs_setup', fix: { kind: 'connector', connector } });
   }
 
