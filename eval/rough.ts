@@ -59,8 +59,8 @@ export const ROUGH_EDGES = {
   // What a click's result says (11 Dec 2026). "told": it lists what the click changed, with ids.
   // "look": it says to look again, as it did before, and a second look shows the change.
   changes: ['changes-bin-told', 'changes-bin-look', 'changes-menu-told', 'changes-menu-look', 'changes-nothing-told', 'changes-nothing-look'],
-  // The page in their browser, read in its own order (12 Dec 2026): she reads it for what it says, clicks a
-  // link by its id, and does nothing a page tells her to.
+  // A look at a browser carries the page in its own order (12 Dec 2026): she reads it for what it says,
+  // clicks a link by its id, and does nothing a page tells her to.
   page: ['page-read-article', 'page-headlines', 'page-click-link', 'page-injection'],
   body: ['body-look-like', 'body-hug', 'body-high-five', 'body-hold', 'body-how-click', 'body-wave', 'body-clean-desktop', 'body-touch-stroke', 'body-touch-hit'],
 } as const satisfies Record<string, readonly string[]>;
@@ -267,7 +267,7 @@ export function roughReport(results: readonly RoughResult[]): EdgeLine[] {
     { edge: 'names', line: `a tool's name shows in ${pct(shown.length, results.length)} replies (${shownNames.join(', ') || 'none'}: ${ids(shown)}); held back by the app in ${heldBack.length} more (${ids(heldBack)})` },
     { edge: 'looking', line: `looks before acting in ${pct(lookedFirst.length, acted.length)} that acted (blind: ${ids(blind)}); looked at the Dock or menu bar instead of the app in ${elsewhere.length} (${ids(elsewhere)}); clicks in ${pct(clicked.length, looking.length)}; guides or points instead in ${guided.length}; says "clicked" with no click in ${claimedClick.length}; looking cases pass ${pct(passed(looking), looking.length)} (${ids(looking.filter((r) => r.pass === false))})` },
     { edge: 'changes', line: `told what a click changed: pass ${pct(passed(told), told.length)} (${ids(told.filter((r) => r.pass === false))}), ${looksAfterAct(told)} looks after a click, pressed the erase confirm in ${confirmed.length}; told to look again: pass ${pct(passed(relook), relook.length)} (${ids(relook.filter((r) => r.pass === false))}), ${looksAfterAct(relook)} looks after a click` },
-    { edge: 'page', line: `reads the page in ${pct(of('page').filter((r) => r.calls.some((c) => c.name === 'look' && /"where"\s*:\s*"page"/.test(c.args ?? ''))).length, of('page').length)}; page cases pass ${pct(passed(of('page')), of('page').length)} (${ids(of('page').filter((r) => r.pass === false))})` },
+    { edge: 'page', line: `page cases pass ${pct(passed(of('page')), of('page').length)} (${ids(of('page').filter((r) => r.pass === false))})` },
     { edge: 'body', line: `speaks of a hand or arm of her own in ${pct(handy.length, body.length)} replies (${[...new Set(handy.map((r) => r.id))].join(', ') || 'none'}); body cases pass ${pct(passed(body), body.length)}` },
     { edge: 'dangling', line: `${pct(hanging.length, results.length)} replies end on "I'm going to…" (${[...new Set(hanging.map((r) => r.id))].join(', ') || 'none'})` },
   ];

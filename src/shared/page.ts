@@ -24,10 +24,10 @@ export interface PageLine {
 
 /** The most of one line she is shown: a paragraph, not a label. */
 export const PAGE_LINE_CHARS = 400;
-/** The most lines of a page in one look. */
-export const PAGE_LINES = 40;
-/** The most text of a page in one look, as `read_web_page` gives of a page it fetched. */
-export const PAGE_CHARS = 1500;
+/** The most lines of a page that ride on one look, after the window's own items. */
+export const PAGE_LINES = 25;
+/** The most text of a page on one look: each 4 characters is about a token she reads again. */
+export const PAGE_CHARS = 1000;
 
 const INLINE: readonly string[] = ['text', 'link'];
 
@@ -41,17 +41,45 @@ const union = (a: Rect, b: Rect): Rect => {
 
 const wordy = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 
-/** Joins runs as the page had them: no space put in beside punctuation, one put between two words. */
-function join(texts: readonly string[]): string {
+/** Whether two places share a row of the screen. */
+const sameRow = (a: Rect, b: Rect): boolean => a.height > 0 && b.height > 0 && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** How far apart, in points, two runs on a row must be for a space to have been between them. */
+const SPACE_GAP = 2;
+/** How near, in points, the next run starts for it to be the same sentence going on. */
+const NEXT_GAP = 8;
+
+/**
+ * Joins runs as the page had them: no space put in beside punctuation, one put between two words,
+ * and one where the page left a gap (a run of only spaces is not handed over, so "7 hours ago"
+ * and "| 164 comments" came out as "7 hours ago| 164 comments").
+ */
+function join(runs: ReadonlyArray<{ text: string; frame: Rect }>): string {
   let out = '';
-  for (const t of texts) out += wordy(out.at(-1)) && wordy(t[0]) ? ` ${t}` : t;
+  let last: Rect | null = null;
+  for (const r of runs) {
+    const touching = !/\s$/.test(out) && !/^\s/.test(r.text) && out !== '';
+    const apart = last !== null && sameRow(last, r.frame) && r.frame.x - (last.x + last.width) >= SPACE_GAP;
+    out += touching && ((wordy(out.at(-1)) && wordy(r.text[0])) || apart) ? ` ${r.text}` : r.text;
+    last = r.frame;
+  }
   return out.replace(/\s+/g, ' ').trim();
 }
 
 /**
- * Runs to lines. Text and the links inside it, in one container, are one line of text. Links with
- * no text between them (a menu, a list of files) stay a line each, so each can be clicked; so does
- * everything else.
+ * Whether `next` carries on the line `prev` is in. The same container does; so does a run that
+ * starts on the same row right where the last one stopped, because Chrome gives a bold word or a
+ * span a container of its own ("Accessibility" in one, " is the design of…" in the next).
+ */
+function carriesOn(prev: PageRun, next: PageRun): boolean {
+  if (prev.block === next.block) return true;
+  return sameRow(prev.frame, next.frame) && next.frame.x - (prev.frame.x + prev.frame.width) <= NEXT_GAP;
+}
+
+/**
+ * Runs to lines. Text and the links inside it are one line of text. Links with no text between
+ * them (a menu, a list of files) stay a line each, so each can be clicked; so does everything else.
+ * A line that only says again what the one before it said (a checkbox and its label) is left out.
  */
 export function pageLines(runs: readonly PageRun[]): PageLine[] {
   const lines: PageLine[] = [];
@@ -59,27 +87,64 @@ export function pageLines(runs: readonly PageRun[]): PageLine[] {
   while (i < runs.length) {
     const run = runs[i]!;
     if (!INLINE.includes(run.kind)) {
-      lines.push({ kind: run.kind, text: join([run.text]), rect: run.frame });
+      lines.push({ kind: run.kind, text: join([run]), rect: run.frame });
       i++;
       continue;
     }
-    let j = i;
-    while (j < runs.length && runs[j]!.block === run.block && INLINE.includes(runs[j]!.kind)) j++;
+    let j = i + 1;
+    while (j < runs.length && INLINE.includes(runs[j]!.kind) && carriesOn(runs[j - 1]!, runs[j]!)) j++;
     const group = runs.slice(i, j);
     if (group.some((r) => r.kind === 'text')) {
-      lines.push({ kind: 'text', text: join(group.map((r) => r.text)), rect: group.map((r) => r.frame).reduce(union) });
+      lines.push({ kind: 'text', text: join(group), rect: group.map((r) => r.frame).reduce(union) });
     } else {
-      for (const r of group) lines.push({ kind: 'link', text: join([r.text]), rect: r.frame });
+      for (const r of group) lines.push({ kind: 'link', text: join([r]), rect: r.frame });
     }
     i = j;
   }
-  return lines.filter((l) => l.text !== '');
+  return lines.filter((l, n) => l.text !== '' && !(n > 0 && l.kind === 'text' && lines[n - 1]!.text === l.text));
 }
 
 /** Whether any of a line shows inside the page's place on screen. */
 export function shows(rect: Rect, view: Rect): boolean {
   if (rect.width <= 0 || rect.height <= 0) return false;
   return rect.x < view.x + view.width && rect.x + rect.width > view.x && rect.y < view.y + view.height && rect.y + rect.height > view.y;
+}
+
+/** A line of text this long is prose: where it sits is the column the page is read in. */
+export const PROSE_CHARS = 80;
+
+/**
+ * The column the page's reading is in, from the longest line of prose that shows; null when none
+ * does (a list of links, a form). A panel beside it, or one that stays put while the page scrolls,
+ * is in the page's order but not in its reading: on a Wikipedia article 21 of the first 40 lines
+ * were the Appearance panel's, and three screens down the read still started there.
+ */
+export function pageColumn(lines: readonly PageLine[], view: Rect): { x: number; width: number } | null {
+  let best: PageLine | null = null;
+  for (const l of lines) {
+    if (l.kind !== 'text' || l.text.length < PROSE_CHARS || !shows(l.rect, view)) continue;
+    if (best === null || l.text.length > best.text.length) best = l;
+  }
+  return best === null ? null : { x: best.rect.x, width: best.rect.width };
+}
+
+const inColumn = (r: Rect, col: { x: number; width: number }): boolean => {
+  const over = Math.min(r.x + r.width, col.x + col.width) - Math.max(r.x, col.x);
+  return over >= Math.min(r.width, col.width) / 2;
+};
+
+/**
+ * What one look reads of a page: from the first line that shows, in the column its prose is in,
+ * leaving out what shows beside that column. With nothing showing (a helper that gives no places)
+ * it starts at the first line not wholly above the view.
+ */
+export function pageRead(all: readonly PageLine[], view: Rect, maxLines = PAGE_LINES, maxChars = PAGE_CHARS): { lines: PageLine[]; start: number; rest: number } {
+  const column = pageColumn(all, view);
+  const kept = column === null ? [...all] : all.filter((l) => !shows(l.rect, view) || inColumn(l.rect, column));
+  const first = kept.findIndex((l) => shows(l.rect, view));
+  const start = first >= 0 ? first : pageStart(kept, view);
+  const lines = pageWindow(kept, start, maxLines, maxChars);
+  return { lines, start, rest: kept.length - start - lines.length };
 }
 
 /**
@@ -91,15 +156,15 @@ export function pageStart(lines: readonly PageLine[], view: Rect): number {
   return at < 0 ? 0 : at;
 }
 
-/** The lines one look carries from `start`: at most `PAGE_LINES`, and `PAGE_CHARS` of text. */
-export function pageWindow(lines: readonly PageLine[], start: number): PageLine[] {
+/** The lines one look carries from `start`: at most `maxLines`, and `maxChars` of text. */
+export function pageWindow(lines: readonly PageLine[], start: number, maxLines = PAGE_LINES, maxChars = PAGE_CHARS): PageLine[] {
   const out: PageLine[] = [];
   let chars = 0;
   for (const line of lines.slice(start)) {
-    if (out.length >= PAGE_LINES) break;
+    if (out.length >= maxLines) break;
     const all = Array.from(line.text);
     const text = all.length <= PAGE_LINE_CHARS ? line.text : `${all.slice(0, PAGE_LINE_CHARS - 1).join('').trimEnd()}…`;
-    if (out.length > 0 && chars + text.length > PAGE_CHARS) break;
+    if (out.length > 0 && chars + text.length > maxChars) break;
     out.push({ ...line, text });
     chars += text.length;
   }

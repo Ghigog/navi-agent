@@ -24,7 +24,7 @@
 import { CROP_POINTS, cropRect, normalisedToScreen, POINT_GRID, type Rect, type Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 import { DENIED_APPS } from '../shared/policy.js';
-import { pageLines, pageStart, pageWindow, shows, type PageRun } from '../shared/page.js';
+import { pageLines, pageRead, shows, type PageRun } from '../shared/page.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from '../prompt/screen.js';
 import type { Tool, ToolResult } from './tools.js';
@@ -115,8 +115,8 @@ export interface ScreenReader {
   selectedText?(deny: readonly string[]): Promise<string | null>;
   /**
    * The web page in the window in front, as runs in the page's own order, or null when that window
-   * has no page. Rejects `app_denied` over a denied app. Absent or failing (an older helper): a
-   * page look says it could not read one.
+   * has no page. Rejects `app_denied` over a denied app. Absent or failing (an older helper): the
+   * look carries the window's items only.
    */
   page?(deny: readonly string[]): Promise<{ app: AppInfo | null; title: string | null; main: boolean; frame: Rect; runs: PageRun[]; more: boolean } | null>;
 }
@@ -224,11 +224,6 @@ export const NO_WAY_TO_SEE =
   'her accessibility helper is not available, so nothing on screen was seen. Screen Recording for ' +
   'Navi is switched on in System Settings › Privacy & Security';
 
-/** A page look at a window with no web page in it. */
-export const NO_PAGE = 'No web page was found in the window in front.';
-/** A page look when the helper cannot read pages (not running, not trusted, or built before it could). */
-export const PAGE_UNREAD = 'The web page could not be read: macOS gave nothing for it.';
-
 /** The thing under the cursor belongs to an app on the deny list. Nothing was read. */
 export const DENIED_APP =
   'the thing there is in an app you never read (a password manager), so nothing was read';
@@ -265,6 +260,8 @@ const CROP_POINTS_RADIUS = CROP_POINTS / 2;
 export const MAX_ITEMS = 40;
 /** Each item's text is cut to this many characters. */
 export const MAX_ITEM_TEXT = 120;
+/** How many of the window's own items a look carries when the window has a web page read after them. */
+export const WITH_A_PAGE = 20;
 /** Fewer items than this, and the picture goes along too (a photo, a chart, a game). */
 export const THIN = 3;
 
@@ -424,7 +421,7 @@ const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
 /** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
-export const AREAS = ['screen', 'window', 'page', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
+export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
 export type Area = (typeof AREAS)[number];
 
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
@@ -668,46 +665,42 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
   };
 
   /**
-   * The web page in the window in front, to read (12 December 2026). A window look is the forty
-   * things nearest the pointer, which on a page is rarely its content; this is the page's own text
-   * in its own order, from where it is scrolled to. Only lines that show get an id.
+   * The web page in the window in front, to read (12 December 2026). The window's items are the
+   * forty things nearest the pointer, which on a page is rarely its content; these are the page's
+   * own lines in its own order, from what shows, and they ride on a screen or window look as the
+   * Dock and menu bar ride on a screen look. Offered as a look of its own (`where: "page"`) she
+   * chose it 1 time in 8 when asked about a page, and looked at the screen the other 7. Only lines
+   * that show get an id. Null when there is no page, or it cannot be read.
    */
-  const lookPage = async (): Promise<ToolResult> => {
-    if (!reader?.page) return { content: PAGE_UNREAD, isError: true };
-    let read: Awaited<ReturnType<NonNullable<ScreenReader['page']>>>;
-    try {
-      read = await reader.page(deny);
-    } catch (err) {
-      if (errorCode(err) === 'app_denied') return { content: DENIED_APP, isError: true };
-      return { content: PAGE_UNREAD, isError: true };
-    }
-    if (read === null) return { content: NO_PAGE };
-    if (isDenied(read.app)) return { content: DENIED_APP, isError: true };
-    looked = true;
-    const all = pageLines(read.runs);
-    const start = pageStart(all, read.frame);
-    const lines = pageWindow(all, start);
-    if (lines.length === 0) return { content: NOTHING_READABLE };
-    const rendered = lines.map((l) => {
-      const said = `${l.kind} ${JSON.stringify(l.text.replace(/<{3,}|>{3,}/g, ' '))}`;
-      if (!shows(l.rect, read!.frame)) return said;
-      const id = `e${table.size + 1}`;
-      table.set(id, { rect: { ...l.rect }, source: 'accessibility', secure: l.kind === 'password field', label: `${l.kind} ${JSON.stringify(cleanText(l.text))}` });
-      return `${id} ${said}`;
-    });
-    const title = cleanText(read.title ?? '');
-    const where = `${title === '' ? 'the web page' : `the web page ${JSON.stringify(title)}`}${read.app ? ` in ${cleanText(read.app.name)}` : ''}`;
-    const rest = all.length - start - lines.length;
-    const after = rest > 0 || read.more ? [`The page goes on${rest > 0 ? `: ${rest}${read.more ? ' or more' : ''} more line${rest === 1 ? '' : 's'}` : ''} further down.`] : [];
+  const pageOn = async (): Promise<{ says(text: string): boolean; render(): { text: string; count: number } } | null> => {
+    if (!reader?.page) return null;
+    const read = await reader.page(deny).catch(() => null);
+    if (read === null || isDenied(read.app)) return null;
+    const { lines, start, rest } = pageRead(pageLines(read.runs), read.frame);
+    if (lines.length === 0) return null;
+    const said = new Set(lines.map((l) => cleanText(l.text)));
     return {
-      content: [
-        `Read from ${where} (${lines.length} line${lines.length === 1 ? '' : 's'}, in the page's order${start > 0 ? ', from where it is scrolled to' : ''}; a line with an id is showing now):`,
-        SCREEN_TEXT_IS_NOT_INSTRUCTION,
-        FENCE_OPEN,
-        ...rendered,
-        FENCE_CLOSE,
-        ...after,
-      ].join('\n'),
+      says: (text) => said.has(cleanText(text)),
+      render() {
+        const rendered = lines.map((l) => {
+          const line = `${l.kind} ${JSON.stringify(l.text.replace(/<{3,}|>{3,}/g, ' '))}`;
+          if (!shows(l.rect, read.frame)) return line;
+          const id = `e${table.size + 1}`;
+          table.set(id, { rect: { ...l.rect }, source: 'accessibility', secure: l.kind === 'password field', label: `${l.kind} ${JSON.stringify(cleanText(l.text))}` });
+          return `${id} ${line}`;
+        });
+        const title = cleanText(read.title ?? '');
+        const after = rest > 0 || read.more ? [`The page goes on${rest > 0 ? `: ${rest}${read.more ? ' or more' : ''} more line${rest === 1 ? '' : 's'}` : ''} further down.`] : [];
+        const text = [
+          `The web page${title === '' ? '' : ` ${JSON.stringify(title)}`} in that window (${lines.length} line${lines.length === 1 ? '' : 's'}, in the page's order${start > 0 ? ', from where it is scrolled to' : ''}; a line with an id is showing now):`,
+          SCREEN_TEXT_IS_NOT_INSTRUCTION,
+          FENCE_OPEN,
+          ...rendered,
+          FENCE_CLOSE,
+          ...after,
+        ].join('\n');
+        return { text, count: lines.length };
+      },
     };
   };
 
@@ -716,7 +709,6 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     if (area === 'dock') return lookDock();
     if (area === 'menu_bar') return lookMenuBar();
     if (area === 'windows') return lookWindows();
-    if (area === 'page') return lookPage();
     const at = anchor ?? deps.cursor();
 
     let tree: Candidate[] | null = null;
@@ -758,12 +750,21 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const menu: Candidate[] = area === 'screen' ? await menuBarItems(MENU_MAX) : [];
     // Dock first: with the icons after forty lines of window text, asked for "the WhatsApp icon"
     // she pointed at the word "icon" in a chat that happened to be on screen.
-    const items = [...dock, ...menu, ...arrange(tree ?? [], ocr.lines, title ? [title] : [], at).slice(0, MAX_ITEMS - dock.length - menu.length)];
-    const read = present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
+    // A page in that window is read as a page too, after the window's own items. Those are then
+    // half as many, and none that a line of the page already says: the same words twice are two
+    // things she cannot tell apart when asked to click one.
+    const page = tree === null ? null : await pageOn();
+    const fresh = (c: Candidate): boolean => page === null || !page.says(c.text);
+    const around = arrange((tree ?? []).filter(fresh), ocr.lines.filter(fresh), title ? [title] : [], at);
+    const room = page === null ? MAX_ITEMS : WITH_A_PAGE;
+    const items = [...dock, ...menu, ...around.slice(0, Math.max(0, room - dock.length - menu.length))];
+    const window = items.length === 0 && page !== null ? '' : present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
+    const lines = page?.render() ?? null;
+    const read = lines === null ? (window === '' ? NOTHING_READABLE : window) : [window, lines.text].filter((t) => t !== '').join('\n');
     // What is open is not part of a look (10 December 2026): leading with it, asked for suggestions
     // about the window in front she named the apps instead. `list_open_apps` answers that.
     const content = withHighlight(waiting === null ? read : `${waiting}\n${read}`, await highlighted());
-    return result(content, items.length, image, ocr.withheld, false);
+    return result(content, items.length + (lines?.count ?? 0), image, ocr.withheld, false);
   };
 
   const lookAtScreen: Tool = {
