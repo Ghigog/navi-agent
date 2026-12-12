@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong).
 
 ## Getting her up
 
@@ -119,6 +119,10 @@ Turn on Settings › Interact › Senses › Voice first. macOS asks for the mic
   - Watch: The pill goes and stays gone. The app you clicked keeps the keyboard; desktop.log has no "focus: Navi became the active app" after the click.
 - [ ] Tap right Option twice and type a message instead, typing quickly and noisily, then send it.
   - Watch: The dots stay the whole time and the box stays: nothing switches over. The key clatter never starts a voice take. Once it is sent the orange microphone dot in the menu bar goes soon after.
+- [ ] With the pill up, watch its position while you talk, stop, type, and talk again.
+  - Watch: The pill never moves, not even a few pixels, when she starts or stops listening.
+- [ ] Once she answers, move the pointer onto her bubble so she follows it there.
+  - Watch: The bubble holds still while the pointer is on it, but moves off once she would end up under it: her words never sit on top of her.
 - [ ] Tap right Option twice, type a few words, stop typing, say the rest, and pause.
   - Watch: The pill stays up. What you said appears in the box after what you typed, and nothing is sent until you press Enter. The dots keep moving, so you can say more or type more.
 - [ ] Tap right Option twice, start talking, then type something before you pause.

@@ -29,7 +29,7 @@ import { waveShape } from '../shared/voice-wave.js';
 import { createSpeechStart, type SpeechStart } from '../shared/speech-start.js';
 import { builtInMic } from '../shared/mic-pick.js';
 import { createFrames } from './frame.js';
-import { speechNearHer, type Point } from '../shared/geometry.js';
+import { coversHer, speechNearHer, type Point } from '../shared/geometry.js';
 import { takesClick } from '../shared/glass-hit.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
@@ -1079,7 +1079,12 @@ let her: Point | null = null;
 let onSpeech = false;
 document.body.classList.toggle('roams', typeof window.naviChat?.onHer === 'function');
 function placeSpeech(): void {
-  if (speech.hidden || her === null || onSpeech || speech.classList.contains('gone')) return;
+  if (speech.hidden || her === null) return;
+  // Held still for the pointer, or while it fades, unless she has flown under it: following the
+  // pointer onto her own bubble put her words on top of her (Nico, 12 Dec 2026).
+  const held = onSpeech || speech.classList.contains('gone');
+  const size = { width: speech.offsetWidth, height: speech.offsetHeight };
+  if (held && !coversHer({ x: speech.offsetLeft, y: speech.offsetTop }, size, her)) return;
   const at = speechNearHer(her, { width: speech.offsetWidth, height: speech.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
   speech.style.left = `${at.x}px`;
   speech.style.top = `${at.y}px`;
