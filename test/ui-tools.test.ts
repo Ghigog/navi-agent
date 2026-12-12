@@ -277,6 +277,28 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(port.dragPoints).toHaveBeenCalledWith({ x: 302, y: 208 }, { x: 378, y: 248 });
   });
 
+  it('selects a range, one item, or extends what she selected last', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    const act = byName(tools, 'act_on_ui');
+    expect((await act.run({ op: 'select', id: 'e2', to: 'e3' })).content).toMatch(/^Selected from e2 through e3\./);
+    expect(port.dragPoints).toHaveBeenLastCalledWith({ x: 302, y: 208 }, { x: 378, y: 248 });
+    // One at a time, as she does it: e2, then e3, is e2 through e3.
+    const fresh = fakePort();
+    const one = byName(createUiTools({ port: fresh, gate: realGate('x'), item }), 'act_on_ui');
+    expect((await one.run({ op: 'select', id: 'e2' })).content).toMatch(/^Selected e2, the text "hello"\./);
+    expect(fresh.dragPoints).toHaveBeenLastCalledWith({ x: 302, y: 208 }, { x: 398, y: 208 });
+    await one.run({ op: 'select', id: 'e3' });
+    expect(fresh.dragPoints).toHaveBeenLastCalledWith({ x: 302, y: 208 }, { x: 378, y: 248 });
+    // Only "to", the same.
+    const only = fakePort();
+    const t = byName(createUiTools({ port: only, gate: realGate('x'), item }), 'act_on_ui');
+    await t.run({ op: 'select', to: 'e2' });
+    await t.run({ op: 'select', to: 'e3' });
+    expect(only.dragPoints).toHaveBeenLastCalledWith({ x: 302, y: 208 }, { x: 378, y: 248 });
+    expect((await t.run({ op: 'select' })).isError).toBe(true);
+  });
+
   it('stops and asks what is wrong when they take the mouse back', async () => {
     const yanked = { arrived: false, handMs: 120, yank: { speed: 3000, direction: { x: 1, y: 0 } } };
     const port = fakePort({ glide: vi.fn(async () => yanked) });

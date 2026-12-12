@@ -256,13 +256,11 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'act_on_ui': {
       // An item from her look named under the inner tool's other field ("handle": "e9") is still that item.
       const handle = text(args['handle']);
-      // A select is the drag that selects: pressed at one item, let go at the other.
-      const op = args['op'] === 'select' ? { op: 'drag' } : {};
       if (text(args['id']) === undefined && handle !== undefined && /^e\d+$/.test(handle)) {
         const { handle: _, ...rest } = args;
-        return { tool: name, args: { ...rest, ...op, id: handle } };
+        return { tool: name, args: { ...rest, id: handle } };
       }
-      return { tool: name, args: { ...args, ...op } };
+      return { tool: name, args };
     }
     default:
       return { error: `No tool named "${name}".` };

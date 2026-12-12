@@ -222,7 +222,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] Where two "+" buttons sit together, point between them: "Click the plus."
   - Watch: Nothing is clicked: she does not guess between two that look the same.
 - [ ] Point at the first line of a paragraph: "Select these three lines."
-  - Watch: She drags from the start of the first line to the end of the last, and the text is highlighted. The log may show op "select" or "drag": both run the same drag. She never only points.
+  - Watch: The three lines end up highlighted. The log may show one select from the first line to the last, or a select per line: each one extends the last. She never only points or clicks.
 - [ ] In WhatsApp, with a message on screen: "Copy the last message and paste it into Claude."
   - Watch: The message text lands in Claude's input. She never tells you to copy it yourself.
 

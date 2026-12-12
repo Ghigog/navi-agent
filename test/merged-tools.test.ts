@@ -295,11 +295,6 @@ describe('routing', () => {
     expect(route('act_on_ui', { op: 'click', handle: 'AXButton-3' })).toEqual({ tool: 'act_on_ui', args: { op: 'click', handle: 'AXButton-3' } });
   });
 
-  it('runs a select as the drag that selects', () => {
-    expect(route('act_on_ui', { op: 'select', id: 'e1', to: 'e3' })).toEqual({ tool: 'act_on_ui', args: { op: 'drag', id: 'e1', to: 'e3' } });
-    expect(route('act_on_ui', { op: 'select', handle: 'e1', to: 'e3' })).toEqual({ tool: 'act_on_ui', args: { op: 'drag', id: 'e1', to: 'e3' } });
-  });
-
   it('reads an app they name by bringing it forward first', () => {
     expect(route('look', { where: 'window', app: ' WhatsApp ' })).toEqual({
       tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: 'WhatsApp' } },
