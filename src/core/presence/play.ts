@@ -20,13 +20,13 @@
 import type { ChatCompletionMessageParam } from '../../agent/client.js';
 import type { StreamStats } from '../../agent/client.js';
 import type { AgentEvents } from '../../agent/loop.js';
-import { READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
+import { isPersonCheck, READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
 import { actedIn } from '../../main/conversation.js';
 import { BID_FLOOR_MS, BIDS_A_DAY, NOTICE_QUIET_MS, present, type BidRecord } from '../../shared/bids.js';
 import { usageOf } from '../../shared/fatigue.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import {
-  DULL_STEPS, freshShare, INTERRUPTED_FRESH_MS, MAX_STEPS, mayPlay, movesOf, readMemory, seedFor, sessionEnded, SESSION_CEILING_MS,
+  DULL_STEPS, FAILED_STEPS, freshShare, INTERRUPTED_FRESH_MS, MAX_STEPS, mayPlay, movesOf, readMemory, seedFor, sessionEnded, SESSION_CEILING_MS,
   describePlay, type PlayRecord, type Session,
 } from '../../shared/play.js';
 import type { Part } from '../../shared/restless.js';
@@ -55,6 +55,8 @@ export interface PlayTurn {
   signal: AbortSignal;
   events: AgentEvents;
   onStats(stats: StreamStats): void;
+  /** Tools closed for the rest of the session: not offered this turn. */
+  closed: readonly string[];
 }
 
 export interface PlayDeps {
@@ -188,6 +190,11 @@ export function createPlay(deps: PlayDeps): Play {
       /** Where each turn's messages start, so the older ones can be let go. */
       const starts: number[] = [];
       let dull = 0;
+      /**
+       * Sources closed for the rest of the session. DuckDuckGo's check needs a person and nobody is
+       * there, so the search that asked for one is not offered again until the next session.
+       */
+      const closed: string[] = [];
       /** The last turn searched and opened no page. */
       let unopened = false;
       try {
@@ -208,6 +215,7 @@ export function createPlay(deps: PlayDeps): Play {
           starts.push(messages.length);
           messages.push({ role: 'user', content: deps.wording?.message ?? SILENCE });
           const read: string[] = [];
+          const failedBefore = s.failed;
           let used = 0;
           let searched = false;
           let opened = false;
@@ -217,6 +225,7 @@ export function createPlay(deps: PlayDeps): Play {
               ? (deps.wording?.first(seed) ?? playBody(seed))
               : `${deps.wording?.next ?? PLAY_ON}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
+            closed: [...closed],
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {
               onToolStart: () => { used++; },
@@ -236,6 +245,10 @@ export function createPlay(deps: PlayDeps): Play {
                 if (!ok) {
                   s.failed++;
                   log(`play: ${tool} failed: ${short(body, 160)}`);
+                  if (tool === SEARCH_WEB && isPersonCheck(body) && !closed.includes(tool)) {
+                    closed.push(tool);
+                    log(`play: ${tool} closed for this session (DuckDuckGo's check needs a person)`);
+                  }
                   return;
                 }
                 s.worked++;
@@ -270,6 +283,9 @@ export function createPlay(deps: PlayDeps): Play {
             if (dull >= DULL_STEPS) { why = 'she stopped'; break; }
             continue;
           }
+          if (s.failed >= FAILED_STEPS) { why = 'nothing would open'; break; }
+          // Only failures this turn: nothing came to bore her, and somewhere is still left to try.
+          if (read.length === 0 && s.failed > failedBefore) continue;
           const kept = read.length > 0 ? await deps.keep(read, thought, signal) : null;
           if (kept === null) {
             dull++;

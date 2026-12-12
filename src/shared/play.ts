@@ -31,6 +31,11 @@ export const SESSION_CEILING_MS = 3 * MINUTE;
 export const MAX_STEPS = 8;
 /** Turns in a row that brought nothing new before she is bored of it. */
 export const DULL_STEPS = 2;
+/**
+ * Failed tools in one session before it ends. A turn where only things failed is not dull (she
+ * still has somewhere to go), so this is what ends a run of failures.
+ */
+export const FAILED_STEPS = 3;
 /** C, W and P moved this much in all and she speaks of it when they are back. */
 export const CHIME_AT = 6;
 /** What she would say about a session is worth saying for this long. */

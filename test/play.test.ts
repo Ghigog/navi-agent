@@ -308,6 +308,47 @@ describe('createPlay, after a search', () => {
   });
 });
 
+describe('createPlay, when DuckDuckGo checks', () => {
+  it('stops offering search_web for the rest of the session, and only after its check', async () => {
+    const checked = (t: PlayTurn): string => {
+      t.events.onToolStart?.('search_web', { query: 'starlings' });
+      t.events.onToolResult?.('search_web', false, 'FAILED: DuckDuckGo took the search for a robot (202).');
+      return 'Hmm.';
+    };
+    const unreachable = (t: PlayTurn): string => {
+      t.events.onToolStart?.('search_web', { query: 'starlings' });
+      t.events.onToolResult?.('search_web', false, 'FAILED: DuckDuckGo could not be reached.');
+      return 'Hmm.';
+    };
+    const h = harness({ steps: [unreachable, checked, reads, reads] });
+    await h.tick();
+    expect(h.turns.map((t) => t.closed)).toEqual([[], [], ['search_web'], ['search_web']].slice(0, h.turns.length));
+    expect(h.turns.length).toBeGreaterThanOrEqual(3);
+    expect(h.log).toContain("play: search_web closed for this session (DuckDuckGo's check needs a person)");
+  });
+
+  it('ends after three failures, not after two failed turns', async () => {
+    const fails = (t: PlayTurn): string => {
+      t.events.onToolStart?.('read_web_page', { page: '1' });
+      t.events.onToolResult?.('read_web_page', false, 'FAILED: the page answered 403.');
+      return 'It will not open.';
+    };
+    const h = harness({ steps: [fails, fails, fails, reads] });
+    await h.tick();
+    expect(h.turns.length).toBe(3);
+    expect(h.log.some((l) => l.startsWith('play: end (nothing would open'))).toBe(true);
+  });
+});
+
+describe('ToolRegistry.without', () => {
+  it('offers the same tools less the ones named', () => {
+    const r = new ToolRegistry();
+    for (const name of ['search_web', 'search_wikipedia', 'read_web_page']) r.register({ schema: { name, description: name, parameters: { type: 'object', properties: {} } }, run: async () => ({ content: '' }) });
+    expect(r.without(['search_web']).schemas().map((x) => x.name)).toEqual(['search_wikipedia', 'read_web_page']);
+    expect(r.schemas()).toHaveLength(3);
+  });
+});
+
 describe('createPlay, interrupted', () => {
   it('keeps what she had, and their first turn back says what she was reading, once', async () => {
     const h = harness({ steps: [reads, reads], keeps: ['Starlings gather in flocks at dusk.'], reachAt: 1 });

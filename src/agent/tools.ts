@@ -137,6 +137,13 @@ export class ToolRegistry {
     this.tools.delete(name);
   }
 
+  /** The same tools less some, e.g. a source closed for the rest of a session. */
+  without(names: readonly string[]): ToolRegistry {
+    const less = new ToolRegistry();
+    for (const [name, tool] of this.tools) if (!names.includes(name)) less.register(tool);
+    return less;
+  }
+
   schemas(): ToolSchema[] {
     return [...this.tools.values()].map((t) => t.schema);
   }

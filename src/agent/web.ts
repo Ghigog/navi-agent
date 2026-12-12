@@ -319,6 +319,9 @@ export interface WebDeps {
 }
 
 /** DuckDuckGo stopped a search to check that a person is searching. */
+/** Whether a search's result is DuckDuckGo taking it for a robot. */
+export const isPersonCheck = (result: string): boolean => /took the search for a robot/.test(result);
+
 class PersonCheck extends Error {
   constructor(readonly status: number) {
     super(`DuckDuckGo took the search for a robot (${status})`);
