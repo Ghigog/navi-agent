@@ -287,7 +287,8 @@ export function intensityOf(s: Pick<EmotionState, Dimension | 'levels'>): Intens
 /** How she is feeling in words, weakest to strongest. Happiness has one form. */
 const FEELING: Record<Emotion, readonly [string, string, string]> = {
   happiness: ['happy', 'happy', 'happy'],
-  curiosity: ['a little curious', 'curious', 'very curious'],
+  // Low Wisdom is named confused, not curious: after a hit she said "I feel a little curious" (Nico, 12 Dec 2026).
+  curiosity: ['a little confused', 'confused', 'very confused'],
   boredom: ['a little bored', 'bored', 'very bored'],
   fear: ['a little afraid', 'afraid', 'very afraid'],
   sadness: ['a little sad', 'sad', 'very sad'],
@@ -412,6 +413,19 @@ export interface TurnOutcome {
    * she pushed or hit their hand, `fled` she got away, `took` neither.
    */
   hit?: 'back' | 'fled' | 'took';
+  /**
+   * What her body did about a blow already counted as `hit: 'took'`: the Power half alone, once
+   * her stance read answers. The blow itself lands the moment it is felt, so a turn that starts
+   * in between already feels it (Nico, 12 Dec 2026: hit hard, she answered his next words happy).
+   */
+  hitAnswer?: 'back' | 'fled';
+  /**
+   * With `hit`: an earlier hurt (a hit, a mean word) has not been put right yet, so this blow
+   * confirms it. A first blow only puzzles her ("what was that for?"); one that keeps coming also
+   * shakes her (Nico, 12 Dec 2026: a hard hit is like something nasty said, met with confusion
+   * until it is reinforced).
+   */
+  hitAgain?: boolean;
 
   /**
    * What the turn needed, from the read's type word (§4.2). Absent, Wisdom and Power are judged on
@@ -542,13 +556,17 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (outcome.skill === 'rejected') names.push('skillWrong');
 
   // Being hurt. Mean words: she does not understand what they want, and could not stop them. A
-  // hit: the same doubt, not knowing why, and Power by whether she could do anything about it.
+  // hit: not knowing why, the same doubt once it comes again, and Power by whether she could do
+  // anything about it.
   if (outcome.manner === 'mean') names.push('stung', 'helpless');
   if (outcome.hit !== undefined) {
-    names.push('stung', 'bewildered');
+    if (outcome.hitAgain === true) names.push('stung');
+    names.push('bewildered');
     if (outcome.hit === 'fled') names.push('helpless');
     if (outcome.hit === 'back') names.push('foughtBack');
   }
+  if (outcome.hitAnswer === 'fled') names.push('helpless');
+  if (outcome.hitAnswer === 'back') names.push('foughtBack');
 
   return names;
 }
@@ -580,7 +598,7 @@ export function evaluate(prev: EmotionState, outcome: TurnOutcome = {}, now?: nu
   const loveScore = clamp(base.loveScore + loveDelta, LOVE_MIN, LOVE_MAX);
 
   // Pressing liked or not liked is not a turn, so what is remembered of the last one stands.
-  const lastTurn = outcome.approved !== undefined || outcome.hit !== undefined
+  const lastTurn = outcome.approved !== undefined || outcome.hit !== undefined || outcome.hitAnswer !== undefined
     ? base.lastTurn
     : {
         // Only a turn where she had to ask leaves a question for the next message to answer. One

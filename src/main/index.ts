@@ -799,7 +799,8 @@ app.whenReady().then(() => {
       senses.add('sound', `${n.sound} (${n.loud ? 'loud' : 'soft'}, ${n.long ? 'long' : 'short'})`);
       void makeNoise(n);
     },
-    // A touch or a bid she speaks about with the chat closed still gets her bubble, not just her voice.
+    // A touch or a bid she speaks about with the chat closed, or her answer to something said here
+    // after the pill went, still gets her bubble, not just her voice.
     onOwnTurn: () => {
       if (win) chat?.speak(win);
     },

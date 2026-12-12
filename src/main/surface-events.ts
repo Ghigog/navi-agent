@@ -53,8 +53,10 @@ export interface SurfaceEventsDeps {
   /** A sound she chose to make (`shared/babble.ts`): played as it comes, whatever her voice. */
   onSound?(noise: Noise): void;
   /**
-   * She has started speaking on her own (a touch, a bid): her bubble lives in the chat window,
-   * which is closed when nobody asked her anything, so it must come up to say it in. Never focuses.
+   * She has started a turn this desktop will show: one of her own (a touch, a bid), or her answer
+   * to something said here. Her bubble lives in the chat window, which may be closed by then (the
+   * pill went away while she was still busy with an earlier turn), so it must come up to say it
+   * in. Never focuses.
    */
   onOwnTurn?(): void;
   /** Injectable clock for the daze. */
@@ -78,6 +80,8 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
   let body: BodyModel = INITIAL_BODY;
   let asleep = false;
   let looking = false;
+  /** The turn about to start answers something said on this desktop. */
+  let askedHere = false;
   const now = deps.now ?? Date.now;
 
   /** The fairy draws her own body from the same events; main only needs the two facts below. */
@@ -145,7 +149,10 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
       }
       case 'start':
         deps.fairy.send('busy', true);
-        if (event.own === true) deps.onOwnTurn?.();
+        // Her answer to what was said here, too: once it came while the pill had gone, and she
+        // was heard saying it with nothing on the screen (Nico, 12 Dec 2026).
+        if (event.own === true || askedHere) deps.onOwnTurn?.();
+        askedHere = false;
         break;
       case 'done':
       case 'error':
@@ -166,6 +173,7 @@ export function createSurfaceEvents(deps: SurfaceEventsDeps): SurfaceEvents {
 
   return {
     handle({ event }) {
+      if (event.type === 'user') askedHere = event.from === deps.surfaceId;
       // Typed or spoken here, it is already in the transcript.
       if (event.type === 'user' && event.from === deps.surfaceId) return;
       if (event.type === 'provider') lastProvider = event;

@@ -73,6 +73,11 @@ export interface EmotionStore {
    * she feels and the Love Meter, and is held against them until they put it right.
    */
   wasHit(did: 'back' | 'fled' | 'took'): EmotionState;
+  /**
+   * What her body did about a blow already taken with `wasHit('took')`: getting away leaves her
+   * helpless, hitting or pushing back gives her some Power back. Not a second hurt.
+   */
+  answeredHit(did: 'back' | 'fled'): EmotionState;
   /** Hurts not yet put right, 0 for none (`shared/hurt.ts`). */
   hurt(): number;
   /**
@@ -323,13 +328,21 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       return load();
     },
     wasHit(did) {
-      const result = evaluate(read(), { hit: did }, now(), hold());
+      // A hurt still held against them makes this blow a second one: it shakes her, not only puzzles her.
+      const result = evaluate(read(), { hit: did, ...(hurt > 0 ? { hitAgain: true } : {}) }, now(), hold());
       hurt = hurtMore(hurt);
       bondMoved(result.loveDelta);
       // Hit and left is a bad way to be left.
       leftMood = Math.max(leftMood, moodFactor(result.state.emotion, hasUnspoken(needs), true));
       persist(result.state);
       say(`emotion: ${describe(result.state)}  (hit, ${did}; love ${result.loveDelta}; ${result.events.map((e) => e.name).join(', ')})`);
+      return load();
+    },
+    answeredHit(did) {
+      const result = evaluate(read(), { hitAnswer: did }, now(), hold());
+      bondMoved(result.loveDelta);
+      persist(result.state);
+      say(`emotion: ${describe(result.state)}  (answered a hit, ${did}; love ${result.loveDelta}; ${result.events.map((e) => e.name).join(', ')})`);
       return load();
     },
     hurt() {

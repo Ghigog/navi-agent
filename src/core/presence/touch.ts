@@ -78,7 +78,11 @@ const clip = (text: string): string => {
 /** What she said, put in front of her body. */
 export const youSaid = (said: string): string => `You said to them: "${clip(said)}"`;
 
-interface FeltTouch { kind: TouchKind; at: number; durationMs: number; force: number }
+interface FeltTouch {
+  kind: TouchKind; at: number; durationMs: number; force: number;
+  /** Already got its sound, read ahead (`readAhead`). */
+  sounded?: boolean;
+}
 
 export interface TouchReport { kind: TouchKind; durationMs: number; ongoing: boolean; force: number }
 
@@ -131,8 +135,10 @@ export interface TouchFeltDeps {
     load(): EmotionState;
     /** How she took a touch moved the Love Meter by this much. */
     touched(loveDelta: number): void;
-    /** They hit her, and what her body did about it (emotions.md §6, "Being hurt"). */
-    wasHit(did: 'back' | 'fled' | 'took'): void;
+    /** They hit her (emotions.md §6, "Being hurt"): felt at once, before she has done anything about it. */
+    wasHit(did: 'took'): void;
+    /** What her body then did about that blow. */
+    answeredHit(did: 'back' | 'fled'): void;
   };
   /** 0 to 1, for whether she speaks. Math.random unless a test says otherwise. */
   random?(): number;
@@ -157,8 +163,22 @@ export interface TouchFelt {
    * really" does not leave her running.
    */
   talked(heard: string, said: string): Promise<void>;
+  /**
+   * Reads ahead, for how she feels now, which sound a blow would get out of her, so a hit gets it
+   * the moment it lands. Called after her turns and her touches; reads only when her feeling or
+   * the Love Meter's level has changed since the last one.
+   */
+  readAhead(): Promise<void>;
+  /**
+   * A turn of hers has ended: reads ahead (`readAhead`), and if she meant to say something about
+   * a touch while she was busy, she now gets to.
+   */
+  turnEnded(): void;
   stop(): void;
 }
+
+/** What she is told for the sound read ahead: a blow, plainly, as the felt line says it. */
+export const HIT_AHEAD = feltLine({ counts: { hit: 1, bump: 0, pat: 0, stroke: 0 }, strokedMs: 0, overMs: 0 });
 
 export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   const { clock } = deps;
@@ -177,6 +197,34 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
   let hurtAt = -Infinity;
+  /** She meant to say something about a touch and could not (she was busy): she says it after. */
+  let owed = false;
+  /** A blow has hurt her and her body has not yet answered it. */
+  let answerOwed = false;
+  /** The sound a blow gets out of her, read ahead for the feeling and level in `key`. */
+  let ahead: { key: string; noise: Noise | null } | null = null;
+  let readingAhead = false;
+  const moodKey = (): string => {
+    const s = deps.emotion.load();
+    return `${feelingWords(s)}|${s.relationshipLevel}`;
+  };
+
+  async function readAhead(): Promise<void> {
+    if (!deps.sound || readingAhead) return;
+    const key = moodKey();
+    if (ahead?.key === key) return;
+    readingAhead = true;
+    try {
+      const state = deps.emotion.load();
+      const raw = await deps.word(soundInstructions(feelingWords(state), state.relationshipLevel), HIT_AHEAD);
+      // A read that failed is not her choosing quiet: the next blow asks the slow way instead.
+      if (raw !== null) ahead = { key, noise: parseSound(raw) };
+    } catch {
+      // Nothing read ahead: the next blow is read when it lands, as before.
+    } finally {
+      readingAhead = false;
+    }
+  }
 
   /** The deliberate touch her body is still answering, for a word with them to change her mind about. */
   let heldFor: { line: string; at: number } | null = null;
@@ -190,11 +238,12 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
     const state = deps.emotion.load();
     const stance = parseStance(await deps.word(stanceInstructions(feelingWords(state), state.relationshipLevel), told));
     const at = clock.now();
-    // Being hit hurts whatever she does about it, and whether or not she could say what that is.
-    const hurt = hit && at - hurtAt >= HURT_GAP_MS;
+    // The blow already hurt when it landed (`felt`); what her body did about it is the rest.
+    const hurt = hit && answerOwed;
     if (hurt) {
-      hurtAt = at;
-      deps.emotion.wasHit(stance === 'hit' || stance === 'push' ? 'back' : stance === 'away' ? 'fled' : 'took');
+      answerOwed = false;
+      if (stance === 'hit' || stance === 'push') deps.emotion.answeredHit('back');
+      else if (stance === 'away') deps.emotion.answeredHit('fled');
     }
     if (stance === null) return;
     deps.stance(stance);
@@ -259,7 +308,10 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       // A sound first: it is the quickest thing a body does. Whether she makes one, and which, is
       // hers to say; the desktop only plays it.
       const hit = fresh.some((t) => t.kind === 'hit');
-      if (deps.sound && (fresh.length > 0 || strokeNew) && worthAStance(felt) && (hit || now - soundAt >= SOUND_GAP_MS)) {
+      // A blow that already got its sound, read ahead, is not asked about again.
+      const unsounded = fresh.filter((t) => t.sounded !== true);
+      const hitUnsounded = unsounded.some((t) => t.kind === 'hit');
+      if (deps.sound && (unsounded.length > 0 || strokeNew) && worthAStance(felt) && (hitUnsounded || now - soundAt >= SOUND_GAP_MS)) {
         soundAt = now;
         strokeNew = false;
         const state = deps.emotion.load();
@@ -267,9 +319,15 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         if (noise !== null) deps.sound(noise);
         deps.log?.(`touch: ${line} -> ${noise === null ? 'no sound' : `${noise.sound} ${noise.loud ? 'loud' : 'soft'} ${noise.long ? 'long' : 'short'}`}`);
       }
-      const speaking = free && fresh.length > 0 &&
-        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage);
+      // Words only now and then, a blow included: her sound and her body answer every touch
+      // (Nico, 12 Dec 2026). One she meant to answer while she was busy with something else is
+      // answered once that is done (`turnEnded`), once.
+      const retry = owed;
+      owed = false;
+      const speaking = free && (retry || (fresh.length > 0 &&
+        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage)));
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
+      if (speaking && said === '' && !retry) owed = true;
       if (said !== '') {
         spokeAt = clock.now();
         touches = [];
@@ -281,6 +339,8 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         await takeStance(said === '' ? line : `${line} ${youSaid(said)}`, deliberate(felt), hit);
         if (deliberate(felt)) heldFor = { line, at: clock.now() };
       }
+      // How a blow left her feeling may have moved what the next one gets out of her.
+      if (hit) void readAhead();
     } catch {
       // Nobody was waiting: a reaction that fails is one she did not have.
     } finally {
@@ -315,7 +375,26 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       }
       if (touch.kind === 'stroke') stroking = false;
       if (touch.kind !== 'bump' && heldFor !== null) heldFor = { ...heldFor, at: now };
-      touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs, force: touch.force });
+      // A blow gets its sound at once, if one is read ahead for how she feels right now: waiting
+      // on a read here took one to three seconds, which is no reflex (Nico, 12 Dec 2026). It is
+      // still her answer, asked earlier.
+      let sounded = false;
+      if (touch.kind === 'hit' && deps.sound && ahead !== null && ahead.key === moodKey()) {
+        sounded = true;
+        soundAt = now;
+        if (ahead.noise !== null) deps.sound(ahead.noise);
+        deps.log?.(`touch: ${HIT_AHEAD} (read ahead) -> ${ahead.noise === null ? 'no sound' : `${ahead.noise.sound} ${ahead.noise.loud ? 'loud' : 'soft'} ${ahead.noise.long ? 'long' : 'short'}`}`);
+      }
+      touches.push({ kind: touch.kind, at: now, durationMs: touch.durationMs, force: touch.force, ...(sounded ? { sounded } : {}) });
+      // Being hit hurts at once, whatever she then does about it and before any read of her model
+      // answers: a turn of hers that starts a moment later must already feel it. Once a blow
+      // waited on her sound and stance reads, about five seconds, and her answer to the next thing
+      // they said was "I... I am happy." (Nico, 12 Dec 2026).
+      if (touch.kind === 'hit' && now - hurtAt >= HURT_GAP_MS) {
+        hurtAt = now;
+        answerOwed = true;
+        deps.emotion.wasHit('took');
+      }
       if (touch.kind !== 'bump') deps.noticed();
       schedule(touch.kind === 'hit' ? 0 : SETTLE_MS);
     },
@@ -335,6 +414,11 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       } finally {
         busy = false;
       }
+    },
+    readAhead,
+    turnEnded() {
+      if (owed) schedule(SETTLE_MS);
+      void readAhead();
     },
     stop() {
       if (timer !== null) clock.clearTimeout(timer);

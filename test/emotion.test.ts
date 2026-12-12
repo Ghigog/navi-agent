@@ -431,23 +431,31 @@ suite('manner (§4.1 rule 5, §6)', () => {
   it('a happy friend shrugs off one insult and is sad after a second and a hit she fled', () => {
     const friend = makeState({ courage: 5, wisdom: 5, power: 5, loveScore: 500 });
     expect(play(friend, { manner: 'mean' }).emotion).toBe('happiness');
-    expect(play(friend, { manner: 'mean' }, { manner: 'mean' }, { hit: 'fled' }).emotion).toBe('sadness');
+    // After insults not yet put right, a hit is a second hurt (the store says so: `hitAgain`).
+    expect(play(friend, { manner: 'mean' }, { manner: 'mean' }, { hit: 'fled', hitAgain: true }).emotion).toBe('sadness');
   });
 
   it('a new Navi who is insulted is sad, not only afraid', () => {
     expect(evaluate(newNavi(), { manner: 'mean' }).state.emotion).toBe('sadness');
   });
 
-  it('a hit costs Courage and Wisdom, and Power by what she did about it', () => {
+  it('a first hit puzzles her, a hit again also shakes her, and Power goes by what she did about it', () => {
     const start = makeState({ courage: 3, wisdom: 3, power: 3 });
-    const after = (hit: 'back' | 'fled' | 'took') => {
-      const s = evaluate(start, { hit }).state;
+    const after = (hit: 'back' | 'fled' | 'took', hitAgain = false) => {
+      const s = evaluate(start, { hit, ...(hitAgain ? { hitAgain } : {}) }).state;
       return [s.courage, s.wisdom, s.power];
     };
-    expect(after('took')).toEqual([0, 0, 3]);
-    expect(after('fled')).toEqual([0, 0, 0]);
-    expect(after('back')).toEqual([0, 0, 6]);
-    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-9);
+    expect(after('took')).toEqual([3, 0, 3]);
+    expect(after('fled')).toEqual([3, 0, 0]);
+    expect(after('back')).toEqual([3, 0, 6]);
+    expect(after('took', true)).toEqual([0, 0, 3]);
+    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-6);
+    expect(evaluate(start, { hit: 'fled', hitAgain: true }).loveDelta).toBe(-9);
+  });
+
+  it('one hard hit leaves a happy Navi puzzled, not hurt', () => {
+    const happy = makeState({ courage: 3, wisdom: 0, power: 7 });
+    expect(evaluate(happy, { hit: 'took' }).state.emotion).toBe('curiosity');
   });
 
   it('hit again and again, one who fights back grows angry and one who flees goes empty', () => {
