@@ -948,7 +948,20 @@ she opens and what she thinks of it are hers.
   and play stops for the day.
 
 Every page and search is a `play:` line in `navi.log`; Diagnostics › Restless shows today's
-sessions and their failure rate. Measured with `npm run play-trial` (12 December 2026): see below.
+sessions and their failure rate. Measured with `npm run play-trial` on gemma4:e2b (12 December 2026,
+six seeds a wording, paired runs):
+
+- The situation alone ("They are away. You have time to yourself." plus the seed) never reached for a
+  tool (0/6 twice). Adding "You want to learn more about it." got 2/6; adding "You can search the web
+  and read pages." as well got 6/6. That is the wording in use.
+- She stopped after one search until a turn says "You have not opened any of those pages yet."
+- "Nobody can hear you right now." and a "(You are on your own.)" message changed nothing (4/6 each,
+  same as the wording in use, in the same run).
+- Her words afterwards: shares name what she read ("I was reading about common starlings…"), a
+  maybe-them find is said as a guess, and an interrupted session gets a plain hello.
+- Not yet measured: reading pages. DuckDuckGo bot-checked every search from the trial (curl, not the
+  app's own web session), so most sessions ended as failures. After a failed search she often says
+  "I'll search again" without calling, and never tried `search_wikipedia` instead.
 
 ---
 
