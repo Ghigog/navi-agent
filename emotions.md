@@ -907,6 +907,14 @@ in `navi.log`. The Boredom mood (section 3) is a different thing and stays as it
 | Wisdom | Your knowledge is starting to feel too stagnant. |
 | Relationship | Your relationship with them is starting to feel monotonous. |
 
+Each is followed by what she reaches for: "You want to try doing something new." (Power), "You
+want to find out something new about them." (Courage), "You want to learn something new."
+(Wisdom), "You want to do something new together." (Relationship). With the line alone,
+`gemma4:e2b` offered help ("Is there anything I can do for you?") or asked if they were okay in
+almost every run; with the reach after it she asked to try something new, often together, in about
+18 of 24 (`npm run eval -- --category restless --repeat 3`, 12 December 2026; strictly 5 against 10
+of 24 when "I miss you" also failed a reply, which she says on most bids, restless or not).
+
 Your answer is an ordinary exchange: if it brings something new, the clock it touches starts again.
 Every number is a first guess (12 December 2026).
 
