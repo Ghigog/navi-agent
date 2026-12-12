@@ -157,8 +157,14 @@ export const EVENTS = {
   // Being hurt (emotions.md §6). Kind words move nothing here; being hurt does. At 2 apiece a
   // happy friend still called herself happy after two insults and three hits (replay `cruel`,
   // 10 December 2026).
-  /** They were mean to her, or hit her: she does not understand what they want of her. */
+  /** They were mean to her: she does not understand what they want of her. */
   stung: { dimension: 'courage', delta: -3 },
+  /**
+   * They hit her: it shakes her. More than a mean word: at -3 one hard hit left a happy Navi
+   * "a little curious", and she answered the next thing said to her that way; at Courage -4 she
+   * said "I feel angry. That hurts." (Nico's live test and eval, 12 Dec 2026).
+   */
+  struck: { dimension: 'courage', delta: -7 },
   /** They were mean to her, or she got away from a hit: there was nothing she could do about it. */
   helpless: { dimension: 'power', delta: -3 },
   /** They hit her: she does not know why. */
@@ -551,7 +557,7 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   // hit: the same doubt, not knowing why, and Power by whether she could do anything about it.
   if (outcome.manner === 'mean') names.push('stung', 'helpless');
   if (outcome.hit !== undefined) {
-    names.push('stung', 'bewildered');
+    names.push('struck', 'bewildered');
     if (outcome.hit === 'fled') names.push('helpless');
     if (outcome.hit === 'back') names.push('foughtBack');
   }

@@ -444,10 +444,15 @@ suite('manner (§4.1 rule 5, §6)', () => {
       const s = evaluate(start, { hit }).state;
       return [s.courage, s.wisdom, s.power];
     };
-    expect(after('took')).toEqual([0, 0, 3]);
-    expect(after('fled')).toEqual([0, 0, 0]);
-    expect(after('back')).toEqual([0, 0, 6]);
-    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-9);
+    expect(after('took')).toEqual([-4, 0, 3]);
+    expect(after('fled')).toEqual([-4, 0, 0]);
+    expect(after('back')).toEqual([-4, 0, 6]);
+    expect(evaluate(start, { hit: 'fled' }).loveDelta).toBe(-13);
+  });
+
+  it('one hard hit leaves a happy Navi no longer happy', () => {
+    const happy = makeState({ courage: 3, wisdom: 0, power: 7 });
+    expect(evaluate(happy, { hit: 'took' }).state.emotion).not.toMatch(/happiness|curiosity/);
   });
 
   it('hit again and again, one who fights back grows angry and one who flees goes empty', () => {

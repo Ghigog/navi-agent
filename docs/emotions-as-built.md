@@ -159,7 +159,7 @@ fade to −2 and turn Low.
 The read's tone word (kind / mean / neutral) does three things. Kind touches none of Courage,
 Wisdom or Power. Mean hurts: Courage −3 and Power −3 (`stung`, `helpless` in `EVENTS`), and one
 more hurt held in `hurt` beside the state (`src/shared/hurt.ts`, emotions.md §6 "Being hurt"). A
-hit does the same through `wasHit` on the store. A read that failed or timed out is asked once more after the reply, with 8 s to answer (`LATE_READ_TIMEOUT_MS`); the reply was written without it, the scoring uses it. If that fails too it counts as neutral.
+hit costs Courage −7 (`struck`) and Wisdom −3 (`bewildered`) through `wasHit` on the store, and Power by what she did about it. A read that failed or timed out is asked once more after the reply, with 8 s to answer (`LATE_READ_TIMEOUT_MS`); the reply was written without it, the scoring uses it. If that fails too it counts as neutral.
 
 **In the moment, before she replies.** On a kind or mean message the emotion event sent before the
 reply carries `reaction: 'kind' | 'mean'`. Each surface answers it:
