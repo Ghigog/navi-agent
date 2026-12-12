@@ -51,7 +51,26 @@ public final class Page {
     let title = [kAXTitleAttribute, kAXDescriptionAttribute].lazy
       .compactMap { axString(area, $0) }
       .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    return PageRead(title: title, main: marked != nil, frame: axFrame(area), runs: runs, more: more)
+    let view = shown(area)
+    // Chrome pins what is scrolled out of sight to the view's top or bottom edge, a point or none
+    // tall; such a run is off screen, so it gets no height and does not count as showing.
+    for i in runs.indices where runs[i].frame.height <= 1
+      && (runs[i].frame.y <= view.y || runs[i].frame.y >= view.y + view.height - 1) {
+      runs[i].frame.height = 0
+    }
+    return PageRead(title: title, main: marked != nil, frame: view, runs: runs, more: more)
+  }
+
+  /// Where the page shows. Safari gives its web area the whole document's size, scrolled with it;
+  /// the scroll area around it is the part on screen. Chrome's web area is already that part.
+  private func shown(_ area: AXUIElement) -> Frame {
+    let page = axFrame(area)
+    guard let parent = axElement(area, kAXParentAttribute), axString(parent, kAXRoleAttribute) == "AXScrollArea" else { return page }
+    let view = axFrame(parent)
+    let x = max(page.x, view.x), y = max(page.y, view.y)
+    let width = min(page.x + page.width, view.x + view.width) - x
+    let height = min(page.y + page.height, view.y + view.height) - y
+    return width > 0 && height > 0 ? Frame(x: x, y: y, width: width, height: height) : page
   }
 
   /// Breadth first, so the page of the tab in front is found before anything nested in it.
