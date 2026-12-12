@@ -127,6 +127,9 @@ export function createScreenPort(): ScreenPort {
  * straight after: the helper then needs no Screen Recording grant of its own, and `frame` puts the
  * lines in screen points so the deny list applies to them.
  */
+/** The most of a page the helper walks: enough to reach where a long article is scrolled to. */
+const PAGE_RUNS = 4000;
+
 /** The same depth `observe_ui` reads to. */
 const FOCUSED_WINDOW_DEPTH = 12;
 
@@ -178,6 +181,14 @@ export function createScreenReader(helper: () => HelperHandle | null, notificati
     // Her own windows (the chat, Settings) are not the user's, and pointing at them is nonsense.
     windows: async () => (await live().windows()).filter((w) => w.pid !== process.pid),
     selectedText: (deny) => live().selectedText(deny),
+    // The page in their window, not in her chat: the same window `focusedWindow` reads.
+    page: async (deny) => {
+      const w = await theirs();
+      const read = await live().page(w?.id ?? null, deny, PAGE_RUNS);
+      if (read === null) return null;
+      const app = w?.app ?? (await live().port.frontmostApp());
+      return { app, title: read.title ?? null, main: read.main, frame: read.frame, runs: read.runs, more: read.more };
+    },
     focusedWindow: async () => {
       const w = await theirs();
       return w ? live().windowTree(w.id, FOCUSED_WINDOW_DEPTH) : live().port.focusedWindow(FOCUSED_WINDOW_DEPTH);

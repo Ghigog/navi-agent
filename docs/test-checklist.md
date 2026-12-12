@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (she reads the web page in your browser in its own order; the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -219,6 +219,12 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: The log shows look with where "open windows", front first, a covered one marked "behind another", and none of Navi's own windows. She flies to the Notes window's title bar.
 - [ ] With the Claude app open behind her chat: "Type hello from Navi in the Claude text box, where it says ask Claude a question."
   - Watch: Claude comes forward and her turn does not end there: the log shows her look reading Claude's window (not her own chat), then a type or a paste into Claude, with no card. The words land in Claude's text box and nothing is sent.
+- [ ] Open a Wikipedia article in Safari, then ask her "what does this article say?". Scroll halfway down and ask "and what does it say here?".
+  - Watch: The log shows look with where "page": the article's title, then its heading and paragraphs in order, not Safari's toolbar. Her answer is about the article. After scrolling, the look says "from where it is scrolled to" and starts at what is showing.
+- [ ] Open a GitHub repository in Chrome and ask her to click one of the files by name.
+  - Watch: The log shows look with where "page" listing the files as links with ids, then act_on_ui click on that id. The file opens.
+- [ ] With Notes in front, ask her "what does this page say?".
+  - Watch: The page look says no web page was found in the window in front, and she tells you so or looks at the window instead. She makes nothing up.
 - [ ] Open WhatsApp, then click into her chat and say "look at the window".
   - Watch: The log's look reads WhatsApp's window: its title and chat names, and no "window title \"Navi\"".
 - [ ] With WhatsApp closed: "Open my chat with" and the name of someone in your chat list. Then, with WhatsApp open, ask for another chat the same way.

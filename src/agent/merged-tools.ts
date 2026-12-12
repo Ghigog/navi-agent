@@ -18,6 +18,7 @@
  * | look { where: "screen" }                    | look_at_screen    | {}                         |
  * | look { where: "cursor" }                    | look_near_cursor  | {}                         |
  * | look { where: "window" }                    | look_at_screen    | { area: "window" }         |
+ * | look { where: "page" }                      | look_at_screen    | { area: "page" }           |
  * | look { where: "dock" }                      | look_at_screen    | { area: "dock" }           |
  * | look { where: "menu bar" }                  | look_at_screen    | { area: "menu_bar" }       |
  * | look { where: "open windows" }              | look_at_screen    | { area: "windows" }        |
@@ -64,7 +65,7 @@ export type ModelTool = (typeof MODEL_TOOLS)[number];
  * No "dock" or "menu bar" of their own (11 December 2026): asked to click in Slack or Notes she
  * chose the Dock and clicked the app's icon. "screen" carries both.
  */
-export const LOOK_WHERE = ['cursor', 'screen', 'window', 'open windows', 'notifications'] as const;
+export const LOOK_WHERE = ['cursor', 'screen', 'window', 'page', 'open windows', 'notifications'] as const;
 /** The looks at what is outside any app's window, where a named app is what to find, not what to read. */
 const OUTSIDE_WINDOWS: readonly string[] = ['dock', 'menu bar', 'open windows', 'notifications'];
 /** How long look { app } waits after bringing the app forward before it reads the focused window. */
@@ -80,6 +81,7 @@ const LOOK_ROUTES: Record<(typeof LOOK_WHERE)[number] | 'dock' | 'menu bar', Rou
   cursor: { tool: 'look_near_cursor', args: {} },
   screen: { tool: 'look_at_screen', args: {} },
   window: { tool: 'look_at_screen', args: { area: 'window' } },
+  page: { tool: 'look_at_screen', args: { area: 'page' } },
   // No longer offered; one she sends anyway reads the whole screen, which has both.
   dock: { tool: 'look_at_screen', args: {} },
   'menu bar': { tool: 'look_at_screen', args: {} },
@@ -217,7 +219,7 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       // An app they name is read where it is, whatever is in front: its window, brought forward.
       // Not on a look outside any window: "right-click CurseForge in my Dock" names the icon, not a window to read.
       const app = OUTSIDE_WINDOWS.includes(where as string) ? undefined : text(args['app']);
-      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
+      if (app !== undefined) return { tool: 'look_at_screen', args: { area: where === 'page' ? 'page' : 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
       if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
       return { tool: to.tool, args: { ...to.args } };
     }
@@ -298,7 +300,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'look',
     description: 'Read what is on the user\'s screen. Each item it finds gets an id that clicking and pointing take.',
     parameters: obj({
-      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen with its Dock and menu bar, "window" for its buttons and fields, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
+      where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen with its Dock and menu bar, "window" for its buttons and fields, "page" for the web page in their browser as text in reading order, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
     }, ['where']),
   },

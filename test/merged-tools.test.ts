@@ -57,6 +57,7 @@ function stand() {
     ocr: async () => ({ lines: [], withheld: 0 }),
     frontmostApp: async () => null,
     focusedWindow: async () => { throw new Error('unused'); },
+    page: async () => ({ app: null, title: 'A page', main: false, frame: { x: 0, y: 0, width: 800, height: 600 }, more: false, runs: [{ kind: 'text', text: 'Hello.', frame: { x: 10, y: 10, width: 100, height: 20 }, block: 1 }] }),
     dockItems: async () => [{ title: 'Finder', frame: { x: 10, y: 860, width: 40, height: 40 } }],
     menuBarItems: async () => [{ kind: 'status', title: 'Wi-Fi', app: { bundleId: 'com.apple.controlcenter', name: 'Control Center' }, frame: { x: 1200, y: 0, width: 30, height: 24 } }],
     windows: async () => [{ app: { bundleId: 'com.apple.Notes', name: 'Notes' }, title: 'Shopping', frame: { x: 100, y: 100, width: 600, height: 400 }, focused: true }],
@@ -113,6 +114,7 @@ const ROWS: Row[] = [
   ['look', { where: 'screen' }, 'look_at_screen', {}],
   ['look', { where: 'cursor' }, 'look_near_cursor', {}],
   ['look', { where: 'window' }, 'look_at_screen', { area: 'window' }],
+  ['look', { where: 'page' }, 'look_at_screen', { area: 'page' }],
   // No longer offered (11 December 2026); sent anyway, they read the whole screen, which has both.
   ['look', { where: 'dock' }, 'look_at_screen', {}],
   ['look', { where: 'menu bar' }, 'look_at_screen', {}],
@@ -181,7 +183,7 @@ describe('through the registry, every result starts with its status (NAV-155)', 
 
   it('a wrong enum or type names the field', async () => {
     const s = registered();
-    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "open windows", "notifications".');
+    expect((await s.registry.run('look', { where: 'ceiling' })).content).toBe('FAILED: the "where" field must be one of "cursor", "screen", "window", "page", "open windows", "notifications".');
     expect((await s.registry.run('save_memory', { text: 7 })).content).toBe('FAILED: the "text" field must be text.');
     expect((await s.registry.run('set_reminder', { text: 'x', every: 'fortnight' })).content).toBe('FAILED: the "every" field must be one of "day", "week", "month".');
     expect(s.reached).toEqual([]);
@@ -225,7 +227,7 @@ describe('every merged action does what the old tool did', () => {
 
   it('covers every action of every closed choice', () => {
     const covered = new Set(ROWS.map(([n, a]) => `${n}:${String(a['where'] ?? '')}`));
-    for (const where of ['cursor', 'screen', 'window', 'dock', 'menu bar', 'open windows', 'notifications']) expect(covered).toContain(`look:${where}`);
+    for (const where of ['cursor', 'screen', 'window', 'page', 'dock', 'menu bar', 'open windows', 'notifications']) expect(covered).toContain(`look:${where}`);
     // Every old tool is reached by some row, so every route is checked against the old call.
     const reached = new Set(ROWS.map(([, , old]) => old));
     for (const old of ['save_note', 'list_notes', 'set_reminder', 'remove_reminder', 'remember', 'note_preference', 'forget_memory', 'recall']) expect(reached).toContain(old);
@@ -260,7 +262,7 @@ describe('the merged schemas', () => {
   it('use an enum for every closed choice', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
-    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'open windows', 'notifications']);
+    expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'page', 'open windows', 'notifications']);
     expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'select', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });

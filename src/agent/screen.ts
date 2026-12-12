@@ -24,6 +24,7 @@
 import { CROP_POINTS, cropRect, normalisedToScreen, POINT_GRID, type Rect, type Size } from '../shared/capture.js';
 import type { Bounds, Point } from '../shared/geometry.js';
 import { DENIED_APPS } from '../shared/policy.js';
+import { pageLines, pageStart, pageWindow, shows, type PageRun } from '../shared/page.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from '../prompt/screen.js';
 import type { Tool, ToolResult } from './tools.js';
@@ -112,6 +113,12 @@ export interface ScreenReader {
    * field or a denied app. Absent or failing (an older helper): the line is left out.
    */
   selectedText?(deny: readonly string[]): Promise<string | null>;
+  /**
+   * The web page in the window in front, as runs in the page's own order, or null when that window
+   * has no page. Rejects `app_denied` over a denied app. Absent or failing (an older helper): a
+   * page look says it could not read one.
+   */
+  page?(deny: readonly string[]): Promise<{ app: AppInfo | null; title: string | null; main: boolean; frame: Rect; runs: PageRun[]; more: boolean } | null>;
 }
 
 export interface ScreenToolsDeps {
@@ -216,6 +223,11 @@ export const NO_WAY_TO_SEE =
   'you have no way to see the screen right now: macOS has not granted Navi Screen Recording, and ' +
   'her accessibility helper is not available, so nothing on screen was seen. Screen Recording for ' +
   'Navi is switched on in System Settings › Privacy & Security';
+
+/** A page look at a window with no web page in it. */
+export const NO_PAGE = 'No web page was found in the window in front.';
+/** A page look when the helper cannot read pages (not running, not trusted, or built before it could). */
+export const PAGE_UNREAD = 'The web page could not be read: macOS gave nothing for it.';
 
 /** The thing under the cursor belongs to an app on the deny list. Nothing was read. */
 export const DENIED_APP =
@@ -412,7 +424,7 @@ const isDenied = (app: AppInfo | null): boolean =>
   app !== null && DENIED_APPS.some((d) => d === app.bundleId.toLowerCase() || d === app.name.toLowerCase());
 
 /** What a wide look reads: the whole screen, the window in front, or one of the things outside any window. */
-export const AREAS = ['screen', 'window', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
+export const AREAS = ['screen', 'window', 'page', 'dock', 'menu_bar', 'windows', 'notifications'] as const;
 export type Area = (typeof AREAS)[number];
 
 /** At most this many Dock icons ride on a screen look; they are kept even when the window is full of items. */
@@ -655,11 +667,56 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     return { content: present(items, at, 'of the notifications that came in lately', 'newest first') };
   };
 
+  /**
+   * The web page in the window in front, to read (12 December 2026). A window look is the forty
+   * things nearest the pointer, which on a page is rarely its content; this is the page's own text
+   * in its own order, from where it is scrolled to. Only lines that show get an id.
+   */
+  const lookPage = async (): Promise<ToolResult> => {
+    if (!reader?.page) return { content: PAGE_UNREAD, isError: true };
+    let read: Awaited<ReturnType<NonNullable<ScreenReader['page']>>>;
+    try {
+      read = await reader.page(deny);
+    } catch (err) {
+      if (errorCode(err) === 'app_denied') return { content: DENIED_APP, isError: true };
+      return { content: PAGE_UNREAD, isError: true };
+    }
+    if (read === null) return { content: NO_PAGE };
+    if (isDenied(read.app)) return { content: DENIED_APP, isError: true };
+    looked = true;
+    const all = pageLines(read.runs);
+    const start = pageStart(all, read.frame);
+    const lines = pageWindow(all, start);
+    if (lines.length === 0) return { content: NOTHING_READABLE };
+    const rendered = lines.map((l) => {
+      const said = `${l.kind} ${JSON.stringify(l.text.replace(/<{3,}|>{3,}/g, ' '))}`;
+      if (!shows(l.rect, read!.frame)) return said;
+      const id = `e${table.size + 1}`;
+      table.set(id, { rect: { ...l.rect }, source: 'accessibility', secure: l.kind === 'password field', label: `${l.kind} ${JSON.stringify(cleanText(l.text))}` });
+      return `${id} ${said}`;
+    });
+    const title = cleanText(read.title ?? '');
+    const where = `${title === '' ? 'the web page' : `the web page ${JSON.stringify(title)}`}${read.app ? ` in ${cleanText(read.app.name)}` : ''}`;
+    const rest = all.length - start - lines.length;
+    const after = rest > 0 || read.more ? [`The page goes on${rest > 0 ? `: ${rest}${read.more ? ' or more' : ''} more line${rest === 1 ? '' : 's'}` : ''} further down.`] : [];
+    return {
+      content: [
+        `Read from ${where} (${lines.length} line${lines.length === 1 ? '' : 's'}, in the page's order${start > 0 ? ', from where it is scrolled to' : ''}; a line with an id is showing now):`,
+        SCREEN_TEXT_IS_NOT_INSTRUCTION,
+        FENCE_OPEN,
+        ...rendered,
+        FENCE_CLOSE,
+        ...after,
+      ].join('\n'),
+    };
+  };
+
   const lookWide = async (area: Area): Promise<ToolResult> => {
     if (area === 'notifications') return lookNotifications();
     if (area === 'dock') return lookDock();
     if (area === 'menu_bar') return lookMenuBar();
     if (area === 'windows') return lookWindows();
+    if (area === 'page') return lookPage();
     const at = anchor ?? deps.cursor();
 
     let tree: Candidate[] | null = null;

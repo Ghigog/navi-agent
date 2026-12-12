@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -11,6 +12,7 @@ public final class Dispatcher {
   private lazy var input = InputSynthesis(registry: registry)
   private lazy var control = WindowControl(registry: registry)
   private lazy var menuBar = MenuBar()
+  private lazy var page = Page()
   private lazy var notifications = Notifications()
   private lazy var keyWatch = KeyWatch(emit: { [weak self] event in self?.emit?(event) })
 
@@ -40,6 +42,23 @@ public final class Dispatcher {
 
     case "request_capture":
       return .success(request.id, .object(["granted": .bool(requestCaptureAccess())]))
+
+    case "page":
+      // The web page in a window, in the page's own order (`Page`). No page there: `page` is null.
+      let deny = try denyList(request.params)
+      guard isProcessTrusted() else { throw HelperError.notTrusted }
+      let window: AXUIElement
+      if let handle = request.params?["windowId"]?.stringValue {
+        guard let element = registry.resolve(handle), elementIsAlive(element) else { throw HelperError.windowGone }
+        window = element
+      } else {
+        window = try focusedWindowAXElement()
+      }
+      let owner = appInfo(for: window)
+      if deny.denies(owner) { throw HelperError.appDenied(owner?.name ?? "That application") }
+      let maxRuns = Int(request.params?["maxRuns"]?.doubleValue ?? 600)
+      let read = page.read(window: window, maxRuns: maxRuns)
+      return .success(request.id, .object(["page": read.map(toJSONValue) ?? .null]))
 
     case "list_windows":
       return .success(request.id, .object(["windows": toJSONValue(windows.listWindows())]))
