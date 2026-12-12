@@ -128,13 +128,25 @@ export const RESTLESS: Record<Part, string> = {
   bond: 'Your relationship with them is starting to feel monotonous.',
 };
 
-/** The thought for a restless bid: what she can see, what she remembers, and the one line. */
+/**
+ * What she reaches for, after the line. Without it `gemma4:e2b` said she missed them or offered to
+ * help (restless eval, 12 Dec 2026): the line alone read as a bid like any other.
+ */
+export const RESTLESS_REACH: Record<Part, string> = {
+  power: 'You want to try doing something new.',
+  courage: 'You want to find out something new about them.',
+  wisdom: 'You want to learn something new.',
+  bond: 'You want to do something new together.',
+};
+
+/** The thought for a restless bid: what she can see, what she remembers, the line, and what she reaches for. */
 export function restlessBody(part: Part, seen: Pick<Thought, 'app' | 'appSinceMs' | 'title' | 'remembered'> = {}): string {
   const remembered = flat((seen.remembered ?? []).join(' '), REMEMBERED_MAX_CHARS);
   return [
     doingLine(seen),
     remembered === '' ? '' : `You remember: ${remembered}`,
     RESTLESS[part],
+    RESTLESS_REACH[part],
     TALKING_TO_THEM,
   ].filter((line) => line !== '').join(' ');
 }

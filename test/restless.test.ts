@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBids } from '../src/core/presence/bids.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { NO_BIDS, wish } from '../src/shared/bids.js';
-import { RESTLESS, restlessBody, TALKING_TO_THEM } from '../src/prompt/thought.js';
+import { RESTLESS, RESTLESS_REACH, restlessBody, TALKING_TO_THEM } from '../src/prompt/thought.js';
 import { makeState } from '../src/shared/emotion.js';
 import {
   atTheMac, BOND_MOVES_AT, coerceRestless, DAY_AT_MAC, describeRestless, freshen, loveMoved, MAX_PRESENT_STEP_MS, NOT_RESTLESS,
@@ -230,9 +230,9 @@ describe('speaking first about it', () => {
   });
 
   it('is told one line for the part, with what she sees and remembers, and talks to them', () => {
-    expect(restlessBody('power')).toBe(`${RESTLESS.power} ${TALKING_TO_THEM}`);
+    expect(restlessBody('power')).toBe(`${RESTLESS.power} ${RESTLESS_REACH.power} ${TALKING_TO_THEM}`);
     const body = restlessBody('courage', { app: 'Safari', title: 'Birds of Spain', remembered: ['They like birdwatching.'] });
-    expect(body).toBe(`They are in Safari, window "Birds of Spain". You remember: They like birdwatching. ${RESTLESS.courage} ${TALKING_TO_THEM}`);
+    expect(body).toBe(`They are in Safari, window "Birds of Spain". You remember: They like birdwatching. ${RESTLESS.courage} ${RESTLESS_REACH.courage} ${TALKING_TO_THEM}`);
     expect(Object.values(RESTLESS)).toEqual([
       'Your actions are starting to feel too repetitive.',
       'What you know about them is starting to feel too familiar.',
@@ -281,7 +281,7 @@ describe('speaking first about it', () => {
     const t = loop();
     await t.l.tick();
     await t.l.tick();
-    expect(t.thoughts).toEqual([`They are in Safari. ${RESTLESS.wisdom} ${TALKING_TO_THEM}`]);
+    expect(t.thoughts).toEqual([`They are in Safari. ${RESTLESS.wisdom} ${RESTLESS_REACH.wisdom} ${TALKING_TO_THEM}`]);
     expect(t.said).toEqual(['wisdom']);
   });
 
