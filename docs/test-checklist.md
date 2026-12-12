@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; her restless clocks).
 
 ## Getting her up
 
@@ -58,6 +58,8 @@ The top priority.
   - Watch: It shows her feeling and its name (fear, anger…), the Love Meter with Friend, Acquaintance and so on, and Courage, Wisdom and Power each as a percent with Min, Low, Mid, High or Max (High from 75%) and a bar. No explanation text, no Colour row and no Refresh button: after the unkind message the numbers change by themselves within a few seconds.
 - [ ] Under Feelings, look at the colour guide, then click the dot on the hexagon.
   - Watch: Six feelings round a coloured hexagon (Anger at red, Fear at magenta…) and Happiness/Oblivion on a strip beside it. A dot in her glow's colour sits on both, and the feeling she actually has is outlined, even when the dot is nearer another one. Clicking the dot copies her colour as rgb(r, g, b).
+- [ ] Open Settings › Diagnostics and look under Restless. Use the Mac for a few minutes, then ask her to do something she has not done this week (minimize a window), tell her something new about you, and open Diagnostics again.
+  - Watch: Four lines, Power, Courage, Wisdom and Relationship, each with hours at the Mac with nothing new and how far to its line (8 h for Wisdom, 16 h Courage, 24 h Power, 40 h Relationship). Power went back to 0.0 h naming the skill; Courage and Wisdom went back to 0.0 h quoting what she kept. Asking her to do the same thing again does not reset Power. Time you are away does not count. navi.log has a `restless: new for …` line for each, and `restless: about …` when a part crosses its line. Nothing she says changes.
 - [ ] With Settings › Diagnostics open beside her, say hello by typing, then by voice, stroke her, hit her, ask her to look at the screen, and switch apps.
   - Watch: Each appears under Log as it happens, oldest at the top, with its time and a coloured tag: You (white) and Navi (pink) for what was said, Heard (light blue) for the spoken hello, Touch (red) with [soft], [firm] or [hard], the kind and its % velocity, Sight (green) with what she saw, Notice (yellow) for the app in front, Sound (purple) for a noise she made.
 - [ ] Move the mouse across the screen and watch how quickly she catches up. Do it again after her Love Meter has fallen (be mean to her a few times), and again when she is a friend.

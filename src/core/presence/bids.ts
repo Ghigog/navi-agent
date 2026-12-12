@@ -61,6 +61,8 @@ export interface BidsDeps {
     mayWonder?(): boolean;
     wonder?(dimension: Dimension): EmotionState;
     unwonder?(): void;
+    /** They were at the Mac for this long: her restless clocks run (`shared/restless.ts`). Absent, they never run. */
+    atTheMac?(ms: number): void;
   };
   /**
    * What she has seen of their habits (`shared/habits.ts`): told each app they settle in, it says
@@ -143,6 +145,8 @@ export function createBids(deps: BidsDeps): Bids {
   let near = false;
   let notBefore = 0;
   let interval: unknown = null;
+  /** The last tick, so the clocks count the time between ticks (`shared/restless.ts` caps a step). */
+  let tickedAt: number | null = null;
 
   const paused = (s: Settings, now: number): boolean => s.ambientPaused || inQuietHours(quietHoursFrom(s), now);
 
@@ -159,6 +163,9 @@ export function createBids(deps: BidsDeps): Bids {
 
   async function tick(): Promise<void> {
     const now = clock.now();
+    // Her restless clocks run only while they are at the Mac, whatever else stops her speaking.
+    if (present(attention, now)) deps.emotion.atTheMac?.(Math.max(0, now - (tickedAt ?? now - BID_TICK_MS)));
+    tickedAt = now;
     if (thinking || waiting !== null || now < notBefore) return;
     if (paused(deps.settings(), now)) return;
 

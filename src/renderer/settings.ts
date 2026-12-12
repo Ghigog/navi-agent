@@ -68,6 +68,7 @@ declare global {
       onMcpServers(cb: (servers: McpServerView[]) => void): void;
       emotion(): Promise<string>;
       feelings?(): Promise<FeelingsGuide>;
+      restless?(): Promise<{ about: string[]; lines: string[] } | null>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
       openLog(): Promise<string | null>;
@@ -1081,8 +1082,22 @@ function drawWheel(guide: FeelingsGuide): void {
 async function loadFeelings(): Promise<void> {
   const guide = await window.naviSettings?.feelings?.().catch(() => null);
   showFeelings(guide ?? null);
+  void loadRestless();
   // The emotion line in the sidebar comes from the same state; keep the two in step.
   showRelationship((await window.naviSettings?.emotion().catch(() => '')) ?? '');
+}
+
+/** Her four restless clocks: time at the Mac since something new, per part (shared/restless.ts). */
+async function loadRestless(): Promise<void> {
+  const view = await window.naviSettings?.restless?.().catch(() => null);
+  const box = $('restless-list');
+  box.replaceChildren();
+  for (const text of view ? view.lines : ['She is asleep, so there is nothing to read.']) {
+    const line = document.createElement('div');
+    line.className = 'note';
+    line.textContent = text;
+    box.append(line);
+  }
 }
 
 function showFeelings(guide: FeelingsGuide | null): void {

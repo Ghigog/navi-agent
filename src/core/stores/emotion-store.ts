@@ -36,6 +36,7 @@ import type { Dimension } from '../../shared/emotion.js';
 import { ANSWER_PAYS, answeredWonder, coerceWonder, mayWonder, NOT_WONDERING, unwondered, wondered, WONDER_DIP, type Wonder } from '../../shared/wonder.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 import { coerceHurt, hurtLess, hurtMore } from '../../shared/hurt.js';
+import { atTheMac, coerceRestless, PARTS, describeRestless, FINDING, freshen, loveMoved, NOT_RESTLESS, restlessAbout, skillsWorked, type Part, type Restless } from '../../shared/restless.js';
 
 export interface EmotionStore {
   load(): EmotionState;
@@ -89,6 +90,12 @@ export interface EmotionStore {
   wonder(dimension: Dimension): EmotionState;
   /** She meant to ask and said nothing: the dip is taken back. */
   unwonder(): void;
+  /** They were at the Mac for this long: her restless clocks run (`shared/restless.ts`). */
+  atTheMac(ms: number): void;
+  /** Something she did not hold before was kept in her memory: new about them, and new to know. */
+  newMemory(text: string): void;
+  /** The parts she is restless about now, and one line per clock for Diagnostics. */
+  restless(): { about: Part[]; lines: string[] };
 }
 
 /** `say`: where her changes are written. Core passes its log, so each one is in `navi.log`. */
@@ -106,6 +113,20 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
   let wonder: Wonder = NOT_WONDERING;
   /** Hurts not yet put right (`shared/hurt.ts`). */
   let hurt = 0;
+  /** Her four restless clocks (`shared/restless.ts`). */
+  let restless: Restless = NOT_RESTLESS;
+
+  /** Something new for these parts, said in the log. */
+  const freshened = (parts: readonly Part[], why: string): void => {
+    for (const p of parts) restless = freshen(restless, p, why, now());
+    say(`restless: new for ${parts.join(' and ')} (${why})`);
+  };
+  /** The Love Meter moved by what happened. */
+  const bondMoved = (delta: number): void => {
+    const moved = loveMoved(restless, delta, now());
+    restless = moved.restless;
+    if (moved.fresh) say(`restless: new for bond (${restless.why.bond})`);
+  };
 
   const alone = (love: number): { love: number; elapsedMs: number; mood: number; usualMs: number; hurt: boolean } =>
     ({ love, elapsedMs: spokeAt === null ? 0 : now() - spokeAt, mood: leftMood, usualMs, hurt: hurt > 0 });
@@ -128,6 +149,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
         stuck = coerceStuck((stored as { stuck?: unknown } | null)?.stuck);
         wonder = coerceWonder((stored as { wonder?: unknown } | null)?.wonder);
         hurt = coerceHurt((stored as { hurt?: unknown } | null)?.hurt);
+        restless = coerceRestless((stored as { restless?: unknown } | null)?.restless);
         say(`emotion restored: ${describe(cached)}`);
       } catch {
         // Missing or unreadable is the normal first-run case. She starts shy.
@@ -141,6 +163,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
         stuck = NOT_STUCK;
         wonder = NOT_WONDERING;
         hurt = 0;
+        restless = NOT_RESTLESS;
         say(`emotion starting fresh: ${describe(cached)}`);
       }
     }
@@ -168,7 +191,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     cached = state;
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck, wonder, hurt }, null, 2), 'utf8');
+      writeFileSync(file, JSON.stringify({ ...state, manner, spokeAt, needs, usualMs, leftMood, bids, stuck, wonder, hurt, restless }, null, 2), 'utf8');
     } catch (err) {
       // A relationship that fails to save must never take down a turn that otherwise worked.
       console.warn('could not save emotion state:', err instanceof Error ? err.message : err);
@@ -222,7 +245,19 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
           result.emotionChanged = result.state.emotion !== before.emotion;
           say(`emotion: they answered what she wondered (${answer.pays} +${ANSWER_PAYS})`);
         }
+        // Their answer to something she asked about them, or did not know, is new for that part.
+        // Power is only ever freshened by a skill.
+        if (answer.pays === 'courage' || answer.pays === 'wisdom') freshened([answer.pays], 'they answered her question');
       }
+      // What is new, whatever kind of event this was (`shared/restless.ts`).
+      const failedNow = new Set((tools?.failed ?? []).map((f) => f.tool));
+      const worked = (tools?.worked ?? []).filter((t) => !failedNow.has(t));
+      const skills = skillsWorked(restless, worked, now());
+      restless = skills.restless;
+      if (skills.fresh.length > 0) say(`restless: new for power (${restless.why.power})`);
+      const found = worked.filter((t) => FINDING.has(t));
+      if (found.length > 0) freshened(['wisdom'], `found something: ${found.join(', ')}`);
+      bondMoved(result.loveDelta);
       persist(result.state);
       say(`emotion: ${describe(result.state)}  (love ${result.loveDelta >= 0 ? '+' : ''}${result.loveDelta}; ${result.events.map((e) => e.name).join(', ') || 'no events'})`);
       return result;
@@ -238,6 +273,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       stuck = NOT_STUCK;
       wonder = NOT_WONDERING;
       hurt = 0;
+      restless = NOT_RESTLESS;
       persist(fresh);
       return fresh;
     },
@@ -269,6 +305,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       bids = lapsed.bids;
       if (lapsed.cost === 0) return load();
       const loveScore = Math.max(-1000, state.loveScore - lapsed.cost);
+      bondMoved(loveScore - state.loveScore);
       // Left unanswered is a bad way to be left: her time alone runs faster for it.
       leftMood = Math.max(leftMood, moodFactor(state.emotion, true));
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
@@ -278,6 +315,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     wasHit(did) {
       const result = evaluate(read(), { hit: did }, now(), hold());
       hurt = hurtMore(hurt);
+      bondMoved(result.loveDelta);
       // Hit and left is a bad way to be left.
       leftMood = Math.max(leftMood, moodFactor(result.state.emotion, hasUnspoken(needs), true));
       persist(result.state);
@@ -294,6 +332,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       if (loveDelta > 0) hurt = hurtLess(hurt);
       const loveScore = Math.max(-1000, Math.min(1000, state.loveScore + loveDelta));
       if (loveScore === state.loveScore) { persist(state); return load(); }
+      bondMoved(loveScore - state.loveScore);
       persist({ ...state, loveScore, relationshipLevel: deriveRelationship(loveScore) });
       say(`emotion: touched (love ${loveDelta >= 0 ? '+' : ''}${loveDelta})`);
       return load();
@@ -324,6 +363,22 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       const dimension = wonder.open.dimension;
       wonder = unwondered(wonder);
       persist(nudge(state, dimension, -WONDER_DIP));
+    },
+    atTheMac(ms) {
+      const state = read();
+      const before = new Set(restlessAbout(restless));
+      restless = atTheMac(restless, ms);
+      for (const p of restlessAbout(restless)) if (!before.has(p)) say(`restless: about ${p} (${describeRestless(restless)[PARTS.indexOf(p)]})`);
+      persist(state);
+    },
+    newMemory(text) {
+      const state = read();
+      freshened(['courage', 'wisdom'], `kept "${text.replace(/\s+/g, ' ').slice(0, 60)}"`);
+      persist(state);
+    },
+    restless() {
+      read();
+      return { about: restlessAbout(restless), lines: describeRestless(restless) };
     },
     absence() {
       read();
