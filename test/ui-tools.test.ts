@@ -319,6 +319,25 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(port.clickPoint).not.toHaveBeenCalled();
   });
 
+  it('brings the app forward before clicking in it when another app is active', async () => {
+    const port = fakePort({ frontmostApp: vi.fn(async () => ({ bundleId: 'com.navi', name: 'Navi' })) });
+    const order: string[] = [];
+    const bringForward = vi.fn(async (app: { bundleId: string }) => { order.push(`forward ${app.bundleId}`); });
+    (port.clickPoint as ReturnType<typeof vi.fn>).mockImplementation(async () => { order.push('click'); });
+    const tools = createUiTools({ port, gate: realGate('x'), item, bringForward });
+    await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' });
+    expect(order).toEqual([`forward ${APP.bundleId}`, 'click']);
+  });
+
+  it('leaves the app alone when it is already the active one', async () => {
+    const port = fakePort();
+    const bringForward = vi.fn(async () => {});
+    const tools = createUiTools({ port, gate: realGate('x'), item, bringForward });
+    await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1' });
+    expect(bringForward).not.toHaveBeenCalled();
+    expect(port.clickPoint).toHaveBeenCalled();
+  });
+
   it('refuses a drag that would cross from one app into another', async () => {
     const port = fakePort({ appAtPoint: vi.fn(async (x: number) => (x < 350 ? APP : { bundleId: 'com.other', name: 'Other' })) });
     const tools = createUiTools({ port, gate: realGate('x'), item });

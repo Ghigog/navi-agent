@@ -261,7 +261,7 @@ describe('the merged schemas', () => {
     const props = (name: string) =>
       stand().merged.find((t) => t.schema.name === name)!.schema.parameters.properties as Record<string, { enum?: string[] }>;
     expect(props('look')['where']?.enum).toEqual(['cursor', 'screen', 'window', 'open windows', 'notifications']);
-    expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'type', 'focus', 'key', 'scroll']);
+    expect(props('act_on_ui')['op']?.enum).toEqual(['click', 'right_click', 'drag', 'select', 'type', 'focus', 'key', 'scroll']);
     expect(props('set_reminder')['every']?.enum).toEqual(['day', 'week', 'month']);
   });
 
@@ -293,6 +293,11 @@ describe('routing', () => {
   it('takes an item from her look given as "handle" as the id', () => {
     expect(route('act_on_ui', { op: 'right_click', handle: 'e9' })).toEqual({ tool: 'act_on_ui', args: { op: 'right_click', id: 'e9' } });
     expect(route('act_on_ui', { op: 'click', handle: 'AXButton-3' })).toEqual({ tool: 'act_on_ui', args: { op: 'click', handle: 'AXButton-3' } });
+  });
+
+  it('runs a select as the drag that selects', () => {
+    expect(route('act_on_ui', { op: 'select', id: 'e1', to: 'e3' })).toEqual({ tool: 'act_on_ui', args: { op: 'drag', id: 'e1', to: 'e3' } });
+    expect(route('act_on_ui', { op: 'select', handle: 'e1', to: 'e3' })).toEqual({ tool: 'act_on_ui', args: { op: 'drag', id: 'e1', to: 'e3' } });
   });
 
   it('reads an app they name by bringing it forward first', () => {
