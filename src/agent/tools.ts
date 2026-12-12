@@ -39,6 +39,8 @@ export interface ToolResult {
   settled?: boolean;
   /** A few words to show on the action's receipt, e.g. when a reminder was set for. */
   receipt?: string;
+  /** The result carries what a look reads, with its item ids, so the turn counts it as a look. */
+  looked?: boolean;
 }
 
 export interface Tool {

@@ -12,6 +12,7 @@ import { createNoteTools } from '../src/agent/notes.js';
 import { mergeTools, route } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
+import { readsAfterOpening } from '../src/agent/open-and-look.js';
 import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, openedText, SWITCH_TO_WINDOW, windowText } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
@@ -195,7 +196,9 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   ].map(({ schema }) => ({ schema, run: async (args: Record<string, unknown>) => answer(schema.name, args) }));
 
   const registry = new ToolRegistry();
-  for (const tool of mergeTools(underlying)) registry.register(tool);
+  const merged = mergeTools(underlying);
+  for (const tool of merged) registry.register(tool);
+  const look = merged.find((t) => t.schema.name === 'look');
   let held = goals;
   createGoalKeeper({
     store: { load: () => held, save: (next) => (held = next) },
@@ -219,7 +222,10 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
       if (schema.name === SWITCH_TO_WINDOW) return { content: windowText('front', name) };
       return undefined;
     };
-    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async (args) => ({ ...(goesOn ? {} : { settled: true }), ...(said(args) ?? answer(schema.name)) }), changes: () => true });
+    const app: Tool = { schema, run: async (args) => ({ ...(goesOn ? {} : { settled: true }), ...(said(args) ?? answer(schema.name)) }), changes: () => true };
+    // Opening reads the app's window once it is open, as core's does (agent/open-and-look.ts).
+    if (schema.name === OPEN_APP) registry.register({ ...readsAfterOpening(app, look, 0), changes: () => true });
+    else if (APP_TOOLS.includes(schema.name)) registry.register(app);
     if (schema.name === LIST_OPEN_APPS) registry.register({ schema, run: async () => answer(schema.name), changes: () => false });
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => (FILE_WRITES.includes(schema.name) ? { settled: true, ...answer(schema.name) } : answer(schema.name)), changes: () => FILE_WRITES.includes(schema.name) });
   }
