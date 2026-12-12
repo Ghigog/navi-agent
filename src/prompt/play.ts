@@ -95,7 +95,7 @@ export const KEEP_SYSTEM = `You help a small companion called Navi remember what
 You are shown what she just read on the web and what she thought of it. Write the one thing from it most worth remembering, as one short plain sentence of fact, in this form:
 READ: <the sentence>
 
-Use only what the pages say. Nothing about Navi, nothing about the pages themselves, nothing guessed. If nothing in it is worth remembering, reply with exactly: NOTHING`;
+Use only what the pages say. Nothing about Navi, nothing about the pages themselves, no slogans or adverts, nothing guessed. If nothing in it is worth remembering, reply with exactly: NOTHING`;
 
 /** What the keep side-call is shown. Tool results already carry their fences. */
 export function keepUser(read: readonly string[], thought: string): string {
