@@ -34,6 +34,22 @@ describe('pageLines', () => {
     const lines = pageLines([run('text', '  ', 1), run('checkbox', 'Small', 2, 30), run('text', 'Small', 3, 60)]);
     expect(lines.map((l) => `${l.kind}:${l.text}`)).toEqual(['checkbox:Small']);
   });
+  it('does not glue the next cell of a row on when the page had no space there', () => {
+    const lines = pageLines([run('link', 'Fix the reader (#19667)', 5, 0, 0, 300), run('text', '4 days ago', 6, 0, 302, 80)]);
+    expect(lines.map((l) => l.text)).toEqual(['Fix the reader (#19667)', '4 days ago']);
+  });
+
+  it('makes one link of a phrase the page cut into links, and leaves menu links apart', () => {
+    const cut = pageLines([run('link', 'Fix the reader (', 5, 0, 0, 100), run('link', '#19667', 5, 0, 100, 50), run('link', ')', 5, 0, 150, 6)]);
+    expect(cut.map((l) => `${l.kind}:${l.text}`)).toEqual(['link:Fix the reader (#19667)']);
+    expect(cut[0]!.rect).toEqual({ x: 0, y: 0, width: 156, height: 20 });
+    expect(pageLines([run('link', 'Home', 5, 0, 0, 50), run('link', 'About', 5, 0, 50, 50)])).toHaveLength(2);
+  });
+
+  it('leaves out a list number or bullet on a line of its own, and the same thing in the same place twice', () => {
+    const lines = pageLines([run('text', '1.', 1, 0, 0, 20), run('link', 'A story', 2, 0, 40, 200), run('text', '•', 3, 30), run('link', 'A story', 4, 0, 40, 200), run('link', 'A story', 5, 60, 40, 200)]);
+    expect(lines.map((l) => `${l.text}@${l.rect.y}`)).toEqual(['A story@0', 'A story@60']);
+  });
 });
 
 describe('where reading starts and how much one look carries', () => {
@@ -50,6 +66,13 @@ describe('where reading starts and how much one look carries', () => {
     expect(shows({ x: 0, y: 300, width: 10, height: 10 }, view)).toBe(true);
     expect(shows({ x: 0, y: 900, width: 10, height: 10 }, view)).toBe(false);
     expect(shows({ x: 0, y: 300, width: 0, height: 0 }, view)).toBe(false);
+  });
+
+  it('reads the whole page when most of what shows is outside the prose column (a repository page)', () => {
+    const rows = Array.from({ length: 12 }, (_, n) => run('link', `a-file-name-in-the-list-${n}.ts`, 10 + n, 200 + n * 24, 50, 500));
+    const lines = pageLines([...rows, run('text', prose, 40, 200, 600, 180)]);
+    expect(pageColumn(lines, view)).toBeNull();
+    expect(pageRead(lines, view).lines).toHaveLength(13);
   });
 
   it('finds the column from the longest prose that shows, and none on a page of links', () => {

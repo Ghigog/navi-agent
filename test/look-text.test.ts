@@ -677,8 +677,8 @@ describe('a web page in the window is read as a page, after the window\'s own it
   it('says the page goes on when there is more than one look carries', async () => {
     const long = { ...article, runs: Array.from({ length: 60 }, (_, i) => run1('link', `File ${i}`, 120 + i * 20, 10 + i)) };
     const r = await stand({ app: SAFARI, tree: safari, page: long }).look('window');
-    expect(r.content).toContain('(25 lines,');
-    expect(r.content.trimEnd().endsWith('The page goes on: 35 more lines further down.')).toBe(true);
+    expect(r.content).toContain('(30 lines,');
+    expect(r.content.trimEnd().endsWith('The page goes on: 30 more lines further down.')).toBe(true);
   });
 
   it('is the plain window look when there is no page, when it cannot be read, or the helper is older', async () => {

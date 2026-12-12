@@ -96,12 +96,35 @@ public final class Page {
   }
 
   /// The text under an element, in order: what a link or a heading says.
-  private func textUnder(_ element: AXUIElement, depth: Int = 0) -> String {
-    if depth > 8 { return "" }
+  private func pieces(_ element: AXUIElement, depth: Int, into out: inout [(String, Frame)]) {
+    if depth > 8 { return }
     if axString(element, kAXRoleAttribute) == "AXStaticText" {
-      return axString(element, kAXValueAttribute) ?? axString(element, kAXTitleAttribute) ?? ""
+      let text = axString(element, kAXValueAttribute) ?? axString(element, kAXTitleAttribute) ?? ""
+      if !text.isEmpty { out.append((text, axFrame(element))) }
+      return
     }
-    return (axElements(element, kAXChildrenAttribute) ?? []).map { textUnder($0, depth: depth + 1) }.joined()
+    for child in axElements(element, kAXChildrenAttribute) ?? [] { pieces(child, depth: depth + 1, into: &out) }
+  }
+
+  /// The text inside a link or heading. Its spans are joined with the space the page showed
+  /// between them: a count and its label two points apart, or on two rows, read "535 Branches".
+  private func textUnder(_ element: AXUIElement, depth: Int = 0) -> String {
+    var parts: [(String, Frame)] = []
+    pieces(element, depth: depth, into: &parts)
+    var out = ""
+    var last: Frame? = nil
+    for (text, frame) in parts {
+      if let prev = last, let end = out.unicodeScalars.last, let start = text.unicodeScalars.first,
+        !CharacterSet.whitespacesAndNewlines.contains(end), !CharacterSet.whitespacesAndNewlines.contains(start),
+        prev.height > 0, frame.height > 0
+      {
+        let sameRow = prev.y < frame.y + frame.height && frame.y < prev.y + prev.height
+        if !sameRow || frame.x - (prev.x + prev.width) >= 2 { out += " " }
+      }
+      out += text
+      last = frame
+    }
+    return out
   }
 
   private func walk(
