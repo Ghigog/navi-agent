@@ -14,8 +14,7 @@ import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
 import { createWebLedger, createWebTools, SEARCH_WEB } from '../agent/web.js';
-import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP } from '../agent/apps.js';
-import { readsAfterOpening } from '../agent/open-and-look.js';
+import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
@@ -344,17 +343,13 @@ async function main(): Promise<void> {
   });
 
   for (const { schema, needs } of DESKTOP_TOOLS) builtIn.push(runtime.routedTool(schema, needs));
-  const merged = mergeTools(builtIn);
-  for (const tool of merged) registry.register(tool);
-  const look = merged.find((t) => t.schema.name === 'look');
+  for (const tool of mergeTools(builtIn)) registry.register(tool);
   // After the ten, so the order they were measured in stands (NAV-166).
   goals.register();
   // Opening and quitting apps (agent/apps.ts): outside the ten, routed to the desktop, and
   // registered last so the order the rest were measured in stands.
   for (const { schema, needs } of DESKTOP_TOOLS) {
-    // Opening reads the app's window once it is open (agent/open-and-look.ts).
-    if (schema.name === OPEN_APP) registry.register({ ...readsAfterOpening(runtime.routedTool(schema, needs), look), changes: () => true });
-    else if (APP_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => true });
+    if (APP_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => true });
     if (schema.name === LIST_OPEN_APPS) registry.register({ ...runtime.routedTool(schema, needs), changes: () => false });
     // Finding, opening, copying and pasting (agent/files.ts). A search changes nothing.
     if (FILE_TOOLS.includes(schema.name)) registry.register({ ...runtime.routedTool(schema, needs), changes: () => FILE_WRITES.includes(schema.name) });

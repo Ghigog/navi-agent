@@ -556,7 +556,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       } else {
         quiet = false;
       }
-      if (result.isError !== true && (LOOKS.includes(call.name) || result.looked === true)) {
+      if (result.isError !== true && LOOKS.includes(call.name)) {
         looked = true;
         lastLook = result.content;
       }
