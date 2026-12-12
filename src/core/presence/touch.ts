@@ -319,13 +319,13 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
         if (noise !== null) deps.sound(noise);
         deps.log?.(`touch: ${line} -> ${noise === null ? 'no sound' : `${noise.sound} ${noise.loud ? 'loud' : 'soft'} ${noise.long ? 'long' : 'short'}`}`);
       }
-      // A blow is answered, as a mean word is: "what was that for?" (Nico, 12 Dec 2026). Other
-      // touches only now and then. And one she meant to answer while she was busy with something
-      // else is answered once that is done (`turnEnded`), once.
+      // Words only now and then, a blow included: her sound and her body answer every touch
+      // (Nico, 12 Dec 2026). One she meant to answer while she was busy with something else is
+      // answered once that is done (`turnEnded`), once.
       const retry = owed;
       owed = false;
-      const speaking = free && (retry || (fresh.length > 0 && (hit ||
-        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage))));
+      const speaking = free && (retry || (fresh.length > 0 &&
+        (deps.random ?? Math.random)() < chanceToSpeak(touches.map((t) => touchWeight(t.kind, t.force, t.durationMs)), deps.emotion.load().courage)));
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
       if (speaking && said === '' && !retry) owed = true;
       if (said !== '') {

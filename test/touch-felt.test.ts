@@ -281,15 +281,6 @@ describe('createTouchFelt', () => {
     expect(seen.thoughts).toEqual([]);
   });
 
-  it('always answers a blow, with no roll, as she would a mean word', async () => {
-    let rolls = 0;
-    const { touch, seen, advance } = setup('away', NEW_NAVI, () => (rolls++, 0.99));
-    touch.felt({ kind: 'hit', durationMs: 0, force: 1 });
-    await advance(SETTLE_MS);
-    expect(rolls).toBe(0);
-    expect(seen.thoughts).toHaveLength(1);
-  });
-
   it('busy when she meant to answer a blow, she answers it once her turn is done, and only once', async () => {
     const c = fakeClock();
     let busy = true;
@@ -298,6 +289,7 @@ describe('createTouchFelt', () => {
       clock: c.clock,
       settings: () => DEFAULTS,
       emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {}, answeredHit: () => {} },
+      random: () => 0,
       word: async () => 'away',
       think: async (thought) => {
         thoughts.push(thought);
