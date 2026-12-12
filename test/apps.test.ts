@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAppTools, openedText, setText, targetsOf, type AppOutcome, type AppPort } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
-import { buttonSpot, chooseWindow, createMacApps, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
+import { bringAppForward, buttonSpot, chooseWindow, createMacApps, IS_REGULAR, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
 import type { RunResult } from '../src/main/voice.js';
 import { pickApp, similarApps } from '../src/shared/apps.js';
@@ -497,5 +497,27 @@ describe('taking one of several (Courage and Power)', () => {
     expect(takeOne(ranked, { courage: false, power: true })).toBeNull();
     expect(takeOne(ranked, { courage: true, power: true })).toBe('Code');
     expect(takeOne(ranked, { courage: true, power: false }, () => 0.99)).toBe(ranked[2]);
+  });
+});
+
+describe('bringing an app forward before a click', () => {
+  const runner = (regular: string) => {
+    const ran: Array<[string, readonly string[]]> = [];
+    return {
+      ran,
+      runner: { run: async (cmd: string, args: readonly string[]) => { ran.push([cmd, args]); return { code: 0, stdout: args.includes(IS_REGULAR) ? regular : '', stderr: '' }; } },
+    };
+  };
+
+  it('activates a regular app', async () => {
+    const { ran, runner: r } = runner('yes\n');
+    await bringAppForward(r, 'com.tinyspeck.slackmacgap');
+    expect(ran.at(-1)).toEqual(['open', ['-b', 'com.tinyspeck.slackmacgap']]);
+  });
+
+  it('leaves the Dock and menu bar apps alone, which would open a window of their own', async () => {
+    const { ran, runner: r } = runner('no\n');
+    await bringAppForward(r, 'io.tailscale.ipn.macsys');
+    expect(ran.some(([cmd]) => cmd === 'open')).toBe(false);
   });
 });

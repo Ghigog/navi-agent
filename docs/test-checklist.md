@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first).
 
 ## Getting her up
 
@@ -173,6 +173,10 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: She flies to it and lands on the right thing.
 - [ ] With Slack open in front: "In Slack, click the DMs button in the sidebar."
   - Watch: The log shows look with where "window" or "screen", never the Dock, then act_on_ui click on DMs. Slack's DMs view opens; Slack's Dock icon is not clicked.
+- [ ] Talk to her (so she is the active app), point at Slack's Activity bell, and say "click this".
+  - Watch: Slack comes to the front and Activity opens on her one click. The click's result in the log says what changed, not "Nothing that can be read on screen changed".
+- [ ] Ask her to click a menu bar icon (Wi-Fi, Tailscale) while she is the active app.
+  - Watch: Only the icon's menu opens. No app window opens because of it.
 - [ ] "Point at Finder in the Dock."
   - Watch: She lands on the Dock icon.
 - [ ] With the pointer over another window, not the Dock: "Right-click the Finder icon on my Dock."
