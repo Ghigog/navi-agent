@@ -10,11 +10,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBids } from '../src/core/presence/bids.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
-import { NO_BIDS } from '../src/shared/bids.js';
+import { NO_BIDS, wish } from '../src/shared/bids.js';
+import { RESTLESS, RESTLESS_REACH, restlessBody, TALKING_TO_THEM } from '../src/prompt/thought.js';
 import { makeState } from '../src/shared/emotion.js';
 import {
   atTheMac, BOND_MOVES_AT, coerceRestless, DAY_AT_MAC, describeRestless, freshen, loveMoved, MAX_PRESENT_STEP_MS, NOT_RESTLESS,
-  RESTLESS_AFTER, restlessAbout, SKILL_NEW_AFTER_MS, skillsWorked, type Restless,
+  RESTLESS_AFTER, restlessAbout, restlessBid, restlessSaid, SKILL_NEW_AFTER_MS, skillsWorked, type Restless,
 } from '../src/shared/restless.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 
@@ -209,5 +210,86 @@ describe('the loop', () => {
     loop.attention({ idleMs: 10 * MIN });
     await loop.tick();
     expect(steps).toEqual([MIN]);
+  });
+});
+
+describe('speaking first about it', () => {
+  const stale = (ms: number): Restless => sit(NOT_RESTLESS, ms);
+
+  it('offers the stalest part, once a day each, and two in all', () => {
+    let r = stale(5 * DAY_AT_MAC);
+    expect(restlessBid(r, T0)).toBe('wisdom');
+    r = restlessSaid(r, 'wisdom', T0);
+    expect(restlessBid(r, T0)).toBe('courage');
+    r = restlessSaid(r, 'courage', T0);
+    expect(restlessBid(r, T0 + HOUR)).toBeNull();
+    // A new day: the stalest again.
+    expect(restlessBid(r, T0 + 24 * HOUR)).toBe('wisdom');
+    expect(restlessBid(stale(HOUR), T0)).toBeNull();
+    expect(coerceRestless(JSON.parse(JSON.stringify(r)))).toEqual(r);
+  });
+
+  it('is told one line for the part, with what she sees and remembers, and talks to them', () => {
+    expect(restlessBody('power')).toBe(`${RESTLESS.power} ${RESTLESS_REACH.power} ${TALKING_TO_THEM}`);
+    const body = restlessBody('courage', { app: 'Safari', title: 'Birds of Spain', remembered: ['They like birdwatching.'] });
+    expect(body).toBe(`They are in Safari, window "Birds of Spain". You remember: They like birdwatching. ${RESTLESS.courage} ${RESTLESS_REACH.courage} ${TALKING_TO_THEM}`);
+    expect(Object.values(RESTLESS)).toEqual([
+      'Your actions are starting to feel too repetitive.',
+      'What you know about them is starting to feel too familiar.',
+      'Your knowledge is starting to feel too stagnant.',
+      'Your relationship with them is starting to feel monotonous.',
+    ]);
+  });
+
+  it('waits until they are quiet and the floor between bids has passed, after check-ins and noticing', () => {
+    const base = { spokeAt: T0, bids: NO_BIDS, state: makeState({}), attention: { at: T0 + 10 * MIN, idleMs: 1000 } };
+    expect(wish({ ...base, now: T0 + 10 * MIN, restless: true })).toBe('restless');
+    expect(wish({ ...base, now: T0 + MIN, attention: { at: T0 + MIN, idleMs: 1000 }, restless: true })).not.toBe('restless');
+    expect(wish({ ...base, now: T0 + 10 * MIN, restless: true, checkIn: 'courage' })).toBe('checkIn');
+    expect(wish({ ...base, now: T0 + 10 * MIN, restless: true, notice: true })).toBe('notice');
+    expect(wish({ ...base, now: T0 + 10 * MIN, attention: null, restless: true })).toBe('nothing');
+  });
+
+  function loop(opts: { tired?: boolean } = {}) {
+    let now = T0 + 10 * MIN;
+    const thoughts: string[] = [];
+    const said: string[] = [];
+    let part: 'wisdom' | null = 'wisdom';
+    const l = createBids({
+      clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} },
+      settings: () => DEFAULTS,
+      emotion: {
+        load: () => makeState({}),
+        spokeAt: () => T0,
+        bids: () => NO_BIDS,
+        bidMade: () => {},
+        bidAnswered: () => {},
+        bidLapsed: () => makeState({}),
+        restlessBid: () => part,
+        restlessSaid: (p) => { said.push(p); part = null; },
+      },
+      tired: () => opts.tired === true,
+      think: async (thought) => { thoughts.push(thought); return 'Can we try something new?'; },
+      remember: () => [],
+      near: () => {},
+    });
+    l.attention({ idleMs: 1000, app: 'Safari' });
+    return { l, thoughts, said, later: (ms: number) => { now += ms; } };
+  }
+
+  it('says it in her own turn and counts it said', async () => {
+    const t = loop();
+    await t.l.tick();
+    await t.l.tick();
+    expect(t.thoughts).toEqual([`They are in Safari. ${RESTLESS.wisdom} ${RESTLESS_REACH.wisdom} ${TALKING_TO_THEM}`]);
+    expect(t.said).toEqual(['wisdom']);
+  });
+
+  it('keeps it to herself while tired', async () => {
+    const t = loop({ tired: true });
+    await t.l.tick();
+    await t.l.tick();
+    expect(t.thoughts.some((x) => x.includes(RESTLESS.wisdom))).toBe(false);
+    expect(t.said).toEqual([]);
   });
 });

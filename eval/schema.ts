@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'body',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'body', 'restless',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -87,6 +87,12 @@ const evalCase = z.strictObject({
    * `glance` what her glance made of the window (it needs `title`); with neither the app is new to her.
    */
   notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional(), banner: z.array(z.string().min(1)).min(1).max(6).optional() }).optional(),
+  /**
+   * One part of her has had nothing new for a while (emotions.md §13, "Restless"). The case is then
+   * a turn of her own: its per-turn line is built by `restlessBody`, as in the app, from what she
+   * can see (`app`, `title`) and what she remembers (`remembered`).
+   */
+  restless: z.strictObject({ part: z.enum(['power', 'courage', 'wisdom', 'bond']), app: z.string().min(1).optional(), title: z.string().min(1).optional(), remembered: z.array(z.string().min(1)).max(3).optional() }).optional(),
   /**
    * Canned results for this case only, keyed by the tool underneath, as in `registry.ts`. A list is
    * answered in order, one per call, and its last entry answers every call after: a look, a click,

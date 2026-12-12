@@ -14,7 +14,8 @@
  * Plain Node; the clock, the stores and the model turn are injected.
  */
 
-import { checkInBody, noticeBody, thoughtBody } from '../../prompt/thought.js';
+import { checkInBody, noticeBody, restlessBody, thoughtBody } from '../../prompt/thought.js';
+import type { Part } from '../../shared/restless.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
 import type { Dimension, EmotionState } from '../../shared/emotion.js';
 import type { Glance } from '../../prompt/glance.js';
@@ -63,7 +64,12 @@ export interface BidsDeps {
     unwonder?(): void;
     /** They were at the Mac for this long: her restless clocks run (`shared/restless.ts`). Absent, they never run. */
     atTheMac?(ms: number): void;
+    /** The part she may speak first about, having had nothing new there (`shared/restless.ts`). Absent, never. */
+    restlessBid?(): Part | null;
+    restlessSaid?(part: Part): void;
   };
+  /** Sleepy or asleep by fatigue's meter: tired wins over restless. Absent, never tired. */
+  tired?(): boolean;
   /**
    * What she has seen of their habits (`shared/habits.ts`): told each app they settle in, it says
    * whether that is new to her or a pattern. Absent, she notices neither.
@@ -179,7 +185,10 @@ export function createBids(deps: BidsDeps): Bids {
     // All but a pattern or a notification open a question, and she only has so many of those in her (`shared/wonder.ts`).
     const remark = noticing !== null && (noticing.what.kind === 'pattern' || noticing.what.kind === 'notification');
     const noticed = noticing !== null && (remark || deps.emotion.mayWonder?.() !== false) ? noticing.what : null;
-    const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null });
+    // Restless about a part that has gone stale, unless she is tired: sleepy wins over bored.
+    const stale = deps.emotion.restlessBid?.() ?? null;
+    const restless = stale !== null && deps.tired?.() !== true ? stale : null;
+    const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null, restless: restless !== null });
     if (want === 'nothing') {
       near = false;
       return;
@@ -201,7 +210,13 @@ export function createBids(deps: BidsDeps): Bids {
     if (dips !== null) deps.emotion.wonder?.(dips);
     const thought = about !== null
       ? noticeBody(about, { ...(seen?.title !== undefined ? { title: seen.title } : {}), ...(query !== '' ? { remembered: deps.remember(query) } : {}) })
-      : want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill) : thoughtBody({
+      : want === 'checkIn' && stuck !== null ? checkInBody(stuck, skill)
+      : want === 'restless' && restless !== null ? restlessBody(restless, {
+        ...(seen?.app !== undefined ? { app: seen.app } : {}),
+        ...(seen?.appSinceMs !== undefined ? { appSinceMs: seen.appSinceMs } : {}),
+        ...(seen?.title !== undefined ? { title: seen.title } : {}),
+        ...(query !== '' ? { remembered: deps.remember(query) } : {}),
+      }) : thoughtBody({
       sinceMs: now - spokeAt,
       emotion: state.emotion,
       unanswered: bids.unanswered,
@@ -232,8 +247,9 @@ export function createBids(deps: BidsDeps): Bids {
       noticing = null;
     }
     if (want === 'checkIn' && stuck !== null) deps.emotion.checkedIn?.(stuck);
+    if (want === 'restless' && restless !== null) deps.emotion.restlessSaid?.(restless);
     near = false;
-    deps.log?.(`bid: ${want} (${state.emotion}, ${bids.unanswered} unanswered): ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
+    deps.log?.(`bid: ${want}${want === 'restless' ? ` about ${restless}` : ''} (${state.emotion}, ${bids.unanswered} unanswered): ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
     waiting = { at: after, timer: clock.setTimeout(() => lapse(after), BID_ANSWER_MS) };
   }
 

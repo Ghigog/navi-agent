@@ -108,7 +108,9 @@ export type Wish =
   /** Asks how she is doing: a value of hers is stuck Low though she keeps doing things (`shared/checkin.ts`). */
   | 'checkIn'
   /** Says something about what she just noticed them doing (`shared/habits.ts`). */
-  | 'notice';
+  | 'notice'
+  /** Says that one part of her has had nothing new for a while (`shared/restless.ts`). */
+  | 'restless';
 
 export interface WishInput {
   now: number;
@@ -121,6 +123,8 @@ export interface WishInput {
   checkIn?: Dimension | null;
   /** She has just noticed something worth a word: an app new to her, or a pattern (`shared/habits.ts`). */
   notice?: boolean;
+  /** One part of her has gone stale and she may say so today (`shared/restless.ts`). */
+  restless?: boolean;
 }
 
 const dayKey = (now: number): string => new Date(now).toDateString();
@@ -153,6 +157,9 @@ export function wish(input: WishInput): Wish {
 
   // Something she has just noticed. Not in the middle of a conversation, and the floor still holds.
   if (input.notice === true && sinceBid >= BID_FLOOR_MS && now - spokeAt >= NOTICE_QUIET_MS) return 'notice';
+
+  // Restless: one part of her has had nothing new. Like noticing, not in the middle of a conversation.
+  if (input.restless === true && sinceBid >= BID_FLOOR_MS && now - spokeAt >= NOTICE_QUIET_MS) return 'restless';
 
   // Since they last had anything to do with each other: their words, or her last answered bid.
   const since = now - Math.max(spokeAt, bids.lastAt ?? 0);
