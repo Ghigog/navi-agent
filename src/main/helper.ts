@@ -147,6 +147,20 @@ export const parseDockItems = (result: unknown): DockItem[] =>
 
 const appSchema = z.object({ bundleId: z.string(), name: z.string() });
 
+const pageSchema = z.object({
+  page: z.object({
+    title: z.string().nullable().optional(),
+    main: z.boolean(),
+    frame: frameSchema,
+    runs: z.array(z.object({ kind: z.string(), text: z.string(), level: z.number().nullable().optional(), frame: frameSchema, block: z.number() })),
+    more: z.boolean(),
+  }).nullable(),
+});
+export type PageRead = NonNullable<z.infer<typeof pageSchema>['page']>;
+
+/** The web page in a window, as runs in the page's order (`page`); null when the window has none. */
+export const parsePage = (result: unknown): PageRead | null => parseResult('page', pageSchema, result).page;
+
 const menuBarSchema = z.object({ items: z.array(z.object({ kind: z.enum(['menu', 'status', 'menu item']), title: z.string(), app: appSchema, frame: frameSchema })) });
 export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
 
@@ -228,6 +242,11 @@ export interface HelperHandle {
   ocr(query: OcrQuery): Promise<OcrResult>;
   /** What is highlighted where the focus is (`selected_text`). A helper built before it rejects with `unknown_op`. */
   selectedText(deny: readonly string[]): Promise<string | null>;
+  /**
+   * The web page in a window (`page`): the focused one, or the one `windowId` names. Null when it
+   * has no page. A helper built before it rejects with `unknown_op`; a denied app with `app_denied`.
+   */
+  page(windowId: string | null, deny: readonly string[], maxRuns: number): Promise<PageRead | null>;
   /**
    * Watches one modifier on its own (`watch_key`), or nothing when null; its presses come to
    * `onKey`. Resolves false when no tap could be made. A helper built before it rejects with `unknown_op`.
@@ -441,6 +460,9 @@ export function startHelper(): HelperHandle {
     },
     async ocr(query) {
       return parseOcrResult(await call('ocr', { ...query }));
+    },
+    async page(windowId, deny, maxRuns) {
+      return parsePage(await call('page', { windowId, deny: [...deny], maxRuns }));
     },
     async selectedText(deny) {
       const result = (await call('selected_text', { deny: [...deny] })) as { text?: unknown };
