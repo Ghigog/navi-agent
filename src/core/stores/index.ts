@@ -13,3 +13,4 @@ export { createDiagnosticsStore, type Diagnostic, type DiagnosticsStore } from '
 export { createDesktopReportStore, type DesktopReportStore } from './desktop-report-store.js';
 export { createHabitsStore, type HabitsStore } from './habits-store.js';
 export { createFatigueStore, type FatigueStore } from './fatigue-store.js';
+export { createPlayStore, type PlayStore } from './play-store.js';

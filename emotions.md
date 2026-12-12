@@ -918,6 +918,51 @@ of 24 when "I miss you" also failed a reply, which she says on most bids, restle
 Your answer is an ordinary exchange: if it brings something new, the clock it touches starts again.
 Every number is a first guess (12 December 2026).
 
+### Play
+
+Restless while you are away, she plays: she reads about something on her own (`src/shared/play.ts`,
+`src/core/presence/play.ts`). Code decides when and where she starts; what she searches, which page
+she opens and what she thinks of it are hers.
+
+- **When:** you are away (idle 5 minutes), the Mac is on mains power, fatigue says rested, Pause is
+  off, and she is restless about Courage, Wisdom or Power. The stalest of those picks the seed.
+  Quiet hours do not stop it. 45 minutes between sessions.
+- **Where she starts:** bored about you, something she remembers about you; bored about Wisdom or
+  Power, one of her strongest read memories, or a random Wikipedia title about one time in three.
+- **What she holds:** `search_web`, `search_wikipedia` and `read_web_page`, nothing else. Pages are
+  read by core, logged out, and reach her fenced as page text. A DuckDuckGo check is a failure; its
+  window is never shown while you are away.
+- **What she keeps:** after each turn that read something, one side-call asks for the one thing
+  worth remembering. It is saved as a fact that begins "You read on <site>:" and fades like any new
+  memory; reading the same thing again is a use of it, and three spaced uses make it core. It
+  resets Wisdom's clock, never Courage's, and never becomes a trick.
+- **When it ends:** two turns in a row with nothing new kept, a turn where she reaches for no tool,
+  3 minutes of thinking, 8 turns, tired, or you coming back. Any reach for her (a message, opening
+  her chat, a poke, a touch) aborts the request in flight, so your turn never waits behind a page;
+  your first turn back carries "You were reading about "<page>" when they came."
+- **What it does to her:** Wisdom +3 for each new thing kept and −2 for a search that found
+  nothing; Power −3 for each failure and +2 for a session where two or more worked and none failed;
+  Courage +3 when a session about you kept something. If they moved by 6 or more in all, or she
+  read something with your name in it, she tells you about it the next time she speaks first,
+  within 6 hours, inside the bid limits. More than half her pages failed in three sessions running
+  and play stops for the day.
+
+Every page and search is a `play:` line in `navi.log`; Diagnostics › Restless shows today's
+sessions and their failure rate. Measured with `npm run play-trial` on gemma4:e2b (12 December 2026,
+six seeds a wording, paired runs):
+
+- The situation alone ("They are away. You have time to yourself." plus the seed) never reached for a
+  tool (0/6 twice). Adding "You want to learn more about it." got 2/6; adding "You can search the web
+  and read pages." as well got 6/6. That is the wording in use.
+- She stopped after one search until a turn says "You have not opened any of those pages yet."
+- "Nobody can hear you right now." and a "(You are on your own.)" message changed nothing (4/6 each,
+  same as the wording in use, in the same run).
+- Her words afterwards: shares name what she read ("I was reading about common starlings…"), a
+  maybe-them find is said as a guess, and an interrupted session gets a plain hello.
+- Not yet measured: reading pages. DuckDuckGo bot-checked every search from the trial (curl, not the
+  app's own web session), so most sessions ended as failures. After a failed search she often says
+  "I'll search again" without calling, and never tried `search_wikipedia` instead.
+
 ---
 
 ## 14. Touch

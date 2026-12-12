@@ -117,6 +117,13 @@ export interface Runtime {
    * desktop is connected.
    */
   think(thought: string, checkIn?: { skill?: string }): Promise<string>;
+  /**
+   * Time to herself (`presence/play.ts`): `work` runs with her model to itself, as a turn does, and
+   * nothing it does is shown or sent. Refused, with null, under the same conditions as `think`.
+   * Anything they do toward her (a message, opening her chat, a poke, a touch, a cancel) aborts
+   * `work`'s signal at once, so their turn never waits behind a page.
+   */
+  play<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T | null>;
   /** One short read by her model that is no turn (`Conversation.word`). Null while she is asleep. */
   word(system: string, user: string): Promise<string | null>;
   /** One short read of a picture by her model (`Conversation.picture`). Null while she is asleep or in a turn. */
@@ -167,6 +174,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   /** When the hard stop last put her to sleep. */
   let restedAt = 0;
   const log = deps.log ?? ((line: string) => console.error(line));
+
+  /** Set while she plays: aborting it stops play (`play`). */
+  let playing: AbortController | null = null;
+  /** They reached for her: play, if she is playing, stops now. */
+  const reached = (): void => playing?.abort();
 
   /** Set for a turn she started herself: it is shown where they are, and not sent to a phone. */
   let desktopOnly = false;
@@ -481,7 +493,31 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     }
   }
 
+  async function play<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+    if (running || queue.length > 0 || down !== null || warmer.inFlight() !== null) return null;
+    if (![...surfaces].some((s) => s.hello.surface.kind === 'desktop')) return null;
+    running = true;
+    const controller = new AbortController();
+    playing = controller;
+    warmer.turnsStarted();
+    try {
+      await deps.beginTurn?.();
+      warmer.turnSending();
+      const out = await work(controller.signal);
+      warmer.turnFinished();
+      return out;
+    } finally {
+      playing = null;
+      running = false;
+      warmer.turnsDone();
+      afterTurn();
+      // What they sent while she was reading is answered now.
+      if (queue.length > 0) void drain();
+    }
+  }
+
   function send(text: string, from: string, context?: SendContext, images?: SendImage[]): void {
+    reached();
     if (down !== null) {
       // Not answered and not kept here: the surface holds on to it, and she tries to wake.
       tell(down, { from });
@@ -520,6 +556,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       case 'query': return void answerQuery(surface, frame.id, frame.name, frame.args);
       case 'answer': return void confirming.get(frame.id)?.(frame.yes, surface.hello.surface.id);
       case 'cancel':
+        reached();
         if (frame.halt === true) gate.stop();
         abandonWait?.();
         return conversation.cancel();
@@ -546,9 +583,11 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   async function answerQuery(surface: Surface, id: number, name: string, args: unknown): Promise<void> {
     try {
       if (name === 'wake') {
-        wake(args);
-        // Opening her chat or poking her is turning to her: it answers whatever she said first.
+        // Opening her chat or poking her is turning to her: it stops play, and answers whatever
+        // she said first.
         const reason = (args as Partial<WakeArgs> | null | undefined)?.reason;
+        if (reason === 'chat' || reason === 'poke') reached();
+        wake(args);
         if (reason === 'chat' || reason === 'poke') deps.bids?.noticed();
         surface.send({ t: 'reply', id, ok: true });
         return;
@@ -576,7 +615,10 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       }
       // The mouse touched her. Her body is on the desktop, so only the desktop can say so.
       if (name === 'touch') {
-        if (surface.hello.surface.kind === 'desktop') deps.touch?.felt(args);
+        if (surface.hello.surface.kind === 'desktop') {
+          reached();
+          deps.touch?.felt(args);
+        }
         surface.send({ t: 'reply', id, ok: true });
         return;
       }
@@ -695,6 +737,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     })),
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     think,
+    play,
     word: (system, user) => (down !== null ? Promise.resolve(null) : conversation.word(system, user)),
     picture,
     stance(stance) {

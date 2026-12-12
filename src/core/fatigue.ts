@@ -34,6 +34,11 @@ export interface FatigueMeter {
   view(): FatigueView;
   /** The worse of the day's spend and the Mac's strain now: sleepy wins over restless. */
   tiredness(): Tiredness;
+  /**
+   * Whether the Mac has room for play (`shared/play.ts`): she is rested by both the day's spend
+   * and the Mac's strain, and whether it is on mains power (null before the first reading).
+   */
+  room(): { rested: boolean; plugged: boolean | null };
 }
 
 export interface FatigueDeps {
@@ -84,6 +89,14 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
     }
   };
 
+  /** The worse of the day's spend and the Mac's strain now. */
+  const tiredness = (): Tiredness => {
+      const rank: Tiredness[] = ['rested', 'sleepy', 'asleep'];
+      const fromDay = budgetTiredness(current());
+      const fromMac = last !== null && now() - lastAt <= 3 * 60_000 ? strainTiredness(last) : 'rested';
+      return rank[Math.max(rank.indexOf(fromDay), rank.indexOf(fromMac))]!;
+    };
+
   return {
     spent(stats) {
       const cost = usageOf(stats);
@@ -108,11 +121,10 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
       put({ ...day, hardStops: day.hardStops + 1 }, true);
     },
     today: current,
-    tiredness() {
-      const rank: Tiredness[] = ['rested', 'sleepy', 'asleep'];
-      const fromDay = budgetTiredness(current());
-      const fromMac = last !== null && now() - lastAt <= 3 * 60_000 ? strainTiredness(last) : 'rested';
-      return rank[Math.max(rank.indexOf(fromDay), rank.indexOf(fromMac))]!;
+    tiredness,
+    room() {
+      const rested = tiredness() === 'rested';
+      return { rested, plugged: last === null || last.onBattery === null ? null : !last.onBattery };
     },
     view() {
       current();

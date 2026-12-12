@@ -47,7 +47,7 @@ import { tailscaleAddress } from '../core/bind.js';
 import { createResumeStore } from './resume-store.js';
 import { createToolHost } from './tool-host.js';
 import { createWebCheck } from './web-check.js';
-import { createWebTools, SEARCH_WEB } from '../agent/web.js';
+import { createWebTools, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
 import { createMindSetup } from './mind-setup.js';
@@ -1730,6 +1730,9 @@ app.whenReady().then(() => {
   const webCheck = createWebCheck((line) => console.log(line));
   const searchWeb = createWebTools({ fetch: webCheck.fetch, showCheck: webCheck.showCheck, log: (line) => console.log(line) })
     .find((t) => t.schema.name === SEARCH_WEB)!;
+  // The same search for play, which never shows the check: nobody is there to pass it.
+  const quiet = createWebTools({ fetch: webCheck.fetch, log: (line) => console.log(line) }).find((t) => t.schema.name === SEARCH_WEB)!;
+  const searchWebQuiet = { ...quiet, schema: { ...quiet.schema, name: SEARCH_WEB_QUIET } };
   const toolHost = createToolHost({
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
@@ -1740,6 +1743,7 @@ app.whenReady().then(() => {
       ...appTools.map((tool) => ({ capability: 'apps' as const, tool })),
       ...fileTools.map((tool) => ({ capability: 'apps' as const, tool })),
       { capability: 'web', tool: searchWeb },
+      { capability: 'web', tool: searchWebQuiet },
     ],
     enabled: () => (load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] : ['pointing', 'ui', 'setup', 'apps', 'web']),
     freeze: (sample) => screenTools.freeze(sample),

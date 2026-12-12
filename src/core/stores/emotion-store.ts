@@ -36,6 +36,7 @@ import type { Dimension } from '../../shared/emotion.js';
 import { ANSWER_PAYS, answeredWonder, coerceWonder, mayWonder, NOT_WONDERING, unwondered, wondered, WONDER_DIP, type Wonder } from '../../shared/wonder.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 import { coerceHurt, hurtLess, hurtMore } from '../../shared/hurt.js';
+import { isRead, type Moves } from '../../shared/play.js';
 import { atTheMac, coerceRestless, PARTS, describeRestless, FINDING, freshen, loveMoved, NOT_RESTLESS, restlessAbout, restlessBid, restlessSaid, skillsWorked, type Part, type Restless } from '../../shared/restless.js';
 
 export interface EmotionStore {
@@ -94,6 +95,11 @@ export interface EmotionStore {
   atTheMac(ms: number): void;
   /** Something she did not hold before was kept in her memory: new about them, and new to know. */
   newMemory(text: string): void;
+  /**
+   * A play session ended (`shared/play.ts`): how far it moved her values, and the reading skills
+   * that worked in it, which can be new for Power and are new to Wisdom like any search.
+   */
+  played(moves: Moves, worked: readonly string[]): EmotionState;
   /** The parts she is restless about now, and one line per clock for Diagnostics. */
   restless(): { about: Part[]; lines: string[] };
   /** The part she may speak first about now, or null (`shared/restless.ts`). */
@@ -377,8 +383,21 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     },
     newMemory(text) {
       const state = read();
-      freshened(['courage', 'wisdom'], `kept "${text.replace(/\s+/g, ' ').slice(0, 60)}"`);
+      // Something she read is new to know, not new about them.
+      freshened(isRead(text) ? ['wisdom'] : ['courage', 'wisdom'], `kept "${text.replace(/\s+/g, ' ').slice(0, 60)}"`);
       persist(state);
+    },
+    played(moves, worked) {
+      let state = read();
+      for (const d of ['courage', 'wisdom', 'power'] as const) if (moves[d] !== 0) state = nudge(state, d, moves[d]);
+      const skills = skillsWorked(restless, worked, now());
+      restless = skills.restless;
+      if (skills.fresh.length > 0) say(`restless: new for power (${restless.why.power})`);
+      const found = worked.filter((t) => FINDING.has(t));
+      if (found.length > 0) freshened(['wisdom'], `found something while playing: ${[...new Set(found)].join(', ')}`);
+      persist(state);
+      say(`emotion: played (C ${moves.courage}, W ${moves.wisdom}, P ${moves.power}) ${describe(state)}`);
+      return load();
     },
     restless() {
       read();
