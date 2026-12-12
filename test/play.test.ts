@@ -335,6 +335,19 @@ describe('createPlay, what she keeps', () => {
   });
 });
 
+describe('createPlay, read_wikipedia', () => {
+  it('is a page she opened, and what she keeps comes from it', async () => {
+    const wiki = (t: PlayTurn): string => {
+      t.events.onToolStart?.('read_wikipedia', { topic: 'Starling' });
+      t.events.onToolResult?.('read_wikipedia', true, `DONE. ${PAGE}`);
+      return 'Oh!';
+    };
+    const h = harness({ steps: [wiki, () => '', () => ''], keeps: ['Starlings gather in flocks at dusk.'] });
+    await h.tick();
+    expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
+  });
+});
+
 describe('createPlay, when DuckDuckGo checks', () => {
   it('stops offering search_web for the rest of the session, and only after its check', async () => {
     const checked = (t: PlayTurn): string => {

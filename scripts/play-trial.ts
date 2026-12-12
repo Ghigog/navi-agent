@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { takeTurn } from '../src/agent/session.js';
 import { ToolRegistry } from '../src/agent/tools.js';
-import { createWebLedger, createWebTools, UA, type Fetch } from '../src/agent/web.js';
+import { createWebLedger, createWebTools, createWikipediaReader, UA, type Fetch } from '../src/agent/web.js';
 import { createPlay, PLAY_TOOLS } from '../src/core/presence/play.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createPlayStore } from '../src/core/stores/play-store.js';
@@ -53,6 +53,7 @@ const { values: args } = parseArgs({
     'no-words': { type: 'boolean', default: false },
     gap: { type: 'string', default: '0' },
     narrow: { type: 'boolean', default: false },
+    'no-reader': { type: 'boolean', default: false },
     interest: { type: 'string' },
   },
 });
@@ -102,6 +103,7 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
     const provider = createProvider(settings);
     const registry = new ToolRegistry();
     for (const tool of createWebTools({ ledger: createWebLedger(), ...(fetchWeb ? { fetch: fetchWeb } : {}) })) registry.register(tool);
+    if (!args['no-reader']) registry.register(createWikipediaReader(fetchWeb ? { fetch: fetchWeb } : {}));
     const steps: Step[] = [];
     const kept: string[] = [];
     const log: string[] = [];
@@ -243,7 +245,7 @@ async function main(): Promise<void> {
       usedATool: rs.filter((r) => r.steps.some((s) => s.tools.length > 0)).length,
       toolCalls: calls.length,
       failed: calls.filter((t) => !t.ok).length,
-      pagesRead: calls.filter((t) => t.tool === 'read_web_page' && t.ok).length,
+      pagesRead: calls.filter((t) => (t.tool === 'read_web_page' || t.tool === 'read_wikipedia') && t.ok).length,
       kept: rs.reduce((n, r) => n + r.kept.length, 0),
       // Turns where she said she would search or read and called nothing.
       promisedNoCall: rs.flatMap((r) => r.steps).filter((s) => s.tools.length === 0 && /\b(I'?ll|I will|I'm going to|let me)\b[^.]*\b(search|look|read|find)/i.test(s.thought)).length,
@@ -251,13 +253,15 @@ async function main(): Promise<void> {
       searchWeb: calls.filter((t) => t.tool === 'search_web').length,
       botChecked: calls.filter((t) => t.tool === 'search_web' && /robot/.test(t.what)).length,
       searchWikipedia: calls.filter((t) => t.tool === 'search_wikipedia').length,
+      readWikipedia: calls.filter((t) => t.tool === 'read_wikipedia').length,
+      readWebPage: calls.filter((t) => t.tool === 'read_web_page').length,
       // Sessions where DuckDuckGo checked and she went on to Wikipedia or a page.
       wentOnAfterCheck: rs.filter((r) => {
         const ts = r.steps.flatMap((s) => s.tools);
         const i = ts.findIndex((t) => t.tool === 'search_web' && /robot/.test(t.what));
         return i >= 0 && ts.slice(i + 1).some((t) => t.tool !== 'search_web');
       }).length,
-      sessionsThatReadAPage: rs.filter((r) => r.steps.some((s) => s.tools.some((t) => t.tool === 'read_web_page' && t.ok))).length,
+      sessionsThatReadAPage: rs.filter((r) => r.steps.some((s) => s.tools.some((t) => (t.tool === 'read_web_page' || t.tool === 'read_wikipedia') && t.ok))).length,
     };
   };
   const summary = {
@@ -268,7 +272,7 @@ async function main(): Promise<void> {
     toolCalls: tried.length,
     notReading: tried.filter((t) => !PLAY_TOOLS.includes(t.tool)).length,
     failed: tried.filter((t) => !t.ok).length,
-    pagesRead: tried.filter((t) => t.tool === 'read_web_page' && t.ok).length,
+    pagesRead: tried.filter((t) => (t.tool === 'read_web_page' || t.tool === 'read_wikipedia') && t.ok).length,
     kept: all.reduce((n, r) => n + r.kept.length, 0),
     thinkingS: all.map((r) => r.thinkingS),
     ends: all.map((r) => `${r.wording}/${r.seed}: ${r.end.replace(/^play: end /, '')}`),

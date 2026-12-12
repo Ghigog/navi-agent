@@ -20,7 +20,7 @@
 import type { ChatCompletionMessageParam } from '../../agent/client.js';
 import type { StreamStats } from '../../agent/client.js';
 import type { AgentEvents } from '../../agent/loop.js';
-import { isPersonCheck, READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
+import { isPersonCheck, READ_WEB_PAGE, READ_WIKIPEDIA, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
 import { actedIn } from '../../main/conversation.js';
 import { BID_FLOOR_MS, BIDS_A_DAY, NOTICE_QUIET_MS, present, type BidRecord } from '../../shared/bids.js';
 import { usageOf } from '../../shared/fatigue.js';
@@ -45,7 +45,7 @@ export const SHARE_RETRY_MS = 10 * 60_000;
 export const KEEP_STEPS = 2;
 
 /** The reading tools: all she holds while she plays. */
-export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
+export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE, READ_WIKIPEDIA];
 const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
 
 /**
@@ -270,7 +270,7 @@ export function createPlay(deps: PlayDeps): Play {
                 }
                 s.worked++;
                 worked.push(tool);
-                if (tool === READ_WEB_PAGE) {
+                if (tool === READ_WEB_PAGE || tool === READ_WIKIPEDIA) {
                   opened = true;
                   read.push(body);
                   const title = titleOf(body);

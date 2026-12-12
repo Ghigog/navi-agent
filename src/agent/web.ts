@@ -24,6 +24,8 @@ import type { Tool, ToolResult } from './tools.js';
 export const SEARCH_WEB = 'search_web';
 export const SEARCH_WIKIPEDIA = 'search_wikipedia';
 export const READ_WEB_PAGE = 'read_web_page';
+/** Play's one-step reader (`createWikipediaReader`): an article by what it is about. */
+export const READ_WIKIPEDIA = 'read_wikipedia';
 /**
  * `search_web` as the desktop runs it for play (`presence/play.ts`): the same search, but a
  * DuckDuckGo check is only reported, never shown, since nobody is there to pass it. Never offered
@@ -460,4 +462,60 @@ export function createWebTools(deps: WebDeps = {}): Tool[] {
   };
 
   return [search, wikipedia, read];
+}
+
+/**
+ * A Wikipedia article read in one step, by what it is about (12 Dec 2026). In play she searched,
+ * saw the results and talked about wanting to learn more, but never took the second step of
+ * opening one by its number or address: 0 pages in 36 sessions, even when opening was all that
+ * was offered. What she said was "Should I search Wikipedia for Tardigrade?", one step by topic,
+ * so this reads the article whose title fits, or Wikipedia's best match for it. Offered in play
+ * only (`core/main.ts`).
+ */
+export function createWikipediaReader(deps: Pick<WebDeps, 'fetch' | 'log'> = {}): Tool {
+  const get: Fetch = deps.fetch ?? systemFetch;
+  const log = deps.log ?? (() => {});
+  const site = 'https://en.wikipedia.org';
+  const json = async (url: string): Promise<unknown> => {
+    const res = await get(url, { redirect: 'follow', signal: AbortSignal.timeout(WEB_TIMEOUT_MS), headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`en.wikipedia.org answered ${res.status}`);
+    return res.json();
+  };
+  /** The article's opening as plain text, or null when no article has that title. */
+  const intro = async (title: string): Promise<{ title: string; text: string } | null> => {
+    const body = await json(`${site}/w/api.php?action=query&format=json&redirects=1&prop=extracts&explaintext=1&exintro=1&titles=${encodeURIComponent(title)}`) as
+      { query?: { pages?: Record<string, { title?: string; extract?: string; missing?: unknown }> } };
+    const page = Object.values(body.query?.pages ?? {})[0];
+    if (page === undefined || 'missing' in page || typeof page.extract !== 'string' || page.extract.trim() === '') return null;
+    return { title: page.title ?? title, text: plain(page.extract) };
+  };
+  return {
+    schema: {
+      name: READ_WIKIPEDIA,
+      description: 'Read a Wikipedia article. Returns the start of what it says.',
+      parameters: {
+        type: 'object',
+        properties: { topic: { type: 'string', description: 'What the article is about, or its title.' } },
+        required: ['topic'],
+      },
+    },
+    async run(args) {
+      const topic = str(args.topic);
+      if (topic === '') return failed('there was nothing to read about');
+      try {
+        let page = await intro(topic);
+        if (page === null) {
+          const best = parseWikipedia(await json(`${site}/w/rest.php/v1/search/page?limit=1&q=${encodeURIComponent(topic)}`), site)[0];
+          if (best !== undefined) page = await intro(best.title);
+        }
+        if (page === null) return failed(`Wikipedia has no article about "${cut(plain(topic), 80)}"`);
+        return { content: pageResult(`${site}/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`, page) };
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        log(`web: read_wikipedia failed: ${why}`);
+        return failed(/^en\.wikipedia\.org /.test(why) ? why : 'Wikipedia could not be reached');
+      }
+    },
+    changes: () => false,
+  };
 }
