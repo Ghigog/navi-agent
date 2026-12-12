@@ -92,6 +92,8 @@ export interface PlayDeps {
   think(thought: string): Promise<string>;
   dice?(): number;
   log?(line: string): void;
+  /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
+  wording?: { first(seed: import('../../shared/play.js').Seed): string; next: string };
 }
 
 export interface Play {
@@ -204,7 +206,7 @@ export function createPlay(deps: PlayDeps): Play {
           let used = 0;
           const result = await deps.turn({
             messages,
-            behaviour: step === 0 ? playBody(seed) : PLAY_ON,
+            behaviour: step === 0 ? (deps.wording?.first(seed) ?? playBody(seed)) : (deps.wording?.next ?? PLAY_ON),
             signal,
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {

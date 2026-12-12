@@ -137,7 +137,7 @@ describe('a session, scored', () => {
 describe('play lines', () => {
   it('say the situation, quoting what she remembers', () => {
     expect(playBody({ part: 'courage', kind: 'them', topic: 'They like "birdwatching"' })).toBe(
-      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'".',
+      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search the web and read pages.',
     );
     expect(playBody({ part: 'wisdom', kind: 'interest', topic: 'You read on x.org: Starlings murmurate.' })).toContain('You remember reading: "Starlings murmurate."');
     expect(interruptedLine('Starling')).toBe('You were reading about "Starling" when they came.');
@@ -232,7 +232,7 @@ describe('createPlay', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.turns[0]!.behaviour).toContain('You remember about them');
-    expect(h.turns[1]!.behaviour).toBe('They are still away. You still have time to yourself.');
+    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search the web and read pages.');
     expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.', 'You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
     expect(h.played).toEqual([{ moves: { courage: 3, wisdom: 3, power: 2 }, worked: ['read_web_page', 'read_web_page', 'read_web_page'] }]);
     expect(h.log.some((l) => l.startsWith('play: end (nothing new)'))).toBe(true);

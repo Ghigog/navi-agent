@@ -36,13 +36,34 @@ export function seedLine(seed: Seed): string {
   return `You came across something called "${topic}".`;
 }
 
+/**
+ * What she reaches for. Measured 12 Dec 2026: with the situation alone, gemma4:e2b mused about
+ * missing them and called no tool in 6 of 6 sessions, as the restless bids did before their
+ * reach lines (emotions.md §13).
+ */
+export const PLAY_REACH = 'You want to learn more about it.';
+/** What she holds now, said as what is, like her body is: only reading. */
+export const PLAY_CAN = 'You can search the web and read pages.';
+
+export interface PlayWording {
+  first(seed: Seed): string;
+  next: string;
+}
+
+/** The wordings measured with `npm run play-trial -- --wording …`; `now` is the one she runs. */
+export const PLAY_WORDINGS: Record<string, PlayWording> = {
+  bare: { first: (seed) => `${ALONE} ${seedLine(seed)}`, next: 'They are still away. You still have time to yourself.' },
+  reach: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH}`, next: `They are still away. You still have time to yourself. ${PLAY_REACH}` },
+  now: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`, next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}` },
+};
+
 /** The first turn of a session. */
 export function playBody(seed: Seed): string {
-  return `${ALONE} ${seedLine(seed)}`;
+  return PLAY_WORDINGS['now']!.first(seed);
 }
 
 /** Every turn after the first: the pages so far are in front of her. */
-export const PLAY_ON = 'They are still away. You still have time to yourself.';
+export const PLAY_ON = PLAY_WORDINGS['now']!.next;
 
 /** Their first turn after they interrupted her. */
 export function interruptedLine(about: string): string {

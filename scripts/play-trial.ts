@@ -28,7 +28,7 @@ import { createPlay, PLAY_TOOLS } from '../src/core/presence/play.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createPlayStore } from '../src/core/stores/play-store.js';
 import { evalRegistry } from '../eval/registry.js';
-import { KEEP_SYSTEM, keepUser, parseKeep, shareBody, interruptedLine } from '../src/prompt/play.js';
+import { PLAY_WORDINGS, KEEP_SYSTEM, keepUser, parseKeep, shareBody, interruptedLine } from '../src/prompt/play.js';
 import { snapshotBody } from '../src/prompt/memory.js';
 import { SILENCE } from '../src/prompt/thought.js';
 import { EMPTY, remember, type Memory } from '../src/shared/memory.js';
@@ -43,7 +43,8 @@ const { values: args } = parseArgs({
     runs: { type: 'string', default: '1' },
     seeds: { type: 'string', default: 'them,interest,random' },
     label: { type: 'string', default: '' },
-    'no-bids': { type: 'boolean', default: false },
+    wording: { type: 'string', default: 'now' },
+    'no-words': { type: 'boolean', default: false },
   },
 });
 
@@ -56,7 +57,7 @@ const RANDOM = 'Lighthouse of Alexandria';
 
 interface Page { tool: string; ok: boolean; what: string }
 interface Step { behaviour: string; tools: Page[]; thought: string }
-interface Run { seed: string; run: number; steps: Step[]; kept: string[]; log: string[]; end: string; thinkingS: number; ms: number }
+interface Run { wording: string; seed: string; run: number; steps: Step[]; kept: string[]; log: string[]; end: string; thinkingS: number; ms: number }
 
 function memoryFor(seed: string): Memory {
   let m: Memory = { ...EMPTY, relationship: { likes: [], dislikes: [], name: 'Nico' } };
@@ -65,7 +66,7 @@ function memoryFor(seed: string): Memory {
   return m;
 }
 
-async function session(seed: string, run: number): Promise<Run> {
+async function session(seed: string, run: number, wording: string): Promise<Run> {
   const dir = await mkdtemp(join(tmpdir(), 'navi-play-trial-'));
   const started = Date.now();
   try {
@@ -136,12 +137,13 @@ async function session(seed: string, run: number): Promise<Run> {
       }).catch(() => null)),
       think: async () => '',
       dice: () => 0.9,
+      wording: PLAY_WORDINGS[wording]!,
       log: (line) => { log.push(line); console.log(`  ${line}`); },
     });
     play.attention({ idleMs: 30 * 60_000 });
     await play.tick();
     const end = log.find((l) => l.startsWith('play: end')) ?? log.at(-1) ?? 'no session';
-    return { seed, run, steps, kept, log, end, thinkingS: Math.round(thinkingMs / 1000), ms: Date.now() - started };
+    return { wording, seed, run, steps, kept, log, end, thinkingS: Math.round(thinkingMs / 1000), ms: Date.now() - started };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -184,19 +186,35 @@ async function words(): Promise<Array<{ case: string; said: string; tools: strin
 async function main(): Promise<void> {
   const runs = Math.max(1, Number(args.runs));
   const seeds = args.seeds!.split(',').map((s) => s.trim()).filter((s) => ['them', 'interest', 'random'].includes(s));
+  const wordings = args.wording!.split(',').map((w) => w.trim()).filter((w) => PLAY_WORDINGS[w] !== undefined);
   const all: Run[] = [];
   for (let run = 1; run <= runs; run++) {
-    for (const seed of seeds) {
-      console.log(`\n=== ${args.model}, seed ${seed}, run ${run} ===`);
-      all.push(await session(seed, run));
+    for (const wording of wordings) {
+      for (const seed of seeds) {
+        console.log(`\n=== ${args.model}, wording ${wording}, seed ${seed}, run ${run} ===`);
+        all.push(await session(seed, run, wording));
+      }
     }
   }
   console.log('\n=== Her words after play ===');
   const said: Array<{ case: string; said: string; tools: string[] }> = [];
-  for (let run = 1; run <= runs; run++) said.push(...(await words()));
+  if (!args['no-words']) for (let run = 1; run <= runs; run++) said.push(...(await words()));
 
   const tried = all.flatMap((r) => r.steps.flatMap((s) => s.tools));
+  const per = (w: string) => {
+    const rs = all.filter((r) => r.wording === w);
+    const calls = rs.flatMap((r) => r.steps.flatMap((s) => s.tools));
+    return {
+      sessions: rs.length,
+      reachedForATool: rs.filter((r) => (r.steps[0]?.tools.length ?? 0) > 0).length,
+      toolCalls: calls.length,
+      failed: calls.filter((t) => !t.ok).length,
+      pagesRead: calls.filter((t) => t.tool === 'read_web_page' && t.ok).length,
+      kept: rs.reduce((n, r) => n + r.kept.length, 0),
+    };
+  };
   const summary = {
+    byWording: Object.fromEntries(wordings.map((w) => [w, per(w)])),
     sessions: all.length,
     reachedForATool: all.filter((r) => (r.steps[0]?.tools.length ?? 0) > 0).length,
     steps: all.reduce((n, r) => n + r.steps.length, 0),
@@ -206,7 +224,7 @@ async function main(): Promise<void> {
     pagesRead: tried.filter((t) => t.tool === 'read_web_page' && t.ok).length,
     kept: all.reduce((n, r) => n + r.kept.length, 0),
     thinkingS: all.map((r) => r.thinkingS),
-    ends: all.map((r) => `${r.seed}: ${r.end.replace(/^play: end /, '')}`),
+    ends: all.map((r) => `${r.wording}/${r.seed}: ${r.end.replace(/^play: end /, '')}`),
   };
   console.log('\n=== Summary ===');
   console.log(JSON.stringify(summary, null, 2));
