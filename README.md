@@ -367,8 +367,9 @@ a wav on: she says why, once per reply, and the turn is untouched. Speech is an 
 and never a dependency of one — the same rule sentiment classification follows.
 
 **One key to type or talk, watched by the helper.** Right Option tapped twice opens the pill with
-the microphone open: the first key typed makes it typing and closes the microphone, and a voice
-makes it a take that ends on a pause, on Enter, or on the key again (`shared/speech-start.ts`).
+the microphone open, and both stay open while it is up. A voice (never key clatter) makes a take
+that ends on a pause, on Enter, or on the key again (`shared/speech-start.ts`): with the box empty
+it goes to her, and with words typed it is written into the box after them, to send with Enter.
 Tapped then held, she listens until it comes up (`shared/tap-gesture.ts`). Electron's
 `globalShortcut` cannot see a modifier on its own and never sees a release, so `navi-helper`
 watches the key (`KeyWatch.swift`) and reports only down, up, or "something else was pressed".
