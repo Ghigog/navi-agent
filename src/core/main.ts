@@ -378,6 +378,8 @@ async function main(): Promise<void> {
     },
     touch: touchFelt,
     played: () => play.interrupted(),
+    // What their hand did just before they spoke, said once.
+    touched: () => touchFelt.lately(),
     // What she watched go by, said once on their return, and what has worked for her before.
     moments: () => bids.moments(),
     tricks: tricksStore,

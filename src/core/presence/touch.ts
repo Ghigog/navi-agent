@@ -169,8 +169,17 @@ export interface TouchFelt {
    * the Love Meter's level has changed since the last one.
    */
   readAhead(): Promise<void>;
+  /**
+   * What their hand did to her in the last `LATELY_MS` that was meant (a hit, a pat, a stroke) and
+   * that she has not spoken of, as her felt line, '' for nothing. For their next message to her:
+   * asking for it clears it, so it is said once.
+   */
+  lately(): string;
   stop(): void;
 }
+
+/** How recent a touch must be to be put in front of their next message. */
+export const LATELY_MS = 2 * 60_000;
 
 /** What she is told for the sound read ahead: a blow, plainly, as the felt line says it. */
 export const HIT_AHEAD = feltLine({ counts: { hit: 1, bump: 0, pat: 0, stroke: 0 }, strokedMs: 0, overMs: 0 });
@@ -192,6 +201,8 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
   let leanedAt = -Infinity;
   let shrankAt = -Infinity;
   let hurtAt = -Infinity;
+  /** Touches up to here have been put in front of a message of theirs, or spoken of. */
+  let toldAt = -Infinity;
   /** A blow has hurt her and her body has not yet answered it. */
   let answerOwed = false;
   /** The sound a blow gets out of her, read ahead for the feeling and level in `key`. */
@@ -317,6 +328,7 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       const said = speaking ? await deps.think(touchBody(felt, deps.emotion.load().relationshipLevel)) : '';
       if (said !== '') {
         spokeAt = clock.now();
+        toldAt = spokeAt;
         touches = [];
         deps.log?.(`touch: she said: ${said.replace(/\s+/g, ' ').slice(0, 120)}`);
       }
@@ -403,6 +415,21 @@ export function createTouchFelt(deps: TouchFeltDeps): TouchFelt {
       }
     },
     readAhead,
+    lately() {
+      const now = clock.now();
+      const recent = touches.filter((t) => t.kind !== 'bump' && t.at > toldAt && now - t.at <= LATELY_MS);
+      if (recent.length === 0 && !stroking) return '';
+      toldAt = now;
+      const counts: Record<TouchKind, number> = { bump: 0, pat: 0, stroke: 0, hit: 0 };
+      const hardest: Partial<Record<TouchKind, number>> = {};
+      let strokedMs = 0;
+      for (const t of recent) {
+        counts[t.kind] += 1;
+        if (t.kind === 'stroke') strokedMs += t.durationMs;
+        hardest[t.kind] = Math.max(hardest[t.kind] ?? 0, t.force);
+      }
+      return feltLine({ counts, strokedMs, overMs: now - (recent[0]?.at ?? now), hardest, ...(stroking ? { stroking: true } : {}) });
+    },
     stop() {
       if (timer !== null) clock.clearTimeout(timer);
       timer = null;

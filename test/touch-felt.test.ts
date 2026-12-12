@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { feltLine, parseStance, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
-import { HURT_GAP_MS,
+import { HURT_GAP_MS, LATELY_MS,
   chanceToSpeak, createTouchFelt, HELD_FOR_MS, LOVE_LEANED, LOVE_SHRANK, readTouch, SETTLE_MS, SPEAK_GAP_MS, touchWeight, worthAStance,
 } from '../src/core/presence/touch.js';
 import { DEFAULTS } from '../src/shared/settings.js';
@@ -431,5 +431,30 @@ describe('createStanceHold', () => {
     expect(applied).toEqual(['away']);
     await new Promise((r) => setTimeout(r, 30));
     expect(applied).toEqual(['away', null]);
+  });
+});
+
+describe('what their hand did, for their next message', () => {
+  it('a hit is put in front of their next message once, and bumps are not', async () => {
+    const { touch, advance } = setup('away', NEW_NAVI, 0.99);
+    touch.felt({ kind: 'bump', durationMs: 0 });
+    expect(touch.lately()).toBe('');
+    touch.felt({ kind: 'hit', durationMs: 0, force: 4.77 });
+    await advance(SETTLE_MS);
+    expect(touch.lately()).toBe('They hit you, as hard as they could.');
+    expect(touch.lately()).toBe('');
+  });
+
+  it('is forgotten after a couple of minutes, and not said again once she spoke of it', async () => {
+    const quiet = setup('away', NEW_NAVI, 0.99);
+    quiet.touch.felt({ kind: 'pat', durationMs: 200 });
+    await quiet.advance(LATELY_MS + 1);
+    expect(quiet.touch.lately()).toBe('');
+
+    const spoke = setup('away', NEW_NAVI, 0);
+    spoke.touch.felt({ kind: 'hit', durationMs: 0 });
+    await spoke.advance(SETTLE_MS);
+    expect(spoke.seen.thoughts).toHaveLength(1);
+    expect(spoke.touch.lately()).toBe('');
   });
 });

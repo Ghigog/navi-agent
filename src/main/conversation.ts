@@ -268,6 +268,11 @@ export interface ConversationDeps {
    */
   played?(): string;
   /**
+   * What their hand did to her just before they spoke and she has not answered (`presence/touch.ts`),
+   * as the felt line says it, '' for nothing. Said once: asking for it clears it.
+   */
+  touched?(): string;
+  /**
    * Her tricks (`shared/tricks.ts`): what worked for a request, kept in her memory. `find` is
    * asked before she replies to a request, `learn` after one her tools carried out, and `forget`
    * when they correct what a trick just did.
@@ -627,7 +632,10 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const moments = gap === '' ? '' : deps.moments?.() ?? '';
       // She was playing when they came: hers to bring up or not.
       const reading = own ? '' : deps.played?.() ?? '';
-      const apart = [gap, moments, reading].filter((part) => part !== '').join(' ');
+      // What they did to her a moment ago: their words come right after it (Nico, 12 Dec 2026:
+      // hit hard, then asked something, she answered "I am happy").
+      const felt = own ? '' : deps.touched?.() ?? '';
+      const apart = [gap, moments, reading, felt].filter((part) => part !== '').join(' ');
       // Only talking, nothing else to tell her, and not a return after a long gap, where she is
       // asked to say she missed them instead: how to end (`CHAT_LINE`).
       const behaviour = chosen === '' && !own && appraisal.type === 'chat' && announced === undefined ? CHAT_LINE : chosen;
