@@ -275,10 +275,40 @@ describe('createTouchFelt', () => {
     touch.felt({ kind: 'pat', durationMs: 300, force: 0.2 });
     await advance(SETTLE_MS);
     await advance(40_000);
-    touch.felt({ kind: 'hit', durationMs: 0, force: 1 });
+    touch.felt({ kind: 'stroke', durationMs: 1500 });
     await advance(SETTLE_MS);
     expect(rolls).toBe(2);
     expect(seen.thoughts).toEqual([]);
+  });
+
+  it('busy when she meant to answer a blow, she answers it once her turn is done, and only once', async () => {
+    const c = fakeClock();
+    let busy = true;
+    const thoughts: string[] = [];
+    const touch = createTouchFelt({
+      clock: c.clock,
+      settings: () => DEFAULTS,
+      emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {}, answeredHit: () => {} },
+      random: () => 0,
+      word: async () => 'away',
+      think: async (thought) => {
+        thoughts.push(thought);
+        return busy ? '' : 'What was that for?';
+      },
+      stance: () => {},
+      noticed: () => {},
+    });
+    touch.felt({ kind: 'hit', durationMs: 0, force: 4.77 });
+    await c.advance(SETTLE_MS);
+    expect(thoughts).toHaveLength(1);
+    busy = false;
+    touch.turnEnded();
+    await c.advance(SETTLE_MS);
+    expect(thoughts).toHaveLength(2);
+    expect(thoughts[1]).toContain('They hit you, as hard as they could.');
+    touch.turnEnded();
+    await c.advance(SETTLE_MS);
+    expect(thoughts).toHaveLength(2);
   });
 
   it('does not make anything of the pointer crossing her now and then', async () => {
