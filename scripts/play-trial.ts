@@ -52,8 +52,7 @@ const { values: args } = parseArgs({
     wording: { type: 'string', default: 'now' },
     'no-words': { type: 'boolean', default: false },
     gap: { type: 'string', default: '0' },
-    narrow: { type: 'boolean', default: false },
-    'no-reader': { type: 'boolean', default: false },
+    reader: { type: 'string', default: 'replace' },
     interest: { type: 'string' },
   },
 });
@@ -102,8 +101,13 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
     let memory = memoryFor(seed);
     const provider = createProvider(settings);
     const registry = new ToolRegistry();
-    for (const tool of createWebTools({ ledger: createWebLedger(), ...(fetchWeb ? { fetch: fetchWeb } : {}) })) registry.register(tool);
-    if (!args['no-reader']) registry.register(createWikipediaReader(fetchWeb ? { fetch: fetchWeb } : {}));
+    // --reader: 'replace' offers read_wikipedia in search_wikipedia's place, as she plays;
+    // 'add' offers both; 'none' neither reader.
+    for (const tool of createWebTools({ ledger: createWebLedger(), ...(fetchWeb ? { fetch: fetchWeb } : {}) })) {
+      if (args.reader === 'replace' && tool.schema.name === 'search_wikipedia') continue;
+      registry.register(tool);
+    }
+    if (args.reader !== 'none') registry.register(createWikipediaReader(fetchWeb ? { fetch: fetchWeb } : {}));
     const steps: Step[] = [];
     const kept: string[] = [];
     const log: string[] = [];
@@ -151,7 +155,9 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
             onToolResult: (name, ok, content) => {
               t.events.onToolResult?.(name, ok, content);
               const last = [...step.tools].reverse().find((p) => p.tool === name);
-              if (last) { last.ok = ok; last.what += ` -> ${content.replace(/\s+/g, ' ').slice(0, 160)}`; }
+              const said = content.replace(/\s+/g, ' ').slice(0, 160);
+              // A call refused before it ran (arguments that do not fit) has no start.
+              if (last && !last.what.includes(' -> ')) { last.ok = ok; last.what += ` -> ${said}`; } else step.tools.push({ tool: name, ok, what: `refused -> ${said}` });
             },
           },
           onStats: (s) => { t.onStats(s); thinkingMs += ((s.promptEvalDuration ?? 0) + (s.evalDuration ?? 0)) / 1e6; },
@@ -167,7 +173,6 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
       think: async () => '',
       dice: () => 0.9,
       wording: PLAY_WORDINGS[wording]!,
-      narrow: args.narrow!,
       log: (line) => { log.push(line); console.log(`  ${line}`); },
     });
     play.attention({ idleMs: 30 * 60_000 });

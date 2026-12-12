@@ -138,7 +138,7 @@ describe('a session, scored', () => {
 describe('play lines', () => {
   it('say the situation, quoting what she remembers', () => {
     expect(playBody({ part: 'courage', kind: 'them', topic: 'They like "birdwatching"' })).toBe(
-      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search Wikipedia and the web, and read pages.',
+      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can read Wikipedia, search the web and read web pages.',
     );
     expect(playBody({ part: 'wisdom', kind: 'interest', topic: 'You read on x.org: Starlings murmurate.' })).toContain('You remember reading: "Starlings murmurate."');
     expect(interruptedLine('Starling')).toBe('You were reading about "Starling" when they came.');
@@ -170,7 +170,6 @@ function harness(opts: {
   room?: { rested: boolean; plugged: boolean | null };
   /** They reach for her during this turn, counted from 0. */
   reachAt?: number;
-  narrow?: boolean;
 }) {
   const controller = new AbortController();
   let now = T0;
@@ -215,7 +214,6 @@ function harness(opts: {
     think: async (thought) => { thoughts.push(thought); return 'I read about starlings!'; },
     dice: () => 0,
     log: (line) => log.push(line),
-    ...(opts.narrow !== undefined ? { narrow: opts.narrow } : {}),
   };
   const play = createPlay(deps);
   // Away: idle for ten minutes.
@@ -235,7 +233,7 @@ describe('createPlay', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.turns[0]!.behaviour).toContain('You remember about them');
-    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search Wikipedia and the web, and read pages.');
+    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can read Wikipedia, search the web and read web pages.');
     expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.', 'You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
     expect(h.played).toEqual([{ moves: { courage: 3, wisdom: 3, power: 2 }, worked: ['read_web_page', 'read_web_page', 'read_web_page'] }]);
     expect(h.log.some((l) => l.startsWith('play: end (nothing new)'))).toBe(true);
@@ -325,14 +323,6 @@ describe('createPlay, what she keeps', () => {
     expect(h.kept).toEqual([]);
   });
 
-  it('with narrow, offers only the pages on the turn after a search she opened nothing from', async () => {
-    const h = harness({ steps: [searches, reads, searches, reads], keeps: ['Starlings gather in flocks at dusk.', 'Starlings mimic car alarms.'], narrow: true });
-    await h.tick();
-    expect(h.turns[0]!.closed).toEqual([]);
-    expect(h.turns[1]!.closed).toEqual(['search_web', 'search_wikipedia']);
-    expect(h.turns[1]!.behaviour).toContain('You can read pages.');
-    expect(h.turns[2]!.closed).toEqual([]);
-  });
 });
 
 describe('createPlay, read_wikipedia', () => {

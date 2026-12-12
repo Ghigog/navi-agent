@@ -55,12 +55,6 @@ const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
  */
 export const PLAY_RESULT_CHARS = 1600;
 
-/**
- * Whether the turn after a search she opened nothing from offers only reading pages. Measured
- * 12 Dec 2026 (`scripts/play-trial.ts --narrow`).
- */
-export const NARROW = false;
-
 export interface PlayTurn {
   messages: ChatCompletionMessageParam[];
   /** The situation, for the behaviour line's place in her block. */
@@ -109,8 +103,6 @@ export interface PlayDeps {
   log?(line: string): void;
   /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
   wording?: PlayWording;
-  /** Other than `NARROW`, for measuring it. */
-  narrow?: boolean;
 }
 
 export interface Play {
@@ -234,8 +226,7 @@ export function createPlay(deps: PlayDeps): Play {
           let used = 0;
           let searched = false;
           let opened = false;
-          // After a search she opened nothing from, that turn offers only the pages (`NARROW`).
-          const offered = unopened && (deps.narrow ?? NARROW) ? [...closed, SEARCH_WEB, SEARCH_WIKIPEDIA] : [...closed];
+          const offered = [...closed];
           const result = await deps.turn({
             messages,
             behaviour: step === 0

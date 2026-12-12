@@ -53,6 +53,14 @@ export function canSearch(closed: readonly string[]): string {
   return closed.includes('search_web') ? 'You can search Wikipedia and read pages.' : 'You can search Wikipedia and the web, and read pages.';
 }
 
+/**
+ * For play with `read_wikipedia` in place of `search_wikipedia` (`core/main.ts`): what she holds,
+ * named as she holds it.
+ */
+export function canRead(closed: readonly string[]): string {
+  return closed.includes('search_web') ? 'You can read Wikipedia and web pages.' : 'You can read Wikipedia, search the web and read web pages.';
+}
+
 /** The same, with opening a page said as opening it: her own word for it ("look at the page"). */
 export function canOpen(closed: readonly string[]): string {
   if (closed.includes('search_wikipedia')) return 'You can open pages to read them.';
@@ -90,6 +98,10 @@ export const PLAY_WORDINGS: Record<string, PlayWording> = {
     first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canSearch(closed)}`,
     next: (closed) => `They are still away. ${PLAY_REACH} ${canSearch(closed)}`,
   },
+  reader: {
+    first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canRead(closed)}`,
+    next: (closed) => `They are still away. ${PLAY_REACH} ${canRead(closed)}`,
+  },
   open: {
     first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canOpen(closed)}`,
     next: (closed) => `They are still away. ${PLAY_REACH} ${canOpen(closed)}`,
@@ -97,7 +109,7 @@ export const PLAY_WORDINGS: Record<string, PlayWording> = {
 };
 
 /** The wording she runs. */
-export const PLAYING = 'wiki';
+export const PLAYING = 'reader';
 
 /** After a turn that searched and opened nothing: what is so, said once. */
 export const NOT_OPENED = 'You have not opened any of those pages yet.';
