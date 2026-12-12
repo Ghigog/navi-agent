@@ -48,6 +48,13 @@ export const KEEP_STEPS = 2;
 export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
 const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
 
+/**
+ * How much of a tool result stays in front of her on her next turn. Conversation keeps 300
+ * characters, which cut a search's results before their numbers and addresses (12 Dec 2026), so
+ * the pages she had found were no longer there to open.
+ */
+export const PLAY_RESULT_CHARS = 1600;
+
 export interface PlayTurn {
   messages: ChatCompletionMessageParam[];
   /** The situation, for the behaviour line's place in her block. */
@@ -270,7 +277,8 @@ export function createPlay(deps: PlayDeps): Play {
             },
           });
           // What she did stays beside what she thought, short, as in a conversation.
-          messages.push(...actedIn(result.messages.slice(messages.length)));
+          // Whole enough that a search's results, numbers and addresses, are still there to open.
+          messages.push(...actedIn(result.messages.slice(messages.length), PLAY_RESULT_CHARS));
           const thought = cleanThought(result.text);
           if (thought !== '') messages.push({ role: 'assistant', content: thought });
           if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);

@@ -86,7 +86,7 @@ export const PLAY_WORDINGS: Record<string, PlayWording> = {
 };
 
 /** The wording she runs. */
-export const PLAYING = 'now';
+export const PLAYING = 'wiki';
 
 /** After a turn that searched and opened nothing: what is so, said once. */
 export const NOT_OPENED = 'You have not opened any of those pages yet.';

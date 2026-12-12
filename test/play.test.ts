@@ -1,3 +1,4 @@
+import { actedIn } from '../src/main/conversation.js';
 /**
  * Play (`shared/play.ts`, `presence/play.ts`, `Runtime.play`): when she may, where she starts,
  * what she keeps, what it does to her, and that they always come first.
@@ -11,7 +12,7 @@ import { ToolRegistry } from '../src/agent/tools.js';
 import { createRuntime } from '../src/core/runtime.js';
 import { createEmotionStore } from '../src/core/stores/index.js';
 import { createPlayStore } from '../src/core/stores/play-store.js';
-import { createPlay, siteOf, titleOf, type PlayDeps, type PlayTurn } from '../src/core/presence/play.js';
+import { createPlay, PLAY_RESULT_CHARS, siteOf, titleOf, type PlayDeps, type PlayTurn } from '../src/core/presence/play.js';
 import type { Surface } from '../src/core/server.js';
 import {
   CHIME_AT, coercePlay, FAILING_SESSIONS, freshShare, isRead, mayPlay, movesOf, NO_PLAY, PLAY_GAP_MS, readMemory, readText,
@@ -137,7 +138,7 @@ describe('a session, scored', () => {
 describe('play lines', () => {
   it('say the situation, quoting what she remembers', () => {
     expect(playBody({ part: 'courage', kind: 'them', topic: 'They like "birdwatching"' })).toBe(
-      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search the web and read pages.',
+      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search Wikipedia and the web, and read pages.',
     );
     expect(playBody({ part: 'wisdom', kind: 'interest', topic: 'You read on x.org: Starlings murmurate.' })).toContain('You remember reading: "Starlings murmurate."');
     expect(interruptedLine('Starling')).toBe('You were reading about "Starling" when they came.');
@@ -232,7 +233,7 @@ describe('createPlay', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.turns[0]!.behaviour).toContain('You remember about them');
-    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search the web and read pages.');
+    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search Wikipedia and the web, and read pages.');
     expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.', 'You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
     expect(h.played).toEqual([{ moves: { courage: 3, wisdom: 3, power: 2 }, worked: ['read_web_page', 'read_web_page', 'read_web_page'] }]);
     expect(h.log.some((l) => l.startsWith('play: end (nothing new)'))).toBe(true);
@@ -345,6 +346,18 @@ describe('wiki wording', () => {
     const seed = { part: 'wisdom' as const, kind: 'random' as const, topic: 'Tardigrade' };
     expect(PLAY_WORDINGS['wiki']!.first(seed, [])).toContain('You can search Wikipedia and the web, and read pages.');
     expect(PLAY_WORDINGS['wiki']!.next(['search_web'])).toBe('They are still away. You want to learn more about it. You can search Wikipedia and read pages.');
+  });
+});
+
+describe('what stays of a search on her next play turn', () => {
+  it('is whole enough to open: numbers and addresses included', () => {
+    const long = `Top results for "starlings":\n${'x'.repeat(400)}\n[3] Starling (https://en.wikipedia.org/wiki/Starling)`;
+    const turn = [
+      { role: 'assistant' as const, content: null, tool_calls: [{ id: 'a', type: 'function' as const, function: { name: 'search_wikipedia', arguments: '{}' } }] },
+      { role: 'tool' as const, tool_call_id: 'a', content: long },
+    ];
+    expect(String(actedIn(turn, PLAY_RESULT_CHARS)[1]!.content)).toContain('[3] Starling (https://en.wikipedia.org/wiki/Starling)');
+    expect(String(actedIn(turn)[1]!.content)).not.toContain('[3]');
   });
 });
 
