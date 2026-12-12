@@ -256,13 +256,11 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
     case 'act_on_ui': {
       // An item from her look named under the inner tool's other field ("handle": "e9") is still that item.
       const handle = text(args['handle']);
-      // A select is the drag that selects: pressed at one item, let go at the other.
-      const op = args['op'] === 'select' ? { op: 'drag' } : {};
       if (text(args['id']) === undefined && handle !== undefined && /^e\d+$/.test(handle)) {
         const { handle: _, ...rest } = args;
-        return { tool: name, args: { ...rest, ...op, id: handle } };
+        return { tool: name, args: { ...rest, id: handle } };
       }
-      return { tool: name, args: { ...args, ...op } };
+      return { tool: name, args };
     }
     default:
       return { error: `No tool named "${name}".` };
@@ -361,7 +359,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'act_on_ui',
     description: 'Click, right-click, drag, select, type, press a key or scroll on something from your look.',
     parameters: obj({
-      op: oneOf(UI_OPS, 'What to do.'),
+      op: oneOf(UI_OPS, 'What to do. "select" selects the text from "id" through "to".'),
       id: str('The item to act on, e.g. "e1".'),
       to: str('For "drag": the item id to let go at. For "select": the last item to select.'),
       handle: str('Element handle from look "window".'),
