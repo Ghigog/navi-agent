@@ -967,11 +967,18 @@ six seeds a wording, paired runs):
 - Naming both searches she holds ("You can search Wikipedia and the web, and read pages.", and
   "You can search Wikipedia and read pages." once search_web is closed) against the line above,
   in the same paired run: she used a tool in 6/6 sessions against 4/6, and kept 7 things against 1.
-  Again 6/6 and 7 kept on a second pair. That is the wording in use (`PLAYING = 'wiki'`).
-- She still opens no pages (0 in 18 sessions): she keeps a search's snippets and then asks what to
-  look at. Results now stay whole on her next turn (they were cut to 300 characters, before their
-  numbers), which did not change it. Her keeps are sometimes wrong: Wiktionary's sense of
-  "murmuration", or a product with Nico's name in it taken for his app.
+  Again 6/6 and 7 kept on a second pair. That was the wording in use until `read_wikipedia` (below).
+- What she keeps comes only from pages she opened (Nico, 12 December 2026): a search's lines say
+  where to go, and a snippet taken for a page gave the wrong keeps ("murmuration" in Wiktionary's
+  sense, a product with Nico's name in it taken for his app).
+- She never took the second step from a search to its page: 0 pages in 36 sessions, with the
+  results whole on her next turn, with "open pages to read them", and with only reading offered
+  on the turn after a search. What she said was one step by topic ("Should I read Wikipedia
+  about it?"), so play offers `read_wikipedia` (an article by what it is about) in
+  `search_wikipedia`'s place; offered both, she mixed their arguments up. Line: "You can read
+  Wikipedia, search the web and read web pages." ("You can read Wikipedia and web pages." once
+  search_web is closed). Paired run: 6 of 12 sessions read a page and kept 6 true lines from
+  them, 0 failures; she used a tool in 9 of 12. `read_web_page` from a search is still unused.
 
 ---
 
