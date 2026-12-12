@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   /** The renderer has no reliable clipboard on a file:// page; the main process does. */
   /** Core's failures and this app's, newest first (NAV-157). `seen` marks them looked at. */
   diagnostics: (seen: boolean) => ipcRenderer.invoke('diagnostics:list', seen),
+  /** What she spent each day and how strained the Mac is now: today first. Null with no core here. */
+  fatigue: () => ipcRenderer.invoke('fatigue:view'),
   /** Hides every card listed so far. */
   clearDiagnostics: (one?: { at: number; kind: string }) => ipcRenderer.invoke('diagnostics:clear', one),
   /** The runs of touches she has felt since the app started, newest first (emotions.md §14). */

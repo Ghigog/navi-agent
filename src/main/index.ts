@@ -14,7 +14,7 @@
 import type { Ability } from '../shared/abilities.js';
 import { brainChoicePatch, brainHome, modelInfoOf, type BrainCheckResult, type BrainFacts, type ModelInfo } from '../shared/brain.js';
 import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray, BrowserWindow } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
 import { tmpdir } from 'node:os';
@@ -83,6 +83,7 @@ import { createMacFiles } from './files.js';
 import { bringAppForward, createMacApps } from './apps.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
+import { createStrain, type Strain } from './strain.js';
 import { createTapGesture } from '../shared/tap-gesture.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import type { Diagnostic } from '../core/stores/diagnostics-store.js';
@@ -261,6 +262,10 @@ const notificationWatch = createNotificationWatch({
   enabled: () => ambientEnabled(load()) && load().seeScreen,
 });
 let attentionSignal: AttentionSignal | null = null;
+/** The Mac's strain, sent to core once a minute (`strain.ts`, fatigue's meter). */
+let strain: Strain | null = null;
+/** The screen is locked: her body is not seen, whatever the window says. */
+let screenLocked = false;
 
 /**
  * Section 5's presence loop lives in core (EPIC-8): the desktop forwards activity, settings and
@@ -1181,6 +1186,8 @@ app.whenReady().then(() => {
     if (typeof text === 'string') fail('muddled', `A reply that was a JSON object was not shown: ${text.slice(0, 500)}`);
   });
   handle('diagnostics:list', (_e, seen: unknown) => diagnostics?.list(seen === true) ?? []);
+  // Fatigue's meter lives in core; only a core on this Mac measures this Mac.
+  handle('fatigue:view', () => (core?.mode === 'local' ? askCore('fatigue:view').catch(() => null) : null));
   handle('diagnostics:clear', (_e, one: unknown) => {
     const d = one as { at?: unknown; kind?: unknown } | null | undefined;
     diagnostics?.clear(typeof d?.at === 'number' && typeof d.kind === 'string' ? { at: d.at, kind: d.kind } : undefined);
@@ -1781,6 +1788,28 @@ app.whenReady().then(() => {
   });
   attentionSignal.start();
 
+  // Fatigue's meter (shared/fatigue.ts): the Mac's strain, once a minute. Only to a core on this
+  // Mac: its model is the one using this Mac's memory, and the one the hard stop unloads.
+  if (process.platform === 'darwin') {
+    powerMonitor.on('lock-screen', () => { screenLocked = true; });
+    powerMonitor.on('unlock-screen', () => { screenLocked = false; });
+    strain = createStrain({
+      run: (command, args) => new Promise((resolve, reject) => {
+        execFile(command, args, { timeout: 5000 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+      }),
+      thermal: () => powerMonitor.getCurrentThermalState(),
+      onBatteryPower: () => powerMonitor.isOnBatteryPower(),
+      onScreen: () => !screenLocked && !!win && !win.isDestroyed() && win.isVisible(),
+      appMb: () => app.getAppMetrics().reduce((kb, m) => kb + m.memory.workingSetSize, 0) / 1024,
+      send: async (report) => { if (core?.mode === 'local') await askCore('strain', report); },
+      today: async () => (core?.mode === 'local' ? (await askCore<{ days: string[] }>('fatigue:view')).days[0] ?? null : null),
+      log: (line) => console.log(line),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    });
+    strain.start();
+  }
+
   // No setup nags on her own (no weekly "connect your calendar" or "add a cloud key" bubble):
   // what she is missing is something she says when asked, not how she opens.
 
@@ -1874,6 +1903,7 @@ app.on('will-quit', (event) => {
   activitySignal?.stop();
   notificationWatch.stop();
   attentionSignal?.stop();
+  strain?.stop();
   guidance?.abort();
   speaker?.stop();
   clickThrough?.stop();

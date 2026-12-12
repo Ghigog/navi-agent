@@ -80,7 +80,7 @@ describe('the state event', () => {
   const expected: Record<FailureKind, FailureState | null> = {
     model_unreachable: 'asleep', model_missing: 'asleep', no_key: 'asleep', bad_key: 'asleep', unknown: 'asleep',
     model_loading: 'waking', muddled: 'dazed', out_of_turns: 'dazed', busy: 'busy', voice_failed: null,
-    core_port_taken: 'asleep', core_failed: 'asleep',
+    core_port_taken: 'asleep', core_failed: 'asleep', short_of_memory: 'asleep', too_hot: 'asleep',
   };
 
   it.each(FAILURE_KINDS)('for %s carries a state and a kind, and no text', (kind) => {
