@@ -965,14 +965,14 @@ export const KEPT_RESULT_CHARS = 300;
  * those rounds are left out, since the whole of what she said follows as one reply, and so are
  * screen captures, which are large and of a moment that has passed.
  */
-export function actedIn(turn: readonly ChatCompletionMessageParam[]): ChatCompletionMessageParam[] {
+export function actedIn(turn: readonly ChatCompletionMessageParam[], max = KEPT_RESULT_CHARS): ChatCompletionMessageParam[] {
   const kept: ChatCompletionMessageParam[] = [];
   for (const m of turn) {
     if (m.role === 'assistant' && m.tool_calls !== undefined && m.tool_calls.length > 0) {
       kept.push({ role: 'assistant', content: null, tool_calls: m.tool_calls });
     } else if (m.role === 'tool') {
       const content = typeof m.content === 'string' ? m.content : '';
-      const short = content.length <= KEPT_RESULT_CHARS ? content : `${content.slice(0, KEPT_RESULT_CHARS - 1).trimEnd()}…`;
+      const short = content.length <= max ? content : `${content.slice(0, max - 1).trimEnd()}…`;
       kept.push({ role: 'tool', tool_call_id: m.tool_call_id, content: short });
     }
   }

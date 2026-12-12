@@ -333,7 +333,7 @@ async function main(): Promise<void> {
       const s = settings.load();
       const result = await takeTurn({
         provider: createProvider(s),
-        registry: playRegistry,
+        registry: t.closed.length > 0 ? playRegistry.without(t.closed) : playRegistry,
         settings: s,
         messages: t.messages,
         emotion: emotion.load(),

@@ -1,3 +1,4 @@
+import { actedIn } from '../src/main/conversation.js';
 /**
  * Play (`shared/play.ts`, `presence/play.ts`, `Runtime.play`): when she may, where she starts,
  * what she keeps, what it does to her, and that they always come first.
@@ -11,13 +12,13 @@ import { ToolRegistry } from '../src/agent/tools.js';
 import { createRuntime } from '../src/core/runtime.js';
 import { createEmotionStore } from '../src/core/stores/index.js';
 import { createPlayStore } from '../src/core/stores/play-store.js';
-import { createPlay, siteOf, titleOf, type PlayDeps, type PlayTurn } from '../src/core/presence/play.js';
+import { createPlay, PLAY_RESULT_CHARS, siteOf, titleOf, type PlayDeps, type PlayTurn } from '../src/core/presence/play.js';
 import type { Surface } from '../src/core/server.js';
 import {
   CHIME_AT, coercePlay, FAILING_SESSIONS, freshShare, isRead, mayPlay, movesOf, NO_PLAY, PLAY_GAP_MS, readMemory, readText,
   seedFor, sessionEnded, type PlayGate, type Session,
 } from '../src/shared/play.js';
-import { interruptedLine, parseKeep, playBody, shareBody } from '../src/prompt/play.js';
+import { interruptedLine, parseKeep, playBody, PLAY_WORDINGS, shareBody } from '../src/prompt/play.js';
 import { PROTOCOL_VERSION, type SurfaceFrame } from '../src/shared/protocol.js';
 import { DEFAULTS } from '../src/shared/settings.js';
 import { fakeProvider, textEvent } from './fake-provider.js';
@@ -137,7 +138,7 @@ describe('a session, scored', () => {
 describe('play lines', () => {
   it('say the situation, quoting what she remembers', () => {
     expect(playBody({ part: 'courage', kind: 'them', topic: 'They like "birdwatching"' })).toBe(
-      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search the web and read pages.',
+      'They are away. You have time to yourself. You remember about them: "They like \'birdwatching\'". You want to learn more about it. You can search Wikipedia and the web, and read pages.',
     );
     expect(playBody({ part: 'wisdom', kind: 'interest', topic: 'You read on x.org: Starlings murmurate.' })).toContain('You remember reading: "Starlings murmurate."');
     expect(interruptedLine('Starling')).toBe('You were reading about "Starling" when they came.');
@@ -232,7 +233,7 @@ describe('createPlay', () => {
     await h.tick();
     expect(h.turns.length).toBe(3);
     expect(h.turns[0]!.behaviour).toContain('You remember about them');
-    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search the web and read pages.');
+    expect(h.turns[1]!.behaviour).toBe('They are still away. You want to learn more about it. You can search Wikipedia and the web, and read pages.');
     expect(h.kept).toEqual(['You read on en.wikipedia.org: Starlings gather in flocks at dusk.', 'You read on en.wikipedia.org: Starlings gather in flocks at dusk.']);
     expect(h.played).toEqual([{ moves: { courage: 3, wisdom: 3, power: 2 }, worked: ['read_web_page', 'read_web_page', 'read_web_page'] }]);
     expect(h.log.some((l) => l.startsWith('play: end (nothing new)'))).toBe(true);
@@ -254,10 +255,10 @@ describe('createPlay', () => {
     expect(here.turns.length).toBe(0);
   });
 
-  it('ends when she does not reach for a tool', async () => {
-    const h = harness({ steps: [() => 'I would rather rest.'] });
+  it('gives her a second turn when the first reaches for nothing, and ends after two', async () => {
+    const h = harness({ steps: [() => 'I would rather rest.', () => 'Still resting.'] });
     await h.tick();
-    expect(h.turns.length).toBe(1);
+    expect(h.turns.length).toBe(2);
     expect(h.log.some((l) => l.includes('she did not feel like it'))).toBe(true);
   });
 
@@ -305,6 +306,67 @@ describe('createPlay, after a search', () => {
     expect(h.turns.length).toBe(5);
     expect(h.log).toContain('play: she thought: Ooh.');
     expect(h.store.load().share?.maybeThem).toBe('You read on en.wikipedia.org: Nico Galvarez builds a fairy.');
+  });
+});
+
+describe('createPlay, when DuckDuckGo checks', () => {
+  it('stops offering search_web for the rest of the session, and only after its check', async () => {
+    const checked = (t: PlayTurn): string => {
+      t.events.onToolStart?.('search_web', { query: 'starlings' });
+      t.events.onToolResult?.('search_web', false, 'FAILED: DuckDuckGo took the search for a robot (202).');
+      return 'Hmm.';
+    };
+    const unreachable = (t: PlayTurn): string => {
+      t.events.onToolStart?.('search_web', { query: 'starlings' });
+      t.events.onToolResult?.('search_web', false, 'FAILED: DuckDuckGo could not be reached.');
+      return 'Hmm.';
+    };
+    const h = harness({ steps: [unreachable, checked, reads, reads] });
+    await h.tick();
+    expect(h.turns.map((t) => t.closed)).toEqual([[], [], ['search_web'], ['search_web']].slice(0, h.turns.length));
+    expect(h.turns.length).toBeGreaterThanOrEqual(3);
+    expect(h.log).toContain("play: search_web closed for this session (DuckDuckGo's check needs a person)");
+  });
+
+  it('ends after three failures, not after two failed turns', async () => {
+    const fails = (t: PlayTurn): string => {
+      t.events.onToolStart?.('read_web_page', { page: '1' });
+      t.events.onToolResult?.('read_web_page', false, 'FAILED: the page answered 403.');
+      return 'It will not open.';
+    };
+    const h = harness({ steps: [fails, fails, fails, reads] });
+    await h.tick();
+    expect(h.turns.length).toBe(3);
+    expect(h.log.some((l) => l.startsWith('play: end (nothing would open'))).toBe(true);
+  });
+});
+
+describe('wiki wording', () => {
+  it('names only the searches she holds', () => {
+    const seed = { part: 'wisdom' as const, kind: 'random' as const, topic: 'Tardigrade' };
+    expect(PLAY_WORDINGS['wiki']!.first(seed, [])).toContain('You can search Wikipedia and the web, and read pages.');
+    expect(PLAY_WORDINGS['wiki']!.next(['search_web'])).toBe('They are still away. You want to learn more about it. You can search Wikipedia and read pages.');
+  });
+});
+
+describe('what stays of a search on her next play turn', () => {
+  it('is whole enough to open: numbers and addresses included', () => {
+    const long = `Top results for "starlings":\n${'x'.repeat(400)}\n[3] Starling (https://en.wikipedia.org/wiki/Starling)`;
+    const turn = [
+      { role: 'assistant' as const, content: null, tool_calls: [{ id: 'a', type: 'function' as const, function: { name: 'search_wikipedia', arguments: '{}' } }] },
+      { role: 'tool' as const, tool_call_id: 'a', content: long },
+    ];
+    expect(String(actedIn(turn, PLAY_RESULT_CHARS)[1]!.content)).toContain('[3] Starling (https://en.wikipedia.org/wiki/Starling)');
+    expect(String(actedIn(turn)[1]!.content)).not.toContain('[3]');
+  });
+});
+
+describe('ToolRegistry.without', () => {
+  it('offers the same tools less the ones named', () => {
+    const r = new ToolRegistry();
+    for (const name of ['search_web', 'search_wikipedia', 'read_web_page']) r.register({ schema: { name, description: name, parameters: { type: 'object', properties: {} } }, run: async () => ({ content: '' }) });
+    expect(r.without(['search_web']).schemas().map((x) => x.name)).toEqual(['search_wikipedia', 'read_web_page']);
+    expect(r.schemas()).toHaveLength(3);
   });
 });
 

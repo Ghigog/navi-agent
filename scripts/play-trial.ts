@@ -7,6 +7,12 @@
  *   npm run play-trial -- --model gemma4:e2b-it-q4_K_M
  *   npm run play-trial -- --model gemma4:e2b-it-q4_K_M --runs 2 --label a
  *   npm run play-trial -- --seeds them,random --runs 1
+ *   npm run play-trial:app -- --seeds interest,random --gap 300
+ *
+ * `play-trial:app` runs the same under Electron, so search_web goes through a Chromium session
+ * named as the app's (`persist:navi-web`, `main/web-check.ts`) rather than curl, as it does for her
+ * on the desktop. Its cookies live in a folder of the trial's own, never the app's. `--gap` waits
+ * that many seconds between sessions, so DuckDuckGo is not asked in a burst.
  *
  * Nothing on the computer is touched and nothing she keeps is kept: her memory, mood and play
  * record live in a temporary folder thrown away after. The pages are real, read logged-out
@@ -23,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { takeTurn } from '../src/agent/session.js';
 import { ToolRegistry } from '../src/agent/tools.js';
-import { createWebLedger, createWebTools } from '../src/agent/web.js';
+import { createWebLedger, createWebTools, UA, type Fetch } from '../src/agent/web.js';
 import { createPlay, PLAY_TOOLS } from '../src/core/presence/play.js';
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createPlayStore } from '../src/core/stores/play-store.js';
@@ -45,15 +51,35 @@ const { values: args } = parseArgs({
     label: { type: 'string', default: '' },
     wording: { type: 'string', default: 'now' },
     'no-words': { type: 'boolean', default: false },
+    gap: { type: 'string', default: '0' },
+    interest: { type: 'string' },
   },
 });
+
+/** Under Electron: the app's kind of session, in the trial's own folder. Otherwise curl. */
+async function webFetch(): Promise<Fetch | undefined> {
+  if (process.versions.electron === undefined) return undefined;
+  const { app, session } = await import('electron');
+  app.setPath('userData', join(tmpdir(), 'navi-play-trial-web'));
+  app.dock?.hide();
+  app.on('window-all-closed', () => {});
+  await app.whenReady();
+  const ses = session.fromPartition('persist:navi-web');
+  ses.setUserAgent(UA);
+  console.log('search_web through an Electron session (persist:navi-web, trial folder)');
+  return (url, init) => ses.fetch(url, init as Parameters<typeof ses.fetch>[1]) as unknown as Promise<Response>;
+}
+let fetchWeb: Fetch | undefined;
 
 const settings: Settings = { ...DEFAULTS, provider: 'ollama', ollamaModel: args.model! };
 
 /** What she knows of them in the trial: a little, as after a few evenings. */
 const ABOUT_THEM = ['Nico likes birdwatching.', 'Nico plays Hollow Knight in the evenings.', 'Nico is building a desktop companion app.'];
-const INTEREST = 'You read on en.wikipedia.org: The common starling gathers in huge flocks called murmurations at dusk.';
-const RANDOM = 'Lighthouse of Alexandria';
+const INTEREST = args.interest !== undefined
+  ? `You read on en.wikipedia.org: ${args.interest}`
+  : 'You read on en.wikipedia.org: The common starling gathers in huge flocks called murmurations at dusk.';
+/** Titles as Wikipedia's random page gives them, one per run. */
+const RANDOMS = ['Lighthouse of Alexandria', 'Tardigrade', 'Antikythera mechanism', 'Voynich manuscript'];
 
 interface Page { tool: string; ok: boolean; what: string }
 interface Step { behaviour: string; tools: Page[]; thought: string }
@@ -74,7 +100,7 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
     let memory = memoryFor(seed);
     const provider = createProvider(settings);
     const registry = new ToolRegistry();
-    for (const tool of createWebTools({ ledger: createWebLedger() })) registry.register(tool);
+    for (const tool of createWebTools({ ledger: createWebLedger(), ...(fetchWeb ? { fetch: fetchWeb } : {}) })) registry.register(tool);
     const steps: Step[] = [];
     const kept: string[] = [];
     const log: string[] = [];
@@ -103,14 +129,14 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
           return 'new';
         },
       },
-      ...(seed === 'random' ? { random: async () => RANDOM } : {}),
+      ...(seed === 'random' ? { random: async () => RANDOMS[(run - 1) % RANDOMS.length] } : {}),
       session: (work) => work(new AbortController().signal),
       turn: async (t) => {
         const step: Step = { behaviour: t.behaviour, tools: [], thought: '' };
         steps.push(step);
         const result = await takeTurn({
           provider,
-          registry,
+          registry: t.closed.length > 0 ? registry.without(t.closed) : registry,
           settings,
           messages: t.messages,
           emotion: emotion.load(),
@@ -184,6 +210,9 @@ async function words(): Promise<Array<{ case: string; said: string; tools: strin
 }
 
 async function main(): Promise<void> {
+  fetchWeb = await webFetch();
+  const gapMs = Math.max(0, Number(args.gap)) * 1000;
+  let first = true;
   const runs = Math.max(1, Number(args.runs));
   const seeds = args.seeds!.split(',').map((s) => s.trim()).filter((s) => ['them', 'interest', 'random'].includes(s));
   const wordings = args.wording!.split(',').map((w) => w.trim()).filter((w) => PLAY_WORDINGS[w] !== undefined);
@@ -191,6 +220,8 @@ async function main(): Promise<void> {
   for (let run = 1; run <= runs; run++) {
     for (const wording of wordings) {
       for (const seed of seeds) {
+        if (!first && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+        first = false;
         console.log(`\n=== ${args.model}, wording ${wording}, seed ${seed}, run ${run} ===`);
         all.push(await session(seed, run, wording));
       }
@@ -207,6 +238,7 @@ async function main(): Promise<void> {
     return {
       sessions: rs.length,
       reachedForATool: rs.filter((r) => (r.steps[0]?.tools.length ?? 0) > 0).length,
+      usedATool: rs.filter((r) => r.steps.some((s) => s.tools.length > 0)).length,
       toolCalls: calls.length,
       failed: calls.filter((t) => !t.ok).length,
       pagesRead: calls.filter((t) => t.tool === 'read_web_page' && t.ok).length,
@@ -214,6 +246,16 @@ async function main(): Promise<void> {
       // Turns where she said she would search or read and called nothing.
       promisedNoCall: rs.flatMap((r) => r.steps).filter((s) => s.tools.length === 0 && /\b(I'?ll|I will|I'm going to|let me)\b[^.]*\b(search|look|read|find)/i.test(s.thought)).length,
       turns: rs.reduce((n, r) => n + r.steps.length, 0),
+      searchWeb: calls.filter((t) => t.tool === 'search_web').length,
+      botChecked: calls.filter((t) => t.tool === 'search_web' && /robot/.test(t.what)).length,
+      searchWikipedia: calls.filter((t) => t.tool === 'search_wikipedia').length,
+      // Sessions where DuckDuckGo checked and she went on to Wikipedia or a page.
+      wentOnAfterCheck: rs.filter((r) => {
+        const ts = r.steps.flatMap((s) => s.tools);
+        const i = ts.findIndex((t) => t.tool === 'search_web' && /robot/.test(t.what));
+        return i >= 0 && ts.slice(i + 1).some((t) => t.tool !== 'search_web');
+      }).length,
+      sessionsThatReadAPage: rs.filter((r) => r.steps.some((s) => s.tools.some((t) => t.tool === 'read_web_page' && t.ok))).length,
     };
   };
   const summary = {
@@ -238,7 +280,7 @@ async function main(): Promise<void> {
   console.log(`\nWritten to ${file}`);
 }
 
-main().catch((err) => {
+main().then(() => process.exit(0), (err) => {
   console.error(err);
   process.exit(1);
 });

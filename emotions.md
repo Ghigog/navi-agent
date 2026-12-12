@@ -959,9 +959,19 @@ six seeds a wording, paired runs):
   same as the wording in use, in the same run).
 - Her words afterwards: shares name what she read ("I was reading about common starlings…"), a
   maybe-them find is said as a guess, and an interrupted session gets a plain hello.
-- Not yet measured: reading pages. DuckDuckGo bot-checked every search from the trial (curl, not the
-  app's own web session), so most sessions ended as failures. After a failed search she often says
-  "I'll search again" without calling, and never tried `search_wikipedia` instead.
+- DuckDuckGo bot-checks nearly every search from the Air, through curl and through an Electron
+  session like the app's alike (`npm run play-trial:app`). After its check she said "I'll search
+  again" and called nothing, so a checked `search_web` is closed for the rest of the session, a turn
+  where only things failed is not dull (three failures end it), and a first turn with no tool gets
+  one more.
+- Naming both searches she holds ("You can search Wikipedia and the web, and read pages.", and
+  "You can search Wikipedia and read pages." once search_web is closed) against the line above,
+  in the same paired run: she used a tool in 6/6 sessions against 4/6, and kept 7 things against 1.
+  Again 6/6 and 7 kept on a second pair. That is the wording in use (`PLAYING = 'wiki'`).
+- She still opens no pages (0 in 18 sessions): she keeps a search's snippets and then asks what to
+  look at. Results now stay whole on her next turn (they were cut to 300 characters, before their
+  numbers), which did not change it. Her keeps are sometimes wrong: Wiktionary's sense of
+  "murmuration", or a product with Nico's name in it taken for his app.
 
 ---
 

@@ -44,10 +44,18 @@ export function seedLine(seed: Seed): string {
 export const PLAY_REACH = 'You want to learn more about it.';
 /** What she holds now, said as what is, like her body is: only reading. */
 export const PLAY_CAN = 'You can search the web and read pages.';
+/**
+ * The same, naming both searches she holds, and only the ones she holds: after DuckDuckGo's check
+ * closed search_web for the session, it is not said (`presence/play.ts`).
+ */
+export function canSearch(closed: readonly string[]): string {
+  return closed.includes('search_web') ? 'You can search Wikipedia and read pages.' : 'You can search Wikipedia and the web, and read pages.';
+}
 
 export interface PlayWording {
-  first(seed: Seed): string;
-  next: string;
+  /** `closed`: the tools not offered this session (`presence/play.ts`). */
+  first(seed: Seed, closed: readonly string[]): string;
+  next(closed: readonly string[]): string;
   /** What stands where their message would be. Absent, `SILENCE`, as on a turn she starts. */
   message?: string;
 }
@@ -59,30 +67,39 @@ export const ON_YOUR_OWN = '(You are on your own.)';
 
 /** The wordings measured with `npm run play-trial -- --wording …`; `now` is the one she runs. */
 export const PLAY_WORDINGS: Record<string, PlayWording> = {
-  bare: { first: (seed) => `${ALONE} ${seedLine(seed)}`, next: 'They are still away. You still have time to yourself.' },
-  reach: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH}`, next: `They are still away. You still have time to yourself. ${PLAY_REACH}` },
-  now: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`, next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}` },
+  bare: { first: (seed) => `${ALONE} ${seedLine(seed)}`, next: () => 'They are still away. You still have time to yourself.' },
+  reach: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH}`, next: () => `They are still away. You still have time to yourself. ${PLAY_REACH}` },
+  now: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`, next: () => `They are still away. ${PLAY_REACH} ${PLAY_CAN}` },
   unheard: {
     first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN} ${PLAY_UNHEARD}`,
-    next: `They are still away. ${PLAY_REACH} ${PLAY_CAN} ${PLAY_UNHEARD}`,
+    next: () => `They are still away. ${PLAY_REACH} ${PLAY_CAN} ${PLAY_UNHEARD}`,
   },
   own: {
     first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`,
-    next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}`,
+    next: () => `They are still away. ${PLAY_REACH} ${PLAY_CAN}`,
     message: ON_YOUR_OWN,
   },
+  wiki: {
+    first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canSearch(closed)}`,
+    next: (closed) => `They are still away. ${PLAY_REACH} ${canSearch(closed)}`,
+  },
 };
+
+/** The wording she runs. */
+export const PLAYING = 'wiki';
 
 /** After a turn that searched and opened nothing: what is so, said once. */
 export const NOT_OPENED = 'You have not opened any of those pages yet.';
 
 /** The first turn of a session. */
-export function playBody(seed: Seed): string {
-  return PLAY_WORDINGS['now']!.first(seed);
+export function playBody(seed: Seed, closed: readonly string[] = []): string {
+  return PLAY_WORDINGS[PLAYING]!.first(seed, closed);
 }
 
 /** Every turn after the first: the pages so far are in front of her. */
-export const PLAY_ON = PLAY_WORDINGS['now']!.next;
+export function playOn(closed: readonly string[] = []): string {
+  return PLAY_WORDINGS[PLAYING]!.next(closed);
+}
 
 /** Their first turn after they interrupted her. */
 export function interruptedLine(about: string): string {

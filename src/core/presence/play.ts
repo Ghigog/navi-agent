@@ -20,18 +20,18 @@
 import type { ChatCompletionMessageParam } from '../../agent/client.js';
 import type { StreamStats } from '../../agent/client.js';
 import type { AgentEvents } from '../../agent/loop.js';
-import { READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
+import { isPersonCheck, READ_WEB_PAGE, SEARCH_WEB, SEARCH_WIKIPEDIA } from '../../agent/web.js';
 import { actedIn } from '../../main/conversation.js';
 import { BID_FLOOR_MS, BIDS_A_DAY, NOTICE_QUIET_MS, present, type BidRecord } from '../../shared/bids.js';
 import { usageOf } from '../../shared/fatigue.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import {
-  DULL_STEPS, freshShare, INTERRUPTED_FRESH_MS, MAX_STEPS, mayPlay, movesOf, readMemory, seedFor, sessionEnded, SESSION_CEILING_MS,
+  DULL_STEPS, FAILED_STEPS, freshShare, INTERRUPTED_FRESH_MS, MAX_STEPS, mayPlay, movesOf, readMemory, seedFor, sessionEnded, SESSION_CEILING_MS,
   describePlay, type PlayRecord, type Session,
 } from '../../shared/play.js';
 import type { Part } from '../../shared/restless.js';
 import type { Settings } from '../../shared/settings.js';
-import { interruptedLine, NOT_OPENED, PLAY_ON, playBody, shareBody } from '../../prompt/play.js';
+import { interruptedLine, NOT_OPENED, playBody, playOn, shareBody, type PlayWording } from '../../prompt/play.js';
 import { SILENCE } from '../../prompt/thought.js';
 import { readAttention } from './bids.js';
 import type { PresenceClock, Store } from './index.js';
@@ -48,6 +48,13 @@ export const KEEP_STEPS = 2;
 export const PLAY_TOOLS: readonly string[] = [SEARCH_WEB, SEARCH_WIKIPEDIA, READ_WEB_PAGE];
 const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
 
+/**
+ * How much of a tool result stays in front of her on her next turn. Conversation keeps 300
+ * characters, which cut a search's results before their numbers and addresses (12 Dec 2026), so
+ * the pages she had found were no longer there to open.
+ */
+export const PLAY_RESULT_CHARS = 1600;
+
 export interface PlayTurn {
   messages: ChatCompletionMessageParam[];
   /** The situation, for the behaviour line's place in her block. */
@@ -55,6 +62,8 @@ export interface PlayTurn {
   signal: AbortSignal;
   events: AgentEvents;
   onStats(stats: StreamStats): void;
+  /** Tools closed for the rest of the session: not offered this turn. */
+  closed: readonly string[];
 }
 
 export interface PlayDeps {
@@ -93,7 +102,7 @@ export interface PlayDeps {
   dice?(): number;
   log?(line: string): void;
   /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
-  wording?: { first(seed: import('../../shared/play.js').Seed): string; next: string; message?: string };
+  wording?: PlayWording;
 }
 
 export interface Play {
@@ -188,6 +197,11 @@ export function createPlay(deps: PlayDeps): Play {
       /** Where each turn's messages start, so the older ones can be let go. */
       const starts: number[] = [];
       let dull = 0;
+      /**
+       * Sources closed for the rest of the session. DuckDuckGo's check needs a person and nobody is
+       * there, so the search that asked for one is not offered again until the next session.
+       */
+      const closed: string[] = [];
       /** The last turn searched and opened no page. */
       let unopened = false;
       try {
@@ -208,15 +222,17 @@ export function createPlay(deps: PlayDeps): Play {
           starts.push(messages.length);
           messages.push({ role: 'user', content: deps.wording?.message ?? SILENCE });
           const read: string[] = [];
+          const failedBefore = s.failed;
           let used = 0;
           let searched = false;
           let opened = false;
           const result = await deps.turn({
             messages,
             behaviour: step === 0
-              ? (deps.wording?.first(seed) ?? playBody(seed))
-              : `${deps.wording?.next ?? PLAY_ON}${unopened ? ` ${NOT_OPENED}` : ''}`,
+              ? (deps.wording?.first(seed, closed) ?? playBody(seed, closed))
+              : `${deps.wording?.next(closed) ?? playOn(closed)}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
+            closed: [...closed],
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {
               onToolStart: () => { used++; },
@@ -236,6 +252,10 @@ export function createPlay(deps: PlayDeps): Play {
                 if (!ok) {
                   s.failed++;
                   log(`play: ${tool} failed: ${short(body, 160)}`);
+                  if (tool === SEARCH_WEB && isPersonCheck(body) && !closed.includes(tool)) {
+                    closed.push(tool);
+                    log(`play: ${tool} closed for this session (DuckDuckGo's check needs a person)`);
+                  }
                   return;
                 }
                 s.worked++;
@@ -257,19 +277,23 @@ export function createPlay(deps: PlayDeps): Play {
             },
           });
           // What she did stays beside what she thought, short, as in a conversation.
-          messages.push(...actedIn(result.messages.slice(messages.length)));
+          // Whole enough that a search's results, numbers and addresses, are still there to open.
+          messages.push(...actedIn(result.messages.slice(messages.length), PLAY_RESULT_CHARS));
           const thought = cleanThought(result.text);
           if (thought !== '') messages.push({ role: 'assistant', content: thought });
           if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);
-          if (used === 0 && step === 0) { why = 'she did not feel like it'; break; }
+          // A first turn with no tool is a thought, as a later quiet one is: she gets one more.
           unopened = searched && !opened;
           searched = false;
           opened = false;
           if (used === 0) {
             dull++;
-            if (dull >= DULL_STEPS) { why = 'she stopped'; break; }
+            if (dull >= DULL_STEPS) { why = s.tried + s.empty === 0 ? 'she did not feel like it' : 'she stopped'; break; }
             continue;
           }
+          if (s.failed >= FAILED_STEPS) { why = 'nothing would open'; break; }
+          // Only failures this turn: nothing came to bore her, and somewhere is still left to try.
+          if (read.length === 0 && s.failed > failedBefore) continue;
           const kept = read.length > 0 ? await deps.keep(read, thought, signal) : null;
           if (kept === null) {
             dull++;
