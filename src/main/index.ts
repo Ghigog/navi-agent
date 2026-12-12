@@ -1584,6 +1584,7 @@ app.whenReady().then(() => {
   handle('emotion:reset', async () => describe(await askCore<EmotionState>('emotion:reset')));
   // The numbers behind the emotion line, for Settings › Diagnostics. Read only.
   handle('feelings:get', async () => feelingsGuide(await askCore<EmotionState>('emotion:get')));
+  handle('restless:view', () => askCore('restless:view').catch(() => null));
   handle('senses:list', () => senses.list());
   handle('clipboard:write', (_e, text: unknown) => {
     if (typeof text === 'string') clipboard.writeText(text);

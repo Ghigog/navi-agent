@@ -181,6 +181,8 @@ export function createQueries({ memory, sessions, live, notes, emotion, diagnost
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();
+      // Her four restless clocks, one line each (`shared/restless.ts`).
+      case 'restless:view': return emotion.restless();
       case 'fatigue:view': {
         if (!fatigue) throw new Error('This core keeps no fatigue meter.');
         return fatigue.view();

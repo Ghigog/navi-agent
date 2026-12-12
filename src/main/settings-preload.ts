@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('naviSettings', {
   resetEmotion: () => ipcRenderer.invoke('emotion:reset'),
   /** How she feels now, as numbers: emotion, Love Meter, Courage, Wisdom, Power, colour. */
   feelings: () => ipcRenderer.invoke('feelings:get'),
+  /** Her four restless clocks, one line each. Null when her mind cannot be reached. */
+  restless: () => ipcRenderer.invoke('restless:view'),
   /** Her numbers whenever core says how she feels has changed. */
   onFeelings: (cb: (guide: unknown) => void) => {
     ipcRenderer.on('feelings:changed', (_e, guide: unknown) => cb(guide));

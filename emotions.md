@@ -873,6 +873,26 @@ Her model read the answer right on 7 of 8 labelled replies (`npm run replay -- -
 and "You are doing great" after a check-in as a yes 4 of 4 in the `check` replay. Every number
 here is a first guess (9 December 2026).
 
+### Restless
+
+Four clocks, one each for Power, Courage, Wisdom and the relationship, count the time since
+something new happened there (`src/shared/restless.ts`). They run only while you are at the Mac
+(the presence loop's once-a-minute check), so time away makes her lonely (section 5.1), never
+restless. A repeat does not reset a clock: opening apps every day still earns Power its +2, but the
+Power clock keeps running.
+
+| Part | Reset by | Restless after, at the Mac |
+|---|---|---|
+| Power | a skill working that had not worked in the last 7 days (memory and notes are not skills) | 24 h |
+| Courage | a new memory kept about you, or your answer to a question she asked about you | 16 h |
+| Wisdom | a new memory kept, a web or Wikipedia search that worked, or an answered question about something she did not know | 8 h |
+| Relationship | the Love Meter moving 20 from where it stood, by what happened (words, touch, hits, ignored bids), not by time apart | 40 h |
+
+A day here is 8 hours at the Mac. The clocks are kept in `emotion.json`, shown in Settings ›
+Diagnostics under Restless, and every reset and every part turning restless is a `restless:` line
+in `navi.log`. So far they only measure: nothing she says or does changes yet. The Boredom mood
+(section 3) is a different thing and stays as it is. Every number is a first guess (12 December 2026).
+
 ---
 
 ## 14. Touch

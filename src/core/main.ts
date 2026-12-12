@@ -20,7 +20,7 @@ import { mergeTools } from '../agent/merged-tools.js';
 import { ToolRegistry, type Tool } from '../agent/tools.js';
 import { createReminders } from '../main/reminders.js';
 import { addNote, addReminder, deleteNote, repeating, searchNotes, upcoming } from '../shared/notes.js';
-import { addCues, applyWrite, findEntry, prefer, recall, recordEpisode, useEntries, type Entry } from '../shared/memory.js';
+import { addCues, applyWrite, entries, findEntry, prefer, recall, recordEpisode, traceKey, useEntries, type Entry, type Memory } from '../shared/memory.js';
 import { knownBody, snapshotBody } from '../prompt/memory.js';
 import { FOUND_MAX_CHARS } from '../prompt/behaviour.js';
 import { search } from '../shared/lookup.js';
@@ -123,7 +123,19 @@ async function main(): Promise<void> {
   const emotion = createEmotionStore(dir, Date.now, log);
   const habitsStore = createHabitsStore(dir);
   // What she has seen of their habits is something she remembers: it goes when her memories do.
-  const memoryStore = ((store) => ({ ...store, reset: () => { habitsStore.reset(); return store.reset(); } }))(createMemoryStore(dir));
+  // Anything kept that she did not hold before is new about them and new to know: it resets her
+  // Courage and Wisdom clocks (`shared/restless.ts`). A reset is not something learned.
+  const memoryStore = ((store) => ({
+    ...store,
+    save: (next: Memory) => {
+      const held = new Set(entries(store.load()).map((e) => traceKey(e.kind, e.text)));
+      const saved = store.save(next);
+      const fresh = entries(saved).find((e) => !held.has(traceKey(e.kind, e.text)));
+      if (fresh !== undefined) emotion.newMemory(fresh.text);
+      return saved;
+    },
+    reset: () => { habitsStore.reset(); return store.reset(); },
+  }))(createMemoryStore(dir));
   const sessionStore = createSessionStore(dir);
   const notesStore = createNotesStore(dir);
   const mcpStore = createMcpStore(dir);
