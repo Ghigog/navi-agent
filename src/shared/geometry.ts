@@ -159,6 +159,16 @@ export function chatAtCursor(cursor: Point, size: Size, workArea: Bounds): { x: 
  * time she moves. `her` is her body's centre and `view` the area the bubble must stay inside,
  * both in the same coordinates; `margin` keeps its haze off the edge.
  */
+/**
+ * Whether a box (her bubble, at `at`) covers her body. A bubble held still for the pointer must
+ * not stay where she has flown under it: her words would sit on top of her.
+ */
+export function coversHer(at: Point, size: Size, her: Point, radius = INTERACTIVE_RADIUS): boolean {
+  const nearestX = Math.max(at.x, Math.min(her.x, at.x + size.width));
+  const nearestY = Math.max(at.y, Math.min(her.y, at.y + size.height));
+  return (nearestX - her.x) ** 2 + (nearestY - her.y) ** 2 < radius * radius;
+}
+
 export function speechNearHer(her: Point, size: Size, view: Size, margin = 12, radius = INTERACTIVE_RADIUS): Point {
   const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
   const x = clamp(Math.round(her.x - size.width / 2), margin, view.width - size.width - margin);

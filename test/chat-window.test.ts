@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSpeechGlass, speechNearHer, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
+import { asSpeechGlass, coversHer, speechNearHer, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, PILL_INSET, speechPaneBounds } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -124,5 +124,17 @@ describe('speechNearHer', () => {
   it('stays inside the view at the sides', () => {
     expect(speechNearHer({ x: 10, y: 400 }, bubble, view).x).toBe(12);
     expect(speechNearHer({ x: 1435, y: 400 }, bubble, view).x).toBe(1440 - 200 - 12);
+  });
+});
+
+describe('coversHer', () => {
+  const bubble = { width: 200, height: 50 };
+  it('is true when she is under the bubble, false when it sits above her', () => {
+    expect(coversHer({ x: 600, y: 300 }, bubble, { x: 680, y: 324 })).toBe(true);
+    expect(coversHer(speechNearHer({ x: 680, y: 400 }, bubble, { width: 1440, height: 900 }), bubble, { x: 680, y: 400 })).toBe(false);
+  });
+  it('counts her edge, not only her centre', () => {
+    expect(coversHer({ x: 600, y: 300 }, bubble, { x: 680, y: 360 })).toBe(true);
+    expect(coversHer({ x: 600, y: 300 }, bubble, { x: 680, y: 380 })).toBe(false);
   });
 });
