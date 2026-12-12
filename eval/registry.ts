@@ -207,9 +207,9 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   // Opening and quitting apps sit outside the ten and are registered last, as core does.
   for (const { schema } of DESKTOP_TOOLS) {
     // Settled, as the app's are when they work: that is what ends her turn on the receipt, and with
-    // --checking what she is asked to check after (`checkRequest`). Opening an app and bringing a
-    // window forward are not, as in the app: they are how working there starts.
-    const goesOn = schema.name === OPEN_APP || schema.name === SWITCH_TO_WINDOW;
+    // --checking what she is asked to check after (`checkRequest`). Bringing a window forward is
+    // not, as in the app: it is how typing or pasting there starts.
+    const goesOn = schema.name === SWITCH_TO_WINDOW;
     // What the app says after opening or bringing forward, not "Done.": she reads that and nothing
     // else before her next step (12 December 2026: told "Done." she opened WhatsApp twice).
     const said = (args: Record<string, unknown>): ToolResult | undefined => {

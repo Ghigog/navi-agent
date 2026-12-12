@@ -134,7 +134,7 @@ describe('the tools', () => {
     expect(port.calls).toEqual(['open spotify']);
   });
 
-  it('settle a quit, and leave every open for her to go on from', async () => {
+  it('settle a plain open, and leave "already open" for her to say', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
     const port: AppPort = {
       open: async (said) => (said === 'spotify' ? { ok: true, name: 'Spotify', was: 'already-open' } : { ok: true, name: 'Terminal', was: 'new-window' }),
@@ -142,10 +142,9 @@ describe('the tools', () => {
       window: async () => ({ ok: true, name: 'Godot' }),
     };
     const [open, quit] = createAppTools({ port, gate });
-    // "Open my chat with Mum in WhatsApp" goes on past the open (12 December 2026).
-    expect((await open!.run({ name: 'terminal' })).settled).toBeUndefined();
+    // Unsettled, she opened a second Terminal window in most runs (12 December 2026).
+    expect((await open!.run({ name: 'terminal' })).settled).toBe(true);
     expect((await open!.run({ name: 'spotify' })).settled).toBeUndefined();
-    expect((await open!.run({ name: 'terminal, spotify' })).settled).toBeUndefined();
     expect((await quit!.run({ name: 'safari' })).settled).toBe(true);
   });
 
