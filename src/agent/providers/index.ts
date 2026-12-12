@@ -5,7 +5,7 @@
 
 import { providerById, type ProviderId } from '../../shared/providers.js';
 import type { Settings } from '../../shared/settings.js';
-import type { Provider } from '../client.js';
+import type { Provider, StreamStats } from '../client.js';
 import { anthropicProvider } from './anthropic.js';
 import { groqProvider } from './groq.js';
 import { ollamaProvider } from './ollama.js';
@@ -15,6 +15,8 @@ import { openaiProvider } from './openai.js';
 export interface ProviderDeps {
   baseUrl?: string;
   fetch?: typeof globalThis.fetch;
+  /** Told what every finished request cost, by providers that report it (Ollama only). */
+  onUsage?: (stats: StreamStats) => void;
 }
 
 export type ProviderFactory = (settings: Settings, deps?: ProviderDeps) => Provider;

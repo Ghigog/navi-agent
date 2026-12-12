@@ -70,6 +70,7 @@ declare global {
       feelings?(): Promise<FeelingsGuide>;
       copy(text: string): Promise<void>;
       diagnostics(seen: boolean): Promise<DiagnosticEntry[]>;
+      fatigue?(): Promise<{ now: string; days: string[] } | null>;
       openLog(): Promise<string | null>;
       clearDiagnostics(one?: { at: number; kind: string }): Promise<void>;
       senses?(): Promise<SenseEntry[]>;
@@ -967,7 +968,23 @@ void window.naviSettings?.mcpList().then(renderMcp).catch(() => undefined);
 const diagnosticsList = $('diagnostics-list');
 let shownDiagnostics: DiagnosticEntry[] = [];
 
+/** What she spent each day and how strained the Mac is now (fatigue's meter, shared/fatigue.ts). */
+async function loadFatigue(): Promise<void> {
+  const view = await window.naviSettings?.fatigue?.().catch(() => null);
+  const box = $('fatigue-days');
+  box.replaceChildren();
+  const lines = view ? [view.now, ...view.days] : ['Her mind is not on this Mac, or not connected.'];
+  for (const [i, text] of lines.entries()) {
+    const line = document.createElement('div');
+    line.className = 'note';
+    if (i === 1) line.style.fontWeight = '600';
+    line.textContent = text;
+    box.append(line);
+  }
+}
+
 async function loadDiagnostics(): Promise<void> {
+  void loadFatigue();
   // Looking at the list while the window is open is what makes an entry seen.
   shownDiagnostics = newestFirst((await window.naviSettings?.diagnostics(document.visibilityState === 'visible')) ?? []);
   diagnosticsList.replaceChildren();

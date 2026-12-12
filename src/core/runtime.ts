@@ -18,6 +18,10 @@
  * settings change, until it succeeds and `ready` is sent. A hosted provider is never called
  * without a message, so its check is only that it can be set up; the next message is the proof.
  *
+ * Resting (fatigue's hard stop, `shared/fatigue.ts`): when the desktop reports critical memory
+ * pressure or critical heat and her model runs on this Mac, she sleeps the same way, but her model
+ * is unloaded, nothing checks her health, and no wake brings her back: the Mac recovering does.
+ *
  * Plain Node: no Electron.
  */
 
@@ -28,7 +32,9 @@ import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import { createWarmer, type WarmFailure, type WarmState } from '../agent/warm.js';
 import type { ToolSchema } from '../prompt/types.js';
-import { classify, isDown, stateEvent, type FailureKind } from '../shared/failures.js';
+import { classify, isDown, isResting, stateEvent, type FailureKind } from '../shared/failures.js';
+import { HARD_STOP_HOLD_MS, modelIsLocal, parseStrain } from '../shared/fatigue.js';
+import type { FatigueMeter } from './fatigue.js';
 import type { Action, Decision } from '../shared/policy.js';
 import { eventFor, type ConnectedDevice, type DraftAnswerFrame, type SendContext, type SendImage, type SurfaceFrame, type WakeArgs, type WireEvent } from '../shared/protocol.js';
 import { hasApiKey, providerById } from '../shared/providers.js';
@@ -77,6 +83,8 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
   log?: (line: string) => void;
+  /** The fatigue meter: told each minute of the Mac's strain, and says when she must rest. */
+  fatigue?: Pick<FatigueMeter, 'minute' | 'stopped'>;
 };
 
 export interface Runtime {
@@ -156,6 +164,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** A warm-up failed under a waiting turn, so surfaces told `warming` have yet to hear more. */
   let unsettled = false;
+  /** When the hard stop last put her to sleep. */
+  let restedAt = 0;
+  const log = deps.log ?? ((line: string) => console.error(line));
 
   /** Set for a turn she started herself: it is shown where they are, and not sent to a phone. */
   let desktopOnly = false;
@@ -251,6 +262,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
    * the same kind is not recorded again, or a night with Ollama closed would fill the list.
    */
   function fall(kind: FailureKind, error: unknown, settings = deps.settings()): boolean {
+    // Resting already: a failure meanwhile (a turn that was in hand) must not start health checks.
+    if (down !== null && isResting(down)) return false;
     const news = down !== kind;
     if (down === null) retryDelay = RETRY_FIRST_MS;
     if (news) record(kind, error, settings);
@@ -266,6 +279,60 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     broadcast({ type: 'presence', state: 'ready' });
   }
 
+  /** Gives the memory her model holds back to the Mac. Never while a turn is using it. */
+  async function unload(): Promise<void> {
+    if (running) return;
+    try {
+      await deps.createProvider(deps.settings()).unload?.();
+    } catch (err) {
+      log(`fatigue: could not unload her model: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** The hard stop: she sleeps and her model is unloaded, until the Mac recovers. */
+  function rest(kind: 'short_of_memory' | 'too_hot'): void {
+    if (down !== null && isResting(down)) {
+      // Still strained, or strained another way: the sleep goes on from now.
+      restedAt = now();
+      down = kind;
+      void unload();
+      return;
+    }
+    clearTimeout(retryTimer);
+    down = kind;
+    restedAt = now();
+    record(kind, new Error(kind === 'too_hot'
+      ? 'macOS reported critical heat; her model was unloaded.'
+      : 'macOS reported critical memory pressure; her model was unloaded.'));
+    deps.fatigue?.stopped();
+    log(`fatigue: hard stop (${kind}), she sleeps and her model is unloaded`);
+    // A turn in hand finishes what she is saying first; its end tells and unloads (`afterTurn`).
+    if (running) return;
+    tell(kind);
+    void unload();
+  }
+
+  /** A turn ended while she was lying down to rest: she sleeps now. */
+  function afterTurn(): void {
+    if (down === null || !isResting(down)) return;
+    tell(down);
+    void unload();
+  }
+
+  /** One minute of the Mac's strain, from the desktop. */
+  function strained(report: unknown): void {
+    const parsed = parseStrain(report);
+    if (parsed === null || !deps.fatigue) return;
+    const stop = deps.fatigue.minute(parsed);
+    // Unloading Ollama on another computer would give this Mac nothing back.
+    const here = modelIsLocal(deps.settings());
+    if (stop !== null && here) return rest(stop);
+    if (down !== null && isResting(down) && (!here || now() - restedAt >= HARD_STOP_HOLD_MS)) {
+      log('fatigue: the Mac recovered, she can wake');
+      rise();
+    }
+  }
+
   function retryLater(): void {
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
@@ -278,7 +345,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   /** One health check, now. `asked` is the owner's "Wake her". Does nothing while she is awake. */
   function check(asked = false): void {
-    if (down === null) return;
+    // Resting is not a failure to look into: only the Mac recovering ends it.
+    if (down === null || isResting(down)) return;
     clearTimeout(retryTimer);
     const settings = deps.settings();
     if (providerById(settings.provider)?.kind === 'local') {
@@ -301,6 +369,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   }
 
   function warmState(state: WarmState, failed?: WarmFailure): void {
+    // A warm-up that was already running when she lay down to rest changes nothing.
+    if (down !== null && isResting(down)) return;
     if (state === 'warming') {
       // A check made while asleep stays quiet: she looks asleep until it works.
       if (down === null) broadcast({ type: 'presence', state });
@@ -371,14 +441,14 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         if (unsettled && down === null) broadcast({ type: 'presence', state: 'ready' });
       } catch (err) {
         const kind = classify(err, deps.settings());
-        fall(kind, err);
-        tell(kind);
+        if (fall(kind, err) || down === kind) tell(kind);
       } finally {
         unsettled = false;
       }
     }
     running = false;
     warmer.turnsDone();
+    afterTurn();
   }
 
   async function think(thought: string, checkIn?: { skill?: string }): Promise<string> {
@@ -405,6 +475,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       desktopOnly = false;
       running = false;
       warmer.turnsDone();
+      afterTurn();
       // Anything they sent while she was speaking is answered next.
       if (queue.length > 0) void drain();
     }
@@ -495,6 +566,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
           ? iconLook(await picture(ICON_INSTRUCTIONS, ICON_ASK, png))
           : null;
         surface.send({ t: 'reply', id, ok: true, data: { look } });
+        return;
+      }
+      // The Mac's strain, once a minute (`main/strain.ts`). Only the desktop knows it.
+      if (name === 'strain') {
+        if (surface.hello.surface.kind === 'desktop') strained(args);
+        surface.send({ t: 'reply', id, ok: true });
         return;
       }
       // The mouse touched her. Her body is on the desktop, so only the desktop can say so.

@@ -8,6 +8,7 @@
 
 import type { AbilityState } from './abilities.js';
 import type { GoalKeeper } from './goals.js';
+import type { FatigueMeter } from './fatigue.js';
 import { checkBrain, type BrainCheckDeps } from '../agent/brain-check.js';
 import { modelInfoOf } from '../shared/brain.js';
 import { lastPrompt } from '../prompt/inspector.js';
@@ -43,6 +44,8 @@ export interface QueryStores {
   live?: () => readonly string[];
   notes: NotesStore;
   emotion: EmotionStore;
+  /** Optional: what she spent today and the days before (`core/fatigue.ts`). */
+  fatigue?: Pick<FatigueMeter, 'view'>;
   /** Optional: a core that keeps no failures answers no `diagnostics:` queries. */
   diagnostics?: DiagnosticsStore;
   /** Optional: a core without MCP answers no `mcp:` queries. */
@@ -59,7 +62,7 @@ export interface QueryStores {
   devices?: () => ConnectedDevice[];
 }
 
-export function createQueries({ memory, sessions, live, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals, devices }: QueryStores): (name: string, args: unknown) => unknown {
+export function createQueries({ memory, sessions, live, notes, emotion, diagnostics, mcp, presence, brain, abilities, goals, devices, fatigue }: QueryStores): (name: string, args: unknown) => unknown {
   const list = () => (mcp ? toViews(mcp.store.load(), mcp.manager.status()) : []);
   /** The memory viewer's data: the stores, and the kept sessions beside them (NAV-171). */
   const view = (): MemoryView => ({ ...memory.load(), ...(sessions ? { sessions: sessions.list().map(sessionView).reverse() } : {}) });
@@ -178,6 +181,10 @@ export function createQueries({ memory, sessions, live, notes, emotion, diagnost
       }
       case 'calendar:cache': return needPresence().calendar.save(coerceCache(args));
       case 'prompt:last': return lastPrompt();
+      case 'fatigue:view': {
+        if (!fatigue) throw new Error('This core keeps no fatigue meter.');
+        return fatigue.view();
+      }
       case 'diagnostics:list': {
         if (!diagnostics) throw new Error('This core keeps no diagnostics.');
         return diagnostics.list();

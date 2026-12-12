@@ -31,6 +31,7 @@ export interface StreamStats {
   promptEvalDuration?: number;
   loadDuration?: number;
   evalCount?: number;
+  evalDuration?: number;
 }
 
 /** Vendor-neutral stream events. Tool-call fragments are reassembled by `index` in the loop. */
@@ -80,6 +81,8 @@ export interface Provider {
    * provider only implements this when it can know otherwise.
    */
   acceptsImages?(signal?: AbortSignal): Promise<boolean>;
+  /** Frees the memory a local model holds, until it is next asked for. Only where that means something (Ollama). */
+  unload?(): Promise<void>;
 }
 
 export { createProvider } from './providers/index.js';

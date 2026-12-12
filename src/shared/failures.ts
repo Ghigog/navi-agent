@@ -14,6 +14,7 @@ import type { Settings } from './settings.js';
 export const FAILURE_KINDS = [
   'model_unreachable', 'model_missing', 'model_loading', 'no_key', 'bad_key',
   'out_of_turns', 'muddled', 'voice_failed', 'busy', 'core_port_taken', 'core_failed', 'unknown',
+  'short_of_memory', 'too_hot',
 ] as const;
 
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -45,12 +46,17 @@ const STATES: Record<FailureKind, FailureState | null> = {
   core_port_taken: 'asleep',
   core_failed: 'asleep',
   unknown: 'asleep',
+  short_of_memory: 'asleep',
+  too_hot: 'asleep',
 };
 
 export const stateFor = (kind: FailureKind): FailureState | null => STATES[kind];
 
 /** True when she cannot think until something changes: core keeps checking and takes no messages. */
 export const isDown = (kind: FailureKind): boolean => STATES[kind] === 'asleep' || STATES[kind] === 'waking';
+
+/** Fatigue's hard stop (`shared/fatigue.ts`): nothing is wrong with her, the Mac needs the room. */
+export const isResting = (kind: FailureKind): boolean => kind === 'short_of_memory' || kind === 'too_hot';
 
 export function stateEvent(kind: FailureKind, refused: { accepted?: false; from?: string } = {}): StateEvent | null {
   const state = stateFor(kind);
@@ -165,5 +171,9 @@ export function explainFailure(kind: FailureKind, settings: Settings): FailureTe
       return { cause: 'Her mind (navi-core) stopped before it was ready.', fix: 'Wake her. The details say why.' };
     case 'unknown':
       return { cause: 'Something went wrong while she was thinking.', fix: 'Wake her. If it happens again, copy the details.' };
+    case 'short_of_memory':
+      return { cause: 'Your Mac ran critically short of memory, so she unloaded her model and went to sleep to give it back.', fix: 'Nothing to do. She can wake once macOS says memory is no longer critical.' };
+    case 'too_hot':
+      return { cause: 'Your Mac got critically hot, so she unloaded her model and went to sleep.', fix: 'Nothing to do. She can wake once it has cooled down.' };
   }
 }

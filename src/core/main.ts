@@ -7,7 +7,9 @@
  */
 
 import { checkBrain } from '../agent/brain-check.js';
-import { createProvider } from '../agent/client.js';
+import { createProvider as createAnyProvider, type StreamStats } from '../agent/client.js';
+import type { Settings } from '../shared/settings.js';
+import { createFatigueMeter } from './fatigue.js';
 import { describeBrainCheck } from '../shared/brain.js';
 import { createMemoryTools } from '../agent/recall.js';
 import { createNoteTools } from '../agent/notes.js';
@@ -49,7 +51,7 @@ import { createCoreServer } from './server.js';
 import {
   createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createHabitsStore, createInterruptionStore, createTricksStore, createMcpStore,
   createMemoryStore, createNotesStore, createOutcomeLogStore, createSessionStore, createSettingsStore,
-  createDesktopReportStore,
+  createDesktopReportStore, createFatigueStore,
 } from './stores/index.js';
 import { newestUnconfirmed } from '../shared/tricks.js';
 
@@ -68,6 +70,13 @@ const log = (line: string): void => {
 };
 
 
+
+/**
+ * Every provider core makes reports what each request cost to the fatigue meter, once there is
+ * one: the turns, her one-word reads, glances, warm-ups and speed checks alike.
+ */
+let spent: ((stats: StreamStats) => void) | null = null;
+const createProvider = (settings: Settings) => createAnyProvider(settings, { onUsage: (stats) => spent?.(stats) });
 
 /** Set once the Telegram surface is up; `brain:info` tells surfaces so the statement can say it. */
 let telegramOn = false;
@@ -124,6 +133,9 @@ async function main(): Promise<void> {
   const calendarStore = createCalendarCacheStore(dir);
   const diagnostics = createDiagnosticsStore(dir);
   const goalsStore = createGoalsStore(dir);
+  // What she spends each day and how strained the Mac is (shared/fatigue.ts).
+  const fatigue = createFatigueMeter({ store: createFatigueStore(dir), settings: settings.load, log });
+  spent = (stats) => fatigue.spent(stats);
   // Before anything loads emotion or memory: a redeploy starts her new (emotions.md § 10).
   resetOnRedeploy({ dir, stamp: BUILD_STAMP, emotion, memory: memoryStore, sessions: sessionStore, log });
 
@@ -270,6 +282,7 @@ async function main(): Promise<void> {
     goals,
     emotion,
     diagnostics,
+    fatigue,
     onTurn: () => { void mcp.beginTurn(); },
     trace: (entry) => activity?.write(...traceLine(entry)),
     query: createQueries({ memory: memoryStore, sessions: sessionStore, live: () => runtime.currentSession(), notes: notesStore, emotion, diagnostics,
@@ -279,6 +292,7 @@ async function main(): Promise<void> {
       abilities: abilityState,
       goals,
       devices: () => runtime.connected(),
+      fatigue,
     }),
     // What she has on a question, searched for her before she replies (emotions.md §7, memory.md).
     lookUp: (message) => {

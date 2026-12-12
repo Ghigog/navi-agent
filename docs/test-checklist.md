@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (typing and talking both stay open in the pill).
+Updated 2026-12-12 (fatigue's meter and hard stop).
 
 ## Getting her up
 
@@ -365,6 +365,19 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
   - Watch: The cards go and Nothing has gone wrong shows. Cards older than a day are never shown.
 - [ ] Start Ollama again, then summon her (or press Wake her in Diagnostics).
   - Watch: She wakes and answers normally.
+
+## What she uses (fatigue's meter)
+
+- [ ] Open Settings › Diagnostics and look under What she used.
+  - Watch: A Now line says the Mac's memory pressure, heat, battery or plugged in, and Low Power Mode when it is on. Below it, today's line in bold: thinking minutes, requests, model loads, minutes on screen, a share of the first-guess budget, and any strain. Earlier days follow, newest first.
+- [ ] Chat with her for a few messages, wait a minute, and look again.
+  - Watch: Thinking and requests went up, and on screen went up by about a minute a minute. Nothing she says has changed.
+- [ ] Unplug the charger, or turn on Low Power Mode, and wait a minute.
+  - Watch: The Now line says on battery with the charge, or Low Power Mode on. desktop.log has a `fatigue: Low Power Mode on` line. She keeps working as before.
+- [ ] Open desktop.log an hour after starting her.
+  - Watch: A `fatigue: today …` line, the same as Diagnostics' bold line.
+- [ ] Optional, to see the hard stop: in Terminal run `memory_pressure -l critical`, wait for it to report critical, and leave it a minute.
+  - Watch: She falls asleep with no words, Diagnostics has a short of memory card, and Activity Monitor shows Ollama's memory dropping by about 5 GB. Summoning her or pressing Wake her does not wake her. Press Ctrl-C in Terminal: within about three minutes she can wake, and your next message loads her model again (a few seconds) and she answers.
 
 ## The screens
 
