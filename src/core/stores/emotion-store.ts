@@ -36,7 +36,7 @@ import type { Dimension } from '../../shared/emotion.js';
 import { ANSWER_PAYS, answeredWonder, coerceWonder, mayWonder, NOT_WONDERING, unwondered, wondered, WONDER_DIP, type Wonder } from '../../shared/wonder.js';
 import { applyTurn, coerceNeeds, current, hasUnspoken, type Need, type TurnTools } from '../../shared/needs.js';
 import { coerceHurt, hurtLess, hurtMore } from '../../shared/hurt.js';
-import { atTheMac, coerceRestless, PARTS, describeRestless, FINDING, freshen, loveMoved, NOT_RESTLESS, restlessAbout, skillsWorked, type Part, type Restless } from '../../shared/restless.js';
+import { atTheMac, coerceRestless, PARTS, describeRestless, FINDING, freshen, loveMoved, NOT_RESTLESS, restlessAbout, restlessBid, restlessSaid, skillsWorked, type Part, type Restless } from '../../shared/restless.js';
 
 export interface EmotionStore {
   load(): EmotionState;
@@ -96,6 +96,10 @@ export interface EmotionStore {
   newMemory(text: string): void;
   /** The parts she is restless about now, and one line per clock for Diagnostics. */
   restless(): { about: Part[]; lines: string[] };
+  /** The part she may speak first about now, or null (`shared/restless.ts`). */
+  restlessBid(): Part | null;
+  /** She spoke first about this part. */
+  restlessSaid(part: Part): void;
 }
 
 /** `say`: where her changes are written. Core passes its log, so each one is in `navi.log`. */
@@ -379,6 +383,15 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     restless() {
       read();
       return { about: restlessAbout(restless), lines: describeRestless(restless) };
+    },
+    restlessBid() {
+      read();
+      return restlessBid(restless, now());
+    },
+    restlessSaid(part) {
+      const state = read();
+      restless = restlessSaid(restless, part, now());
+      persist(state);
     },
     absence() {
       read();

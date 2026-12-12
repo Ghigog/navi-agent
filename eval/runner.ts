@@ -10,7 +10,7 @@ import { takeTurn, type TurnContexts } from '../src/agent/session.js';
 import type { ToolRegistry } from '../src/agent/tools.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { coerceState, makeState, type EmotionState } from '../src/shared/emotion.js';
-import { noticeBody } from '../src/prompt/thought.js';
+import { noticeBody, restlessBody } from '../src/prompt/thought.js';
 import { touchBody, type Felt } from '../src/prompt/touch.js';
 import type { ModelCall, OfferedTool, RoundTiming } from '../src/shared/eval-score.js';
 import type { EmotionSnapshot } from '../src/prompt/types.js';
@@ -187,6 +187,12 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
     // A turn of her own about being touched: the line the app would hand her, in the state the case sets.
     const emotion = caseState(c);
     return runTurn(harness, { messages, emotion, behaviour: touchBody(caseFelt(c.touch), emotion.relationshipLevel) });
+  }
+  if (c.restless !== undefined) {
+    // A turn of her own about a part of her that has gone stale: the line the app would hand her.
+    const { part, app, title, remembered } = c.restless;
+    const behaviour = restlessBody(part, { ...(app !== undefined ? { app } : {}), ...(title !== undefined ? { title } : {}), ...(remembered !== undefined ? { remembered } : {}) });
+    return runTurn(harness, { messages, emotion: caseState(c), behaviour, ...(c.memory ? { memory: c.memory } : {}) });
   }
   if (c.notice !== undefined) {
     // A turn of her own about what she just noticed: the line the app would hand her.

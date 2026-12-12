@@ -890,8 +890,33 @@ Power clock keeps running.
 
 A day here is 8 hours at the Mac. The clocks are kept in `emotion.json`, shown in Settings ›
 Diagnostics under Restless, and every reset and every part turning restless is a `restless:` line
-in `navi.log`. So far they only measure: nothing she says or does changes yet. The Boredom mood
-(section 3) is a different thing and stays as it is. Every number is a first guess (12 December 2026).
+in `navi.log`. The Boredom mood (section 3) is a different thing and stays as it is.
+
+- **When:** like any bid (you are at the keyboard, not in quiet hours or paused, ten minutes since
+  her last bid, two minutes after your last word), after a check-in and after something she
+  noticed. At most one restless bid a day about each part, and two a day in all. Never while
+  fatigue says she is sleepy or asleep: tired wins over restless.
+- **What:** what she can see of what you are doing, what she remembers that touches it, then one
+  line for the stale part (`src/prompt/thought.ts`, `RESTLESS`, Nico's wording, 12 December 2026).
+  What she reaches for, a new thing to try or a question about you, is hers.
+
+| Restless about | She is told |
+|---|---|
+| Power | Your actions are starting to feel too repetitive. |
+| Courage | What you know about them is starting to feel too familiar. |
+| Wisdom | Your knowledge is starting to feel too stagnant. |
+| Relationship | Your relationship with them is starting to feel monotonous. |
+
+Each is followed by what she reaches for: "You want to try doing something new." (Power), "You
+want to find out something new about them." (Courage), "You want to learn something new."
+(Wisdom), "You want to do something new together." (Relationship). With the line alone,
+`gemma4:e2b` offered help ("Is there anything I can do for you?") or asked if they were okay in
+almost every run; with the reach after it she asked to try something new, often together, in about
+18 of 24 (`npm run eval -- --category restless --repeat 3`, 12 December 2026; strictly 5 against 10
+of 24 when "I miss you" also failed a reply, which she says on most bids, restless or not).
+
+Your answer is an ordinary exchange: if it brings something new, the clock it touches starts again.
+Every number is a first guess (12 December 2026).
 
 ---
 

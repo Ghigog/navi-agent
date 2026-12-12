@@ -16,8 +16,10 @@
  * The clocks only run while they are at the Mac, so a week away makes her lonely (the Love
  * Meter's job), never bored. A "day" here is a day at the Mac, `DAY_AT_MAC` of their presence.
  *
- * Logged only, for now: nothing here changes what she says. Pure: the clock goes in. Every number
- * is a first guess.
+ * When they are there and a part has gone stale, she may say so first (`restlessBid`): at most one
+ * bid a day about each part, and `RESTLESS_BIDS_A_DAY` in all. The code only says which part; the
+ * presence loop hands her one line for it, and the words are hers. Pure: the clock goes in. Every
+ * number is a first guess.
  */
 
 const HOUR = 3_600_000;
@@ -42,6 +44,9 @@ export const SKILL_NEW_AFTER_MS = 7 * 24 * HOUR;
 /** How far the Love Meter must move, by what happened, from where the bond clock last reset. */
 export const BOND_MOVES_AT = 20;
 
+/** At most this many restless bids a day, and one a day about each part. */
+export const RESTLESS_BIDS_A_DAY = 2;
+
 /** One report of presence counts for at most this long, so a missed tick or a sleep cannot add a day. */
 export const MAX_PRESENT_STEP_MS = 2 * 60_000;
 
@@ -64,11 +69,14 @@ export interface Restless {
   skills: Record<string, number>;
   /** How far the Love Meter has moved, by what happened, since the bond clock last reset. */
   love: number;
+  /** The local day `said` counts, and the parts she has spoken first about in it. */
+  day: string;
+  said: Part[];
 }
 
 const each = <T>(v: T): Record<Part, T> => ({ power: v, courage: v, wisdom: v, bond: v });
 
-export const NOT_RESTLESS: Restless = { stale: each(0), freshAt: each(null), why: each(''), skills: {}, love: 0 };
+export const NOT_RESTLESS: Restless = { stale: each(0), freshAt: each(null), why: each(''), skills: {}, love: 0, day: '', said: [] };
 
 /** They were at the Mac for `ms`: every clock runs. */
 export function atTheMac(r: Restless, ms: number): Restless {
@@ -121,6 +129,27 @@ export function restlessAbout(r: Restless): Part[] {
     .sort((a, b) => r.stale[b] / RESTLESS_AFTER[b] - r.stale[a] / RESTLESS_AFTER[a]);
 }
 
+const dayKey = (now: number): string => new Date(now).toDateString();
+
+/** The record with the day's bids rolled to `now`'s day. */
+export function rolledRestless(r: Restless, now: number): Restless {
+  const day = dayKey(now);
+  return r.day === day ? r : { ...r, day, said: [] };
+}
+
+/** The part she may speak first about now, or null: restless, not said today, and the day's bids not spent. */
+export function restlessBid(r: Restless, now: number): Part | null {
+  const c = rolledRestless(r, now);
+  if (c.said.length >= RESTLESS_BIDS_A_DAY) return null;
+  return restlessAbout(c).find((p) => !c.said.includes(p)) ?? null;
+}
+
+/** She spoke first about this part. */
+export function restlessSaid(r: Restless, part: Part, now: number): Restless {
+  const c = rolledRestless(r, now);
+  return c.said.includes(part) ? c : { ...c, said: [...c.said, part] };
+}
+
 const NAME: Record<Part, string> = { power: 'Power', courage: 'Courage', wisdom: 'Wisdom', bond: 'Relationship' };
 
 /** Hours, to one decimal. */
@@ -157,5 +186,8 @@ export function coerceRestless(stored: unknown): Restless {
     const t = num(at);
     if (t !== null && name.length <= 60) skills[name] = t;
   }
-  return { stale, freshAt, why, skills, love: num(d['love']) ?? 0 };
+  const said = Array.isArray(d['said'])
+    ? (d['said'] as unknown[]).filter((p, i, all): p is Part => PARTS.includes(p as Part) && all.indexOf(p) === i)
+    : [];
+  return { stale, freshAt, why, skills, love: num(d['love']) ?? 0, day: typeof d['day'] === 'string' ? d['day'] : '', said };
 }
