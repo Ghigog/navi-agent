@@ -163,6 +163,7 @@ if (typeof document !== 'undefined') {
     idleFps: DEFAULTS.idleFps,
     activeFps: DEFAULTS.activeFps,
     render: (t, dt) => fairy.draw(t, dt),
+    resting: () => fairy.resting(),
   });
   window.naviAndroid = createBridge({ fairy, loop, canvas });
   loop.start();

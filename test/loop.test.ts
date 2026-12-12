@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLoop } from '../src/renderer/loop.js';
+import { createLoop, REST_FPS } from '../src/renderer/loop.js';
 
 /**
  * Drives the loop over a simulated 60Hz display and reports how many frames were actually
@@ -113,8 +113,9 @@ describe('setRates', () => {
 
 describe('stalled rAF (a change of desktop on macOS)', () => {
   /** A fake clock with one repeating check and one-shot timers, driven by hand. */
-  function harness() {
+  function harness(rest?: { resting: () => boolean }) {
     let clock = 0;
+    let rafFired = 0;
     const raf: Array<(t: number) => void> = [];
     const timers: Array<{ at: number; cb: () => void; id: number }> = [];
     let repeat: { cb: () => void; ms: number; next: number } | null = null;
@@ -127,6 +128,7 @@ describe('stalled rAF (a change of desktop on macOS)', () => {
       schedule: (cb) => {
         raf.push(cb);
       },
+      ...(rest ? { resting: rest.resting } : {}),
       now: () => clock,
       setTimer: (cb, ms) => {
         const id = ++ids;
@@ -160,11 +162,12 @@ describe('stalled rAF (a change of desktop on macOS)', () => {
         }
         if (rafAlive && Math.abs((t % step) - 0) < 1) {
           const pending = raf.splice(0);
+          rafFired += pending.length;
           for (const cb of pending) cb(t);
         }
       }
     };
-    return { loop, drawn, advance, raf };
+    return { loop, drawn, advance, raf, rafFired: () => rafFired, clock: () => clock };
   }
 
   it('keeps drawing from a timer when rAF stops, and hands back to rAF when it returns', () => {
@@ -197,5 +200,56 @@ describe('stalled rAF (a change of desktop on macOS)', () => {
     h.drawn.length = 0;
     h.advance(2000, false);
     expect(h.drawn).toEqual([]);
+  });
+
+  describe('resting (dozed off, wings folded)', () => {
+    it('draws at REST_FPS from a timer and takes no animation frames', () => {
+      const h = harness({ resting: () => true });
+      h.loop.start();
+      h.advance(100, true);
+      const fired = h.rafFired();
+      h.drawn.length = 0;
+      h.advance(2100, true);
+      expect(h.rafFired()).toBe(fired);
+      expect(h.drawn.length).toBeGreaterThanOrEqual(2 * REST_FPS - 1);
+      expect(h.drawn.length).toBeLessThanOrEqual(2 * REST_FPS + 1);
+      h.loop.stop();
+    });
+
+    it('goes back to rAF and its full rate the moment she is marked active', () => {
+      const h = harness({ resting: () => true });
+      h.loop.start();
+      h.advance(1000, true);
+      vi.spyOn(performance, 'now').mockImplementation(() => h.clock());
+      h.loop.markActive(500);
+      h.drawn.length = 0;
+      h.advance(1400, true);
+      // Far past the 1-2 frames resting would have drawn in that time.
+      expect(h.drawn.length).toBeGreaterThanOrEqual(12);
+      vi.restoreAllMocks();
+      h.loop.stop();
+    });
+
+    it('wakes within one rest frame when she stops resting on her own', () => {
+      let resting = true;
+      const h = harness({ resting: () => resting });
+      h.loop.start();
+      h.advance(1000, true);
+      resting = false;
+      h.drawn.length = 0;
+      h.advance(2000, true);
+      // At most one rest interval lost, then the idle rate.
+      expect(h.drawn.length).toBeGreaterThanOrEqual(20);
+    });
+
+    it('is not mistaken for a stalled rAF', () => {
+      const h = harness({ resting: () => true });
+      h.loop.start();
+      h.advance(100, true);
+      h.drawn.length = 0;
+      h.advance(3100, false);
+      expect(h.drawn.length).toBeLessThanOrEqual(3 * REST_FPS + 1);
+      h.loop.stop();
+    });
   });
 });

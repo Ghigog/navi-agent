@@ -177,6 +177,29 @@ describe('settling', () => {
     expect(ctx['globalAlpha']).toBeCloseTo(1, 2);
   });
 
+  it('folds her wings and rests once she has dozed off, and opens them when stirred', () => {
+    const { canvas } = recordingCanvas();
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
+
+    run(fairy, 0, 1000);
+    expect(fairy.resting()).toBe(false);
+
+    run(fairy, 1000, DOZE_AFTER_MS + 20_000);
+    expect(fairy.resting()).toBe(true);
+
+    fairy.stir();
+    fairy.draw(DOZE_AFTER_MS + 20_016, 16);
+    expect(fairy.resting()).toBe(false);
+  });
+
+  it('never rests while something is playing', () => {
+    const { canvas } = recordingCanvas();
+    const fairy = createFairy(canvas, { size: 100, dpr: 1 });
+    fairy.setStatusLight({ r: 255, g: 191, b: 0, pulsing: true });
+    run(fairy, 0, DOZE_AFTER_MS + 20_000);
+    expect(fairy.resting()).toBe(false);
+  });
+
   it('never settles while she is working', () => {
     // NAV-91: the amber light must be plain whenever a write is in flight.
     const { canvas, ctx } = recordingCanvas();

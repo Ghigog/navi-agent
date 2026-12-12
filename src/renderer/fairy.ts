@@ -12,7 +12,7 @@
 
 import { type Rgb } from '../shared/emotion.js';
 import { bodyState, INITIAL_BODY, reduceBody, type BodyModel, type BodyState } from '../shared/body.js';
-import { flutterFor, IDLE_PARAMS, JOLT_MS, joltAt, LOOK_LEAN, rockAt, squashAt, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
+import { flutterFor, IDLE_PARAMS, RESTING_WINGS, JOLT_MS, joltAt, LOOK_LEAN, rockAt, squashAt, stepBody, targetFor, wobble, type BodyParams } from '../shared/body-motion.js';
 import type { WireEvent } from '../shared/protocol.js';
 import { EMOJI_GROW_MS, EMOJI_HOLD_MS, EMOJI_RISE, EMOJI_SHRINK_MS, EMOJI_TOTAL_MS, glowAt, GLOW_TOTAL_MS, type Reaction } from '../shared/emoji.js';
 
@@ -81,6 +81,11 @@ export interface Fairy {
   setStroked(on: boolean): void;
   /** Her body state on the last frame drawn. */
   body(): BodyState;
+  /**
+   * She has dozed off (or is asleep) and nothing is playing: her wings are folded and nothing
+   * on her moves faster than her breath, so a few frames a second draws her faithfully.
+   */
+  resting(): boolean;
 }
 
 /**
@@ -189,6 +194,8 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
   /** The speed main last reported, and the flutter drawn, which chases it so a beat never jumps. */
   let speed = 0;
   let flutter = 0;
+  /** Whether the last frame had her settling or settled, and nothing playing. */
+  let dozing = false;
 
   const rgba = (c: Rgb, a: number): string => `rgba(${c.r},${c.g},${c.b},${a.toFixed(3)})`;
 
@@ -217,19 +224,21 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       const d = Math.hypot(look.x, look.y);
       if (d > 0) dir = { x: look.x / d, y: look.y / d };
     }
-    params = stepBody(params, targetFor(state, dir, reducedMotion), dt, state);
-
     const busy = statusLight !== null || pointer !== null || emoji !== null || reaction !== null || blow !== null || strokedAt !== null;
     // Asleep she never stirs, whatever else is going on.
     const target = state !== 'asleep' && (busy || t - lastStir < DOZE_AFTER_MS) ? 1 : 0;
+    // Dozing, her wings fold behind her as they do in sleep; they open again the moment she stirs.
+    const want = targetFor(state, dir, reducedMotion);
+    params = stepBody(params, target === 0 ? { ...want, ...RESTING_WINGS } : want, dt, state);
+    dozing = target === 0;
     // Waking is quick (a quarter second); settling takes a few seconds so it is never noticed.
     const ease = Math.min(1, dt / (target > awake ? 250 : 3000));
     awake += (target - awake) * ease;
 
     // Her wings beat with her speed: a slow, wide hover in place, quickening as she flies faster.
     // Speeding up is quick and easing off slower, so she keeps beating a moment after she stops.
-    const want = reducedMotion ? 0 : flutterFor(speed);
-    flutter += (want - flutter) * Math.min(1, dt / (want > flutter ? 120 : 400));
+    const flap = reducedMotion ? 0 : flutterFor(speed);
+    flutter += (flap - flutter) * Math.min(1, dt / (flap > flutter ? 120 : 400));
     const flurry = awake * flutter;
     // The rate scales the whole beat, capped so a quick beat is still a beat at the active rate.
     const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 7) * params.wingRate);
@@ -492,5 +501,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
       stirred = true;
     },
     body: () => bodyState(body, lastT),
+    // Settled far enough that her wings have finished folding, and the flutter of a flight is gone.
+    resting: () => dozing && awake < 0.05 && params.wingOpen < 0.05 && flutter < 0.01,
   };
 }

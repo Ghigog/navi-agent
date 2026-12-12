@@ -42,6 +42,13 @@ const TARGETS: Record<BodyState, Omit<BodyParams, 'lookX' | 'lookY'>> = {
   dazed: { opacity: 0.85, dim: 0.2, wingRate: 1.3, wingOpen: 0.85, breathRate: 1 },
 };
 
+/**
+ * Her wings once she has dozed off: folded behind her and barely beating, as when she is asleep
+ * (Nico, 12 Dec 2026). Dozing draws a few frames a second (`renderer/loop.ts`'s rest rate), so
+ * a resting wing is also what keeps that rate from showing as a stutter.
+ */
+export const RESTING_WINGS = { wingRate: TARGETS.asleep.wingRate, wingOpen: TARGETS.asleep.wingOpen } as const;
+
 /** The time constant, in ms, with which she moves into a state. Sleep and waking are slow. */
 const SETTLE_MS: Record<BodyState, number> = {
   idle: 700, asleep: 1400, waking: 2600, thinking: 350, looking: 450, dazed: 200,

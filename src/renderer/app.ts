@@ -46,6 +46,8 @@ const loop = createLoop({
   idleFps: DEFAULTS.idleFps,
   activeFps: DEFAULTS.activeFps,
   render: (t, dt) => fairy.draw(t, dt),
+  // Dozed off with her wings folded: a few frames a second, off rAF (the bulk of her idle CPU).
+  resting: () => fairy.resting(),
 });
 loop.start();
 

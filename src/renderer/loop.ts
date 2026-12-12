@@ -8,6 +8,10 @@
  * So: run at `activeFps` while something is happening, drop to `idleFps` otherwise. Drawing is
  * skipped between frames; rAF still fires at display rate, which is what lets it come back up
  * to full rate the instant the user touches her.
+ *
+ * Once she has dozed off (`resting`), even rAF's wake-ups cost more than she needs: that was most
+ * of her ~25% of a core on the Air, all day. So resting, the loop leaves rAF and draws from a
+ * timer at `restFps`, and goes back to rAF the moment anything marks her active or she stirs.
  */
 
 export interface LoopOptions {
@@ -15,6 +19,10 @@ export interface LoopOptions {
   activeFps: number;
   /** Called once per frame that survives the throttle. `dt` is ms since the previous drawn frame. */
   render(t: number, dt: number): void;
+  /** The rate while `resting` says she is settled. Defaults to `REST_FPS`. */
+  restFps?: number;
+  /** Read after each frame: true once she has dozed off with nothing playing. Defaults to never. */
+  resting?: () => boolean;
   /** Defaults to requestAnimationFrame; injectable for tests. */
   schedule?: (cb: (t: number) => void) => void;
   /** The watchdog's clock and timers. Default to `performance.now` and the window's own. */
@@ -43,6 +51,9 @@ export interface Loop {
 }
 
 export const DEFAULT_ACTIVE_MS = 2000;
+
+/** Frames a second while she rests: her breath is the fastest thing left on her. */
+export const REST_FPS = 4;
 
 /**
  * How long rAF may go quiet before the loop draws from a timer instead.
@@ -73,6 +84,10 @@ export function createLoop(opts: LoopOptions): Loop {
   let activeUntil = 0;
   let idleFps = opts.idleFps;
   let activeFps = opts.activeFps;
+  const restFps = opts.restFps ?? REST_FPS;
+  const resting = opts.resting ?? ((): boolean => false);
+  /** The timer drawing her while she rests, or null while rAF (or the stall fallback) is. */
+  let rest: unknown = null;
 
   const isActive = (t: number): boolean => t < activeUntil;
 
@@ -99,13 +114,42 @@ export function createLoop(opts: LoopOptions): Loop {
 
   const onRaf = (t: number): void => {
     requested = false;
-    if (!running) return;
+    // A frame asked for before she went to rest: the rest timer draws her now.
+    if (!running || rest !== null) return;
     lastRaf = now();
     if (fallback !== null) {
       clearTimer(fallback);
       fallback = null;
     }
     draw(t);
+    if (!isActive(now()) && resting()) toRest();
+    else request();
+  };
+
+  /** Leaves rAF for a slow timer: nothing wakes her between these frames. */
+  const toRest = (): void => {
+    if (rest !== null) clearTimer(rest);
+    rest = setTimer(fromRest, 1000 / restFps);
+  };
+
+  const fromRest = (): void => {
+    rest = null;
+    if (!running) return;
+    const t = now();
+    draw(t, true);
+    if (!isActive(t) && resting()) toRest();
+    else {
+      lastRaf = t;
+      request();
+    }
+  };
+
+  /** Back to rAF at once, for a wake that cannot wait for the next rest frame. */
+  const wake = (): void => {
+    if (rest === null || !running) return;
+    clearTimer(rest);
+    rest = null;
+    lastRaf = now();
     request();
   };
 
@@ -115,12 +159,16 @@ export function createLoop(opts: LoopOptions): Loop {
     if (!running) return;
     const t = now();
     draw(t, true);
+    if (!isActive(t) && resting()) {
+      toRest();
+      return;
+    }
     request();
     fallback = setTimer(fromTimer, 1000 / (isActive(t) ? activeFps : idleFps));
   };
 
   const check = (): void => {
-    if (!running || fallback !== null) return;
+    if (!running || fallback !== null || rest !== null) return;
     if (now() - lastRaf > STALL_MS) fromTimer();
   };
 
@@ -137,11 +185,14 @@ export function createLoop(opts: LoopOptions): Loop {
       running = false;
       if (watchdog !== null) clearRepeat(watchdog);
       if (fallback !== null) clearTimer(fallback);
+      if (rest !== null) clearTimer(rest);
       watchdog = null;
       fallback = null;
+      rest = null;
     },
     markActive(ms = DEFAULT_ACTIVE_MS) {
       activeUntil = Math.max(activeUntil, performance.now() + ms);
+      wake();
     },
     isActive,
     setRates(idle, active) {

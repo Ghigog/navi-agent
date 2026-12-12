@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -370,6 +370,11 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
   - Watch: She is felt as on any desktop: the Diagnostics log shows the stroke and the bump, and clicks still go through her to the app.
 - [ ] Click and drag things that are under her.
   - Watch: Clicks and drags still go through her to what is underneath.
+
+## Dozing
+
+- [ ] Leave her alone, with no chat open and nothing running, for about a minute. Then move the pointer onto her.
+  - Watch: After about 45 seconds she dims and her wings fold up behind her, as when she is asleep, and she only breathes. Activity Monitor shows Navi's Helper (Renderer) near idle rather than its usual share. Touching her opens her wings at once, with no stutter.
 
 ## Asleep and waking
 
