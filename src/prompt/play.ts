@@ -49,7 +49,14 @@ export const PLAY_CAN = 'You can search the web and read pages.';
  * closed search_web for the session, it is not said (`presence/play.ts`).
  */
 export function canSearch(closed: readonly string[]): string {
+  if (closed.includes('search_wikipedia')) return 'You can read pages.';
   return closed.includes('search_web') ? 'You can search Wikipedia and read pages.' : 'You can search Wikipedia and the web, and read pages.';
+}
+
+/** The same, with opening a page said as opening it: her own word for it ("look at the page"). */
+export function canOpen(closed: readonly string[]): string {
+  if (closed.includes('search_wikipedia')) return 'You can open pages to read them.';
+  return closed.includes('search_web') ? 'You can search Wikipedia and open pages to read them.' : 'You can search Wikipedia and the web, and open pages to read them.';
 }
 
 export interface PlayWording {
@@ -82,6 +89,10 @@ export const PLAY_WORDINGS: Record<string, PlayWording> = {
   wiki: {
     first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canSearch(closed)}`,
     next: (closed) => `They are still away. ${PLAY_REACH} ${canSearch(closed)}`,
+  },
+  open: {
+    first: (seed, closed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${canOpen(closed)}`,
+    next: (closed) => `They are still away. ${PLAY_REACH} ${canOpen(closed)}`,
   },
 };
 

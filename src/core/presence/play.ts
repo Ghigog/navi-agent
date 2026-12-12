@@ -55,6 +55,12 @@ const SEARCHES: ReadonlySet<string> = new Set([SEARCH_WEB, SEARCH_WIKIPEDIA]);
  */
 export const PLAY_RESULT_CHARS = 1600;
 
+/**
+ * Whether the turn after a search she opened nothing from offers only reading pages. Measured
+ * 12 Dec 2026 (`scripts/play-trial.ts --narrow`).
+ */
+export const NARROW = false;
+
 export interface PlayTurn {
   messages: ChatCompletionMessageParam[];
   /** The situation, for the behaviour line's place in her block. */
@@ -103,6 +109,8 @@ export interface PlayDeps {
   log?(line: string): void;
   /** Other wording, for measuring it (`scripts/play-trial.ts`). Absent, what she runs. */
   wording?: PlayWording;
+  /** Other than `NARROW`, for measuring it. */
+  narrow?: boolean;
 }
 
 export interface Play {
@@ -226,13 +234,15 @@ export function createPlay(deps: PlayDeps): Play {
           let used = 0;
           let searched = false;
           let opened = false;
+          // After a search she opened nothing from, that turn offers only the pages (`NARROW`).
+          const offered = unopened && (deps.narrow ?? NARROW) ? [...closed, SEARCH_WEB, SEARCH_WIKIPEDIA] : [...closed];
           const result = await deps.turn({
             messages,
             behaviour: step === 0
-              ? (deps.wording?.first(seed, closed) ?? playBody(seed, closed))
-              : `${deps.wording?.next(closed) ?? playOn(closed)}${unopened ? ` ${NOT_OPENED}` : ''}`,
+              ? (deps.wording?.first(seed, offered) ?? playBody(seed, offered))
+              : `${deps.wording?.next(offered) ?? playOn(offered)}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
-            closed: [...closed],
+            closed: offered,
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {
               onToolStart: () => { used++; },
@@ -267,10 +277,9 @@ export function createPlay(deps: PlayDeps): Play {
                   if (title !== '') s.reading = title;
                   log(`play: page ${short(body.split('\n')[0] ?? '', 140)}`);
                 } else {
+                  // A search's lines are where to go, not what she read: what she keeps comes
+                  // from pages (Nico, 12 Dec 2026), so a snippet is never taken for the page.
                   searched = true;
-                  // The results without the line that repeats what she searched for, which the
-                  // keep would otherwise take for something the page said.
-                  read.push(body.split('\n').filter((l) => !/^Top results for /.test(l)).join('\n'));
                   log(`play: ${tool} worked: ${short(body.split('\n')[0] ?? '', 120)}`);
                 }
               },
@@ -283,6 +292,7 @@ export function createPlay(deps: PlayDeps): Play {
           if (thought !== '') messages.push({ role: 'assistant', content: thought });
           if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);
           // A first turn with no tool is a thought, as a later quiet one is: she gets one more.
+          const wasUnopened = unopened;
           unopened = searched && !opened;
           searched = false;
           opened = false;
@@ -294,6 +304,8 @@ export function createPlay(deps: PlayDeps): Play {
           if (s.failed >= FAILED_STEPS) { why = 'nothing would open'; break; }
           // Only failures this turn: nothing came to bore her, and somewhere is still left to try.
           if (read.length === 0 && s.failed > failedBefore) continue;
+          // Searched and opened nothing: somewhere to go, once; twice running is dull.
+          if (read.length === 0 && unopened && !wasUnopened) continue;
           const kept = read.length > 0 ? await deps.keep(read, thought, signal) : null;
           if (kept === null) {
             dull++;

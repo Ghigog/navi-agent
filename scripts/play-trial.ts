@@ -52,6 +52,7 @@ const { values: args } = parseArgs({
     wording: { type: 'string', default: 'now' },
     'no-words': { type: 'boolean', default: false },
     gap: { type: 'string', default: '0' },
+    narrow: { type: 'boolean', default: false },
     interest: { type: 'string' },
   },
 });
@@ -164,6 +165,7 @@ async function session(seed: string, run: number, wording: string): Promise<Run>
       think: async () => '',
       dice: () => 0.9,
       wording: PLAY_WORDINGS[wording]!,
+      narrow: args.narrow!,
       log: (line) => { log.push(line); console.log(`  ${line}`); },
     });
     play.attention({ idleMs: 30 * 60_000 });
