@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -127,6 +127,8 @@ Turn on Settings › Interact › Senses › Voice first. macOS asks for the mic
   - Watch: The pill opens under the cursor with a few small dots left of the triforce that move with your voice. About a second and a half after you stop, the pill goes, what she heard is right, and she answers it. Navi keeps following the mouse.
 - [ ] In TextEdit, tap right Option twice, type a question and press Enter. Straight away, keep typing.
   - Watch: What you type goes into TextEdit at once; her reply still comes in her bubble. Same after a spoken question, and after putting the pill away with Escape.
+- [ ] Ask her something, then click into another app and start typing there before her reply comes. Keep typing until well after her bubble has gone.
+  - Watch: Every key reaches your app, before and after the bubble goes, with no click needed. desktop.log has no "focus: window 1 … took the keyboard" when it goes.
 - [ ] Leave the pointer resting on her bubble while you work in another app.
   - Watch: The bubble fades on its usual clock anyway.
 - [ ] Tap right Option twice, click into another app straight away, and keep talking or tapping the desk for a few seconds.
