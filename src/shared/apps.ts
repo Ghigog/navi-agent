@@ -12,6 +12,9 @@ export type Pick = { name: string } | { ambiguous: string[] } | null;
 /** "the Google Chrome.app", "google  chrome" and "a Google Chrome window" are the same name. */
 export function normaliseApp(name: string): string {
   return name
+    // WhatsApp's running name starts with an invisible left-to-right mark (U+200E) and its folder's
+    // does not, so its Dock icon was never found to fly to (12 December 2026). Format characters go.
+    .replace(/\p{Cf}/gu, '')
     .trim()
     .toLowerCase()
     .replace(/\.app$/, '')

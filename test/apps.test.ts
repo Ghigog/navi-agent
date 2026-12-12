@@ -4,7 +4,7 @@ import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { bringAppForward, buttonSpot, chooseWindow, createMacApps, IS_REGULAR, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
 import type { RunResult } from '../src/main/voice.js';
-import { pickApp, similarApps } from '../src/shared/apps.js';
+import { normaliseApp, pickApp, similarApps } from '../src/shared/apps.js';
 import { decide, INITIAL_POLICY, MAX_WRITES_PER_TURN } from '../src/shared/policy.js';
 import { receiptFor } from '../src/shared/chat-model.js';
 
@@ -40,6 +40,11 @@ describe('which app they meant', () => {
     expect(similarApps('spotfy', open)).toEqual(['Spotify']);
     expect(similarApps('Photoshop', open)).toEqual([]);
     expect(similarApps('a', open)).toEqual([]);
+  });
+
+  it('reads past an invisible mark in a running name, as WhatsApp has', () => {
+    expect(normaliseApp('\u200eWhatsApp')).toBe(normaliseApp('WhatsApp'));
+    expect(pickApp('whatsapp', ['\u200eWhatsApp', 'Notes'])).toEqual({ name: '\u200eWhatsApp' });
   });
 
   it('finds nothing for nothing', () => {

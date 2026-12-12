@@ -201,6 +201,8 @@ function reachOut(): void {
 }
 let tray: Tray | null = null;
 let cursor: CursorSource | null = null;
+/** How long open_app's chat waits for one look at the app's window. */
+const CHAT_LOOK_MS = 10_000;
 let follow: Follow | null = null;
 let guidance: Guidance | null = null;
 let speaker: Speaker | null = null;
@@ -1748,19 +1750,34 @@ app.whenReady().then(() => {
       const look = screenTools.tools.find((t) => t.schema.name === 'look_at_screen');
       const click = uiTools.find((t) => t.schema.name === 'act_on_ui');
       if (!look || !click) return { content: 'No chat was clicked: she cannot read or click in apps here.' };
+      // Each step is logged with how long it took (12 December 2026: one of these took two minutes
+      // and nothing said which). A look that does not come back in time counts as having seen nothing.
+      const started = Date.now();
+      const step = (what: string): void => console.log(`open chat: ${what} at +${Date.now() - started} ms`);
+      step(`${app} is open; looking for "${words}"`);
       let seen: ToolResult | null = null;
       for (const wait of [600, 1500]) {
         await new Promise((r) => setTimeout(r, wait));
-        seen = await look.run({ area: 'window' });
+        seen = await Promise.race([
+          look.run({ area: 'window' }),
+          new Promise<ToolResult>((r) => setTimeout(() => r({ content: `${app}'s window could not be read in time.`, isError: true }), CHAT_LOOK_MS)),
+        ]);
+        step(seen.isError ? `look failed: ${seen.content}` : `looked, ${(seen.content.match(/^e\d+ /gm) ?? []).length} items`);
         if (seen.isError) continue;
         const items = [...seen.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
           const it = screenTools.item(id);
           return it.ok ? [{ id, label: it.label, secure: it.secure }] : [];
         });
         const pick = pickItem(items, words);
-        if (pick && 'id' in pick) return click.run({ op: 'click', id: pick.id });
+        if (pick && 'id' in pick) {
+          step(`clicking ${pick.id}`);
+          const out = await click.run({ op: 'click', id: pick.id });
+          step(`click done${out.isError ? `: ${out.content}` : ''}`);
+          return out;
+        }
         if (pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${seen.content}` };
       }
+      step('nothing matched');
       return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${seen && !seen.isError ? ` ${seen.content}` : ''}` };
     },
   });
