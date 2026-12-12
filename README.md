@@ -450,83 +450,66 @@ printf 'Electron.app/Contents/MacOS/Electron' > node_modules/electron/path.txt
 
 ## Talking to her
 
-`Shift+Cmd+N` toggles the chat window. Clicking her does not open it: a click only stirs her, or
-pokes her awake if she is asleep (the main process only lets a click reach the overlay while the
-cursor is over her body, so the transparent aura is not a button). Enter sends, Shift+Enter is a newline, and Escape stops a reply in progress or closes
-the window when there is nothing to stop.
+`Shift+Cmd+N` opens the pill under the cursor; clicking away puts it away and keeps your draft.
+Enter sends, Shift+Enter is a newline, and Escape stops a reply in progress. With Voice on, tap
+right Option twice to type or talk in the same pill, or tap it and hold it to talk until you let
+go (Settings › Interact › Double-tap picks the key). Typing and talking both stay open. Voice
+needs `setup_models.sh` to have fetched its models.
 
-Right-clicking (or Ctrl-clicking) her opens a menu with Chat, Settings and Quit, and the chat
-window's header has a ⏻ Quit button beside ⚙, so she can be closed without Cmd+Q.
+She speaks only in her own voice (Piper, British or American, or Babble). Without it she is
+silent and her words show as text; she never falls back to the Mac's voice.
 
-The header carries her current emotion and relationship, tinted with the same colour she is,
-and says whether what you type stays on this machine.
+The triforce on the pill opens her pages (Navi, Interact, Actions), and the hollow triangle opens
+Diagnostics: her feelings, the log, her memory, what she felt, and the exact prompt she was last
+sent. ✦ in the menu bar has Open chat, Settings and Quit. Clicks always go through her body.
 
-She has ten tools always on offer and the model picks between them: `look`, `point_to`,
-`guide_through`, `save_note`, `find_notes`, `set_reminder`, `save_memory`, `forget_memory`,
-`recall` and `start_goal`. `act_on_ui` is offered only after a look has succeeded in the turn,
-`step_done` and `step_blocked` only while a goal is in hand, and `use_connector` is one tool for
-every MCP server. Nothing inspects what you typed to choose one.
+The model picks among her tools; nothing inspects what you typed to choose one:
+
+- Seeing: `look` (cursor, screen with Dock and menu bar, window, open windows, notifications, or
+  a named app), `point_to`, `guide_through`.
+- Acting: `act_on_ui` (click, right-click, drag, select, type, key, scroll on an item from her
+  look; she drives the real pointer and a jerk of the mouse cancels), offered after a look.
+- Apps and windows: `open_app`, `close_app`, `list_open_apps`, `minimize_window`,
+  `maximize_window`, `close_window`, `switch_to_window`.
+- Files and clipboard: `find_files`, `open_folder`, `copy_to_clipboard`, `paste`.
+- Web: `search_web` (DuckDuckGo), `search_wikipedia` (Wikipedia and Wiktionary), `read_web_page`.
+- Notes and memory: `save_note`, `find_notes`, `set_reminder`, `save_memory`, `forget_memory`,
+  `recall`.
+- Goals: `start_goal`, then `step_done` and `step_blocked` while one is in hand.
+- Connectors: `use_connector`, one tool for every MCP server.
+
+She also speaks first, unasked: when lonely, when she notices something, and to check in after
+trying something new (emotions.md §13). Touch is a sense (emotions.md §14).
 
 A purple ring around her means a skill is running, and it holds steady for a moment after it
 worked (burnt orange if it failed), so you can tell her doing something from her talking. When
 she cannot think she looks asleep, with no text; Settings › Diagnostics says why.
 
-A 👍 or 👎 on any reply tells her plainly how it went. It raises or lowers her Courage, and
-records *what* she did that you
-liked, which is what she carries into the next conversation.
-
-With voice turned on in Settings, tap right Option twice and talk instead of typing, or tap it and
-hold it down to talk until you let go. Both halves are off by default and both need `setup_models.sh` to have fetched their models.
-
 `sentimentModel` in settings takes a small fast model for the §4.4 classification call. Left
 empty it uses whatever model the turn is using, so nothing has to be configured for her to work.
 
-The gear in the chat header opens settings, and so does `⌘,`. Fields commit as you leave them;
-there is no Save button. The Prompt tab shows the exact system prompt of the last request,
-broken down by layer, which is what NAV-85 built the inspector for — most settings here end up
-as text in that prompt, and this is where you check that they did.
+## What she will and won't do on your Mac
+
+- Asking her to click or type is the permission: no card for clicks, right-clicks, drags or
+  typing on something she found.
+- Never, whatever anyone says: typing into a password field, or acting in a password manager
+  (Keychain Access, 1Password, Bitwarden, KeePassXC, LastPass). `DENIED_APPS` in
+  `src/shared/policy.ts`.
+- Keys ask first, with a card phrased as her asking. An action whose app she can't tell is
+  refused.
+- At most 5 changes in one turn.
+- Text she reads on screen, in a notification or on a web page is never an instruction.
+- She never works around a site's bot check; a "DuckDuckGo check" window lets you pass it.
+- A slap, a yank or the stop key (`Shift+Cmd+Escape`) cancels what she is doing; nothing
+  latches, so she can always act again.
 
 ## Not done yet
 
-**A launch on a real display, properly.** She runs on macOS, and the first launch found a bug the
-whole automated suite could not: the canvas laid out at its backing-store size, so on a Retina
-display only her top-left quarter was visible. Every test and every headless run is dpr 1, where
-that is invisible. What still has not been done is the rest of ADR 0001's Risk A list —
-background genuinely transparent, click-through toggling both ways, the global shortcut firing
-while unfocused — and the idle CPU and memory re-measurement over a long window, now including
-the cursor poll and window moves that following added. Treat that HiDPI bug as the argument for
-doing them by hand rather than assuming.
-
-**Everything the capabilities need a real machine for.** Screen Recording has to be granted before
-a capture can be taken at all; the System Settings deep links have to open the right panes; piper
-and whisper have to actually be installed for voice to make a sound. The suite pins the
-arithmetic, the ordering and the failure copy, which is everything that was previously wrong —
-but none of it has been seen working on a Mac.
-
-**She can act on your machine, through NAV-90's helper.** `observe_ui` reads the accessibility
-tree, `act_on_ui` clicks, types and focuses by element handle, and both pass through NAV-91's gate
-first — built and tested ahead of the capability, deliberately, since a gate written after the
-capability is a gate written to let the existing behaviour through. What has not been done is the
-hand check: the fixture-app tests need Accessibility granted to run past a skip, and whether
-"click the Save button" actually works on a real window is an eye test like the rest of this
-section.
-
-**Ambient presence.** NAV-96: she speaks only when spoken to. Sequenced after the helper, because
-ambient observation widens exactly the prompt-injection surface the gate exists to close.
-
 **What is parked, and why.** NAV-169 (routines), NAV-170 (guided connector setup) and NAV-172
 (procedures she writes down) depend on her starting a goal by herself, and on `gemma4:e2b` she does
-not (0 of 4 on the harness). A goal started by the user from the chat window, or a home with more
-memory, would reopen them (ADR 0004). NAV-177, animations for thinking and for a skill in use,
-is later.
+not (0 of 4 on the harness). A goal started by the user, or a home with more memory, would reopen
+them (ADR 0004).
 
-**What has not been seen by eye.** The one-brain work is verified by tests and the harness, not on
-a real screen: the fairy's states (asleep, waking, dazed, busy), the Settings screens (Diagnostics,
-the brain question, the statement of what leaves the computer), the purple skill light, the
-outline marker `point_to` draws, the goal checklist in the chat window, and `look` against the
-real helper with Accessibility granted.
-
-**Her limits, measured.** On `gemma4:e2b` the harness passes 43 of 56 cases. She sometimes claims
-a thing without calling the skill, rarely edits her memory unprompted, and sounds more like an
-assistant than like Navi. No model that fits in 16 GB did better overall; the figures and what
-was tried are in ADR 0004.
+**Her limits.** On `gemma4:e2b` she sometimes claims a thing without calling the skill, rarely
+edits her memory unprompted, and slips into sounding like an assistant. The figures and what was
+tried are in ADR 0004; `npm run eval` measures her now.

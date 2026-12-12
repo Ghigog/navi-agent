@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; the pill and her bubble stay where they belong).
+Updated 2026-12-12 (opening an app no longer ends her turn; act_on_ui has a "select" op; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong).
 
 ## Getting her up
 
@@ -210,7 +210,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] "Walk me through changing my wallpaper."
   - Watch: She steps through it on screen, pointing at each place in turn.
 - [ ] Add an app under Settings › Actions › Apps she may use, then in that app: "Click the search field and type milk."
-  - Watch: She clicks without asking and asks before typing. In an app not on the list, the typing card says "just this once".
+  - Watch: She clicks and types without asking, in that app or any other. Then ask her to press Cmd+A there: she asks first. In an app not on the list, that card says "just this once".
 - [ ] In Chrome or Safari, rest the pointer near the new-tab "+" and say "Click the plus."
   - Watch: No card. She drives the real pointer there, rests on it for under a second, then clicks, and a new tab opens. Needs the helper rebuilt (./build_helper.sh) when running from source.
 - [ ] Point near a link: "Right-click this link."
