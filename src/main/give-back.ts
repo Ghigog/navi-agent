@@ -39,36 +39,59 @@ function load(): ObjC | null {
   return objc;
 }
 
-/** The pid of the app that had the keyboard before Navi took it. */
+/** The pid of the last app other than Navi that had the keyboard. */
 let previous: number | null = null;
+let watching: ReturnType<typeof setInterval> | null = null;
 
-/** Whether Navi is the active app. */
-function active(o: ObjC): boolean {
-  return (o.msg0(o.msg0(o.cls('NSApplication'), 'sharedApplication'), 'isActive') & 0xffn) !== 0n;
+/** The frontmost app's pid, or null. */
+function frontPid(o: ObjC): number | null {
+  const front = o.msg0(o.msg0(o.cls('NSWorkspace'), 'sharedWorkspace'), 'frontmostApplication');
+  if (front === 0n) return null;
+  const pid = Number(o.msg0(front, 'processIdentifier') & 0xffffffffn);
+  return pid > 0 ? pid : null;
 }
 
-/** Notes which app has the keyboard, just before Navi takes it. Her own activation changes nothing. */
-export function rememberFrontmost(): void {
-  const o = load();
-  if (o === null) return;
+/** Notes the frontmost app, unless it is Navi herself. */
+function note(o: ObjC): void {
   try {
-    const front = o.msg0(o.msg0(o.cls('NSWorkspace'), 'sharedWorkspace'), 'frontmostApplication');
-    if (front === 0n) return;
-    const pid = Number(o.msg0(front, 'processIdentifier') & 0xffffffffn);
-    if (pid > 0 && pid !== process.pid) previous = pid;
+    const pid = frontPid(o);
+    if (pid !== null && pid !== process.pid) previous = pid;
   } catch (err) {
     console.warn(`focus: could not read the frontmost app (${err instanceof Error ? err.message : String(err)})`);
   }
 }
 
+/**
+ * Notes which app has the keyboard, just before Navi takes it, and from then on keeps noting it
+ * every second: Navi can already have the keyboard when the pill opens (from launch, or a pill
+ * opened again before it was given back), and then the app to give it back to is the one before.
+ */
+export function rememberFrontmost(): void {
+  const o = load();
+  if (o === null) return;
+  note(o);
+  watching ??= setInterval(() => note(o), 1000);
+}
+
 /** Activates the app remembered by `rememberFrontmost`, if Navi still has the keyboard. */
 export function giveKeyboardBack(): void {
   const o = load();
-  if (o === null || previous === null) return;
+  if (o === null) return;
   try {
-    if (!active(o)) return;
+    const front = frontPid(o);
+    if (front !== process.pid) {
+      console.log(`focus: nothing to give back (frontmost is pid ${front ?? 'none'}, not Navi)`);
+      return;
+    }
+    if (previous === null) {
+      console.log('focus: Navi has the keyboard but no app to give it back to');
+      return;
+    }
     const running = o.msg1(o.cls('NSRunningApplication'), 'runningApplicationWithProcessIdentifier:', BigInt(previous));
-    if (running === 0n) return;
+    if (running === 0n) {
+      console.log(`focus: pid ${previous} is gone, the keyboard stays`);
+      return;
+    }
     // NSApplicationActivateIgnoringOtherApps: still honoured when the caller is the active app.
     const ok = (o.msg1(running, 'activateWithOptions:', 2n) & 0xffn) !== 0n;
     console.log(`focus: gave the keyboard back to pid ${previous}${ok ? '' : ' (macOS refused)'}`);
