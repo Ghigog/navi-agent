@@ -2,7 +2,8 @@
  * Mail, Calendar and Messages on their Mac, as tools (12 Dec 2026). The connection is the Mac's
  * own apps with the accounts already in them (`shared/mac-connector.ts`), so there is nothing to
  * sign in to. Flat tools, one per thing she does: a small model reaches for `send_email` by name
- * (it called it before it existed), and a tool whose first argument picks what it does is one it
+ * (it called it before it existed), and "text Mum" reached send_text_message 4/4 where
+ * send_imessage got 0/4 (12 Dec 2026); a tool whose first argument picks what it does is one it
  * almost never calls (NAV-173).
  *
  * Every call goes through the gate. Reads pass as reads. A send goes out in their name and cannot
@@ -31,7 +32,7 @@ import type { Tool, ToolResult } from './tools.js';
 export const READ_EMAIL = 'read_email';
 export const SEND_EMAIL = 'send_email';
 export const READ_CALENDAR = 'read_calendar';
-export const SEND_IMESSAGE = 'send_imessage';
+export const SEND_IMESSAGE = 'send_text_message';
 export const MAC_TOOLS: readonly string[] = [READ_EMAIL, SEND_EMAIL, READ_CALENDAR, SEND_IMESSAGE];
 /** Which app each tool needs. */
 export const MAC_TOOL_APP: Record<string, 'Mail' | 'Calendar' | 'Messages'> = {

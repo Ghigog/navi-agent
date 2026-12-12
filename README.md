@@ -111,7 +111,7 @@ the screen" (`seeScreen`; off withholds her screen tools, on asks for Screen Rec
 menu for Mail, Calendar and Messages, the Google calendar, apps on this computer and custom MCP
 connectors. Mail, Calendar and Messages are the Mac's own apps with the accounts already in them:
 connecting asks macOS once per app, and `read_email`, `send_email`, `read_calendar` and
-`send_imessage` (`src/agent/mac-tools.ts`) are offered to her only for the apps it allowed. A send
+`send_text_message` (`src/agent/mac-tools.ts`) are offered to her only for the apps it allowed. A send
 always shows its card with the recipient and exact text. **Diagnostics** (in the
 Settings window, ⌘, from the chat): what went wrong, her memory, the chat log (every kept conversation, whole, from the `sessions:get`
 query) and the last prompt.

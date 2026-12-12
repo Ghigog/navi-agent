@@ -1771,7 +1771,7 @@ app.whenReady().then(() => {
     read_email: MAC_CAPABILITY.Mail as Capability,
     send_email: MAC_CAPABILITY.Mail as Capability,
     read_calendar: MAC_CAPABILITY.Calendar as Capability,
-    send_imessage: MAC_CAPABILITY.Messages as Capability,
+    send_text_message: MAC_CAPABILITY.Messages as Capability,
   };
   // Her DuckDuckGo search, here so its check can be shown to them (main/web-check.ts).
   const webCheck = createWebCheck((line) => console.log(line));

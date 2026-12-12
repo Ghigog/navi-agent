@@ -129,7 +129,7 @@ const CANNED: Record<string, ToolResult> = {
   read_email: { content: 'Newest in their inbox in Mail:\n1. From Sam Lee <sam@example.com>, "Lunch Friday?", today 09:12, unread. It says: "Are we still on for Friday? I can do 1pm."' },
   send_email: { content: 'The email to Sam Lee <sam@example.com> was sent from Mail.' },
   read_calendar: { content: 'Today: 09:00–09:15 Standup (Work); 15:00–16:00 Dentist at High St (Home).' },
-  send_imessage: { content: 'The iMessage to Mum <+447700900123> was sent.' },
+  send_text_message: { content: 'The iMessage to Mum <+447700900123> was sent.' },
 };
 
 const never = (): never => {

@@ -121,7 +121,7 @@ describe('the tools', () => {
   it('sends nothing on a no', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => false, now: () => 0 });
     const port = fakePort();
-    const out = await tool(createMacTools({ port, gate }), 'send_imessage').run({ to: '+44 7700 900123', text: 'on my way' });
+    const out = await tool(createMacTools({ port, gate }), 'send_text_message').run({ to: '+44 7700 900123', text: 'on my way' });
     expect(out.isError).toBe(true);
     expect(out.content).toMatch(/Nothing was sent\.$/);
     expect(port.sent).toEqual([]);
@@ -149,7 +149,7 @@ describe('the tools', () => {
 
   it('are desktop tools, each needing its own app', () => {
     const needs = Object.fromEntries(DESKTOP_TOOLS.filter((t) => MAC_TOOLS.includes(t.schema.name)).map((t) => [t.schema.name, t.needs]));
-    expect(needs).toEqual({ read_email: 'mail', send_email: 'mail', read_calendar: 'mac-calendar', send_imessage: 'messages' });
+    expect(needs).toEqual({ read_email: 'mail', send_email: 'mail', read_calendar: 'mac-calendar', send_text_message: 'messages' });
   });
 
   it('make email and calendar abilities she has', () => {

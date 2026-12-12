@@ -21,7 +21,7 @@
     "mail_read": { "name": "read_email" },
     "mail_send": { "name": "send_email" },
     "calendar_read": { "name": "read_calendar" },
-    "imessage_send": { "name": "send_imessage" },
+    "imessage_send": { "name": "send_text_message" },
     "app_open": { "name": "open_app", "args": { "name": { "matches": "." } } },
     "file_find": { "name": "find_files", "args": { "name": { "matches": "." } } },
     "web_search": { "name": "search_web", "args": { "query": { "matches": "." } } },
