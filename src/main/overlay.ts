@@ -43,6 +43,11 @@ export function createOverlay(opts: { boxed?: boolean } = {}): BrowserWindow {
     // An NSPanel on a Mac, which macOS keeps over every desktop and full-screen app as it does
     // floating palettes: with the Stationary bit alone she still blinked on a swipe (10 Dec 2026).
     ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
+    // Never the key window. A panel can be made key without Navi becoming the active app, so when
+    // her chat window went it handed the keyboard to her body: your app still looked focused but
+    // nothing you typed reached it until you clicked (Nico, 12 Dec 2026). She takes no clicks or
+    // keys herself (click-through.ts), so she needs no focus.
+    focusable: false,
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
