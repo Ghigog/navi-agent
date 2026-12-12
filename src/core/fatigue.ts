@@ -8,8 +8,8 @@
 
 import type { StreamStats } from '../agent/client.js';
 import {
-  addMinute, addUsage, dayEndMinute, dayOf, describeDay, describeStrain, emptyDay, hardStop, usageOf,
-  type FatigueDay, type StrainReport,
+  addMinute, addUsage, budgetTiredness, dayEndMinute, dayOf, describeDay, describeStrain, emptyDay, hardStop, strainTiredness, usageOf,
+  type FatigueDay, type StrainReport, type Tiredness,
 } from '../shared/fatigue.js';
 import type { Settings } from '../shared/settings.js';
 import type { FatigueStore } from './stores/fatigue-store.js';
@@ -32,6 +32,8 @@ export interface FatigueMeter {
   stopped(): void;
   today(): FatigueDay;
   view(): FatigueView;
+  /** The worse of the day's spend and the Mac's strain now: sleepy wins over restless. */
+  tiredness(): Tiredness;
 }
 
 export interface FatigueDeps {
@@ -52,6 +54,8 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
   const usage = deps.usage ?? (() => {});
   let days = deps.store.load();
   let last: StrainReport | null = null;
+  /** When `last` came. A reading older than a few minutes says nothing about the Mac now. */
+  let lastAt = -Infinity;
   let savedAt = 0;
 
   /** Today's entry, starting a new one (and saying how the last went) when the day has turned. */
@@ -89,6 +93,7 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
     minute(report) {
       const before = last;
       last = report;
+      lastAt = now();
       if (before?.memory !== report.memory && report.memory !== null) log(`fatigue: memory pressure ${report.memory}`);
       if (before?.thermal !== report.thermal && report.thermal !== null) log(`fatigue: thermal state ${report.thermal}`);
       if (before?.lowPower !== report.lowPower && report.lowPower !== null) log(`fatigue: Low Power Mode ${report.lowPower ? 'on' : 'off'}`);
@@ -103,6 +108,12 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
       put({ ...day, hardStops: day.hardStops + 1 }, true);
     },
     today: current,
+    tiredness() {
+      const rank: Tiredness[] = ['rested', 'sleepy', 'asleep'];
+      const fromDay = budgetTiredness(current());
+      const fromMac = last !== null && now() - lastAt <= 3 * 60_000 ? strainTiredness(last) : 'rested';
+      return rank[Math.max(rank.indexOf(fromDay), rank.indexOf(fromMac))]!;
+    },
     view() {
       current();
       return { now: describeStrain(last), days: [...days].reverse().slice(0, 7).map(describeDay) };

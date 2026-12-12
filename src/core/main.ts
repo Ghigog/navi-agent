@@ -249,6 +249,8 @@ async function main(): Promise<void> {
     },
     settings: settings.load,
     emotion,
+    // Sleepy wins over restless: a tired Navi does not go looking for something new.
+    tired: () => fatigue.tiredness() !== 'rested',
     think: (thought, checkIn) => runtime.think(thought, checkIn),
     unconfirmed: () => newestUnconfirmed(tricksStore.list()),
     remember: (query) => recall(memoryStore.load(), query).lines,

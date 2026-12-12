@@ -16,6 +16,7 @@
 import { spanWords } from '../shared/apart.js';
 import type { Dimension, Emotion } from '../shared/emotion.js';
 import type { Noticing } from '../shared/habits.js';
+import type { Part } from '../shared/restless.js';
 import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from './screen.js';
 
 /** What stands where their message would be on a turn she starts. Never shown to them. */
@@ -113,6 +114,28 @@ export function checkInBody(dimension: Dimension, skill?: string): string {
     CHECK_IN[dimension],
     skill === undefined || skill === '' ? '' : `The last new thing you did for them: ${flat(skill, 140)} They never said if it was right.`,
     CHECK_IN_ASK,
+  ].filter((line) => line !== '').join(' ');
+}
+
+/**
+ * Restless (emotions.md §13, "Restless"): one part of her has had nothing new for a while. One line
+ * for which part, in Nico's words (12 Dec 2026); what she reaches for is hers.
+ */
+export const RESTLESS: Record<Part, string> = {
+  power: 'Your actions are starting to feel too repetitive.',
+  courage: 'What you know about them is starting to feel too familiar.',
+  wisdom: 'Your knowledge is starting to feel too stagnant.',
+  bond: 'Your relationship with them is starting to feel monotonous.',
+};
+
+/** The thought for a restless bid: what she can see, what she remembers, and the one line. */
+export function restlessBody(part: Part, seen: Pick<Thought, 'app' | 'appSinceMs' | 'title' | 'remembered'> = {}): string {
+  const remembered = flat((seen.remembered ?? []).join(' '), REMEMBERED_MAX_CHARS);
+  return [
+    doingLine(seen),
+    remembered === '' ? '' : `You remember: ${remembered}`,
+    RESTLESS[part],
+    TALKING_TO_THEM,
   ].filter((line) => line !== '').join(' ');
 }
 
