@@ -518,9 +518,10 @@
     background: var(--ink-2);
     opacity: 0.35;
   }
-  /* Only the dots say she is listening: no "listening…" line under the pill. */
+  /* Only the dots say she is listening: no "listening…" line under the pill. Hidden, not taken
+     out: the pill is pinned to the edge by what is under it, so a line that came and went moved it. */
   #ask.voice + #hint {
-    display: none;
+    visibility: hidden;
   }
 
   /* The input never shows a scrollbar: it grows to four lines, then scrolls silently. */
@@ -568,8 +569,13 @@
   }
 
   /* One faint line under the pill: her mood, and any state word. */
+  /* A fixed height, empty or not: the pill is pinned to the box's edge through this line, so a
+     line that grew when a state word came and shrank when it went moved the pill (12 Dec 2026). */
   #hint {
     width: 100%;
+    flex: none;
+    height: 16px;
+    line-height: 16px;
     display: flex;
     justify-content: space-between;
     gap: 8px;
