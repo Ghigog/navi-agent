@@ -361,7 +361,7 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     name: 'act_on_ui',
     description: 'Click, right-click, drag, select, type, press a key or scroll on something from your look.',
     parameters: obj({
-      op: oneOf(UI_OPS, 'What to do.'),
+      op: oneOf(UI_OPS, 'What to do. "select" selects the text from "id" through "to".'),
       id: str('The item to act on, e.g. "e1".'),
       to: str('For "drag": the item id to let go at. For "select": the last item to select.'),
       handle: str('Element handle from look "window".'),
