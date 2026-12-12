@@ -91,7 +91,16 @@ export interface UiToolsDeps {
   };
   /** Waits for the screen to answer an action before it is read again. Absent: `SETTLE_MS`. */
   settle?(): Promise<void>;
+  /**
+   * Makes the app the active one, as a person's first click on its window does. Their own talking
+   * to her makes her the active app, and Slack spent her click on "Activity" only coming forward
+   * (12 December 2026). Absent, the click goes to the app as it is.
+   */
+  bringForward?(app: AppInfo): Promise<void>;
 }
+
+/** How long an app brought forward is given to become the active one before the click. */
+export const FORWARD_MS = 250;
 
 /** How long a menu or a window is given to appear after a click before the screen is read again. */
 export const SETTLE_MS = 350;
@@ -330,6 +339,13 @@ async function runOnItems(
     return { content: TAKEN_BACK, isError: true };
   }
   if (deps.gate.stops?.() !== stopsBefore) return { content: 'Nothing was done: they stopped you.', isError: true };
+  if (first && deps.bringForward) {
+    const front = await deps.port.frontmostApp().catch(() => null);
+    if (front?.bundleId !== first.bundleId) {
+      await deps.bringForward(first).catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, FORWARD_MS));
+    }
+  }
   const after = await appsAt();
   if (!after.every((a) => idOf(a) === idOf(first))) {
     return { content: 'Nothing was done: what was there changed before you clicked.', isError: true };

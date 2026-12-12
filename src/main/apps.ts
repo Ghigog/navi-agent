@@ -50,6 +50,25 @@ export const TERMINATE = `function run(argv) {
   return a.terminate ? 'ok' : 'refused';
 }`;
 
+/** Whether the running app with this bundle id is a regular (Dock) app: "yes", "no" or "gone". */
+export const IS_REGULAR = `function run(argv) {
+  ObjC.import('AppKit');
+  const list = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);
+  if (list.count === 0) return 'gone';
+  return Number(list.objectAtIndex(0).activationPolicy) === 0 ? 'yes' : 'no';
+}`;
+
+/**
+ * Makes a running app the active one, as a person's first click on its window does, before she
+ * clicks in it. Only a regular app: the Dock, and a menu bar app like Tailscale, would open a
+ * window of their own if asked to come forward. `open -b` on a running app activates it.
+ */
+export async function bringAppForward(runner: Runner, bundleId: string): Promise<void> {
+  const regular = await runner.run('osascript', ['-l', 'JavaScript', '-e', IS_REGULAR, bundleId]);
+  if (regular.code !== 0 || regular.stdout.trim() !== 'yes') return;
+  await runner.run('open', ['-b', bundleId]);
+}
+
 /** A window as the helper reports it (`app_windows`): where it is and where its buttons are. */
 export interface AppWindow {
   id: string;
