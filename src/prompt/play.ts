@@ -57,6 +57,9 @@ export const PLAY_WORDINGS: Record<string, PlayWording> = {
   now: { first: (seed) => `${ALONE} ${seedLine(seed)} ${PLAY_REACH} ${PLAY_CAN}`, next: `They are still away. ${PLAY_REACH} ${PLAY_CAN}` },
 };
 
+/** After a turn that searched and opened nothing: what is so, said once. */
+export const NOT_OPENED = 'You have not opened any of those pages yet.';
+
 /** The first turn of a session. */
 export function playBody(seed: Seed): string {
   return PLAY_WORDINGS['now']!.first(seed);

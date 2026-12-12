@@ -31,7 +31,7 @@ import {
 } from '../../shared/play.js';
 import type { Part } from '../../shared/restless.js';
 import type { Settings } from '../../shared/settings.js';
-import { interruptedLine, PLAY_ON, playBody, shareBody } from '../../prompt/play.js';
+import { interruptedLine, NOT_OPENED, PLAY_ON, playBody, shareBody } from '../../prompt/play.js';
 import { SILENCE } from '../../prompt/thought.js';
 import { readAttention } from './bids.js';
 import type { PresenceClock, Store } from './index.js';
@@ -121,6 +121,9 @@ export function titleOf(content: string): string {
   return m?.[1]?.trim() ?? '';
 }
 
+/** Her words without the model's own channel markers, which gemma4 sometimes writes out ("<channel|>"). */
+export const cleanThought = (text: string): string => text.replace(/<\|?[a-z_]+\|?>/gi, '').trim();
+
 const short = (s: string, n = 100): string => s.replace(/\s+/g, ' ').trim().slice(0, n);
 
 export function createPlay(deps: PlayDeps): Play {
@@ -185,6 +188,8 @@ export function createPlay(deps: PlayDeps): Play {
       /** Where each turn's messages start, so the older ones can be let go. */
       const starts: number[] = [];
       let dull = 0;
+      /** The last turn searched and opened no page. */
+      let unopened = false;
       try {
         for (let step = 0; step < MAX_STEPS; step++) {
           // They may have reached for her before her model was even hers.
@@ -204,9 +209,13 @@ export function createPlay(deps: PlayDeps): Play {
           messages.push({ role: 'user', content: SILENCE });
           const read: string[] = [];
           let used = 0;
+          let searched = false;
+          let opened = false;
           const result = await deps.turn({
             messages,
-            behaviour: step === 0 ? (deps.wording?.first(seed) ?? playBody(seed)) : (deps.wording?.next ?? PLAY_ON),
+            behaviour: step === 0
+              ? (deps.wording?.first(seed) ?? playBody(seed))
+              : `${deps.wording?.next ?? PLAY_ON}${unopened ? ` ${NOT_OPENED}` : ''}`,
             signal,
             onStats: (stats) => { thinking += usageOf(stats).thinkingMs; },
             events: {
@@ -232,12 +241,16 @@ export function createPlay(deps: PlayDeps): Play {
                 s.worked++;
                 worked.push(tool);
                 if (tool === READ_WEB_PAGE) {
+                  opened = true;
                   read.push(body);
                   const title = titleOf(body);
                   if (title !== '') s.reading = title;
                   log(`play: page ${short(body.split('\n')[0] ?? '', 140)}`);
                 } else {
-                  read.push(body);
+                  searched = true;
+                  // The results without the line that repeats what she searched for, which the
+                  // keep would otherwise take for something the page said.
+                  read.push(body.split('\n').filter((l) => !/^Top results for /.test(l)).join('\n'));
                   log(`play: ${tool} worked: ${short(body.split('\n')[0] ?? '', 120)}`);
                 }
               },
@@ -245,10 +258,19 @@ export function createPlay(deps: PlayDeps): Play {
           });
           // What she did stays beside what she thought, short, as in a conversation.
           messages.push(...actedIn(result.messages.slice(messages.length)));
-          if (result.text !== '') messages.push({ role: 'assistant', content: result.text });
-          if (result.text !== '') log(`play: she thought: ${short(result.text, 160)}`);
-          if (used === 0) { why = step === 0 ? 'she did not feel like it' : 'she stopped'; break; }
-          const kept = read.length > 0 ? await deps.keep(read, result.text, signal) : null;
+          const thought = cleanThought(result.text);
+          if (thought !== '') messages.push({ role: 'assistant', content: thought });
+          if (thought !== '') log(`play: she thought: ${short(thought, 160)}`);
+          if (used === 0 && step === 0) { why = 'she did not feel like it'; break; }
+          unopened = searched && !opened;
+          searched = false;
+          opened = false;
+          if (used === 0) {
+            dull++;
+            if (dull >= DULL_STEPS) { why = 'she stopped'; break; }
+            continue;
+          }
+          const kept = read.length > 0 ? await deps.keep(read, thought, signal) : null;
           if (kept === null) {
             dull++;
           } else {
@@ -259,7 +281,7 @@ export function createPlay(deps: PlayDeps): Play {
             if (how === 'new') {
               s.kept.push(memory);
               dull = 0;
-              if (name !== undefined && name.length >= 3 && memory.toLowerCase().includes(name)) s.maybeThem = memory;
+              if (name !== undefined && name.length >= 3 && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(memory.toLowerCase())) s.maybeThem = memory;
             } else dull++;
           }
           if (dull >= DULL_STEPS) { why = 'nothing new'; break; }

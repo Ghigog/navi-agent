@@ -291,6 +291,23 @@ describe('createPlay', () => {
   });
 });
 
+describe('createPlay, after a search', () => {
+  it('tells her she has not opened the pages, and a quiet turn later on is dull, not the end', async () => {
+    const searches = (t: PlayTurn): string => {
+      t.events.onToolStart?.('search_web', { query: 'starlings' });
+      t.events.onToolResult?.('search_web', true, 'DONE. Top results for "starlings":\n[1] Starling — a bird (en.wikipedia.org)');
+      return 'Ooh.<channel|>';
+    };
+    const h = harness({ steps: [searches, () => 'Hmm.', reads, () => '', () => ''], keeps: ['NicoBuddy is somebody else\'s app.', 'Nico Galvarez builds a fairy.'] });
+    await h.tick();
+    expect(h.turns[1]!.behaviour).toContain('You have not opened any of those pages yet.');
+    expect(h.turns[2]!.behaviour).not.toContain('You have not opened');
+    expect(h.turns.length).toBe(5);
+    expect(h.log).toContain('play: she thought: Ooh.');
+    expect(h.store.load().share?.maybeThem).toBe('You read on en.wikipedia.org: Nico Galvarez builds a fairy.');
+  });
+});
+
 describe('createPlay, interrupted', () => {
   it('keeps what she had, and their first turn back says what she was reading, once', async () => {
     const h = harness({ steps: [reads, reads], keeps: ['Starlings gather in flocks at dusk.'], reachAt: 1 });
