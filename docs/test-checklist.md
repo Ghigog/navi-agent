@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -20,7 +20,7 @@ Updated 2026-12-12 (she flies to WhatsApp's Dock icon before closing it; Mail, C
 - [ ] Press Shift+Cmd+N with another app focused.
   - Watch: The text pill opens under the cursor. Navi does not fly to it: she keeps following the mouse at her usual distance.
 - [ ] Ask her something, then move the mouse around while she answers.
-  - Watch: She keeps following the mouse and her speech bubble moves with her, just above her (below her near the top of the screen). The pill stays where it opened.
+  - Watch: She keeps following the mouse and her speech bubble moves with her, just above her with a clear gap over her wing tips (below her near the top of the screen). The pill stays where it opened.
 - [ ] Type a few words without sending, then click outside the pill.
   - Watch: It goes away. Summon again and your draft is still there.
 - [ ] Ask her something, then click inside her reply and select some text.

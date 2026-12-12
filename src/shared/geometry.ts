@@ -169,10 +169,16 @@ export function coversHer(at: Point, size: Size, her: Point, radius = INTERACTIV
   return (nearestX - her.x) ** 2 + (nearestY - her.y) ** 2 < radius * radius;
 }
 
+/**
+ * How far her speech bubble sits off her body. Wider than `CHAT_GAP`: her upper wings reach past
+ * her body's radius and beat, and at 10 px the bubble's edge clipped them (Nico, 12 Dec 2026).
+ */
+export const SPEECH_GAP = 24;
+
 export function speechNearHer(her: Point, size: Size, view: Size, margin = 12, radius = INTERACTIVE_RADIUS): Point {
   const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
   const x = clamp(Math.round(her.x - size.width / 2), margin, view.width - size.width - margin);
-  const above = Math.round(her.y - radius - CHAT_GAP - size.height);
-  const y = above >= margin ? above : clamp(Math.round(her.y + radius + CHAT_GAP), margin, view.height - size.height - margin);
+  const above = Math.round(her.y - radius - SPEECH_GAP - size.height);
+  const y = above >= margin ? above : clamp(Math.round(her.y + radius + SPEECH_GAP), margin, view.height - size.height - margin);
   return { x, y };
 }
