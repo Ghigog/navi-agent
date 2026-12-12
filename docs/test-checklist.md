@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (a click or look says when a dialog is waiting for an answer).
+Updated 2026-12-12 (opening an app no longer ends her turn, so she can go on inside it).
 
 ## Getting her up
 
@@ -214,6 +214,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: She says a word first, then acts while she is still talking.
 - [ ] "Open a terminal."
   - Watch: A new Terminal window opens. She never claims one she did not make.
+- [ ] With WhatsApp closed: "Open my chat with Mum in WhatsApp." (any chat name you have)
+  - Watch: WhatsApp opens, then she looks at its window and clicks the chat. She does not stop once the app is open.
 - [ ] "Minimize this window", "Maximize it", "Close it."
   - Watch: She flies to the button first, then it happens.
 - [ ] With Terminal windows on two desktops: "Minimize all my Terminal windows."
