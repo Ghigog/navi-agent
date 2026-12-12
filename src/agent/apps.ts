@@ -18,6 +18,46 @@ import type { Action } from '../shared/policy.js';
 import type { Tool, ToolResult } from './tools.js';
 
 export const OPEN_APP = 'open_app';
+/**
+ * open_app's argument for a chat to click open once the app is in front. Named "chat" because the
+ * name is what a small model goes by (12 December 2026, gemma4:e2b on "open my chat with Mum in
+ * WhatsApp": "then_open" and "then_click" were filled in 0 of 8 runs each, "chat" in 8 of 8).
+ */
+export const THEN_OPEN = 'chat';
+
+/** One item from a look: its id and what the look called it (`cell "Mum"`). */
+export interface SeenItem {
+  id: string;
+  label: string;
+  secure?: boolean;
+}
+
+/** Kinds that are never the thing to open: typing into these is not opening a chat. */
+const NOT_OPENED = /^(window title|text field|search field|secure text field|menu|dock icon|status icon)$/;
+
+const fold = (t: string): string => t.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * The one item in a window that shows `words`: an exact match first, else the items whose text
+ * holds the words whole. Two or more at the best level is a guess, so none is picked.
+ */
+export function pickItem(items: readonly SeenItem[], words: string): { id: string } | { several: string[] } | null {
+  const want = fold(words);
+  if (want === '') return null;
+  const seen = items.flatMap((item) => {
+    if (item.secure) return [];
+    const m = /^(.*?) "(.*)"$/s.exec(item.label);
+    if (!m || NOT_OPENED.test(m[1]!)) return [];
+    return [{ id: item.id, text: fold(m[2]!) }];
+  });
+  const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
+  for (const level of [seen.filter((i) => i.text === want), seen.filter((i) => whole.test(i.text))]) {
+    if (level.length === 1) return { id: level[0]!.id };
+    if (level.length > 1) return { several: level.map((i) => i.id) };
+  }
+  return null;
+}
 /** Named close_app, not quit_app (owner, 10 Dec 2026): on gemma4:e2b "close the discord app" went to close_window 2/2 under every description, and a tool's name outweighs its description. It still quits, as Cmd-Q does. */
 export const QUIT_APP = 'close_app';
 export const MINIMIZE_WINDOW = 'minimize_window';
@@ -97,6 +137,11 @@ export interface AppToolsDeps {
    * do is heard before she does it. Never rejects.
    */
   before?(): Promise<void>;
+  /**
+   * Clicks the chat that shows `words` in the app's window, once the app is in front: what she is
+   * told after the open. Without it a chat is not clicked and the open is all that happens.
+   */
+  openChat?(app: string, words: string): Promise<ToolResult>;
 }
 
 /** What she is told after a window action. */
@@ -179,6 +224,12 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       }
       const out = tool === OPEN_APP ? await deps.port.open(said, deps.approach) : await deps.port.quit(said, deps.approach);
       if (!out.ok) return { content: out.reason, isError: true };
+      const chat = typeof args[THEN_OPEN] === 'string' ? args[THEN_OPEN].trim() : '';
+      if (tool === OPEN_APP && chat !== '' && deps.openChat) {
+        const inside = await deps.openChat(out.name, chat).catch((err: unknown) => ({ content: err instanceof Error ? err.message : String(err), isError: true }) as ToolResult);
+        // The open worked whatever the click did, so it is never an error; settled only when the click says so.
+        return { content: `${openedText(out)} ${inside.content}`, ...(inside.settled && !inside.isError ? { settled: true } : {}) };
+      }
       return {
         content: tool === OPEN_APP
           ? openedText(out)
@@ -249,7 +300,14 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       schema: {
         name: OPEN_APP,
         description: 'Launches an app on their Mac, or brings it to the front if it is already running. Several at once: list them. It opens apps only, not folders or files.',
-        parameters: { type: 'object', properties: { name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` } }, required: ['name'] },
+        parameters: {
+          type: 'object',
+          properties: {
+            name: { ...nameArg, description: `${nameArg.description} Several: "Terminal, Notes".` },
+            [THEN_OPEN]: { type: 'string', description: 'A chat in the app to click open once it is in front, by the name it shows. For example "Sam".' },
+          },
+          required: ['name'],
+        },
       },
       run: (args) => run(OPEN_APP, args),
       changes: () => true,

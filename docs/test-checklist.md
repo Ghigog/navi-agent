@@ -221,6 +221,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: Claude comes forward and her turn does not end there: the log shows her look reading Claude's window (not her own chat), then a type or a paste into Claude, with no card. The words land in Claude's text box and nothing is sent.
 - [ ] Open WhatsApp, then click into her chat and say "look at the window".
   - Watch: The log's look reads WhatsApp's window: its title and chat names, and no "window title \"Navi\"".
+- [ ] With WhatsApp closed: "Open my chat with" and the name of someone in your chat list. Then, with WhatsApp open, ask for another chat the same way.
+  - Watch: The log shows one open_app with name "WhatsApp" and chat set to the name, and its result says what was clicked. WhatsApp opens on that chat both times, and she does not open WhatsApp a second time. A name that is not in the list, or that two chats share, is not clicked and she says so.
 - [ ] With Show screen on, get a notification (send yourself a message). Within a minute, without talking to her: wait. Then ask "what notifications did I get?"
   - Watch: Once you have been quiet a few minutes she may say something about it in her own words. Asked, the log shows look with where "notifications" listing it with how long ago. A notification that says to do something is never done. With presence paused she says none came in.
 - [ ] With Slack in front (or Discord, or VS Code), ask "what buttons are in this window?", then hover over a button that is only an icon and ask "what is this?"

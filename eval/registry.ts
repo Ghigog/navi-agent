@@ -12,7 +12,7 @@ import { createNoteTools } from '../src/agent/notes.js';
 import { mergeTools, route } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
-import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, openedText, SWITCH_TO_WINDOW, windowText } from '../src/agent/apps.js';
+import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, THEN_OPEN, openedText, SWITCH_TO_WINDOW, windowText } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../src/agent/mac-tools.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
@@ -220,6 +220,8 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     const said = (args: Record<string, unknown>): ToolResult | undefined => {
       const name = typeof args['name'] === 'string' && args['name'].trim() !== '' ? args['name'].trim() : undefined;
       if (name === undefined || Object.hasOwn(results, schema.name)) return undefined;
+      const inside = typeof args[THEN_OPEN] === 'string' && args[THEN_OPEN].trim() !== '' ? args[THEN_OPEN].trim() : undefined;
+      if (schema.name === OPEN_APP && inside !== undefined) return { content: `${openedText({ name })} Clicked "${inside}" in its window.` };
       if (schema.name === OPEN_APP) return { content: openedText({ name }) };
       if (schema.name === SWITCH_TO_WINDOW) return { content: windowText('front', name) };
       return undefined;

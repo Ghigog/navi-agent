@@ -98,7 +98,7 @@ macOS installs the app into Applications, elsewhere the Ollama site opens). Once
 key opens the chat. She asks for the macOS permissions herself, in conversation, when it fits:
 her abilities section tells her what she lacks, and `ask_permission` (a desktop tool,
 `src/agent/permission.ts`) shows macOS's prompt once you agree. She opens and quits apps when you ask (`open_app`, `close_app`, `src/agent/apps.ts`): no card, since a
-quit is the app's own ⌘Q and asks about unsaved work itself, but the stop key cancels either while it is in flight (nothing stays stopped afterwards). When she asks you to set something up
+quit is the app's own ⌘Q and asks about unsaved work itself, but the stop key cancels either while it is in flight (nothing stays stopped afterwards). `open_app` takes a `chat` too: once the app is in front she reads its window and clicks the one item that shows that name, with the same look and `act_on_ui` click she would make herself, and clicks nothing when no item or two items show it. When she asks you to set something up
 in Settings, `show_settings` (`src/agent/settings-hint.ts`) lights that page's piece until you open
 it: asking you to add a connection lights power, the red one.
 

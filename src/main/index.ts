@@ -77,7 +77,8 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createAppTools, type AppPort } from '../agent/apps.js';
+import { createAppTools, pickItem, type AppPort } from '../agent/apps.js';
+import type { ToolResult } from '../agent/tools.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
 import { bringAppForward, createMacApps } from './apps.js';
@@ -1738,6 +1739,28 @@ app.whenReady().then(() => {
     before: () => (voiceOn() && speaker
       ? Promise.race([speaker.talking?.() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 4000))])
       : Promise.resolve()),
+    // "Open my chat with Mum in WhatsApp" in one call: the same look and the same click by id she
+    // would make herself, so the gate and the click's own checks apply. The app may still be
+    // drawing its window, so a look that finds nothing is tried once more a little later.
+    openChat: async (app, words) => {
+      const look = screenTools.tools.find((t) => t.schema.name === 'look_at_screen');
+      const click = uiTools.find((t) => t.schema.name === 'act_on_ui');
+      if (!look || !click) return { content: 'No chat was clicked: she cannot read or click in apps here.' };
+      let seen: ToolResult | null = null;
+      for (const wait of [600, 1500]) {
+        await new Promise((r) => setTimeout(r, wait));
+        seen = await look.run({ area: 'window' });
+        if (seen.isError) continue;
+        const items = [...seen.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
+          const it = screenTools.item(id);
+          return it.ok ? [{ id, label: it.label, secure: it.secure }] : [];
+        });
+        const pick = pickItem(items, words);
+        if (pick && 'id' in pick) return click.run({ op: 'click', id: pick.id });
+        if (pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${seen.content}` };
+      }
+      return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${seen && !seen.isError ? ` ${seen.content}` : ''}` };
+    },
   });
   // Finding, opening, copying and pasting (agent/files.ts): the same gate, and the same wait for her words.
   const fileTools = createFileTools({

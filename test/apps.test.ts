@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAppTools, openedText, setText, targetsOf, type AppOutcome, type AppPort } from '../src/agent/apps.js';
+import { createAppTools, openedText, pickItem, setText, targetsOf, type AppOutcome, type AppPort } from '../src/agent/apps.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
 import { bringAppForward, buttonSpot, chooseWindow, createMacApps, IS_REGULAR, LIST_RUNNING, TERMINATE, type AppWindow, type Desk } from '../src/main/apps.js';
 import { createGate } from '../src/main/gate.js';
@@ -518,5 +518,52 @@ describe('bringing an app forward before a click', () => {
     const { ran, runner: r } = runner('no\n');
     await bringAppForward(r, 'io.tailscale.ipn.macsys');
     expect(ran.some(([cmd]) => cmd === 'open')).toBe(false);
+  });
+});
+
+describe('opening a chat inside the app', () => {
+  const items = [
+    { id: 'e1', label: 'window title "WhatsApp"' },
+    { id: 'e2', label: 'text field "Search"' },
+    { id: 'e3', label: 'cell "Sam"' },
+    { id: 'e4', label: 'cell "Mum"' },
+    { id: 'e5', label: 'cell "Mumford fans"' },
+    { id: 'e6', label: 'cell "Paul Growcoot"' },
+  ];
+
+  it('picks the one item that shows the name, exact before whole words', () => {
+    expect(pickItem(items, 'mum')).toEqual({ id: 'e4' });
+    expect(pickItem(items, 'Paul growcoot')).toEqual({ id: 'e6' });
+    expect(pickItem(items, 'growcoot')).toEqual({ id: 'e6' });
+  });
+
+  it('does not guess between two, nor click a title, a field or nothing', () => {
+    expect(pickItem([...items, { id: 'e7', label: 'text "Mum"' }], 'Mum')).toEqual({ several: ['e4', 'e7'] });
+    expect(pickItem(items, 'WhatsApp')).toBeNull();
+    expect(pickItem(items, 'Search')).toBeNull();
+    expect(pickItem(items, 'Dad')).toBeNull();
+    expect(pickItem([{ id: 'e1', label: 'cell "Mum"', secure: true }], 'Mum')).toBeNull();
+  });
+
+  it('opens the app, then is told what the click did', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const asked: string[] = [];
+    const [open] = createAppTools({
+      port: fakePort(),
+      gate,
+      openChat: async (app, words) => { asked.push(`${app}: ${words}`); return { content: 'Clicked e4, the cell "Mum".', settled: true }; },
+    });
+    const out = await open!.run({ name: 'Spotify', chat: 'Mum' });
+    expect(asked).toEqual(['Spotify: Mum']);
+    expect(out).toEqual({ content: 'Spotify is open. Clicked e4, the cell "Mum".', settled: true });
+  });
+
+  it('is never an error once the app is open, whatever the chat did', async () => {
+    const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
+    const [open] = createAppTools({ port: fakePort(), gate, openChat: async () => { throw new Error('the helper is not running'); } });
+    const out = await open!.run({ name: 'Spotify', chat: 'Mum' });
+    expect(out.isError).toBeUndefined();
+    expect(out.settled).toBeUndefined();
+    expect(out.content).toBe('Spotify is open. the helper is not running');
   });
 });
