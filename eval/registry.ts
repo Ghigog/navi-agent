@@ -12,7 +12,7 @@ import { createNoteTools } from '../src/agent/notes.js';
 import { mergeTools, route } from '../src/agent/merged-tools.js';
 import { createMemoryTools } from '../src/agent/recall.js';
 import { ToolRegistry, type Tool, type ToolResult } from '../src/agent/tools.js';
-import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, SWITCH_TO_WINDOW } from '../src/agent/apps.js';
+import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP, openedText, SWITCH_TO_WINDOW, windowText } from '../src/agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
@@ -207,10 +207,19 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
   // Opening and quitting apps sit outside the ten and are registered last, as core does.
   for (const { schema } of DESKTOP_TOOLS) {
     // Settled, as the app's are when they work: that is what ends her turn on the receipt, and with
-    // --checking what she is asked to check after (`checkRequest`). Opening an app and bringing a
-    // window forward are not, as in the app: they are how working there starts.
-    const goesOn = schema.name === OPEN_APP || schema.name === SWITCH_TO_WINDOW;
-    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => ({ ...(goesOn ? {} : { settled: true }), ...answer(schema.name) }), changes: () => true });
+    // --checking what she is asked to check after (`checkRequest`). Bringing a window forward is
+    // not, as in the app: it is how typing or pasting there starts.
+    const goesOn = schema.name === SWITCH_TO_WINDOW;
+    // What the app says after opening or bringing forward, not "Done.": she reads that and nothing
+    // else before her next step (12 December 2026: told "Done." she opened WhatsApp twice).
+    const said = (args: Record<string, unknown>): ToolResult | undefined => {
+      const name = typeof args['name'] === 'string' && args['name'].trim() !== '' ? args['name'].trim() : undefined;
+      if (name === undefined || Object.hasOwn(results, schema.name)) return undefined;
+      if (schema.name === OPEN_APP) return { content: openedText({ name }) };
+      if (schema.name === SWITCH_TO_WINDOW) return { content: windowText('front', name) };
+      return undefined;
+    };
+    if (APP_TOOLS.includes(schema.name)) registry.register({ schema, run: async (args) => ({ ...(goesOn ? {} : { settled: true }), ...(said(args) ?? answer(schema.name)) }), changes: () => true });
     if (schema.name === LIST_OPEN_APPS) registry.register({ schema, run: async () => answer(schema.name), changes: () => false });
     if (FILE_TOOLS.includes(schema.name)) registry.register({ schema, run: async () => (FILE_WRITES.includes(schema.name) ? { settled: true, ...answer(schema.name) } : answer(schema.name)), changes: () => FILE_WRITES.includes(schema.name) });
   }

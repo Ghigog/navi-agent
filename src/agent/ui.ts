@@ -139,6 +139,8 @@ function describeUiError(err: unknown): ToolResult {
 }
 
 export function createUiTools(deps: UiToolsDeps): Tool[] {
+  /** Where her last select started, to extend from (see "select"). */
+  let selected: { id: string; label: string; rect: { x: number; y: number } } | null = null;
   const observeUi: Tool = {
     schema: {
       name: 'observe_ui',
@@ -165,7 +167,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
       name: 'act_on_ui',
       description:
         'Click, right-click, drag, type, focus or scroll on something from a look this turn. ' +
-        '"op" is one of click, right_click, drag, type, focus, key, scroll. click and right_click ' +
+        '"op" is one of click, right_click, drag, select, type, focus, key, scroll. click and right_click ' +
         'take "id" (an item from the look, e.g. "e1") or "handle". drag takes "id" and "to": it ' +
         'presses at the start of one item and lets go at the end of the other, which selects the ' +
         'text between. type takes "handle" and "text", or just "text" to type into whatever ' +
@@ -173,7 +175,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
       parameters: {
         type: 'object',
         properties: {
-          op: { type: 'string', description: 'One of: click, right_click, drag, type, focus, key, scroll.' },
+          op: { type: 'string', description: 'One of: click, right_click, drag, select, type, focus, key, scroll.' },
           id: { type: 'string', description: 'An item id from this turn\'s look, e.g. "e1".' },
           to: { type: 'string', description: 'For "drag": the item id to let go at.' },
           handle: { type: 'string', description: 'An element handle from observe_ui.' },
@@ -229,6 +231,34 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
               () => deps.port.clickPoint(x, y),
               `Clicked (${x}, ${y}).`,
             );
+          }
+          case 'select': {
+            // One item, a range, or more of what she selected last: "select" on e1, then e2, then
+            // e3 (12 December 2026, gemma4:e2b's way of selecting three lines) is e1 through e3,
+            // as a shift-click extends a selection. A start is kept only while its id still means
+            // the same item, so a new look starts afresh.
+            const prior = selected !== null && deps.item ? deps.item(selected.id) : null;
+            const held = prior !== null && prior.ok && selected !== null && prior.label === selected.label
+              && prior.rect.x === selected.rect.x && prior.rect.y === selected.rect.y ? selected.id : undefined;
+            const startId = id !== undefined && to !== undefined ? id : held ?? id ?? to;
+            const endId = to ?? id;
+            if (startId === undefined || endId === undefined) return { content: 'select needs "id", an item from your look this turn, and "to" for the last one.', isError: true };
+            const from = lookUp(deps, startId);
+            if (!from.ok) return { content: from.reason, isError: true };
+            const end = lookUp(deps, endId);
+            if (!end.ok) return { content: end.reason, isError: true };
+            const a = leftEnd(from.rect);
+            const b = rightEnd(end.rect);
+            const out = await runOnItems(
+              'drag',
+              deps,
+              startId === endId ? [from] : [from, end],
+              [a, b],
+              () => deps.port.dragPoints(a, b),
+              startId === endId ? `Selected ${startId}, the ${from.label}.` : `Selected from ${startId} through ${endId}.`,
+            );
+            if (out.isError !== true) selected = { id: startId, label: from.label, rect: from.rect };
+            return out;
           }
           case 'drag': {
             if (id === undefined || to === undefined) return { content: 'drag needs "id" and "to", two items from your look this turn.', isError: true };
