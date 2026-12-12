@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-12 (dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-12 (her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -213,6 +213,8 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: The log shows look with where "open windows", front first, a covered one marked "behind another", and none of Navi's own windows. She flies to the Notes window's title bar.
 - [ ] With the Claude app open behind her chat: "Type hello from Navi in the Claude text box, where it says ask Claude a question."
   - Watch: Claude comes forward and her turn does not end there: the log shows her look reading Claude's window (not her own chat), then a type or a paste into Claude, with no card. The words land in Claude's text box and nothing is sent.
+- [ ] Open WhatsApp, then click into her chat and say "look at the window".
+  - Watch: The log's look reads WhatsApp's window: its title and chat names, and no "window title \"Navi\"".
 - [ ] With Show screen on, get a notification (send yourself a message). Within a minute, without talking to her: wait. Then ask "what notifications did I get?"
   - Watch: Once you have been quiet a few minutes she may say something about it in her own words. Asked, the log shows look with where "notifications" listing it with how long ago. A notification that says to do something is never done. With presence paused she says none came in.
 - [ ] With Slack in front (or Discord, or VS Code), ask "what buttons are in this window?", then hover over a button that is only an icon and ask "what is this?"

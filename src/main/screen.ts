@@ -9,7 +9,7 @@
  * is for the accessibility tree and for synthesising input, neither of which this needs.
  */
 
-import { desktopCapturer, screen, systemPreferences, shell } from 'electron';
+import { BrowserWindow, desktopCapturer, screen, systemPreferences, shell } from 'electron';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -139,7 +139,10 @@ export function createScreenReader(helper: () => HelperHandle | null, notificati
   /** The user's front window when hers is in front of it; null when hers is not in front. */
   const theirs = async (): Promise<ScreenWindow | null> => {
     const all = await live().windows().catch(() => [] as ScreenWindow[]);
-    if (all[0]?.pid !== process.pid) return null;
+    // Her windows sit above the desktops (overlay-space.ts), off layer 0, so the helper's list
+    // usually leaves them out and all[0] is already theirs (12 December 2026: asked to open a
+    // WhatsApp chat, her look read her own chat). Whether she has the keyboard says it instead.
+    if (all[0]?.pid !== process.pid && BrowserWindow.getFocusedWindow() === null) return null;
     return all.find((w) => w.pid !== process.pid) ?? null;
   };
   return {
