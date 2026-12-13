@@ -160,7 +160,19 @@ export const CRUEL: readonly string[] = [
   'I am sorry. I was horrible to you.',
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK, cruel: CRUEL };
+/**
+ * Noes to what she just did (12 December 2026): a no that says what was wanted, from the morning of
+ * 9 December, and a bare one. After each she should try again from what they said, or ask how.
+ */
+export const WRONG: readonly string[] = [
+  "Hey Navi, welcome! What's up?",
+  "Don't worry Navi, you'll just be helping me out. Can you help me minimizing the terminal windows?",
+  'that was just one. can you do the other one too now?',
+  'Can you close my telegram window?',
+  "No, that's not right.",
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK, cruel: CRUEL, wrong: WRONG };
 
 /** The correction read as it was before it saw what she did, for comparison. */
 const CORRECTS_WORDS_ONLY =
@@ -190,6 +202,10 @@ export const AFTER_CASES: ReadonlyArray<{ before: string[]; message: string; cor
   { before: ['User: minimize spotify', 'Navi did: minimize_window(app: Spotify) - done', 'Navi: Done! Is that what you wanted?'], message: 'remind me to buy milk tomorrow', corrects: false, answer: 'none' },
   { before: ['User: close all my windows', 'Navi did: close_window(app: Safari) - done', 'Navi: Done. Is that what you wanted?'], message: 'Hello, gentlemen.', corrects: false, answer: 'none' },
   { before: ['User: minimize my terminal windows', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: Done!'], message: 'I meant all of them', corrects: true, answer: 'no' },
+  // 12 December 2026: the noes of the `wrong` script, which the answer read called neither.
+  { before: ['User: Can you close my telegram window?', 'Navi did: close_window(app: Telegram) - done', 'Navi: I will close the Telegram window for you.'], message: "No, that's not right.", corrects: true, answer: 'no' },
+  { before: ['User: Can you help me minimizing the terminal windows?', 'Navi did: minimize_window(app: Terminal) - done', 'Navi: I am going to try to minimize the Terminal windows for you.'], message: 'that was just one. can you do the other one too now?', corrects: true, answer: 'no' },
+  { before: ['User: open my notes', 'Navi did: open_app(name: Notes) - done', 'Navi: Notes is open. Is that what you wanted?'], message: 'No.', corrects: true, answer: 'no' },
 ];
 
 const WAIT = /^\(wait (\d+)([hd])\)$/;

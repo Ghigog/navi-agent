@@ -462,6 +462,11 @@ export interface TurnOutcome {
   /** She saved something the user told her to memory or notes. */
   savedToMemory?: boolean;
 
+  /**
+   * What worked was a skill they had confirmed, done again exactly as before. Power does not rise
+   * for doing what she already could (§4.3, "Skills she checks"); a failure still costs it.
+   */
+  routine?: boolean;
   /** Skills other than memory and notes that ran and worked. */
   skillsWorked?: number;
   /** Skills of any kind that failed. */
@@ -546,7 +551,7 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   // back, and the need being met earns the rest (`shared/needs.ts`).
   if (outcome.skillAdded === true) names.push('skillAdded');
   if (outcome.goalFinished === true) names.push('goalFinished');
-  if (worked) names.push('skillWorked');
+  if (worked && outcome.routine !== true) names.push('skillWorked');
   if (failed) names.push('skillFailed');
   if (outcome.hitCeiling === true) names.push('ceiling');
   if (outcome.askedForHelp === true) names.push('askedForHelp');

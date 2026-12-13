@@ -776,8 +776,16 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const scored: Appraisal = !own && appraisal.unread && asked.trim() !== ''
         ? await classify({ provider, model: fastModel, message: asked, before: earlier, signal: controller.signal, timeoutMs: LATE_READ_TIMEOUT_MS })
         : appraisal;
+      // What her tools carried out, with nothing failing, as a trick; and whether it was one they
+      // had confirmed, done again exactly as before, which earns no Power (§4.3).
+      // By the read that was scored: when the first timed out, the late one says what it was.
+      const carried = scored.type === 'request' && (result.outcome.skillsWorked ?? 0) > 0
+        && (result.outcome.skillsFailed ?? 0) === 0 && !result.exhausted;
+      const done = carried && deps.tricks ? trickText(asked, calls) : '';
+      const knew = done !== '' && trick !== undefined && trick.confirmed && trick.text === done;
       const post = deps.emotion.record({
         ...result.outcome,
+        ...(knew ? { routine: true } : {}),
         corrected: after.corrected,
         ...(skill !== undefined ? { skill } : {}),
         ...(checkIn !== undefined ? { checkIn } : {}),
@@ -796,17 +804,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // with nothing failing, is kept for next time. One she was to check waits for their answer.
       // A question in the reply does not stop it being kept: asking after is the check.
       if (after.corrected && lastTrick !== '' && skill === undefined) deps.tricks?.forget(lastTrick);
-      lastTrick = '';
-      const carried = appraisal.type === 'request' && (result.outcome.skillsWorked ?? 0) > 0
-        && (result.outcome.skillsFailed ?? 0) === 0 && !result.exhausted;
-      if (carried && deps.tricks) {
-        lastTrick = trickText(asked, calls);
-        if (lastTrick !== '') {
-          deps.tricks.learn(lastTrick);
-          // A confirmed trick done again exactly as before stays confirmed; anything else is new.
-          const knew = trick !== undefined && trick.confirmed && trick.text === lastTrick;
-          if (checkAfter) checking = { text: lastTrick, isNew: !knew };
-        }
+      lastTrick = done;
+      if (done !== '' && deps.tricks) {
+        deps.tricks.learn(done);
+        // A confirmed trick done again exactly as before stays confirmed; anything else is new.
+        // With no read before her reply nothing was known of it then, so it is checked like
+        // anything new: their next message is read for an answer.
+        if (checkAfter || (appraisal.unread === true && !knew)) checking = { text: done, isNew: !knew };
       }
       if (result.outcome.savedToMemory !== true && asked !== '') {
         keep(asked, provider, settings.sentimentModel === '' ? provider.model : settings.sentimentModel);

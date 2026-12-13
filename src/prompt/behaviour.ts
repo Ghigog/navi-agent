@@ -78,6 +78,15 @@ export const CHAT_LINE = "You're making small talk.";
  * line says what she does not know, not the words to ask it in: scripted, every check came out the same.
  */
 
+/*
+ * No line tells her, on the turn a no is given, that what she did was not what they wanted.
+ * "What you just did was not what they wanted.", with the answer read before her reply, was
+ * measured on 12 December 2026 (`npm run replay -- --script wrong`, gemma4:e2b-it-q4_K_M, 4 runs
+ * each): after "No, that's not right." she asked what was wrong 4 of 4 without it and 3 of 4 with
+ * it. Read beside the appraisal, the answer read also took "Can you close my telegram window?" for
+ * a no, which would have told her that on a fresh request. Their words already say it.
+ */
+
 /** The request needs a skill she does not have. See `BehaviourInput.lacksSkill`. */
 export const CANT_LINE = "You can't do this yet.";
 

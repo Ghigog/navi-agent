@@ -256,11 +256,14 @@ code. What she does, how she asks, and what counts as a yes or a no are her own 
 3. **Yes to something new:** the trick is confirmed. Courage +3, Power +3: she understood you,
    and she can do something she could not.
 4. **No:** the trick is dropped. Courage −4, Power −3. A correction read of the same message is
-   not counted on top.
+   not counted on top. Nothing extra is said to her on the turn of the no: told "What you just
+   did was not what they wanted." she asked what was wrong less often, not more (3 of 4 against 4
+   of 4, `prompt/behaviour.ts`). Their words say it; whether she tries again or asks how is hers.
 5. **Neither:** it stays unconfirmed and nothing moves. The next time she does it, she checks
    again.
 6. **A confirmed skill, Courage High:** she just does it. Going ahead is +1 Courage, as always;
-   Power does not rise for doing what she already could.
+   Power does not rise for doing what she already could: a confirmed trick done again exactly
+   as before earns no `skillWorked` (12 December 2026). A failure still costs Power.
 7. **A confirmed skill, Courage Low:** she does it, then checks. Yes: Courage +3, no new Power.
    No: as above.
 
@@ -878,8 +881,8 @@ here is a first guess (9 December 2026).
 Four clocks, one each for Power, Courage, Wisdom and the relationship, count the time since
 something new happened there (`src/shared/restless.ts`). They run only while you are at the Mac
 (the presence loop's once-a-minute check), so time away makes her lonely (section 5.1), never
-restless. A repeat does not reset a clock: opening apps every day still earns Power its +2, but the
-Power clock keeps running.
+restless. A repeat does not reset a clock, and a confirmed skill done again exactly as before earns no
+Power at all (section 4.3, "Skills she checks").
 
 | Part | Reset by | Restless after, at the Mac |
 |---|---|---|

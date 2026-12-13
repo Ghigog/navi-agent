@@ -106,7 +106,13 @@ function setup(
 ) {
   const scripted = opts.turns ? makeProvider({ turns: opts.turns }) : null;
   const { provider, bodies } = scripted
-    ? { provider: scripted.provider, bodies: scripted.streams.map((x) => x.body) as unknown as Array<{ messages: unknown }> }
+    ? {
+        provider: scripted.provider,
+        // Read when asked, so a test sees the requests made since setup.
+        bodies: new Proxy([] as Array<{ messages: unknown }>, {
+          get: (_t, key) => Reflect.get(scripted.streams.map((x) => x.body), key),
+        }),
+      }
     : fakeProvider(opts.replies ?? ['hello'], {
         ...(opts.fail === undefined ? {} : { fail: opts.fail }),
         ...(opts.hang === undefined ? {} : { hang: opts.hang }),
@@ -1021,6 +1027,18 @@ describe('tricks: what worked is kept and handed back (shared/tricks.ts)', () =>
     const names = evaluate(CALM, emotion.scored.at(-1)!).events.map((e) => e.name);
     expect(names).toEqual(expect.arrayContaining(['skillRejected', 'skillWrong']));
     expect(names).not.toContain('misunderstood');
+  });
+
+  it('a confirmed skill done again exactly as before earns no Power; a new one does', async () => {
+    const known = setup({ type: 'request', tools: [quit], tricks: book({ text: TRICK, confirmed: true }).tricks, turns: doIt });
+    await known.conversation.send('close all my windows');
+    expect(known.emotion.scored.at(-1)?.routine).toBe(true);
+    expect(evaluate(CALM, known.emotion.scored.at(-1)!).events.map((e) => e.name)).not.toContain('skillWorked');
+
+    const fresh = setup({ type: 'request', tools: [quit], tricks: book().tricks, turns: doIt });
+    await fresh.conversation.send('close all my windows');
+    expect(fresh.emotion.scored.at(-1)?.routine).toBeUndefined();
+    expect(evaluate(CALM, fresh.emotion.scored.at(-1)!).events.map((e) => e.name)).toContain('skillWorked');
   });
 
   it('no answer leaves it unconfirmed and moves nothing; the read is asked only once', async () => {
