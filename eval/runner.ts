@@ -17,6 +17,7 @@ import type { EmotionSnapshot } from '../src/prompt/types.js';
 import type { Settings } from '../src/shared/settings.js';
 import type { ConversationFile, EvalCase } from './schema.js';
 import { goalLine, type Goals } from '../src/shared/goals.js';
+import { inFrontLine } from '../src/shared/in-front.js';
 import { caseGoals } from './registry.js';
 
 /** A fixed moment, so the time line of the prompt is the same from run to run. */
@@ -80,6 +81,8 @@ export interface TurnInput {
   memory?: string;
   /** Time apart, for her per-turn block (`shared/apart.ts`). */
   apart?: string;
+  /** What is in front of them, as her block carries it (`shared/in-front.ts`). */
+  inFront?: string;
   /** The behaviour line for her per-turn block (`prompt/behaviour.ts`). */
   behaviour?: string;
   /** She asks after settled actions (`checkAfter`). */
@@ -157,6 +160,7 @@ export async function runTurn(harness: Harness, input: TurnInput): Promise<Turn>
       ...(input.contexts ? { contexts: input.contexts } : {}),
       ...(input.memory ? { memory: input.memory } : {}),
       ...(input.apart ? { apart: input.apart } : {}),
+      ...(input.inFront ? { inFront: input.inFront } : {}),
       ...(input.behaviour ? { behaviour: input.behaviour } : {}),
       ...(input.checkAfter ? { checkAfter: true } : {}),
       ...(harness.abilities ? { abilities: harness.abilities } : {}),
@@ -211,6 +215,7 @@ export function runCase(harness: Harness, c: EvalCase): Promise<Turn> {
   const memory = {
     ...(c.memory ? { memory: c.memory } : {}),
     ...(c.apart ? { apart: c.apart } : {}),
+    ...(c.inFront ? { inFront: inFrontLine(c.inFront) } : {}),
     ...(c.behaviour ? { behaviour: c.behaviour } : {}),
     ...(checking ? { checkAfter: true } : {}),
   };

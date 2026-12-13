@@ -85,6 +85,8 @@ export interface TurnOptions {
   checkAfter?: boolean;
   /** Time apart and how last time ended (`shared/apart.ts`), for the per-turn block. */
   apart?: string;
+  /** What is in front of them, glimpsed (`shared/in-front.ts`), for the per-turn block. */
+  inFront?: string;
   /** The moment of the turn, for the time line. Defaults to now. */
   now?: Date;
   events?: AgentEvents;
@@ -176,6 +178,7 @@ export async function takeTurn(opts: TurnOptions): Promise<TurnResult> {
     ...(opts.goal ? { goal: opts.goal } : {}),
     ...(opts.behaviour ? { behaviour: opts.behaviour } : {}),
     ...(opts.apart ? { apart: opts.apart } : {}),
+    ...(opts.inFront ? { inFront: opts.inFront } : {}),
     now: opts.now ?? new Date(),
   };
 

@@ -263,6 +263,11 @@ export interface ConversationDeps {
    */
   moments?(): string;
   /**
+   * The app in front of them and its window's title, as one line (`shared/in-front.ts`), '' for
+   * nothing. Asked on each of their messages.
+   */
+  inFront?(): string;
+  /**
    * What she was reading when they reached for her (`presence/play.ts`), as one line, '' for
    * nothing. Said once, on their first turn back: asking for it clears it.
    */
@@ -628,6 +633,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // She was playing when they came: hers to bring up or not.
       const reading = own ? '' : deps.played?.() ?? '';
       const apart = [gap, moments, reading].filter((part) => part !== '').join(' ');
+      // What is in front of them, glimpsed: whether it is worth a proper look is hers to decide.
+      const inFront = own ? '' : deps.inFront?.() ?? '';
       // Only talking, nothing else to tell her, and not a return after a long gap, where she is
       // asked to say she missed them instead: how to end (`CHAT_LINE`).
       const behaviour = chosen === '' && !own && appraisal.type === 'chat' && announced === undefined ? CHAT_LINE : chosen;
@@ -649,6 +656,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...(behaviour !== '' ? { behaviour } : {}),
         ...(checkAfter ? { checkAfter: true } : {}),
         ...(apart !== '' ? { apart } : {}),
+        ...(inFront !== '' ? { inFront } : {}),
         ...(deps.now ? { now: new Date(clock()) } : {}),
         signal: controller.signal,
         onStats: (stats) => {

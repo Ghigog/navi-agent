@@ -212,6 +212,8 @@ export function turnContextBody(ctx: PromptContext): string {
   // Her own words for it, which may carry what was typed: the fence markers come out.
   if (ctx.goal) parts.push(stripTurnFence(ctx.goal));
   if (ctx.cursorAnchored) parts.push(CURSOR_ANCHORING.replace(/\s+/g, ' '));
+  // What is in front of them, glimpsed: a window title is screen text, so the fence markers come out.
+  if (ctx.inFront) parts.push(stripTurnFence(ctx.inFront));
   // Memory is not here (NAV-171): it is a snapshot in the system prompt, and the past is `recall`.
   // Last, next to their message: the one behaviour line (emotions.md §7). It may carry what a
   // search of her memory found, which came from what was typed, so the fence markers come out.

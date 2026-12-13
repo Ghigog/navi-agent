@@ -21,6 +21,7 @@ import type { Dimension, EmotionState } from '../../shared/emotion.js';
 import type { Glance } from '../../prompt/glance.js';
 import { SEEN_AFTER_MS, type Noticing } from '../../shared/habits.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
+import { IN_FRONT_FRESH_MS, inFrontLine } from '../../shared/in-front.js';
 import { momentsLine, NOT_WATCHING, told, watch, type Watching } from '../../shared/moments.js';
 import type { Settings } from '../../shared/settings.js';
 import type { PresenceClock } from './index.js';
@@ -105,6 +106,8 @@ export interface Bids {
    * nothing. Said once: asking for it clears what was kept.
    */
   moments(): string;
+  /** The app in front of them and its window's title, as one line, '' when none is fresh. */
+  inFront(): string;
   tick(): Promise<void>;
   start(): void;
   stop(): void;
@@ -137,6 +140,8 @@ export function readAttention(report: unknown, now: number): Attention | null {
 export function createBids(deps: BidsDeps): Bids {
   const { clock } = deps;
   let attention: Attention | null = null;
+  /** The last app seen in front, and its title: kept while they type to her, when she is in front. */
+  let front: { app: string; title?: string; at: number } | null = null;
   /** The long stretches she has watched go by. In memory only: it is what was on their screen. */
   let watching: Watching = NOT_WATCHING;
   /** The bid she is waiting on an answer to. */
@@ -258,6 +263,8 @@ export function createBids(deps: BidsDeps): Bids {
       const read = readAttention(report, clock.now());
       if (read === null) return;
       attention = read;
+      // Her own window in front reports no app: what they were in before they turned to her stays.
+      if (read.app !== undefined) front = { app: read.app, ...(read.title !== undefined ? { title: read.title } : {}), at: read.at };
       watching = watch(watching, read);
       // A notification that came in. It does not push aside something she already has to say.
       if (read.notification !== undefined && noticing === null) {
@@ -290,6 +297,10 @@ export function createBids(deps: BidsDeps): Bids {
           if (noticing === null) noticing = { what: { kind, app, title }, at: clock.now() };
         });
       }
+    },
+    inFront() {
+      if (front === null || clock.now() - front.at > IN_FRONT_FRESH_MS) return '';
+      return inFrontLine(front);
     },
     moments() {
       const line = momentsLine(watching, clock.now());

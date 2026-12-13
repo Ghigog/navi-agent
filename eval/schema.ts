@@ -70,6 +70,8 @@ const evalCase = z.strictObject({
   memory: z.string().min(1).optional(),
   /** Time apart for this case, as `apartBody` renders it: "They were last here 14 hours ago." */
   apart: z.string().min(1).optional(),
+  /** The app in front of them and its window's title, as the desktop reports it (`shared/in-front.ts`). */
+  inFront: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional() }).optional(),
   /** This case's behaviour line, as `behaviourLine` renders it, to measure a candidate wording. */
   behaviour: z.string().min(1).optional(),
   /** Her three scores for this case. Absent, all three are High, so the case is not about her mood. */

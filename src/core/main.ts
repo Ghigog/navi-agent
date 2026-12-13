@@ -380,6 +380,7 @@ async function main(): Promise<void> {
     played: () => play.interrupted(),
     // What she watched go by, said once on their return, and what has worked for her before.
     moments: () => bids.moments(),
+    inFront: () => bids.inFront(),
     tricks: tricksStore,
     log,
     onClearLogs: () => { calendarStore.clear(); },

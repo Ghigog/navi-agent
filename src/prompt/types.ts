@@ -103,4 +103,6 @@ export interface PromptContext {
    * Present only on the first message after a gap.
    */
   apart?: string;
+  /** The app in front of them and its window's title, glimpsed (`shared/in-front.ts`). */
+  inFront?: string;
 }

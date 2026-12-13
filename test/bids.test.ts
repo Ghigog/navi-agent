@@ -355,6 +355,18 @@ describe('the loop', () => {
     expect(readAttention({ idleMs: 10, title: 'orphan' }, T0)).toEqual({ at: T0, idleMs: 10 });
     expect(readAttention({ idleMs: 10, app: ' Godot ', appSinceMs: 5, title: 'x' }, T0)).toEqual({ at: T0, idleMs: 10, app: 'Godot', appSinceMs: 5, title: 'x' });
   });
+  it('glimpses the app in front and keeps it while they type to her (9 December 2026)', () => {
+    const t = setup();
+    expect(t.loop.inFront()).toBe('');
+    t.seen({ app: 'Figma', title: 'University app mockup' });
+    expect(t.loop.inFront()).toBe('In front of them: Figma, "University app mockup".');
+    // Her own window in front reports no app.
+    t.advance(30_000);
+    t.seen({});
+    expect(t.loop.inFront()).toBe('In front of them: Figma, "University app mockup".');
+    t.advance(3 * MIN);
+    expect(t.loop.inFront()).toBe('');
+  });
 });
 
 describe('a notification in the report (10 December 2026)', () => {
