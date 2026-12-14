@@ -34,6 +34,7 @@ const settle = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(10
 
 const calm: StrainReport = {
   memory: 'normal', thermal: 'nominal', onBattery: false, battery: 80, lowPower: false, onScreen: true, appMb: 700, modelMb: 5000,
+  cpu: null, herCpu: null, gpu: null, memFree: null,
 };
 
 function core(initial: Partial<Settings> = {}) {

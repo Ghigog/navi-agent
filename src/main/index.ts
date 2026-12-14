@@ -17,7 +17,7 @@ import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu,
 import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
@@ -87,7 +87,8 @@ import { createMacConnector } from './mac-connector.js';
 import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
-import { createStrain, type Strain } from './strain.js';
+import { cpuTimesOf, createStrain, type Strain } from './strain.js';
+import { modelIsLocal } from '../shared/fatigue.js';
 import { createTapGesture } from '../shared/tap-gesture.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import type { Diagnostic } from '../core/stores/diagnostics-store.js';
@@ -1901,6 +1902,18 @@ app.whenReady().then(() => {
       onBatteryPower: () => powerMonitor.isOnBatteryPower(),
       onScreen: () => !screenLocked && !!win && !win.isDestroyed() && win.isVisible(),
       appMb: () => app.getAppMetrics().reduce((kb, m) => kb + m.memory.workingSetSize, 0) / 1024,
+      pid: process.pid,
+      cpuTimes: () => cpuTimesOf(cpus()),
+      loadedModelMb: async () => {
+        const s = load();
+        if (!modelIsLocal(s)) return null;
+        const res = await fetch(new URL('/api/ps', s.ollamaBaseUrl), { signal: AbortSignal.timeout(3000) });
+        if (!res.ok) return null;
+        const body = (await res.json()) as { models?: Array<{ size?: unknown }> };
+        if (!Array.isArray(body.models)) return null;
+        const bytes = body.models.reduce((n, m) => n + (typeof m.size === 'number' ? m.size : 0), 0);
+        return Math.round(bytes / 1024 / 1024);
+      },
       send: async (report) => { if (core?.mode === 'local') await askCore('strain', report); },
       today: async () => (core?.mode === 'local' ? (await askCore<{ days: string[] }>('fatigue:view')).days[0] ?? null : null),
       log: (line) => console.log(line),
