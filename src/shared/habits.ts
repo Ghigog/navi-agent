@@ -67,8 +67,10 @@ export type Noticing =
   /**
    * A notification banner that came in (10 December 2026): what it said, in order. `app` is empty:
    * a banner is on screen whatever app is in front, and its first line is usually its app's name.
+   * `read`: what her read of it made of it (`prompt/notification.ts`), once it has been read.
+   * Only a banner read as one of these two is spoken about.
    */
-  | { kind: 'notification'; app: ''; texts: readonly string[] };
+  | { kind: 'notification'; app: ''; texts: readonly string[]; read?: 'personal' | 'unknown' };
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 /** The local day, sortable: "2026-12-09". */

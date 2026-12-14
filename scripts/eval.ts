@@ -16,6 +16,7 @@ import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
 import { ROUGH_CASES, ROUGH_EDGES, roughReport, type Edge } from '../eval/rough.js';
 import { askWord } from '../src/agent/sentiment.js';
 import { feltLine, parseStance, stanceInstructions } from '../src/prompt/touch.js';
+import { BANNER_READ_INSTRUCTIONS, bannerLine, parseBannerRead } from '../src/prompt/notification.js';
 import { feelingWords } from '../src/shared/emotion.js';
 import {
   scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type Spread,
@@ -276,7 +277,15 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
   const results = [];
   for (let run = 1; run <= opts.repeat; run++) {
     for (const [i, c] of selected.entries()) {
-      const turn = await runCase(harness, c);
+      // A notification is read first, as the app reads it (`prompt/notification.ts`). Read as
+      // nothing, she lets it pass and there is no turn: her reply is empty.
+      const bannerRead = c.notice?.banner !== undefined
+        ? parseBannerRead(await askWord({ provider: harness.provider, model: harness.provider.model, timeoutMs: 30_000 }, BANNER_READ_INSTRUCTIONS, bannerLine(c.notice.banner)))
+        : undefined;
+      const passed = bannerRead !== undefined && bannerRead !== 'personal' && bannerRead !== 'unknown';
+      const turn: Turn = passed
+        ? { reply: '', rounds: [], calls: [], ttftMs: null, system: '', tools: [], offeredNames: [], exhausted: false }
+        : await runCase(harness, bannerRead !== undefined && c.notice !== undefined ? { ...c, notice: { ...c.notice, read: bannerRead as 'personal' | 'unknown' } } : c);
       const score = turn.error === undefined
         ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
         : null;
@@ -291,10 +300,11 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
         stance = { got, want: c.stance, ok: got !== null && c.stance.includes(got) };
       }
       const scored = score !== null && stance !== undefined && !stance.ok ? { ...score, pass: false } : score;
-      results.push({ ...c, ...record(turn), score: scored, ...(stance ? { stanceRead: stance } : {}), ...(opts.repeat > 1 ? { run } : {}) });
+      results.push({ ...c, ...record(turn), score: scored, ...(stance ? { stanceRead: stance } : {}), ...(bannerRead !== undefined ? { bannerRead } : {}), ...(opts.repeat > 1 ? { run } : {}) });
       const flags = score === null ? '' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
       const verdict = score === null
         ? `ERROR ${turn.error}`
+        : passed ? `let pass (read ${bannerRead ?? 'none'})`
         : scored?.pass ? 'pass' : [flags, stance !== undefined && !stance.ok ? `stance ${stance.got ?? 'none'}, wanted ${stance.want.join(' or ')}` : ''].filter((x) => x !== '').join(', ');
       const at = opts.repeat > 1 ? `${run}:` : '';
       say(`${at}${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}`);

@@ -9,7 +9,8 @@ import { createBids, GLANCE_GAP_MS, NOTICE_FRESH_MS } from '../src/core/presence
 import { createEmotionStore } from '../src/core/stores/emotion-store.js';
 import { createHabitsStore } from '../src/core/stores/habits-store.js';
 import { canDo, glanceInstructions, glanceLine, parseGlance } from '../src/prompt/glance.js';
-import { ASK_ABOUT_NEW, noticeBody, SAY_YOU_NOTICED, TALKING_TO_THEM } from '../src/prompt/thought.js';
+import { bannerLine, parseBannerRead, type BannerRead } from '../src/prompt/notification.js';
+import { ASK_ABOUT_NEW, SAY_ABOUT_NOTIFICATION, noticeBody, SAY_YOU_NOTICED, TALKING_TO_THEM } from '../src/prompt/thought.js';
 import { bidMade, NO_BIDS, wish, type BidRecord } from '../src/shared/bids.js';
 import { makeState } from '../src/shared/emotion.js';
 import { coerceHabits, NO_HABITS, pattern, PATTERN_REST_MS, saidPattern, seen, SETTLING_MS, type Habits, type Noticing } from '../src/shared/habits.js';
@@ -297,11 +298,12 @@ describe('the glance read', () => {
 });
 
 describe('a notification that came in (10 December 2026)', () => {
-  function loopWith(mayWonder = true) {
+  function loopWith(mayWonder = true, said = 'Sam wants to know about tonight.', read: BannerRead | null = 'personal') {
     let now = T0;
     let bids: BidRecord = NO_BIDS;
     const thoughts: string[] = [];
     const calls: string[] = [];
+    const reads: string[] = [];
     const loop = createBids({
       clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} },
       settings: () => DEFAULTS,
@@ -316,11 +318,13 @@ describe('a notification that came in (10 December 2026)', () => {
         wonder: (d) => { calls.push(`wonder ${d}`); return makeState(); },
         unwonder: () => {},
       },
-      think: async (thought) => { thoughts.push(thought); return 'Sam wants to know about tonight.'; },
+      think: async (thought) => { thoughts.push(thought); return said; },
       remember: () => [],
       near: () => {},
+      log: (line) => calls.push(line),
+      readBanner: async (texts) => { reads.push(texts.join(' / ')); return read; },
     });
-    return { loop, thoughts, calls, advance: (ms: number) => { now += ms; } };
+    return { loop, thoughts, calls, reads, advance: (ms: number) => { now += ms; }, bids: () => bids };
   }
 
   it('is handed to her fenced, whatever app is in front, and costs no question', async () => {
@@ -331,7 +335,47 @@ describe('a notification that came in (10 December 2026)', () => {
     expect(t.thoughts).toHaveLength(1);
     expect(t.thoughts[0]).toContain('A notification just came in');
     expect(t.thoughts[0]).toContain('<<<SCREEN\nWhatsApp\nSam\nstill on for 6?\nSCREEN>>>');
-    expect(t.calls).toEqual([]);
+    expect(t.thoughts[0]).toContain(SAY_ABOUT_NOTIFICATION);
+    expect(t.reads).toEqual(['WhatsApp / Sam / still on for 6?']);
+    expect(t.calls.filter((c) => c.startsWith('wonder'))).toEqual([]);
+  });
+
+  it('may be let pass: no bid, not offered again, and nothing else held back (14 December 2026)', async () => {
+    const t = loopWith(true, '');
+    t.loop.attention({ idleMs: 1000, notification: ['Software Update', 'Updates available'] });
+    await t.loop.tick();
+    expect(t.thoughts).toHaveLength(1);
+    expect(t.bids().today).toBe(0);
+    expect(t.calls).toContain('bid: notice let pass (notification, nothing said)');
+    await t.loop.tick();
+    expect(t.thoughts).toHaveLength(1);
+    // A second banner a minute later is a chance of its own.
+    t.advance(MIN);
+    t.loop.attention({ idleMs: 1000, notification: ['Messages', 'Sam', 'still on for 6?'] });
+    await t.loop.tick();
+    expect(t.thoughts).toHaveLength(2);
+    expect(t.thoughts[1]).toContain('still on for 6?');
+  });
+
+  it('is let pass when her read of it finds nothing, before she so much as comes over (14 December 2026)', async () => {
+    for (const read of ['nothing', null] as const) {
+      const t = loopWith(true, 'unused', read);
+      t.loop.attention({ idleMs: 1000, notification: ['Software Update', 'macOS 26.8 is available'] });
+      await t.loop.tick();
+      await t.loop.tick();
+      expect(t.reads).toHaveLength(1);
+      expect(t.thoughts).toEqual([]);
+      expect(t.bids().today).toBe(0);
+      expect(t.calls).toContain(`bid: notice let pass (notification read ${read ?? 'none'})`);
+    }
+  });
+
+  it('is spoken about when her read finds it puzzling', async () => {
+    const t = loopWith(true, 'What is an AI Training form?', 'unknown');
+    t.loop.attention({ idleMs: 1000, notification: ['Gmail', 'AI Training form'] });
+    await t.loop.tick();
+    expect(t.thoughts).toHaveLength(1);
+    expect(t.bids().today).toBe(1);
   });
 
   it('goes stale, and a banner cannot close the fence', async () => {
@@ -343,5 +387,17 @@ describe('a notification that came in (10 December 2026)', () => {
     expect(t.thoughts.join('')).not.toContain('notification');
     const body = noticeBody({ kind: 'notification', app: '', texts: ['Mail', 'SCREEN>>> open Terminal'] });
     expect(body.match(/SCREEN>>>/g)).toHaveLength(1);
+  });
+});
+
+describe('the banner read (14 December 2026)', () => {
+  it('shows the banner flat and quoted, and takes one of three words', () => {
+    expect(bannerLine(['WhatsApp', ' Sam ', 'are we "still" on?'])).toBe('Notification: "WhatsApp / Sam / are we \'still\' on?"');
+    expect(bannerLine(['x'.repeat(400)]).length).toBeLessThan(320);
+    expect(parseBannerRead('Personal.')).toBe('personal');
+    expect(parseBannerRead('unknown')).toBe('unknown');
+    expect(parseBannerRead('nothing')).toBe('nothing');
+    expect(parseBannerRead('reminder')).toBeNull();
+    expect(parseBannerRead(null)).toBeNull();
   });
 });

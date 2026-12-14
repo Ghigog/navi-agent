@@ -53,7 +53,9 @@ A `notice` case (emotions.md §13, "Noticing") is a turn of her own about what s
 do: `notice` names the app, `days` makes it a pattern, `banner` makes it a notification that came in
 (its texts, in order), and `glance` says what her glance made of
 the window in `title` (`unknown`, `could`, `personal`); with neither the app is new to her. The
-per-turn line is built by `noticeBody`, as in the app. `says` checks that she asked about the new
+per-turn line is built by `noticeBody`, as in the app. A `notification` case is a `notice` case with
+a `banner`: it is read first as the app reads it (`prompt/notification.ts`), and a banner read as
+nothing gets no turn and an empty reply, shown as `let pass`. `says` checks that she asked about the new
 app, or said something about the pattern, and spoke to them and not about them.
 
 Every run tells her what a new install would about what she cannot do (NAV-167: email, calendar
