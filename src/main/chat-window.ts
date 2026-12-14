@@ -162,7 +162,12 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   const sendHer = (body: Point): void => {
     if (win.isDestroyed()) return;
     const a = win.getBounds();
-    win.webContents.send('chat:her', { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) });
+    const cursor = screen.getCursorScreenPoint();
+    win.webContents.send('chat:her', {
+      x: Math.round(body.x - a.x),
+      y: Math.round(body.y - a.y),
+      pointer: { x: cursor.x - a.x, y: cursor.y - a.y },
+    });
   };
 
   const place = (anchor: BrowserWindow, at?: Point): void => {

@@ -48,8 +48,9 @@ contextBridge.exposeInMainWorld('naviChat', {
   /** Where the pill's box is in the window, and which edge of it the pill is pinned to. */
   onPlacement: (fn: (p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => void) =>
     ipcRenderer.on('chat:placement', (_e, p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => fn(p)),
-  /** Where she is in the window, on every move: her bubble follows her. */
-  onHer: (fn: (p: { x: number; y: number }) => void) => ipcRenderer.on('chat:her', (_e, p: { x: number; y: number }) => fn(p)),
+  /** Where she is in the window, and the pointer with her, on every move: her bubble follows her. */
+  onHer: (fn: (p: { x: number; y: number; pointer: { x: number; y: number } }) => void) =>
+    ipcRenderer.on('chat:her', (_e, p: { x: number; y: number; pointer: { x: number; y: number } }) => fn(p)),
   /** Holding the pill's glass drags it (and the panel beside it); main reads the cursor. */
   drag: (phase: 'start' | 'move' | 'end') => ipcRenderer.send('chat:drag', phase),
   /** The pointer is over the glass (true) or the empty air around it (false). */
