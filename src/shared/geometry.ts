@@ -159,6 +159,11 @@ export function chatAtCursor(cursor: Point, size: Size, workArea: Bounds): { x: 
  * time she moves. `her` is her body's centre and `view` the area the bubble must stay inside,
  * both in the same coordinates; `margin` keeps its haze off the edge.
  */
+/** Whether a point is inside a box (edges included). */
+export function within(p: Point, box: Bounds): boolean {
+  return p.x >= box.x && p.x <= box.x + box.width && p.y >= box.y && p.y <= box.y + box.height;
+}
+
 /**
  * Whether a box (her bubble, at `at`) covers her body. A bubble held still for the pointer must
  * not stay where she has flown under it: her words would sit on top of her.
