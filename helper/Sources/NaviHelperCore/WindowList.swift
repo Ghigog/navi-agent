@@ -34,7 +34,7 @@ public final class WindowList {
         as? [[String: AnyObject]]
     else { return [] }
 
-    let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    let front = frontmostPid()
 
     var out: [WindowInfo] = []
     for entry in raw {
@@ -59,7 +59,7 @@ public final class WindowList {
           app: app,
           title: title,
           frame: Frame(x: bounds.origin.x, y: bounds.origin.y, width: bounds.width, height: bounds.height),
-          focused: pid == frontmostPid,
+          focused: pid == front,
           pid: pid
         )
       )
@@ -144,7 +144,7 @@ public final class WindowList {
   }
 
   public func frontmostApp() -> AppInfo? {
-    guard let running = NSWorkspace.shared.frontmostApplication else { return nil }
-    return AppInfo(bundleId: running.bundleIdentifier ?? "pid:\(running.processIdentifier)", name: running.localizedName ?? "")
+    guard let pid = frontmostPid(), let running = NSRunningApplication(processIdentifier: pid) else { return nil }
+    return AppInfo(bundleId: running.bundleIdentifier ?? "pid:\(pid)", name: running.localizedName ?? "")
   }
 }

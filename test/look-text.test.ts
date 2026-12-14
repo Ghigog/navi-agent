@@ -481,6 +481,15 @@ describe('the Dock', () => {
     expect(s.outlined.at(-1)).toEqual(box(400, 815));
   });
 
+  it('leaves the window its own room on a full Dock and menu bar (14 December 2026)', async () => {
+    // On the Air: 22 icons and 14 menu bar extras left the window 4 of 40 items.
+    const many = Array.from({ length: 22 }, (_, i) => ({ title: `App ${i}`, frame: box(20 + i * 40, 815) }));
+    const extras = Array.from({ length: 14 }, (_, i) => ({ kind: 'status' as const, title: `Extra ${i}`, app: { bundleId: `x${i}`, name: `X${i}` }, frame: box(600 + i * 20, 0) }));
+    const lines = Array.from({ length: 30 }, (_, i) => ({ text: `mockup ${i}`, frame: box(300, 100 + i * 20), confidence: 1 }));
+    const items = fenced((await stand({ ocr: { lines, withheld: 0 }, dock: many, menuBar: extras }).look('screen')).content);
+    expect(items.filter((l) => l.includes('"mockup '))).toHaveLength(30);
+  });
+
   it('is a look of its own, in order, and an icon from it can be right-clicked (10 December 2026)', async () => {
     const s = stand({ ocr, dock: [...dock, { title: 'CurseForge', frame: box(700, 815) }] });
     const result = await s.area('dock');
