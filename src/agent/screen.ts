@@ -256,7 +256,7 @@ export const SIGHT_TOOLS: readonly string[] = [];
 /** How far from the cursor `element_at` looks for neighbours: the crop's own half-width. */
 const CROP_POINTS_RADIUS = CROP_POINTS / 2;
 
-/** At most this many items in one look; the nearest ones are kept. */
+/** At most this many of the window's or crop's items in one look; the nearest ones are kept. The Dock and menu bar on a screen look come on top. */
 export const MAX_ITEMS = 40;
 /** Each item's text is cut to this many characters. */
 export const MAX_ITEM_TEXT = 120;
@@ -756,8 +756,11 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const page = tree === null ? null : await pageOn();
     const fresh = (c: Candidate): boolean => page === null || !page.says(c.text);
     const around = arrange((tree ?? []).filter(fresh), ocr.lines.filter(fresh), title ? [title] : [], at);
+    // The window keeps its own room (14 December 2026): counted with the Dock and menu bar, a Mac
+    // with 22 icons and 14 extras left the window 4 items, and none once a page was read, so asked
+    // about a mockup in front of her she had only the Dock, the menu bar and a page to go on.
     const room = page === null ? MAX_ITEMS : WITH_A_PAGE;
-    const items = [...dock, ...menu, ...around.slice(0, Math.max(0, room - dock.length - menu.length))];
+    const items = [...dock, ...menu, ...around.slice(0, room)];
     const window = items.length === 0 && page !== null ? '' : present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
     const lines = page?.render() ?? null;
     const read = lines === null ? (window === '' ? NOTHING_READABLE : window) : [window, lines.text].filter((t) => t !== '').join('\n');
