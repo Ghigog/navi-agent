@@ -518,6 +518,7 @@ app.whenReady().then(() => {
     // A window nobody can see cannot be touched: hidden, or still in the envelope.
     bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
     numb: () => follow?.pushing() ?? false,
+    log: (line) => console.log(line),
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
@@ -637,6 +638,7 @@ app.whenReady().then(() => {
       const seen = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisibleOnAllWorkspaces())
         .map((w) => `${w.id}${w === win ? ' (her)' : ''} ${behaviourOf(w) ?? '?'}`);
       console.log(`stationary: desktop changed; windows ${seen.join(', ')}`);
+      touch?.desktopChanged();
       // macOS puts a window shown on every desktop back on the new one: take it off again.
       const left = BrowserWindow.getAllWindows().map((w) => [w.id, keepInOverlaySpace(w)] as const).filter(([, ids]) => ids.length > 0);
       if (left.length > 0) console.log(`space: after the switch, ${left.map(([id, ids]) => `window ${id} left ${ids.join(', ')}`).join('; ')}`);
