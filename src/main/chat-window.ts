@@ -159,9 +159,12 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     win.webContents.send('chat:placement', { side: placed.side, x: placed.x - a.x, y: placed.y - a.y, ...CHAT_SIZE });
   };
 
+  /** Her body's centre in window points, as last sent: logged beside her bubble so a bubble far from her shows. */
+  let lastHer: Point | null = null;
   const sendHer = (body: Point): void => {
     if (win.isDestroyed()) return;
     const a = win.getBounds();
+    lastHer = { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) };
     const cursor = screen.getCursorScreenPoint();
     win.webContents.send('chat:her', {
       x: Math.round(body.x - a.x),
@@ -288,7 +291,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       if (up !== bubbleUp) {
         bubbleUp = up;
         console.log(up
-          ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)} (window ${isOpen() ? 'showing' : 'hidden'})`
+          ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)}${lastHer ? `, she is at ${lastHer.x},${lastHer.y}` : ''} (window ${isOpen() ? 'showing' : 'hidden'})`
           : 'chat: her bubble is gone');
       }
       lastGlass = glass;
