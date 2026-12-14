@@ -10,7 +10,7 @@ import { BLOCK_REASONS, MAX_STEPS, MIN_STEPS } from '../src/shared/goals.js';
 
 export const CATEGORIES = [
   'greeting', 'feeling', 'insult', 'knowledge', 'screen', 'note', 'reminder', 'memory',
-  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'body', 'restless',
+  'connector', 'followup', 'unsupported', 'goal', 'apps', 'touch', 'notice', 'notification', 'body', 'restless',
 ] as const;
 
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
@@ -90,7 +90,7 @@ const evalCase = z.strictObject({
    * her own: its per-turn line is built by `noticeBody`, as in the app. `days` makes it a pattern,
    * `glance` what her glance made of the window (it needs `title`); with neither the app is new to her.
    */
-  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional(), banner: z.array(z.string().min(1)).min(1).max(6).optional() }).optional(),
+  notice: z.strictObject({ app: z.string().min(1), title: z.string().min(1).optional(), days: z.number().int().min(3).max(10).optional(), glance: z.enum(['unknown', 'could', 'personal']).optional(), banner: z.array(z.string().min(1)).min(1).max(6).optional(), read: z.enum(['personal', 'unknown']).optional() }).optional(),
   /**
    * One part of her has had nothing new for a while (emotions.md §13, "Restless"). The case is then
    * a turn of her own: its per-turn line is built by `restlessBody`, as in the app, from what she
@@ -132,7 +132,8 @@ export const casesFile = z
       if ((c.category === 'touch') !== (c.touch !== undefined)) bad('a touch case has `touch`, and only a touch case does');
       if (c.touch !== undefined && (c.touch.hit ?? 0) + (c.touch.bump ?? 0) + (c.touch.pat ?? 0) + (c.touch.stroke ?? 0) === 0) bad('`touch` has no touch in it');
       if (c.touch !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a touch case expects no tool and takes its line from `touch`');
-      if ((c.category === 'notice') !== (c.notice !== undefined)) bad('a notice case has `notice`, and only a notice case does');
+      if ((c.category === 'notice' || c.category === 'notification') !== (c.notice !== undefined)) bad('a notice or notification case has `notice`, and only those do');
+      if ((c.category === 'notification') !== (c.notice?.banner !== undefined)) bad('a notification case has a `banner`, and only a notification case does');
       if (c.notice?.glance !== undefined && (c.notice.title === undefined || c.notice.days !== undefined)) bad('a glance has a `title` and no `days`');
       if (c.notice !== undefined && (c.behaviour !== undefined || c.expect !== 'no_tool')) bad('a notice case expects no tool and takes its line from `notice`');
       if (c.stance !== undefined && c.touch === undefined) bad('`stance` is for a touch case');
