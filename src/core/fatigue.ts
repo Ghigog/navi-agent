@@ -111,7 +111,7 @@ export function createFatigueMeter(deps: FatigueDeps): FatigueMeter {
       if (before?.thermal !== report.thermal && report.thermal !== null) log(`fatigue: thermal state ${report.thermal}`);
       if (before?.lowPower !== report.lowPower && report.lowPower !== null) log(`fatigue: Low Power Mode ${report.lowPower ? 'on' : 'off'}`);
       const v = (x: unknown): string => (x === null ? '?' : String(x));
-      usage('min', `mem=${v(report.memory)} heat=${v(report.thermal)} power=${report.onBattery === null ? '?' : report.onBattery ? 'battery' : 'ac'} charge=${v(report.battery)} lpm=${report.lowPower === null ? '?' : report.lowPower ? 1 : 0} screen=${report.onScreen ? 1 : 0} appMb=${v(report.appMb)} modelMb=${v(report.modelMb)}`);
+      usage('min', `mem=${v(report.memory)} heat=${v(report.thermal)} power=${report.onBattery === null ? '?' : report.onBattery ? 'battery' : 'ac'} charge=${v(report.battery)} lpm=${report.lowPower === null ? '?' : report.lowPower ? 1 : 0} screen=${report.onScreen ? 1 : 0} appMb=${v(report.appMb)} modelMb=${v(report.modelMb)} cpu=${v(report.cpu)} herCpu=${v(report.herCpu)} gpu=${v(report.gpu)} memFree=${v(report.memFree)}`);
       put(addMinute(current(), report), true);
       return hardStop(report);
     },
