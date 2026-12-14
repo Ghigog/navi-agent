@@ -86,6 +86,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     hasShadow: false,
     resizable: false,
     alwaysOnTop: true,
+    // The press that brings Navi forward also starts a selection on her words, not just the next one.
+    acceptFirstMouse: true,
     skipTaskbar: true,
     fullscreenable: false,
     webPreferences: {

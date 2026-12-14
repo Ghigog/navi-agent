@@ -30,7 +30,7 @@ import { createSpeechStart, type SpeechStart } from '../shared/speech-start.js';
 import { builtInMic } from '../shared/mic-pick.js';
 import { createFrames } from './frame.js';
 import { coversHer, speechNearHer, type Point } from '../shared/geometry.js';
-import { takesClick } from '../shared/glass-hit.js';
+import { takesClick, WORDS_DWELL_MS } from '../shared/glass-hit.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -203,19 +203,36 @@ function setSolid(next: boolean): void {
 }
 /** The glass last under the pointer, so a change of keyboard focus can be judged again. */
 let overGlass: HTMLElement | null = null;
+/** When the pointer came to rest on her words (moving less than a few px), or null. */
+let restedAt: number | null = null;
+let restPoint: { x: number; y: number } | null = null;
+let restTimer: ReturnType<typeof setTimeout> | null = null;
 function judgeSolid(): void {
   const over = overGlass;
+  const words = over?.id === 'speech';
   setSolid(
     over !== null && !over.hidden && getComputedStyle(over).opacity !== '0'
-      && takesClick(over.id === 'speech' ? 'words' : 'other', document.hasFocus()),
+      && takesClick(words ? 'words' : 'other', document.hasFocus(), restedAt === null ? 0 : performance.now() - restedAt),
   );
 }
 document.addEventListener('mousemove', (e) => {
   overGlass = (e.target as HTMLElement | null)?.closest('.hit') as HTMLElement | null;
+  if (overGlass?.id !== 'speech') {
+    restedAt = null;
+    restPoint = null;
+  } else if (restPoint === null || Math.hypot(e.screenX - restPoint.x, e.screenY - restPoint.y) > 4) {
+    // Still moving: the rest starts again from here.
+    restPoint = { x: e.screenX, y: e.screenY };
+    restedAt = performance.now();
+    if (restTimer !== null) clearTimeout(restTimer);
+    restTimer = setTimeout(judgeSolid, WORDS_DWELL_MS);
+  }
   judgeSolid();
 });
 document.addEventListener('mouseleave', () => {
   overGlass = null;
+  restedAt = null;
+  restPoint = null;
   setSolid(false);
 });
 window.addEventListener('focus', judgeSolid);
