@@ -19,6 +19,7 @@ import type { Part } from '../../shared/restless.js';
 import { BID_ANSWER_MS, present, wish, type Attention, type BidRecord } from '../../shared/bids.js';
 import type { Dimension, EmotionState } from '../../shared/emotion.js';
 import type { Glance } from '../../prompt/glance.js';
+import type { BannerRead } from '../../prompt/notification.js';
 import { SEEN_AFTER_MS, type Noticing } from '../../shared/habits.js';
 import { inQuietHours, quietHoursFrom } from '../../shared/interruption.js';
 import { IN_FRONT_FRESH_MS, inFrontLine } from '../../shared/in-front.js';
@@ -91,6 +92,12 @@ export interface BidsDeps {
    * reading. Absent, she never glances.
    */
   glance?(app: string, title: string): Promise<Glance | null>;
+  /**
+   * Her one-word read of a notification banner (`prompt/notification.ts`), asked once she may
+   * speak about it. Null when there was no reading, and then, as with "nothing", she lets it pass.
+   * Absent, she does not notice notifications.
+   */
+  readBanner?(texts: readonly string[]): Promise<BannerRead | null>;
   /** She has come close: her body, before her words. */
   near(): void;
   log?(line: string): void;
@@ -194,6 +201,28 @@ export function createBids(deps: BidsDeps): Bids {
     const stale = deps.emotion.restlessBid?.() ?? null;
     const restless = stale !== null && deps.tired?.() !== true ? stale : null;
     const want = wish({ now, spokeAt, bids, state, attention, checkIn: stuck, notice: noticed !== null, restless: restless !== null });
+    // A notification is read once she may speak about it, before she so much as comes over: most
+    // give her nothing, and then nothing about her changes.
+    if (want === 'notice' && noticed?.kind === 'notification' && noticed.read === undefined) {
+      const banner = noticed;
+      thinking = true;
+      let read: BannerRead | null = null;
+      try {
+        read = deps.readBanner === undefined ? null : await deps.readBanner(banner.texts);
+      } catch {
+        read = null;
+      } finally {
+        thinking = false;
+      }
+      if (noticing?.what !== banner) return;
+      if (read !== 'personal' && read !== 'unknown') {
+        noticing = null;
+        deps.log?.(`bid: notice let pass (notification read ${read ?? 'none'})`);
+        return;
+      }
+      noticing = { ...noticing, what: { ...banner, read } };
+      return tick();
+    }
     if (want === 'nothing') {
       near = false;
       return;
@@ -241,6 +270,14 @@ export function createBids(deps: BidsDeps): Bids {
       thinking = false;
     }
     const after = clock.now();
+    if (said === '' && about?.kind === 'notification') {
+      // She read it and let it pass. One banner is one chance, and letting it pass is not a bid
+      // that failed: nothing waits, and nothing else she has to say is held back for it.
+      noticing = null;
+      near = false;
+      deps.log?.('bid: notice let pass (notification, nothing said)');
+      return;
+    }
     if (said === '') {
       if (wondering) deps.emotion.unwonder?.();
       notBefore = after + BID_RETRY_MS;
