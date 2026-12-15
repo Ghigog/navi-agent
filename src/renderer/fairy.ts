@@ -24,6 +24,10 @@ export const POINTER_TIP = 29;
  * Anything that stirs her (a hover, a summons, a mood change, work, a flight) wakes her at once.
  */
 export const DOZE_AFTER_MS = 45_000;
+/** Drowsy (`shared/room.ts`: the Mac leaves her little room), she settles after only this long. */
+export const DROWSY_DOZE_AFTER_MS = 5_000;
+/** Drowsy, her wings beat this much slower. */
+export const DROWSY_BEAT = 0.7;
 
 /** Opacity while fully settled. Low enough to read past, high enough to find. */
 export const DOZING_OPACITY = 0.6;
@@ -226,7 +230,9 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     }
     const busy = statusLight !== null || pointer !== null || emoji !== null || reaction !== null || blow !== null || strokedAt !== null;
     // Asleep she never stirs, whatever else is going on.
-    const target = state !== 'asleep' && (busy || t - lastStir < DOZE_AFTER_MS) ? 1 : 0;
+    // Drowsy (the Mac leaves her little room), she nods off within seconds of being left.
+    const dozeAfter = body.drowsy ? DROWSY_DOZE_AFTER_MS : DOZE_AFTER_MS;
+    const target = state !== 'asleep' && (busy || t - lastStir < dozeAfter) ? 1 : 0;
     // Dozing, her wings fold behind her as they do in sleep; they open again the moment she stirs.
     const want = targetFor(state, dir, reducedMotion);
     params = stepBody(params, target === 0 ? { ...want, ...RESTING_WINGS } : want, dt, state);
@@ -241,7 +247,7 @@ export function createFairy(canvas: HTMLCanvasElement, opts: FairyOptions = {}):
     flutter += (flap - flutter) * Math.min(1, dt / (flap > flutter ? 120 : 400));
     const flurry = awake * flutter;
     // The rate scales the whole beat, capped so a quick beat is still a beat at the active rate.
-    const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 7) * params.wingRate);
+    const beatHz = Math.min(11, (1.2 + awake * 1.8 + flurry * 7) * params.wingRate) * (body.drowsy ? DROWSY_BEAT : 1);
     beatPhase += (dt / 1000) * beatHz * Math.PI * 2;
     const amp = (0.35 + awake * 0.2 + flurry * 0.45) * (0.25 + 0.75 * params.wingOpen);
 

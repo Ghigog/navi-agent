@@ -21,6 +21,12 @@
  * Resting (fatigue's hard stop, `shared/fatigue.ts`): when the desktop reports critical memory
  * pressure or critical heat and her model runs on this Mac, she sleeps the same way, but her model
  * is unloaded, nothing checks her health, and no wake brings her back: the Mac recovering does.
+ * So does too little room (`shared/room.ts`). With less room she first cuts back (no thoughts of
+ * her own), then is tired (no reads of her own either, and her model unloaded after each reply).
+ *
+ * Her model unloaded for any reason (her keep-alive ran out, she unloaded it, Ollama dropped it)
+ * shows as asleep (`presence: unloaded`), and its loading again as waking: a message to her
+ * warms it first, so the wait looks like waking up and not like a slow answer.
  *
  * Plain Node: no Electron.
  */
@@ -30,7 +36,7 @@ import { randomUUID } from 'node:crypto';
 import { createConversation, type ChatEvent, type Conversation, type ConversationDeps } from '../main/conversation.js';
 import { createGate, type Gate } from '../main/gate.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
-import { createWarmer, type WarmFailure, type WarmState } from '../agent/warm.js';
+import { createWarmer, keepAliveMs, type WarmFailure, type WarmState } from '../agent/warm.js';
 import type { ToolSchema } from '../prompt/types.js';
 import { classify, isDown, isResting, stateEvent, type FailureKind } from '../shared/failures.js';
 import { HARD_STOP_HOLD_MS, modelIsLocal, parseStrain } from '../shared/fatigue.js';
@@ -84,7 +90,7 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
   /** Where a failed warm-up is reported. */
   log?: (line: string) => void;
   /** The fatigue meter: told each minute of the Mac's strain, and says when she must rest. */
-  fatigue?: Pick<FatigueMeter, 'minute' | 'stopped'>;
+  fatigue?: Pick<FatigueMeter, 'minute' | 'stopped' | 'level'>;
   /** What the connected surfaces offer changed: one connected, left, or sent new `caps`. */
   onCapabilities?: () => void;
 };
@@ -236,6 +242,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   const conversation: Conversation = createConversation({
     ...deps,
+    tight: () => room() !== 'full',
     emit: (event) =>
       emit(event.type === 'state' && event.accepted === false ? { ...event, from: turnFrom } : event),
     onFailure: (kind, error) => {
@@ -255,6 +262,38 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     log: deps.log ?? ((line) => console.error(line)),
     now,
   });
+
+  // ── Her model loaded or not ──────────────────────────────────────────────────────────────
+  /** Her local model is known to be out of memory: she looks asleep until it loads again. */
+  let unloaded = false;
+  let keepAliveTimer: ReturnType<typeof setTimeout> | undefined;
+  const local = (): boolean => providerById(deps.settings().provider)?.kind === 'local';
+  const room = (): string => deps.fatigue?.level() ?? 'full';
+
+  function markUnloaded(): void {
+    clearTimeout(keepAliveTimer);
+    warmer.forget();
+    if (unloaded || !local()) return;
+    unloaded = true;
+    log('model: unloaded, she looks asleep until it loads again');
+    if (down === null) broadcast({ type: 'presence', state: 'unloaded' });
+  }
+
+  /** Her model was just used, so it is loaded: watch for her keep-alive running out. */
+  function markUsed(): void {
+    if (unloaded) {
+      unloaded = false;
+      if (down === null) broadcast({ type: 'presence', state: 'ready' });
+    }
+    clearTimeout(keepAliveTimer);
+    if (!local()) return;
+    const keep = keepAliveMs(deps.settings().ollamaKeepAlive);
+    if (!Number.isFinite(keep)) return;
+    keepAliveTimer = setTimeout(() => {
+      if (!running && warmer.inFlight() === null && !warmer.loaded()) markUnloaded();
+    }, keep + 2000);
+    keepAliveTimer.unref?.();
+  }
 
   function record(kind: FailureKind, error: unknown, settings = deps.settings()): void {
     deps.diagnostics?.record({ at: now(), kind, error }, settings);
@@ -293,20 +332,25 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     clearTimeout(retryTimer);
     down = null;
     broadcast({ type: 'presence', state: 'ready' });
+    // Awake again, but with her model still unloaded she looks asleep until it loads.
+    if (unloaded) broadcast({ type: 'presence', state: 'unloaded' });
   }
 
   /** Gives the memory her model holds back to the Mac. Never while a turn is using it. */
   async function unload(): Promise<void> {
     if (running) return;
     try {
-      await deps.createProvider(deps.settings()).unload?.();
+      const provider = deps.createProvider(deps.settings());
+      if (!provider.unload) return;
+      await provider.unload();
+      markUnloaded();
     } catch (err) {
       log(`fatigue: could not unload her model: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   /** The hard stop: she sleeps and her model is unloaded, until the Mac recovers. */
-  function rest(kind: 'short_of_memory' | 'too_hot'): void {
+  function rest(kind: 'short_of_memory' | 'too_hot' | 'no_room'): void {
     if (down !== null && isResting(down)) {
       // Still strained, or strained another way: the sleep goes on from now.
       restedAt = now();
@@ -319,7 +363,9 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     restedAt = now();
     record(kind, new Error(kind === 'too_hot'
       ? 'macOS reported critical heat; her model was unloaded.'
-      : 'macOS reported critical memory pressure; her model was unloaded.'));
+      : kind === 'no_room'
+        ? 'Other apps left her too little of the Mac; her model was unloaded.'
+        : 'macOS reported critical memory pressure; her model was unloaded.'));
     deps.fatigue?.stopped();
     log(`fatigue: hard stop (${kind}), she sleeps and her model is unloaded`);
     // A turn in hand finishes what she is saying first; its end tells and unloads (`afterTurn`).
@@ -328,8 +374,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     void unload();
   }
 
-  /** A turn ended while she was lying down to rest: she sleeps now. */
+  /** A turn ended while she was lying down to rest: she sleeps now. Tired, her model goes. */
   function afterTurn(): void {
+    if (down === null && room() === 'tired' && local()) {
+      void unload();
+      return;
+    }
     if (down === null || !isResting(down)) return;
     tell(down);
     void unload();
@@ -339,10 +389,17 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   function strained(report: unknown): void {
     const parsed = parseStrain(report);
     if (parsed === null || !deps.fatigue) return;
+    const was = deps.fatigue.level();
     const stop = deps.fatigue.minute(parsed);
     // Unloading Ollama on another computer would give this Mac nothing back.
     const here = modelIsLocal(deps.settings());
     if (stop !== null && here) return rest(stop);
+    // Ollama says her model is not in memory: whoever unloaded it, she looks asleep.
+    if (here && parsed.modelMb === 0 && !running && warmer.inFlight() === null) markUnloaded();
+    const level = deps.fatigue.level();
+    if (level !== was) broadcast({ type: 'room', level });
+    // Just got tired: her model goes now, not only after her next reply.
+    if (here && down === null && was !== 'tired' && deps.fatigue.level() === 'tired' && !running) void unload();
     if (down !== null && isResting(down) && (!here || now() - restedAt >= HARD_STOP_HOLD_MS)) {
       log('fatigue: the Mac recovered, she can wake');
       rise();
@@ -391,6 +448,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // A check made while asleep stays quiet: she looks asleep until it works.
       if (down === null) broadcast({ type: 'presence', state });
     } else if (!failed) {
+      unloaded = false;
+      markUsed();
       if (down === null) broadcast({ type: 'presence', state });
       else rise();
     } else if (abandonWait) {
@@ -451,6 +510,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         lastSaid = '';
         await conversation.send(next.text, next.images);
         warmer.turnFinished();
+        markUsed();
         // A word with them can change how she holds herself after a touch. Not awaited: her
         // next turn does not wait on her body.
         if (lastSaid !== '') void deps.touch?.talked?.(next.text, lastSaid);
@@ -472,6 +532,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   async function think(thought: string, checkIn?: { skill?: string }): Promise<string> {
     if (running || queue.length > 0 || down !== null || warmer.inFlight() !== null) return '';
+    // Cutting back, she has no words of her own: they would take room the Mac does not have.
+    if (room() !== 'full') return '';
     if (![...surfaces].some((s) => s.hello.surface.kind === 'desktop')) return '';
     running = true;
     warmer.turnsStarted();
@@ -486,6 +548,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       warmer.turnSending();
       const said = await conversation.think(thought, checkIn);
       warmer.turnFinished();
+      markUsed();
       return said;
     } catch {
       // Nobody was waiting: a thought that fails is one she did not have.
@@ -513,6 +576,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       warmer.turnSending();
       const out = await work(controller.signal);
       warmer.turnFinished();
+      markUsed();
       return out;
     } finally {
       playing = null;
@@ -537,6 +601,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       return;
     }
     queue.push({ text, from, ...(context ? { context } : {}), ...(images ? { images } : {}) });
+    // Her model is out of memory: load it first, so she is seen waking rather than slow to answer.
+    if (!running && local() && unloaded) warmer.requestIfIdle();
     void drain();
   }
 
@@ -586,7 +652,15 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
   /** Never alongside a turn of hers: it would wait in the same model's queue and slow her answer. */
   const picture = (system: string, user: string, png: string): Promise<string | null> =>
-    down !== null || conversation.busy() ? Promise.resolve(null) : conversation.picture(system, user, png);
+    down !== null || conversation.busy() || !ownReads() ? Promise.resolve(null) : conversation.picture(system, user, png).then(used);
+
+  /** Tired or asleep, nothing of her own reaches her model. */
+  const ownReads = (): boolean => room() === 'full' || room() === 'cutBack';
+  /** A read of her own came back: her model is loaded. */
+  const used = <T>(out: T): T => {
+    if (out !== null) markUsed();
+    return out;
+  };
 
   async function answerQuery(surface: Surface, id: number, name: string, args: unknown): Promise<void> {
     try {
@@ -744,6 +818,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         conversation.describeState();
         if (down !== null) tell(down);
         else if (midWarmUp && warmer.inFlight()) broadcast({ type: 'presence', state: 'warming' });
+        else if (unloaded) broadcast({ type: 'presence', state: 'unloaded' });
+        if (room() !== 'full') broadcast({ type: 'room', level: deps.fatigue!.level() });
       });
       return { epoch, head: seq, resume: 'snapshot' };
     },
@@ -759,7 +835,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     desktopActive: () => [...surfaces].some((s) => s.hello.surface.kind === 'desktop'),
     think,
     play,
-    word: (system, user) => (down !== null ? Promise.resolve(null) : conversation.word(system, user)),
+    word: (system, user) => (down !== null || !ownReads() ? Promise.resolve(null) : conversation.word(system, user).then(used)),
     picture,
     stance(stance) {
       const frame = { t: 'event' as const, seq: ++seq, at: now(), turn, event: { type: 'stance' as const, stance } };

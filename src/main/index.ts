@@ -17,7 +17,7 @@ import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu,
 import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
-import { cpus, tmpdir } from 'node:os';
+import { cpus, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
@@ -1906,6 +1906,7 @@ app.whenReady().then(() => {
       onScreen: () => !screenLocked && !!win && !win.isDestroyed() && win.isVisible(),
       appMb: () => app.getAppMetrics().reduce((kb, m) => kb + m.memory.workingSetSize, 0) / 1024,
       pid: process.pid,
+      totalMb: totalmem() / 1024 / 1024,
       cpuTimes: () => cpuTimesOf(cpus()),
       loadedModelMb: async () => {
         const s = load();

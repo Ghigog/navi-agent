@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   addMinute, addUsage, BATTERY_WEIGHT, budgetTiredness, BUDGET_MS, dayEndMinute, dayOf, describeDay, emptyDay, hardStop,
-  modelIsLocal, parseDay, parseStrain, SCREEN_MINUTE_MS, strainTiredness, usageOf, type StrainReport,
+  modelIsLocal, parseDay, parseStrain, SCREEN_MINUTE_MS, usageOf, type StrainReport,
 } from '../src/shared/fatigue.js';
 import { createFatigueStore } from '../src/core/stores/fatigue-store.js';
 import { createFatigueMeter } from '../src/core/fatigue.js';
@@ -23,7 +23,7 @@ import { DEFAULTS } from '../src/shared/settings.js';
 
 const calm: StrainReport = {
   memory: 'normal', thermal: 'nominal', onBattery: false, battery: 80, lowPower: false, onScreen: true, appMb: 700, modelMb: 5000,
-  cpu: null, herCpu: null, gpu: null, memFree: null,
+  cpu: null, herCpu: null, gpu: null, memFree: null, totalMb: null,
 };
 
 /** A local time on 12 Dec 2026. */
@@ -71,17 +71,6 @@ describe('spending', () => {
 });
 
 describe('strain', () => {
-  it('follows the design table', () => {
-    expect(strainTiredness(calm)).toBe('rested');
-    expect(strainTiredness({ ...calm, memory: 'warning' })).toBe('sleepy');
-    expect(strainTiredness({ ...calm, thermal: 'serious' })).toBe('sleepy');
-    expect(strainTiredness({ ...calm, lowPower: true })).toBe('sleepy');
-    expect(strainTiredness({ ...calm, onBattery: true, battery: 15 })).toBe('sleepy');
-    expect(strainTiredness({ ...calm, onBattery: true, battery: 5 })).toBe('asleep');
-    expect(strainTiredness({ ...calm, onBattery: false, battery: 5 })).toBe('rested');
-    expect(strainTiredness({ ...calm, memory: 'critical' })).toBe('asleep');
-  });
-
   it('stops hard only for critical memory pressure or critical heat', () => {
     expect(hardStop(calm)).toBeNull();
     expect(hardStop({ ...calm, onBattery: true, battery: 5 })).toBeNull();
@@ -102,7 +91,7 @@ describe('strain', () => {
     expect(parseStrain(null)).toBeNull();
     expect(parseStrain({ memory: 'awful', thermal: 3, battery: 140, onScreen: 'yes', appMb: -1, cpu: 140, gpu: '5' })).toEqual({
       memory: null, thermal: null, onBattery: null, battery: null, lowPower: null, onScreen: false, appMb: null, modelMb: null,
-      cpu: null, herCpu: null, gpu: null, memFree: null,
+      cpu: null, herCpu: null, gpu: null, memFree: null, totalMb: null,
     });
     expect(parseStrain({ ...calm, cpu: 60, herCpu: 12, gpu: 40, memFree: 30 })).toMatchObject({ cpu: 60, herCpu: 12, gpu: 40, memFree: 30 });
     expect(parseStrain(calm)).toEqual(calm);
@@ -166,7 +155,7 @@ describe('the store and the meter', () => {
     meter.today();
     expect(lines).toEqual([
       'req think=3500ms load=4000ms in=900 out=40',
-      'min mem=normal heat=nominal power=ac charge=? lpm=? screen=1 appMb=700 modelMb=5000 cpu=? herCpu=? gpu=? memFree=?',
+      'min mem=normal heat=nominal power=ac charge=? lpm=? screen=1 appMb=700 modelMb=5000 cpu=? herCpu=? gpu=? memFree=? room=full memRoom=? cpuRoom=? gpuRoom=? modelShare=20',
       'stop hard stop: she sleeps, her model unloaded',
       expect.stringMatching(/^day 2026-12-12: thinking 0\.1 min over 1 requests; 1 model loads/),
     ]);
@@ -182,7 +171,7 @@ describe('the store and the meter', () => {
     meter.stopped();
     expect(meter.today().hardStops).toBe(1);
     expect(lines).toContain('fatigue: memory pressure critical');
-    expect(meter.view().now).toBe('Now: memory critical, heat nominal, plugged in (asleep).');
+    expect(meter.view().now).toBe('Now: memory critical, heat nominal, plugged in.');
   });
 });
 
@@ -254,6 +243,7 @@ describe("the Mac's readings", () => {
       onScreen: () => true,
       appMb: () => app,
       pid: 10,
+      totalMb: 16384,
       cpuTimes: () => cpu,
       loadedModelMb: async () => null,
       send: async (r) => { sent.push(r); },
@@ -266,7 +256,7 @@ describe("the Mac's readings", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(sent).toEqual([{
       memory: 'warning', thermal: 'fair', onBattery: false, battery: 90, lowPower: false, onScreen: true, appMb: 700, modelMb: 5000,
-      cpu: null, herCpu: null, gpu: 12, memFree: 35,
+      cpu: null, herCpu: null, gpu: 12, memFree: 35, totalMb: 16384,
     }]);
     expect(timers.map((t) => t.ms)).toEqual([STRAIN_EVERY_MS, HOURLY_MS]);
     app = 1200;
@@ -285,11 +275,11 @@ describe("the Mac's readings", () => {
     const strain = createStrain({
       run: async () => { throw new Error('no'); },
       thermal: () => 'unknown', onBatteryPower: () => true, onScreen: () => false, appMb: () => { throw new Error('gone'); },
-      pid: 1, cpuTimes: () => { throw new Error('no'); }, loadedModelMb: async () => { throw new Error('no'); },
+      pid: 1, totalMb: 8192, cpuTimes: () => { throw new Error('no'); }, loadedModelMb: async () => { throw new Error('no'); },
       send: async () => {}, today: async () => null, log: () => {},
       setInterval: () => 0, clearInterval: () => {},
     });
-    expect(await strain.read()).toEqual({ memory: null, thermal: 'unknown', onBattery: true, battery: null, lowPower: null, onScreen: false, appMb: null, modelMb: null, cpu: null, herCpu: null, gpu: null, memFree: null });
+    expect(await strain.read()).toEqual({ memory: null, thermal: 'unknown', onBattery: true, battery: null, lowPower: null, onScreen: false, appMb: null, modelMb: null, cpu: null, herCpu: null, gpu: null, memFree: null, totalMb: 8192 });
   });
 });
 

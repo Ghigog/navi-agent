@@ -13,6 +13,8 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 export const HISTORY_HIGH = 40;
 /** The most messages a cut leaves behind. */
 export const HISTORY_LOW = 20;
+/** With little room (`shared/room.ts`), history is cut from the low mark down to this. */
+export const HISTORY_TIGHT = 8;
 /** The share of the context window a prompt may fill before the history is cut. */
 export const CONTEXT_SHARE = 0.75;
 
@@ -40,14 +42,18 @@ function opensTurn(messages: readonly ChatCompletionMessageParam[], start: numbe
  * How many messages to drop from the front; 0 when nothing is to be cut.
  *
  * Due when there are more than the high mark, or when `oversize` says the prompt is too large.
+ * `tight` (little room on the Mac) lowers both marks, for a shorter prompt to read.
  * Either way the cut is to the low mark, moved forward to the next turn boundary. When the last
  * turn alone is longer than the low mark, it is kept whole.
  */
-export function cutPoint(messages: readonly ChatCompletionMessageParam[], oversize = false): number {
-  const due = oversize || messages.length > HISTORY_HIGH;
-  if (!due || messages.length <= HISTORY_LOW) return 0;
+export function cutPoint(messages: readonly ChatCompletionMessageParam[], oversize = false, tight = false): number {
+  // With little room the marks drop: past the usual low mark it is cut to a few turns.
+  const high = tight ? HISTORY_LOW : HISTORY_HIGH;
+  const low = tight ? HISTORY_TIGHT : HISTORY_LOW;
+  const due = oversize || messages.length > high;
+  if (!due || messages.length <= low) return 0;
 
-  const target = messages.length - HISTORY_LOW;
+  const target = messages.length - low;
   for (let i = target; i < messages.length; i++) if (opensTurn(messages, i)) return i;
   for (let i = target - 1; i > 0; i--) if (opensTurn(messages, i)) return i;
   return 0;

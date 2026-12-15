@@ -216,6 +216,8 @@ export interface GoalHooks {
 
 export interface ConversationDeps {
   settings(): Settings;
+  /** The Mac leaves her little room (`shared/room.ts`): history is kept shorter. */
+  tight?: () => boolean;
   createProvider(settings: Settings): Provider;
   registry: ToolRegistry;
   emotion: EmotionStore;
@@ -443,7 +445,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
    * whether it did. Their context blocks go with them: `contexts` is keyed by the message.
    */
   const trim = (oversize: boolean): boolean => {
-    const cut = cutPoint(messages, oversize);
+    const cut = cutPoint(messages, oversize, deps.tight?.() === true);
     if (cut === 0) return false;
     messages.splice(0, cut);
     // Counted from the front, so it moves with the front.

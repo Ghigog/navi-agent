@@ -138,3 +138,17 @@ describe('body motion is continuous across state changes', () => {
     expect(targetFor('idle', { x: 0, y: 1 }, false).lookY).toBe(0);
   });
 });
+
+describe('her model out of memory, and a Mac with little room', () => {
+  it('looks asleep while unloaded, waking while it loads, and drowsy short of full room', () => {
+    let m = reduceBody(INITIAL_BODY, { type: 'presence', state: 'unloaded' }, 0);
+    expect(bodyState(m, 0)).toBe('asleep');
+    m = reduceBody(m, { type: 'presence', state: 'warming' }, 0);
+    expect(bodyState(m, 0)).toBe('waking');
+    m = reduceBody(m, { type: 'presence', state: 'ready' }, 0);
+    expect(bodyState(m, 0)).toBe('idle');
+    m = reduceBody(m, { type: 'room', level: 'tired' }, 0);
+    expect(m.drowsy).toBe(true);
+    expect(reduceBody(m, { type: 'room', level: 'full' }, 0).drowsy).toBe(false);
+  });
+});

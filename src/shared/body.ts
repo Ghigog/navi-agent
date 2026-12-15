@@ -34,16 +34,20 @@ export interface BodyModel {
   looking: number;
   /** When the last daze began, on the caller's clock. */
   dazedAt: number | null;
+  /** Her local model is out of memory: she looks asleep until it loads again. */
+  unloaded: boolean;
+  /** The Mac leaves her less than full room (`shared/room.ts`): she is drowsy. */
+  drowsy: boolean;
 }
 
-export const INITIAL_BODY: BodyModel = { down: null, warming: false, thinking: false, looking: 0, dazedAt: null };
+export const INITIAL_BODY: BodyModel = { down: null, warming: false, thinking: false, looking: 0, dazedAt: null, unloaded: false, drowsy: false };
 
 /** The events that can change her body; anything else is ignored by `reduceBody`. */
-export type BodyEvent = Extract<WireEvent, { type: 'presence' | 'state' | 'start' | 'delta' | 'done' | 'error' | 'tool' }>;
+export type BodyEvent = Extract<WireEvent, { type: 'presence' | 'state' | 'start' | 'delta' | 'done' | 'error' | 'tool' | 'room' }>;
 
 export function isBodyEvent(event: { type: string }): event is BodyEvent {
   switch (event.type) {
-    case 'presence': case 'state': case 'start': case 'delta': case 'done': case 'error': case 'tool': return true;
+    case 'presence': case 'state': case 'start': case 'delta': case 'done': case 'error': case 'tool': case 'room': return true;
     default: return false;
   }
 }
@@ -52,10 +56,14 @@ export function isBodyEvent(event: { type: string }): event is BodyEvent {
 export function reduceBody(model: BodyModel, event: WireEvent, at: number): BodyModel {
   switch (event.type) {
     case 'presence':
-      return event.state === 'warming'
-        ? { ...model, warming: true }
-        // Ready is only ever sent once she can think: it ends sleep and waking alike.
-        : { ...model, warming: false, down: null };
+      if (event.state === 'warming') return { ...model, warming: true };
+      if (event.state === 'unloaded') return { ...model, unloaded: true };
+      // Ready is only ever sent once she can think: it ends sleep and waking alike.
+      return { ...model, warming: false, down: null, unloaded: false };
+    case 'room': {
+      const drowsy = event.level !== 'full';
+      return drowsy === model.drowsy ? model : { ...model, drowsy };
+    }
     case 'state':
       switch (event.state) {
         case 'asleep': return { ...model, down: 'asleep', thinking: false, looking: 0 };
@@ -67,7 +75,7 @@ export function reduceBody(model: BodyModel, event: WireEvent, at: number): Body
       }
     case 'start':
       // A turn that has started was taken, so she is not asleep for it.
-      return { ...model, thinking: true, down: null };
+      return { ...model, thinking: true, down: null, unloaded: false };
     case 'delta':
       return model.thinking ? { ...model, thinking: false } : model;
     case 'done':
@@ -87,6 +95,8 @@ export function reduceBody(model: BodyModel, event: WireEvent, at: number): Body
 export function bodyState(model: BodyModel, at: number): BodyState {
   if (model.down === 'asleep') return 'asleep';
   if (model.down === 'waking' || model.warming) return 'waking';
+  // Her model out of memory is sleep too, unless something is plainly going on.
+  if (model.unloaded && !model.thinking && model.looking === 0) return 'asleep';
   if (model.dazedAt !== null && at - model.dazedAt >= 0 && at - model.dazedAt < DAZE_MS) return 'dazed';
   if (model.looking > 0) return 'looking';
   if (model.thinking) return 'thinking';

@@ -137,6 +137,8 @@ export interface StrainDeps {
   appMb(): number;
   /** This app's main process id. */
   pid: number;
+  /** The Mac's memory, in MB (`os.totalmem()`). */
+  totalMb: number;
   /** All cores' busy and total time so far (`cpuTimesOf(os.cpus())`). */
   cpuTimes(): CpuTimes;
   /** MB her loaded models take, from Ollama itself (`/api/ps`), or null when it cannot say. */
@@ -209,6 +211,7 @@ export function createStrain(deps: StrainDeps): Strain {
       // Ollama's own count of her model: `ps` misses the weights it maps into the GPU's memory.
       modelMb: loaded ?? (ps === '' ? null : parseOllamaMb(rows)),
       ...cpuShares(rows),
+      totalMb: Math.round(deps.totalMb),
       gpu: parseGpu(gpu),
       memFree: parseMemFree(free),
     };

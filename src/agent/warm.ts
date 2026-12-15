@@ -134,6 +134,10 @@ export interface Warmer {
   request(): void;
   /** `request`, but only if the model has been idle for longer than `ollamaKeepAlive`. */
   requestIfIdle(): void;
+  /** Whether the model was used within `ollamaKeepAlive`, so Ollama still holds it. */
+  loaded(): boolean;
+  /** The model was unloaded: the next `requestIfIdle` warms it. */
+  forget(): void;
   /** The warm-up that has started and not settled, for a turn to wait on. */
   inFlight(): Promise<void> | null;
   /** The settings a warm-up depends on, as one comparable string. */
@@ -220,6 +224,11 @@ export function createWarmer(deps: WarmerDeps): Warmer {
       // memory snapshot (NAV-171) is a new prefix, however recently the old one was used.
       if (lastUsed === null || key() !== sentKey || now() - lastUsed > keepAliveMs(deps.settings().ollamaKeepAlive)) request();
     },
+    loaded() {
+      if (lastUsed === null) return false;
+      return now() - lastUsed <= keepAliveMs(deps.settings().ollamaKeepAlive);
+    },
+    forget: () => { lastUsed = null; },
     inFlight: () => running,
     key,
     turnsStarted: () => { busy = true; },

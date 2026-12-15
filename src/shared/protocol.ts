@@ -6,6 +6,7 @@
  * from there) and is only referenced here.
  */
 
+import type { RoomLevel } from './room.js';
 import type { ChatEvent } from '../main/conversation.js';
 export type { ChatEvent };
 import type { ActivityEvent } from './activity.js';
@@ -63,8 +64,13 @@ export type WireEvent =
   | { type: 'stance'; stance: 'away' | 'still' | 'closer' | 'push' | 'hit' }
   /** A sound she chose to make, wordless (`shared/babble.ts`). Sent to the desktop only, which plays it. */
   | { type: 'sound'; sound: Sound; loud: boolean; long: boolean }
-  /** A local model is being loaded and primed (`warming`), or that has settled, well or not (`ready`). */
-  | { type: 'presence'; state: 'warming' | 'ready' };
+  /**
+   * A local model is being loaded and primed (`warming`), or that has settled, well or not
+   * (`ready`), or is out of memory (`unloaded`): she looks asleep until it loads again.
+   */
+  | { type: 'presence'; state: 'warming' | 'ready' | 'unloaded' }
+  /** How much room the Mac leaves her (`shared/room.ts`): short of full, she looks drowsy. */
+  | { type: 'room'; level: RoomLevel };
 
 /**
  * An event as a surface of protocol version `v` is sent it. One too old for `state` gets the
