@@ -3,18 +3,23 @@
  * there ("Navi's fatigue and play", Boredom). `restless` because Boredom is already one of her
  * eight moods (High Courage, High Wisdom, Low Power), which stays as it is.
  *
- * | Part    | Reset by                                                        | Not reset by            |
+ * | Part    | Set back by                                                      | Not reset by            |
  * | ------- | --------------------------------------------------------------- | ----------------------- |
  * | power   | a skill working that had not worked in the last 7 days          | the same skill again    |
  * | courage | a new memory about them, or their answer to a question about them | small talk            |
  * | wisdom  | a new memory, a web search that worked, or an answered question | a recall of what she had |
  * | bond    | the Love Meter moving `BOND_MOVES_AT` from where it last stood, by what happened (not time apart) | the meter settling by itself |
  *
+ * Something new knocks its clock back by `KNOCK_BACK` rather than to zero, so a chatty sitting
+ * still leaves her room to get restless; and a burst of new things inside `KNOCK_ONCE_MS` (one
+ * conversation that keeps ten memories) knocks once. What she finds while playing is her own doing
+ * and clears the clock it fed.
+ *
  * Repeats never reset a clock: someone who only ever asks her to open apps keeps her Power fed
  * (each success still earns its +2) while her Power clock keeps running.
  *
  * The clocks only run while they are at the Mac, so a week away makes her lonely (the Love
- * Meter's job), never bored. A "day" here is a day at the Mac, `DAY_AT_MAC` of their presence.
+ * Meter's job), never bored. The lines are sized so one sitting of an hour or two can get there.
  *
  * When they are there and a part has gone stale, she may say so first (`restlessBid`): at most one
  * bid a day about each part, and `RESTLESS_BIDS_A_DAY` in all. The code only says which part; the
@@ -22,21 +27,30 @@
  * number is a first guess.
  */
 
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 export const PARTS = ['power', 'courage', 'wisdom', 'bond'] as const;
 export type Part = (typeof PARTS)[number];
 
-/** A day at the Mac: the clocks count only time they are there. */
-export const DAY_AT_MAC = 8 * HOUR;
-
 /** Time at the Mac with nothing new before she is restless about each part. */
 export const RESTLESS_AFTER: Record<Part, number> = {
-  power: 3 * DAY_AT_MAC,
-  courage: 2 * DAY_AT_MAC,
-  wisdom: 1 * DAY_AT_MAC,
-  bond: 5 * DAY_AT_MAC,
+  wisdom: 30 * MINUTE,
+  courage: 1 * HOUR,
+  power: 90 * MINUTE,
+  bond: 2 * HOUR,
 };
+
+/** How far something new takes a clock back: a third of its line. */
+export const KNOCK_BACK: Record<Part, number> = {
+  wisdom: RESTLESS_AFTER.wisdom / 3,
+  courage: RESTLESS_AFTER.courage / 3,
+  power: RESTLESS_AFTER.power / 3,
+  bond: RESTLESS_AFTER.bond / 3,
+};
+
+/** New things for one part closer together than this knock its clock back once (wall clock). */
+export const KNOCK_ONCE_MS = 15 * MINUTE;
 
 /** A skill that has not worked in this long is new again when it does (wall clock). */
 export const SKILL_NEW_AFTER_MS = 7 * 24 * HOUR;
@@ -87,11 +101,17 @@ export function atTheMac(r: Restless, ms: number): Restless {
   return { ...r, stale };
 }
 
-/** Something new happened to this part. */
-export function freshen(r: Restless, part: Part, why: string, now: number): Restless {
+/**
+ * Something new happened to this part: its clock goes back `KNOCK_BACK`, once in `KNOCK_ONCE_MS`.
+ * `clear` takes it to zero instead (what she found while playing). `freshAt` is when it last moved.
+ */
+export function freshen(r: Restless, part: Part, why: string, now: number, clear = false): Restless {
+  const last = r.freshAt[part];
+  const burst = !clear && last !== null && now >= last && now - last < KNOCK_ONCE_MS;
+  if (burst) return r;
   return {
     ...r,
-    stale: { ...r.stale, [part]: 0 },
+    stale: { ...r.stale, [part]: clear ? 0 : Math.max(0, r.stale[part] - KNOCK_BACK[part]) },
     freshAt: { ...r.freshAt, [part]: now },
     why: { ...r.why, [part]: why },
   };
@@ -152,8 +172,8 @@ export function restlessSaid(r: Restless, part: Part, now: number): Restless {
 
 const NAME: Record<Part, string> = { power: 'Power', courage: 'Courage', wisdom: 'Wisdom', bond: 'Relationship' };
 
-/** Hours, to one decimal. */
-const hours = (ms: number): string => `${(ms / HOUR).toFixed(1)} h`;
+/** Minutes under two hours, else hours to one decimal. */
+const hours = (ms: number): string => (ms < 2 * HOUR ? `${Math.round(ms / MINUTE)} min` : `${(ms / HOUR).toFixed(1)} h`);
 
 /** One line per part, for Diagnostics and the log. */
 export function describeRestless(r: Restless, formatTime: (at: number) => string = (at) => new Date(at).toLocaleString()): string[] {
