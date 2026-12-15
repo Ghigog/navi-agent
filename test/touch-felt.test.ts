@@ -172,8 +172,8 @@ describe('the sound read', () => {
     const { touch, seen, advance } = withSound({ sound: 'yelp loud short', stance: 'away' });
     touch.felt({ kind: 'hit', durationMs: 0, force: 1.2 });
     await advance(0);
-    // Then, done with it, what the next blow would get out of her is read ahead.
-    expect(seen.reads).toEqual(['sound', 'stance', 'sound']);
+    // Then, done with it, what the next blow and the next soft touch would get out of her is read ahead.
+    expect(seen.reads).toEqual(['sound', 'stance', 'sound', 'sound']);
     expect(seen.sounds).toEqual([{ sound: 'yelp', loud: true, long: false }]);
   });
   it('makes no sound when she says quiet', async () => {
@@ -187,7 +187,9 @@ describe('the sound read', () => {
     const { touch, seen, advance } = withSound({ sound: 'squeak', stance: 'still' });
     touch.felt({ kind: 'bump', durationMs: 0 });
     await advance(SETTLE_MS);
-    expect(seen.reads).toEqual([]);
+    // Only the read ahead, for touches to come: nothing about this one, and nothing played.
+    expect(seen.reads).toEqual(['sound', 'sound']);
+    expect(seen.sounds).toEqual([]);
   });
   it('is asked once as a stroke begins', async () => {
     const { touch, seen, advance } = withSound({ sound: 'coo soft long', stance: 'closer' });
@@ -195,23 +197,69 @@ describe('the sound read', () => {
     await advance(0);
     expect(seen.sounds).toEqual([{ sound: 'coo', loud: false, long: true }]);
   });
-  it('a blow gets the sound read ahead the moment it lands, and is not asked about again', async () => {
+  it('a blow gets the sound read ahead the moment the pointer lands, and is not asked about again', async () => {
     const { touch, seen, advance } = withSound({ sound: 'yelp loud short', stance: 'away' });
     await touch.readAhead();
-    expect(seen.reads).toEqual(['sound']);
-    touch.felt({ kind: 'hit', durationMs: 0, force: 3 });
-    // Before any timer, before any read.
+    expect(seen.reads).toEqual(['sound', 'sound']);
+    touch.impact({ force: 3 });
+    // Before the touch has a name, before any timer, before any read.
     expect(seen.sounds).toEqual([{ sound: 'yelp', loud: true, long: false }]);
+    touch.felt({ kind: 'hit', durationMs: 0, force: 3 });
     await advance(0);
-    expect(seen.reads).toEqual(['sound', 'stance']);
+    expect(seen.reads).toEqual(['sound', 'sound', 'stance']);
     expect(seen.sounds).toHaveLength(1);
+  });
+
+  it('a soft touch gets its own sound at contact, and not again once it is named a pat', async () => {
+    const c = fakeClock();
+    const sounds: Noise[] = [];
+    const reads: string[] = [];
+    const touch = createTouchFelt({
+      clock: c.clock,
+      settings: () => DEFAULTS,
+      emotion: { load: () => NEW_NAVI, touched: () => {}, wasHit: () => {}, answeredHit: () => {} },
+      random: () => 0.99,
+      word: async (system, user) => {
+        if (!system.includes('wordless sounds')) return 'still';
+        reads.push(user);
+        return user.includes('hit') ? 'yelp loud' : 'squeak soft short';
+      },
+      think: async () => '',
+      stance: () => {},
+      sound: (n) => void sounds.push(n),
+      noticed: () => {},
+    });
+    await touch.readAhead();
+    touch.impact({ force: 0.3 });
+    expect(sounds).toEqual([{ sound: 'squeak', loud: false, long: false }]);
+    // The desktop names it a pat a moment later.
+    await c.advance(1500);
+    touch.felt({ kind: 'pat', durationMs: 0, force: 0.3 });
+    await c.advance(SETTLE_MS);
+    expect(sounds).toHaveLength(1);
+    expect(reads).toHaveLength(2);
+    // Soft touches close together do not each squeak; a blow does.
+    touch.impact({ force: 0.3 });
+    expect(sounds).toHaveLength(1);
+    touch.impact({ force: 1.2 });
+    expect(sounds.map((n) => n.sound)).toEqual(['squeak', 'yelp']);
+  });
+
+  it('with nothing read ahead yet, a touch is asked about the slow way', async () => {
+    const { touch, seen, advance } = withSound({ sound: 'squeak', stance: 'still' });
+    touch.impact({ force: 0.3 });
+    expect(seen.sounds).toEqual([]);
+    await advance(0);
+    touch.felt({ kind: 'pat', durationMs: 0 });
+    await advance(SETTLE_MS);
+    expect(seen.sounds).toEqual([{ sound: 'squeak', loud: false, long: false }]);
   });
 
   it('reads ahead only when how she feels has changed', async () => {
     const { touch, seen } = withSound({ sound: 'squeak', stance: 'still' });
     await touch.readAhead();
     await touch.readAhead();
-    expect(seen.reads).toEqual(['sound']);
+    expect(seen.reads).toEqual(['sound', 'sound']);
   });
 
   it('tells her the sounds she can make, and not which to make', () => {
@@ -223,7 +271,7 @@ describe('the sound read', () => {
     expect(parseSound('Squeak.')).toEqual({ sound: 'squeak', loud: false, long: false });
     expect(parseSound('giggle, loud, long')).toEqual({ sound: 'giggle', loud: true, long: true });
     expect(parseSound('quiet')).toBeNull();
-    expect(parseSound('yelp or gasp')).toBeNull();
+    expect(parseSound('yelp or squeak')).toBeNull();
     expect(parseSound(null)).toBeNull();
   });
 });

@@ -1194,13 +1194,23 @@ which Nico never noticed. All the numbers here are first guesses.
 
 ### Her sounds
 
-Besides words, her voice can make wordless sounds, the way an animal does: squeak, gasp, hum,
-yelp, coo, giggle, whimper, sigh, each soft or loud and short or long (Nico, 10 December 2026).
+Besides words, her voice can make wordless sounds, the way an animal does: squeak, hum,
+yelp, coo, giggle, whimper, sigh, each soft or loud and short or long (Nico, 10 December 2026;
+the gasp was taken out on 15 December: it came out as a bark).
 When a touch settles, before her words and her stance, she is asked one more short read
 (`src/prompt/sound.ts`): how she feels, who they are, what they just did, the sounds she can make,
 and "quiet" for none. Nothing maps a touch to a sound; a hit may get a yelp, a giggle or nothing.
 The read is skipped for one careless bump, and is not asked again within 4 seconds unless she is
 hit. A stroke gets one read as it begins.
+
+That read takes one to four seconds, and a squeak that late is no answer to being touched (Nico,
+15 December 2026). So she is asked ahead, after her turns and her touches and whenever her
+feeling or the Love Meter's level has moved: which sound a blow gets out of her, and which a
+touch that lands softly does. The desktop tells core the moment the pointer lands on her, before
+anyone knows if it is a pat, a bump or a blow (`impact`), and core plays her answer for a blow
+(force 1 or more) or for a soft touch there and then. A blow always gets its sound; a soft touch
+not within 4 seconds of the last. The touch, once named, is not asked about again. Before the
+first read ahead has answered, a touch is asked about the old, slow way.
 
 Core sends what she picked to the desktop (`sound` event), which plays it at once. The sound is
 always made by Babble's synth (`src/shared/babble.ts`), whatever voice she speaks in, and in her
