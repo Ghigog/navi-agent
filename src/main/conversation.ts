@@ -49,7 +49,7 @@ import type { Settings } from '../shared/settings.js';
 import { stripEmoji } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
-import { SILENCE } from '../prompt/thought.js';
+import { saidAloneLine, SILENCE } from '../prompt/thought.js';
 import { callWords, trickLine, trickText, type Call } from '../shared/tricks.js';
 import { DID_LEAD } from '../prompt/sentiment.js';
 import {
@@ -487,6 +487,11 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
   /** What she said on the last turn she started herself (`think`). */
   let spokeFirst = '';
+  /**
+   * What she said on turns of her own while they were quiet, and on how many more of their
+   * messages it rides: the first after may be about something else, or misheard.
+   */
+  let alone: { said: string[]; left: number } = { said: [], left: 0 };
 
   /** This session's memory snapshot, once read (NAV-171). Cleared when the session ends. */
   let frozen: string | undefined;
@@ -532,6 +537,13 @@ export function createConversation(deps: ConversationDeps): Conversation {
     const earlier = recentLines(messages);
     // The same lines with what she did between them, for the reads after her reply.
     const exchange = recentExchange(messages);
+    // What she said on turns of her own since they last spoke, nobody answering.
+    if (!own) {
+      const said = saidAlone(messages);
+      if (said.length > 0) alone = { said, left: SAID_ALONE_MESSAGES };
+    }
+    const quietWords = !own && alone.left > 0 ? saidAloneLine(alone.said) : '';
+    if (!own && alone.left > 0) alone = { ...alone, left: alone.left - 1 };
     forgetImages();
     messages.push({
       role: 'user',
@@ -632,7 +644,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       const moments = gap === '' ? '' : deps.moments?.() ?? '';
       // She was playing when they came: hers to bring up or not.
       const reading = own ? '' : deps.played?.() ?? '';
-      const apart = [gap, moments, reading].filter((part) => part !== '').join(' ');
+      const apart = [gap, moments, quietWords, reading].filter((part) => part !== '').join(' ');
       // What is in front of them, glimpsed: whether it is worth a proper look is hers to decide.
       const inFront = own ? '' : deps.inFront?.() ?? '';
       // Only talking, nothing else to tell her, and not a return after a long gap, where she is
@@ -989,6 +1001,28 @@ export function actedIn(turn: readonly ChatCompletionMessageParam[], max = KEPT_
     }
   }
   return kept;
+}
+
+/** On how many of their messages what she said while they were quiet rides. */
+export const SAID_ALONE_MESSAGES = 2;
+
+/**
+ * Her words on turns of her own since their last message, oldest first: the turns nobody answered.
+ * Empty when their message was the last thing before, or her last turn was theirs to answer.
+ */
+export function saidAlone(history: readonly ChatCompletionMessageParam[]): string[] {
+  const said: string[] = [];
+  let mine: string[] = [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i]!;
+    if (m.role === 'assistant' && typeof m.content === 'string' && m.content !== '') mine.unshift(m.content);
+    else if (m.role === 'user') {
+      if (m.content !== SILENCE) break;
+      said.unshift(...mine);
+      mine = [];
+    }
+  }
+  return said;
 }
 
 /** At most this many lines of what she did ride along in `recentExchange`. */
