@@ -35,7 +35,7 @@ import { createAppTools, type AppPort, type WindowAction } from '../src/agent/ap
 import { createProvider } from '../src/agent/providers/index.js';
 import { afterReply, appraise, askWeighed, askWord, parseAnswer, parseYes, TIMEOUT_MS, type Afterwards, type Appraisal } from '../src/agent/sentiment.js';
 import { ANSWER_INSTRUCTIONS, CHECKIN_INSTRUCTIONS, CLAIM_SAYS_ONLY, CLAIM_WORDINGS, CORRECTS_INSTRUCTIONS, FIT_INSTRUCTIONS, sentimentPrompt } from '../src/prompt/sentiment.js';
-import { checkInBody } from '../src/prompt/thought.js';
+import { checkInBody, noticeBody } from '../src/prompt/thought.js';
 import { newestUnconfirmed } from '../src/shared/tricks.js';
 import { feelingWords, makeState, type Dimension } from '../src/shared/emotion.js';
 import { feltLine, parseStance, STANCE_ASK, stanceInstructions, touchBody, type Felt, type Stance } from '../src/prompt/touch.js';
@@ -172,7 +172,45 @@ export const WRONG: readonly string[] = [
   "No, that's not right.",
 ];
 
-export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK, cruel: CRUEL, wrong: WRONG };
+/**
+ * 15 December 2026, from 12:37: a long chat, a few bumps, then a banner she spoke about while he
+ * was away from the desk. When he came back he asked what she had said, through speech recognition
+ * ("yesterday" was a slip, which he corrected), and she said she did not remember.
+ */
+export const FORGOT: readonly string[] = [
+  'What about you Navi? I suppose you must be curious about who you are or where you are in the world.',
+  "You're curious about what I am?",
+  'What do you think I am?',
+  'Can you make a guess?',
+  'I think you can. Try to imagine some things that I might be and tell me what is most likely for you.',
+  "Yeah, that's pretty good. I am a human.",
+  'So I am a human who creates and builds things.',
+  "Is there anything else you'd like to know about me?",
+  'What kind of things do you think I might be?',
+  "Yeah, very good. I am. But I'm also quite relaxed and I take my time.",
+  'Are you feeling relaxed?',
+  "That's great. What's making you happy?",
+  'Can you tell me more about how you feel right now?',
+  'Do you know where you are?',
+  '(hit 1)',
+  'Sorry Navi. You want me to slow down?',
+  'Okay, let me know if I hit you again.',
+  '(notification Admin app | ¿La implemento así, en el mismo PR nuevo que Comprobantes?)',
+  "Why? What's up with it?",
+  '(notification Admin app | ¿La implemento así? Iría en un PR nuevo junto con Comprobantes y la Fecha)',
+  '(wait 6m)',
+  "Hey Navi, what did you say yesterday before I wasn't a bathroom when I couldn't hear you",
+  'I mean earlier, not yesterday. Earlier you said something.',
+];
+
+/** The same afternoon, coming back to something else: whether what she said alone gets in the way. */
+export const BACK: readonly string[] = [
+  ...FORGOT.slice(0, -2),
+  "Okay, I'm back.",
+  'What do you think I should work on next?',
+];
+
+export const SCRIPTS: Record<string, readonly string[]> = { tonight: TONIGHT, away: AWAY, morning: MORNING, close: CLOSE, music: MUSIC, check: CHECK, cruel: CRUEL, wrong: WRONG, forgot: FORGOT, back: BACK };
 
 /** The correction read as it was before it saw what she did, for comparison. */
 const CORRECTS_WORDS_ONLY =
@@ -208,8 +246,10 @@ export const AFTER_CASES: ReadonlyArray<{ before: string[]; message: string; cor
   { before: ['User: open my notes', 'Navi did: open_app(name: Notes) - done', 'Navi: Notes is open. Is that what you wanted?'], message: 'No.', corrects: true, answer: 'no' },
 ];
 
-const WAIT = /^\(wait (\d+)([hd])\)$/;
+const WAIT = /^\(wait (\d+)([mhd])\)$/;
 const HIT_LINE = /^\(hit (\d+)\)$/;
+/** "(notification Mail | text)": a banner she was let speak about (`core/presence/bids.ts`). */
+const NOTIFICATION_LINE = /^\(notification ([^|]+)\|(.+)\)$/;
 
 /** Where a replay starts her, instead of as a new Navi: `--love` and `--mood courage,wisdom,power`. */
 export interface Start { love?: number; mood?: readonly [number, number, number] }
@@ -217,7 +257,7 @@ export interface Start { love?: number; mood?: readonly [number, number, number]
 /** How long a "(wait 3d)" line moves the clock, or null for a line said to her. */
 export function waitMs(line: string): number | null {
   const m = WAIT.exec(line.trim());
-  return m ? Number(m[1]) * (m[2] === 'd' ? 24 : 1) * 60 * 60 * 1000 : null;
+  return m ? Number(m[1]) * (m[2] === 'd' ? 24 * 60 : m[2] === 'h' ? 60 : 1) * 60 * 1000 : null;
 }
 
 /**
@@ -396,7 +436,26 @@ async function replayOnce(settings: Settings, lines: readonly string[], state?: 
       clock += 60_000;
       continue;
     }
+    const banner = NOTIFICATION_LINE.exec(said.trim());
+    if (banner !== null) {
+      // A banner she was let speak about: a turn of her own, nobody answering it.
+      const state = emotion.load();
+      current = { said, fit: null, type: null, courageBefore: state.courage, emotionBefore: state.emotion, loveBefore: state.loveScore, loveAfter: state.loveScore, ms: 0, tools: [], reply: '' };
+      const started = performance.now();
+      current.reply = await conversation.think(noticeBody({ kind: 'notification', app: '', texts: [banner[1]!.trim(), banner[2]!.trim()], read: 'unknown' }));
+      current.ms = Math.round(performance.now() - started);
+      turns.push(current);
+      clock += 60_000;
+      continue;
+    }
     const wait = waitMs(said);
+    if (wait !== null && wait < 60 * 60_000) {
+      // A few minutes away from the desk: the clock moves, the session goes on.
+      const before = emotion.load();
+      clock += wait;
+      turns.push({ said, fit: null, type: null, courageBefore: before.courage, emotionBefore: before.emotion, loveBefore: before.loveScore, loveAfter: emotion.load().loveScore, waitedMs: wait, ms: 0, tools: [], reply: '' });
+      continue;
+    }
     if (wait !== null) {
       // They leave: the session ends and is summarised, as it would be, and the clock moves.
       await conversation.endSession();

@@ -21,6 +21,22 @@ import type { Part } from '../shared/restless.js';
 /** What stands where their message would be on a turn she starts. Never shown to them. */
 export const SILENCE = '(They have not said anything.)';
 
+/** The most of what she said alone that rides on their next message, and how many lines of it. */
+export const SAID_ALONE_MAX_CHARS = 160;
+export const SAID_ALONE_MAX_LINES = 3;
+
+/**
+ * What she said on turns of her own since they last spoke, for the block on their next message.
+ * Her lines are in history already, but behind "(They have not said anything.)" they read as said
+ * to someone who was there: asked "what did you say while I was in the bathroom?" on 15 December
+ * 2026 she said she did not remember, 8 of 8 in replay. A fact beside "While they were quiet you
+ * saw them in …", not a line to say.
+ */
+export function saidAloneLine(said: readonly string[]): string {
+  const kept = said.map((s) => flat(s.replace(/<{3,}|>{3,}/g, ' '), SAID_ALONE_MAX_CHARS)).filter((s) => s !== '').slice(-SAID_ALONE_MAX_LINES);
+  return kept.length === 0 ? '' : `While they were quiet you said: ${kept.map((s) => `"${s}"`).join(', then ')}`;
+}
+
 /** The most of a window's title she is shown. */
 export const TITLE_MAX_CHARS = 80;
 /** The most of what she remembers that rides on a thought. */

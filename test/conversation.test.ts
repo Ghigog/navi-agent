@@ -1149,6 +1149,23 @@ describe('moments: what she saw while they were quiet (shared/moments.ts)', () =
   });
 });
 
+describe('what she said while they were quiet (prompt/thought.ts saidAloneLine)', () => {
+  it('rides on their next two messages, then stops', async () => {
+    const { conversation, bodies } = setup({ replies: ['hello', 'That message is on your screen.', 'Hi.', 'Earlier I said that.', 'Okay.'] });
+    const sentAt = (i: number): string => (bodies[i]?.['messages'] as Array<{ content: string }>).at(-1)?.content ?? '';
+    await conversation.send('hi');
+    expect(await conversation.think('A notification just came in on their screen.')).toBe('That message is on your screen.');
+    await conversation.send('I am back');
+    await conversation.send('what did you say earlier?');
+    await conversation.send('ok');
+    const LINE = 'While they were quiet you said: "That message is on your screen."';
+    expect(sentAt(0)).not.toContain('While they were quiet');
+    expect(sentAt(2)).toContain(LINE);
+    expect(sentAt(3)).toContain(LINE);
+    expect(sentAt(4)).not.toContain('While they were quiet');
+  });
+});
+
 describe('coming back after a long gap (shared/longing.ts)', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const lastMessage = (bodies: Array<Record<string, unknown>>): string =>
