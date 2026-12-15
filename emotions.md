@@ -208,6 +208,7 @@ requests, one kept wrongly).
 | A skill ran and worked | +2 |
 | A skill failed, or a goal step was blocked | −3 |
 | The turn hit the round-trip ceiling | −3 |
+| She said she did it, and no skill ran (§15) | −3 |
 | She told you what went wrong or what she needs | +1 |
 | Something that had failed now worked | +4 (on top of the +2) |
 
@@ -1218,3 +1219,49 @@ current mood: braver and fonder she is higher, with more energy quicker, happier
 plays even with Voice off: it is her body, not speech. Babble is also a voice choice of its own,
 beside British and American: each syllable of a sentence becomes a chirp on its vowel. Nothing
 is recorded or downloaded; every sound is made from a few harmonics on the spot.
+
+
+## 15. Her gut
+
+Beside her mind she has a gut: a second, much smaller model that never writes a word (Nico,
+15 December 2026). It reads a line once into a list of numbers (an encoder, `embeddinggemma`,
+300M, in local Ollama) and answers yes-or-no questions about it, each with a "head": one weight
+per number, trained from examples sorted by hand (`src/shared/gut-examples.ts`). A reading takes
+tens of milliseconds, comes with how sure it is, and is a different model from her mind's, so it
+does not push her prompt out of Ollama's cache the way her own one-word reads do.
+
+It asks two questions of a turn where no skill ran:
+
+- of what they said: does answering it take one of her skills?
+- of what she answered: does it report something of her own as done, under way or about to happen?
+
+When it is sure of both (0.7 each) and nothing ran, the turn counts as *said and not done*:
+Power −3, the size of any other failure. To her it is a thing that did not work, never a thing she
+chose not to do. `navi.log` keeps a `gut` line for every reading, with both numbers.
+
+**What it does not do.** It never picks a skill, never calls one, and never adds a line to her
+prompt: nothing routes around her mind (README, "Nothing routes on the user's text"). She is not
+told about the miss and gets no second go. That was measured the same day: shown that nothing had
+happened, gemma4:e2b went on to use the skill in 0 of 17 real missed turns, and gemma4:e4b in
+about a quarter. So the gut tells the code that scores her, and making her act on it is open.
+
+**Why not her own read.** On a week of her real turns (209 messages, sorted by hand), the head
+for "needs a skill" caught 77 of 80 with 3 false alarms in 129; her own type read caught 45. For
+a claim with nothing behind it, the two heads together caught 12 of 17 with 2 false alarms in 31;
+her best one-word read caught 7. For whether a message fits the conversation the gut was worse
+than her own read (6 of 10 with 5 false alarms, against 7 with none), so that read stays hers.
+
+**Where the heads come from.** A head fits only the encoder it was trained against, so the
+examples ship and the weights do not. On first use core reads the 459 examples through the
+encoder (about ten seconds), trains both heads (`src/shared/gut.ts`) and keeps them in `gut.json`
+in her data folder. They are trained again when the examples change or the encoder reads a fixed
+line differently. None of the examples is from a real conversation.
+
+**When there is no reading.** Without the encoder (core asks Ollama to download it once, 300 MB or so),
+with Ollama not there, before the heads are trained, when the reading takes over 2.5 seconds, or
+while the Mac is short of room, the turn is scored as it always was. Her own turns are not read.
+
+On the shipped examples alone, against the same week: 74 of 80 for "needs a skill" with 3 false
+alarms, and the rule fired on 6 or 7 of 167 turns with no skill, all but one of them replies like
+"I will close all of your Terminal windows now." with nothing closed. It missed about half of the
+claims there were. The thresholds are first guesses from that one week.

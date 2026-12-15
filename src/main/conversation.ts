@@ -52,6 +52,7 @@ import { apartBody, spanWords } from '../shared/apart.js';
 import { saidAloneLine, SILENCE } from '../prompt/thought.js';
 import { callWords, trickLine, trickText, type Call } from '../shared/tricks.js';
 import { DID_LEAD } from '../prompt/sentiment.js';
+import { saidNotDone, type Feeling } from '../shared/gut.js';
 import {
   containsHedging,
   intensityOf,
@@ -287,6 +288,11 @@ export interface ConversationDeps {
   };
   /** Told each step of a turn as it happens, for the log on disk. Absent, nothing is kept. */
   trace?(entry: TraceEntry): void;
+  /**
+   * Her gut (emotions.md §15): what it makes of what they said and what she answered, or null with
+   * no reading. Asked only of a turn where no skill ran. Absent, no turn counts as said and not done.
+   */
+  gut?: { feel(message: string, reply: string, signal?: AbortSignal): Promise<Feeling | null> };
 }
 
 /** One step of a turn, for the log on disk (core/activity-log.ts). */
@@ -295,6 +301,7 @@ export type TraceEntry =
   | { kind: 'tool'; name: string; args: Record<string, unknown> }
   | { kind: 'result'; name: string; ok: boolean; content: string }
   | { kind: 'reply'; text: string; cancelled: boolean }
+  | { kind: 'gut'; feeling: Feeling; saidNotDone: boolean }
   | { kind: 'failed'; failure: FailureKind; error: unknown };
 
 export interface Conversation {
@@ -747,6 +754,12 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // The reads after the reply: whether they corrected her, whether she asked what they
       // meant, and whether she said what went wrong. Asked only for what there is to ask about.
       const failedNow = (result.tools.failed ?? []).map((f) => needWords({ tool: f.tool, reason: cleanReason(f.reason) }));
+      // Her gut on the same exchange, when no skill ran: did they ask for something a skill does,
+      // and does her reply say it was done? Beside the reads, not after them: it is another model.
+      // Not while the Mac is short of room: it is one more model to hold in memory.
+      const gutRead = !own && toolsUsed.length === 0 && deps.gut && deps.tight?.() !== true
+        ? deps.gut.feel(asked, result.text, controller.signal).catch(() => null)
+        : Promise.resolve(null);
       const after = await judge({
         provider,
         model: fastModel,
@@ -758,6 +771,9 @@ export function createConversation(deps: ConversationDeps): Conversation {
         checkIn: checkedIn !== null,
         signal: controller.signal,
       });
+      const gutFeeling = await gutRead;
+      const hollow = gutFeeling !== null && saidNotDone(gutFeeling);
+      if (gutFeeling !== null) deps.trace?.({ kind: 'gut', feeling: gutFeeling, saidNotDone: hollow });
       // Their answer to her check-in, if she had just asked how she is doing (emotions.md §13).
       // A yes to it confirms the skill she asked about, a new power; otherwise it counts as liked
       // or not liked. No answer, nothing.
@@ -805,6 +821,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
         ...(checkIn !== undefined ? { checkIn } : {}),
         askedQuestion: after.askedQuestion,
         ...(announced === true ? { announcedAbsence: true } : {}),
+        ...(hollow ? { saidNotDone: true } : {}),
         // A trick handed to her is something she needed and found, like any other memory.
         ...(handed || trick !== undefined ? { lookupsFound: (result.outcome.lookupsFound ?? 0) + 1 } : {}),
         // A blocked step is a failed action; a goal finished done a success (NAV-166).

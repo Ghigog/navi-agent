@@ -68,6 +68,8 @@ describe('activity log', () => {
     expect(traceLine({ kind: 'result', name: 'notes', ok: false, content: 'FAILED: no' })).toEqual(['result', 'notes FAILED: FAILED: no']);
     expect(traceLine({ kind: 'reply', text: 'ok', cancelled: true })).toEqual(['navi', 'ok [cancelled]']);
     expect(traceLine({ kind: 'failed', failure: 'unknown', error: 'boom' })[0]).toBe('error');
+    expect(traceLine({ kind: 'gut', feeling: { needsSkill: 0.912, reportsAction: 0.2 }, saidNotDone: false })).toEqual(['gut', 'needs a skill 0.91, reports an action 0.20']);
+    expect(traceLine({ kind: 'gut', feeling: { needsSkill: 0.9, reportsAction: 0.8 }, saidNotDone: true })[1]).toMatch(/said it, and nothing ran$/);
     expect(logText('z'.repeat(5), 2)).toBe('zz… (3 more chars)');
   });
 
