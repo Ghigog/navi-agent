@@ -19,7 +19,7 @@
 
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
-import { bubblePlacement, chatAtCursor, chatBounds, wholeBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
+import { bubblePlacement, chatAtCursor, chatBounds, coversHer, speechPaneBounds, wholeBounds, type Point, type Size, type SpeechGlass } from '../shared/geometry.js';
 import { createSpeechPane } from './speech-glass.js';
 import { rememberFrontmost } from './give-back.js';
 
@@ -31,6 +31,11 @@ const here = __dirname;
  * card, tall enough for a card, the checklist and the pill.
  */
 export const CHAT_SIZE: Size = { width: 448, height: 440 };
+
+/** How near her body's centre her bubble may come on screen before it counts as on her. */
+const COVER_RADIUS = 18;
+/** How long it may stay there before the page is told again: placing it takes a frame or two. */
+const COVER_GRACE_MS = 250;
 
 export interface ChatWindowOptions {
   /** Called whenever the chat opens or closes. She keeps following the mouse either way. */
@@ -115,7 +120,20 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     if (level === 'warning' || level === 'error' || level === 2 || level === 3) console.error(`chat: ${message}`);
   });
   const pane = process.platform === 'darwin' ? createSpeechPane() : null;
+  /**
+   * Whether it is up, as we put it. Not `win.isVisible()`, nor the 'show'/'hide' events: on macOS
+   * Electron folds the window's occlusion state into both (its IsVisible compares the occlusion
+   * bitmask for equality), so this transparent window can read as hidden while her bubble is on
+   * screen: desktop.log had "her bubble is up … (window hidden)" on 12 Dec 2026. Her moves were
+   * dropped for as long as that lasted, so the bubble stayed put while she flew into it
+   * (Nico, 15 Dec 2026).
+   */
+  let up = false;
   win.on('hide', () => pane?.hide());
+  // Uncovered again: the glass under her bubble comes back with it.
+  win.on('show', () => {
+    if (up && bubbleUp) pane?.update(win, lastGlass);
+  });
 
   // Closing the chat window is closing the chat, not quitting Navi. The overlay is the app.
   // The flag is what stops that from also making Navi unquittable: without it the same
@@ -127,6 +145,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   win.on('close', (e) => {
     if (quitting || win.isDestroyed()) return;
     e.preventDefault();
+    up = false;
     win.hide();
   });
 
@@ -161,9 +180,12 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
 
   /** Her body's centre in window points, as last sent: logged beside her bubble so a bubble far from her shows. */
   let lastHer: Point | null = null;
+  /** Her body's centre on screen, as last sent. */
+  let lastBody: Point | null = null;
   const sendHer = (body: Point): void => {
     if (win.isDestroyed()) return;
     const a = win.getBounds();
+    lastBody = { x: body.x, y: body.y };
     lastHer = { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) };
     const cursor = screen.getCursorScreenPoint();
     win.webContents.send('chat:her', {
@@ -214,7 +236,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     if (phase === 'end') dragging = null;
   };
 
-  const isOpen = (): boolean => !win.isDestroyed() && win.isVisible();
+  const isOpen = (): boolean => !win.isDestroyed() && up;
   let bubbleUp = false;
   /** The last report of her bubble's box, so the glass can be put back under it when the window moves. */
   let lastGlass: SpeechGlass | null = null;
@@ -231,6 +253,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     place(anchor, at);
     // Transparent air, not a panel: clicks pass through until the pointer is over the glass.
     win.setIgnoreMouseEvents(true, { forward: true });
+    up = true;
     win.show();
     // The hotkey is global, so Navi is usually in the background when this runs, and on macOS
     // showing a window in a background app does not give it the keyboard. Without this the
@@ -253,7 +276,37 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     if (!sameScreen(anchor.getBounds())) placed = null;
     place(anchor);
     win.setIgnoreMouseEvents(true, { forward: true });
+    up = true;
     win.showInactive();
+  };
+
+  /**
+   * The page never leaves her bubble on her, so if it is on her on screen, the page has the
+   * wrong idea of where she is: tell it again, and say so in desktop.log once per bubble.
+   */
+  let coverLogged = false;
+  /** When her bubble was first seen on her, or null: it lags her by a frame or so on its own. */
+  let coveredSince: number | null = null;
+  const checkCover = (): void => {
+    const box = !bubbleUp || lastBody === null || lastGlass === null || lastGlass.opacity < 0.95 || win.isDestroyed()
+      ? null : speechPaneBounds(win.getBounds(), lastGlass);
+    // A few px short of her radius: rounding between the page and the screen is not a cover.
+    if (box === null || lastBody === null || !coversHer(box, box, lastBody, COVER_RADIUS)) {
+      coveredSince = null;
+      return;
+    }
+    const now = Date.now();
+    if (coveredSince === null) {
+      coveredSince = now;
+      // She may have stopped right there: nothing else would look again.
+      setTimeout(checkCover, COVER_GRACE_MS + 20);
+    }
+    if (now - coveredSince < COVER_GRACE_MS) return;
+    if (!coverLogged) {
+      coverLogged = true;
+      console.log(`chat: her bubble was on her (bubble at ${box.x},${box.y} ${box.width}x${box.height} on screen, she is at ${Math.round(lastBody.x)},${Math.round(lastBody.y)}); told the page where she is again`);
+    }
+    sendHer(lastBody);
   };
 
   /** Whether a box is on the screen this window covers. */
@@ -263,6 +316,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
   const hide = (): void => {
     if (win.isDestroyed()) return;
     speakingOnly = false;
+    up = false;
     win.hide();
     opts.onVisibility?.(false);
   };
@@ -287,15 +341,17 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     setSpeechGlass: (glass) => {
       // Her bubble coming and going, in desktop.log: a reply heard but never seen can be checked
       // against whether the bubble was up, and whether its window was showing at the time.
-      const up = glass !== null && glass.opacity > 0;
-      if (up !== bubbleUp) {
-        bubbleUp = up;
-        console.log(up
+      const showing = glass !== null && glass.opacity > 0;
+      if (showing !== bubbleUp) {
+        bubbleUp = showing;
+        coverLogged = false;
+        console.log(showing
           ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)}${lastHer ? `, she is at ${lastHer.x},${lastHer.y}` : ''} (window ${isOpen() ? 'showing' : 'hidden'})`
           : 'chat: her bubble is gone');
       }
       lastGlass = glass;
       pane?.update(win, glass);
+      checkCover();
     },
     restoreGlass: () => pane?.restore(win),
     her: (body) => {
@@ -307,6 +363,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
         return;
       }
       sendHer(body);
+      checkCover();
     },
     setSolid: (solid) => {
       if (!win.isDestroyed()) win.setIgnoreMouseEvents(!solid, { forward: true });
