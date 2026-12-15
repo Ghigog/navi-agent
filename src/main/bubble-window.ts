@@ -158,8 +158,10 @@ export function createBubbleWindow(deps: BubbleWindowDeps = {}): BubbleWindow {
   };
 
   // It moves with her, except while the pointer is on it: a button you are reaching for stays put.
+  // Up is `anchor` set, not `win.isVisible()`: on macOS that also reads occlusion, and can say
+  // hidden while it is on screen (chat-window.ts `up`).
   const follow = (): void => {
-    if (anchor === null || win.isDestroyed() || !win.isVisible()) return;
+    if (anchor === null || win.isDestroyed()) return;
     const b = win.getBounds();
     const c = screen.getCursorScreenPoint();
     if (c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height) return;
