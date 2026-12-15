@@ -78,7 +78,7 @@ export type RuntimeDeps = Omit<ConversationDeps, 'emit' | 'onSend' | 'onFailure'
    */
   bids?: { attention(report: unknown): void; noticed(): void };
   /** What the desktop reports of the mouse touching her (`presence/touch.ts`). */
-  touch?: { felt(report: unknown): void; talked?(heard: string, said: string): Promise<void>; turnEnded?(): void };
+  touch?: { felt(report: unknown): void; impact?(report: unknown): void; talked?(heard: string, said: string): Promise<void>; turnEnded?(): void };
   /** 'Delete all data' (clear_logs): clear what core derives from the calendar. */
   onClearLogs?: () => void;
   /** Where a failed warm-up is reported. */
@@ -618,6 +618,12 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       // The Mac's strain, once a minute (`main/strain.ts`). Only the desktop knows it.
       if (name === 'strain') {
         if (surface.hello.surface.kind === 'desktop') strained(args);
+        surface.send({ t: 'reply', id, ok: true });
+        return;
+      }
+      // The pointer has just landed on her, before the touch has a name: her reflex sound.
+      if (name === 'impact') {
+        if (surface.hello.surface.kind === 'desktop') deps.touch?.impact?.(args);
         surface.send({ t: 'reply', id, ok: true });
         return;
       }

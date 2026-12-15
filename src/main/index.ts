@@ -530,6 +530,9 @@ app.whenReady().then(() => {
       // hand that touched her until she has one: shy, she then backs away at once, rather than
       // trailing after it first (Nico, 10 Dec 2026).
       if (meant && stanceNow === null) follow?.startle(STARTLE_MS);
+      // The moment the pointer lands, before it is a pat or a blow: the sound she has already
+      // said it gets out of her plays now, not once the touch is named seconds later.
+      if (signal.type === 'impact') void askCore('impact', { force: signal.force }).catch(() => undefined);
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
