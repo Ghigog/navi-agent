@@ -322,6 +322,7 @@ suite('events (§4.1, §4.3)', () => {
       ['a skill failed', { skillsFailed: 1 }, -3],
       ['a goal step was blocked', { goalBlocked: true }, -3],
       ['the turn hit the ceiling', { hitCeiling: true }, -3],
+      ['she said she did it and no skill ran', { saidNotDone: true }, -3],
       ['she told them what she needs', { askedForHelp: true }, 1],
       ['something that had failed now worked', { skillsWorked: 1, needMet: true }, 6],
     ] as [string, TurnOutcome, number][])('%s', (_, outcome, delta) => {
@@ -334,6 +335,11 @@ suite('events (§4.1, §4.3)', () => {
     it('counts several working skills once, and a failed skill with a blocked step once', () => {
       expect(evaluate(well(), { skillsWorked: 4 }).state.power).toBe(2);
       expect(evaluate(well(), { skillsFailed: 2, goalBlocked: true }).state.power).toBe(-3);
+    });
+
+    it('does not count said-and-not-done on top of a skill that ran', () => {
+      expect(evaluate(well(), { saidNotDone: true, skillsFailed: 1 }).state.power).toBe(-3);
+      expect(evaluate(well(), { saidNotDone: true, skillsWorked: 1 }).state.power).toBe(2);
     });
 
     it('is not judged on plain conversation', () => {

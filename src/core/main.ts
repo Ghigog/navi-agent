@@ -35,6 +35,7 @@ import { BUILD_STAMP } from './build-stamp.js';
 import { CORE_LOG, USAGE_LOG, dataDir, logDir } from './paths.js';
 import { createActivityLog, logText, traceLine, type ActivityLog } from './activity-log.js';
 import { join } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 import { redactText } from '../shared/redact.js';
 import { PROVIDERS, type ProviderEntry } from '../shared/providers.js';
 import { resetOnRedeploy } from './redeploy.js';
@@ -54,6 +55,7 @@ import { BANNER_READ_INSTRUCTIONS, bannerLine, parseBannerRead } from '../prompt
 import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
+import { createGut, type SavedGut } from '../agent/gut.js';
 import { createCoreServer } from './server.js';
 import {
   createCalendarCacheStore, createDiagnosticsStore, createEmotionStore, createGoalsStore, createHabitsStore, createInterruptionStore, createTricksStore, createMcpStore,
@@ -370,7 +372,19 @@ async function main(): Promise<void> {
 
   /** Set once the tools are registered: offers Mail, Calendar and Messages while a desktop does. */
   let syncMacTools = (): void => {};
+  // Her gut (emotions.md §15): its own small model in local Ollama, its heads kept beside her
+  // other files. Got ready now so the first turn already has a reading; without it nothing changes.
+  const gutFile = join(dir, 'gut.json');
+  const gut = createGut({
+    baseUrl: () => settings.load().ollamaBaseUrl,
+    load: async () => JSON.parse(await readFile(gutFile, 'utf8')) as SavedGut,
+    save: (saved) => writeFile(gutFile, JSON.stringify(saved)),
+    log,
+  });
+  void gut.warm();
+
   runtime = createRuntime({
+    gut,
     onCapabilities: () => syncMacTools(),
     presence,
     // Play hears their attention too: it plays only while they are away.

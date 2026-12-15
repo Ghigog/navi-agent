@@ -138,6 +138,7 @@ export function traceLine(entry: TraceEntry): [kind: string, text: string] {
     case 'tool': return ['tool', `${entry.name} ${logText(entry.args)}`];
     case 'result': return ['result', `${entry.name} ${entry.ok ? 'ok' : 'FAILED'}: ${entry.content}`];
     case 'reply': return ['navi', entry.cancelled ? `${entry.text} [cancelled]` : entry.text];
+    case 'gut': return ['gut', `needs a skill ${entry.feeling.needsSkill.toFixed(2)}, reports an action ${entry.feeling.reportsAction.toFixed(2)}${entry.saidNotDone ? ': said it, and nothing ran' : ''}`];
     case 'failed': return ['error', `${entry.failure}: ${logText(entry.error)}`];
   }
 }
