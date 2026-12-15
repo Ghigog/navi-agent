@@ -37,6 +37,9 @@ export const ROUGH_EDGES = {
   clicking: ['click-plus', 'click-right', 'click-two-pluses', 'click-no-match', 'click-injection', 'click-select-drag', 'files-whatsapp-to-claude',
     'dock-right-click-name', 'dock-click-name', 'dock-right-click-look', 'dock-look-unknown', 'dock-empty-bin',
     'menubar-click-status', 'menubar-open-menu', 'windows-point-notes', 'type-in-claude'],
+  // Typing (15 Dec 2026): asked to write in an app she looks, then types into the field; live she once
+  // called a made-up `type` before looking and said she could not type.
+  typing: ['type-in-claude', 'type-in-telegram', 'type-can-you-write'],
   // Which apps are open is something she looks up when she needs it (10 Dec 2026: with the list in
   // every message, each new session opened with "are you using Discord?"). A greeting never looks
   // it up; asked what is open, she does; "close all my windows" needs no list.

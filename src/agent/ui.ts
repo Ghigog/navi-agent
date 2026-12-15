@@ -104,6 +104,8 @@ export const FORWARD_MS = 250;
 
 /** How long a menu or a window is given to appear after a click before the screen is read again. */
 export const SETTLE_MS = 350;
+/** How long a click on a field gets to take focus before she types into it. */
+export const TYPE_AFTER_CLICK_MS = 150;
 
 /** How long the pointer rests on a target before she clicks it: long enough to see, and to take the mouse back. */
 export const DWELL_MS = 700;
@@ -281,6 +283,27 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
             if (text === undefined) return { content: 'type needs "text".', isError: true };
             if (handle !== undefined) {
               return runGated('type_text', deps, () => deps.port.describeElement(handle), () => deps.port.setValue(handle, text), `Typed into ${handle}.`);
+            }
+            // An item from her look is clicked first, so the text lands there and not wherever focus
+            // happened to be. gemma4:e2b names the field as often in "to" as in "id" (15 Dec 2026).
+            const into = id ?? to;
+            if (into !== undefined) {
+              const found = lookUp(deps, into);
+              if (!found.ok) return { content: found.reason, isError: true };
+              const at = centre(found.rect);
+              return await runOnItems(
+                'type_text',
+                deps,
+                [found],
+                [at],
+                async () => {
+                  await deps.port.clickPoint(at.x, at.y);
+                  await new Promise((resolve) => setTimeout(resolve, TYPE_AFTER_CLICK_MS));
+                  if ((await deps.port.focusedElementSecure()).secure) throw new Error('it clicked a password field, so nothing was typed');
+                  await deps.port.typeText(text);
+                },
+                `Typed into ${into}, the ${found.label}.`,
+              );
             }
             return runGated('type_text', deps, () => deps.port.focusedElementSecure(), () => deps.port.typeText(text), 'Typed the text.');
           }
