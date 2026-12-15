@@ -60,7 +60,20 @@ const evalCase = z.strictObject({
   id: z.string().regex(/^[a-z]+-[a-z0-9-]+$/),
   category: z.enum(CATEGORIES),
   message: z.string().min(1),
-  history: z.array(z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) })).min(1).optional(),
+  /** What was said before, with her tool traffic as `conversation.ts` keeps it in history (`actedIn`). */
+  history: z.array(z.union([
+    z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1) }),
+    z.strictObject({
+      role: z.literal('assistant'),
+      content: z.null(),
+      tool_calls: z.array(z.strictObject({
+        id: z.string().min(1),
+        type: z.literal('function'),
+        function: z.strictObject({ name: z.string().min(1), arguments: z.string() }),
+      })).min(1),
+    }),
+    z.strictObject({ role: z.literal('tool'), tool_call_id: z.string().min(1), content: z.string() }),
+  ])).min(1).optional(),
   expect: expectation,
   goal: goalInHand.optional(),
   /** The Mac's own Mail, Calendar and Messages are connected: their tools are offered, last, as core offers them then. */
