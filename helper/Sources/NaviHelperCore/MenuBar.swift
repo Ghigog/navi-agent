@@ -14,8 +14,8 @@ public final class MenuBar {
 
   public func items() -> [MenuBarItem] {
     var out: [MenuBarItem] = []
-    if let front = NSWorkspace.shared.frontmostApplication, let info = appInfo(forPid: front.processIdentifier) {
-      let app = AXUIElementCreateApplication(front.processIdentifier)
+    if let front = frontmostPid(), let info = appInfo(forPid: front) {
+      let app = AXUIElementCreateApplication(front)
       AXUIElementSetMessagingTimeout(app, Self.timeout)
       if let bar = axElement(app, kAXMenuBarAttribute) {
         for item in axElements(bar, kAXChildrenAttribute) ?? [] {

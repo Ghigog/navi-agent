@@ -38,6 +38,18 @@ export interface StrainReport {
   /** Resident memory, in MB: the app's processes, and Ollama's (her model, when loaded). */
   appMb: number | null;
   modelMb: number | null;
+  /**
+   * How much room the Mac leaves her, recorded only (nothing acts on it yet). In percent of all
+   * cores since the previous reading: the whole Mac busy, and her share of that (this app, her
+   * core, Ollama). Null on the first reading. The GPU's utilisation at the reading, and the share
+   * of memory free (`kern.memorystatus_level`).
+   */
+  cpu: number | null;
+  herCpu: number | null;
+  /** The Mac's memory, in MB. */
+  totalMb: number | null;
+  gpu: number | null;
+  memFree: number | null;
 }
 
 export type Tiredness = 'rested' | 'sleepy' | 'asleep';
@@ -164,14 +176,6 @@ export function budgetTiredness(day: FatigueDay): Tiredness {
   return share >= 1 ? 'asleep' : share >= SLEEPY_AT ? 'sleepy' : 'rested';
 }
 
-/** What the Mac says now, by the design doc's table. Only `asleep` is acted on (the hard stop). */
-export function strainTiredness(r: StrainReport): Tiredness {
-  const lowBattery = (below: number): boolean => r.onBattery === true && r.battery !== null && r.battery < below;
-  if (r.memory === 'critical' || r.thermal === 'critical' || lowBattery(10)) return 'asleep';
-  if (r.memory === 'warning' || r.thermal === 'serious' || lowBattery(20) || r.lowPower === true) return 'sleepy';
-  return 'rested';
-}
-
 /**
  * The hard stop: which sleep, if any, the Mac's state calls for right now. Only critical memory
  * pressure and critical heat: a low battery is recorded but does not unload her yet.
@@ -191,6 +195,7 @@ export function parseStrain(v: unknown): StrainReport | null {
   const o = v as Record<string, unknown>;
   const bool = (x: unknown): boolean | null => (typeof x === 'boolean' ? x : null);
   const mb = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const pct = (x: unknown): number | null => (typeof x === 'number' && x >= 0 && x <= 100 ? x : null);
   return {
     memory: MEMORY.includes(o['memory'] as string) ? (o['memory'] as MemoryPressure) : null,
     thermal: THERMAL.includes(o['thermal'] as string) ? (o['thermal'] as Thermal) : null,
@@ -200,6 +205,11 @@ export function parseStrain(v: unknown): StrainReport | null {
     onScreen: o['onScreen'] === true,
     appMb: mb(o['appMb']),
     modelMb: mb(o['modelMb']),
+    cpu: pct(o['cpu']),
+    herCpu: pct(o['herCpu']),
+    totalMb: mb(o['totalMb']),
+    gpu: pct(o['gpu']),
+    memFree: pct(o['memFree']),
   };
 }
 
@@ -277,6 +287,9 @@ export function describeStrain(r: StrainReport | null): string {
     `heat ${r.thermal ?? 'unknown'}`,
     r.onBattery === null ? '' : r.onBattery ? `on battery${r.battery !== null ? ` ${r.battery}%` : ''}` : 'plugged in',
     r.lowPower === true ? 'Low Power Mode on' : '',
+    r.cpu === null ? '' : `CPU ${r.cpu}%${r.herCpu === null ? '' : ` (hers ${r.herCpu}%)`}`,
+    r.gpu === null ? '' : `GPU ${r.gpu}%`,
+    r.memFree === null ? '' : `memory free ${r.memFree}%`,
   ].filter((s) => s !== '');
-  return `Now: ${bits.join(', ')} (${strainTiredness(r)}).`;
+  return `Now: ${bits.join(', ')}.`;
 }

@@ -86,6 +86,8 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     hasShadow: false,
     resizable: false,
     alwaysOnTop: true,
+    // The press that brings Navi forward also starts a selection on her words, not just the next one.
+    acceptFirstMouse: true,
     skipTaskbar: true,
     fullscreenable: false,
     webPreferences: {
@@ -157,10 +159,18 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
     win.webContents.send('chat:placement', { side: placed.side, x: placed.x - a.x, y: placed.y - a.y, ...CHAT_SIZE });
   };
 
+  /** Her body's centre in window points, as last sent: logged beside her bubble so a bubble far from her shows. */
+  let lastHer: Point | null = null;
   const sendHer = (body: Point): void => {
     if (win.isDestroyed()) return;
     const a = win.getBounds();
-    win.webContents.send('chat:her', { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) });
+    lastHer = { x: Math.round(body.x - a.x), y: Math.round(body.y - a.y) };
+    const cursor = screen.getCursorScreenPoint();
+    win.webContents.send('chat:her', {
+      x: Math.round(body.x - a.x),
+      y: Math.round(body.y - a.y),
+      pointer: { x: cursor.x - a.x, y: cursor.y - a.y },
+    });
   };
 
   const place = (anchor: BrowserWindow, at?: Point): void => {
@@ -281,7 +291,7 @@ export function createChatWindow(opts: ChatWindowOptions = {}): ChatWindow {
       if (up !== bubbleUp) {
         bubbleUp = up;
         console.log(up
-          ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)} (window ${isOpen() ? 'showing' : 'hidden'})`
+          ? `chat: her bubble is up at ${Math.round(glass!.x)},${Math.round(glass!.y)}${lastHer ? `, she is at ${lastHer.x},${lastHer.y}` : ''} (window ${isOpen() ? 'showing' : 'hidden'})`
           : 'chat: her bubble is gone');
       }
       lastGlass = glass;

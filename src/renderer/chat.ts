@@ -29,8 +29,8 @@ import { waveShape } from '../shared/voice-wave.js';
 import { createSpeechStart, type SpeechStart } from '../shared/speech-start.js';
 import { builtInMic } from '../shared/mic-pick.js';
 import { createFrames } from './frame.js';
-import { coversHer, speechNearHer, type Point } from '../shared/geometry.js';
-import { takesClick } from '../shared/glass-hit.js';
+import { coversHer, speechNearHer, within, type Point } from '../shared/geometry.js';
+import { takesClick, WORDS_DWELL_MS } from '../shared/glass-hit.js';
 
 /** Which core she is on (EPIC-4). Pushed by main; the window only renders it. */
 type CoreState = 'remote' | 'local' | 'reconnecting';
@@ -85,7 +85,7 @@ declare global {
       /** Where the pill's box is in the window, and which edge of it the pill is pinned to (desktop only). */
       onPlacement?(fn: (p: { side: 'above' | 'below'; x: number; y: number; width: number; height: number }) => void): void;
       /** Where she is in the window, each time she moves (desktop only). */
-      onHer?(fn: (p: { x: number; y: number }) => void): void;
+      onHer?(fn: (p: { x: number; y: number; pointer?: { x: number; y: number } }) => void): void;
       /** Whether the window should take the pointer: true only over the glass (desktop only). */
       setSolid?(solid: boolean): void;
       drag?(phase: DragPhase): void;
@@ -203,19 +203,36 @@ function setSolid(next: boolean): void {
 }
 /** The glass last under the pointer, so a change of keyboard focus can be judged again. */
 let overGlass: HTMLElement | null = null;
+/** When the pointer came to rest on her words (moving less than a few px), or null. */
+let restedAt: number | null = null;
+let restPoint: { x: number; y: number } | null = null;
+let restTimer: ReturnType<typeof setTimeout> | null = null;
 function judgeSolid(): void {
   const over = overGlass;
+  const words = over?.id === 'speech';
   setSolid(
     over !== null && !over.hidden && getComputedStyle(over).opacity !== '0'
-      && takesClick(over.id === 'speech' ? 'words' : 'other', document.hasFocus()),
+      && takesClick(words ? 'words' : 'other', document.hasFocus(), restedAt === null ? 0 : performance.now() - restedAt),
   );
 }
 document.addEventListener('mousemove', (e) => {
   overGlass = (e.target as HTMLElement | null)?.closest('.hit') as HTMLElement | null;
+  if (overGlass?.id !== 'speech') {
+    restedAt = null;
+    restPoint = null;
+  } else if (restPoint === null || Math.hypot(e.screenX - restPoint.x, e.screenY - restPoint.y) > 4) {
+    // Still moving: the rest starts again from here.
+    restPoint = { x: e.screenX, y: e.screenY };
+    restedAt = performance.now();
+    if (restTimer !== null) clearTimeout(restTimer);
+    restTimer = setTimeout(judgeSolid, WORDS_DWELL_MS);
+  }
   judgeSolid();
 });
 document.addEventListener('mouseleave', () => {
   overGlass = null;
+  restedAt = null;
+  restPoint = null;
   setSolid(false);
 });
 window.addEventListener('focus', judgeSolid);
@@ -1092,29 +1109,31 @@ window.naviChat?.onSummon?.(() => {
  * fades, so the glass under it fades in the same place.
  */
 let her: Point | null = null;
-let onSpeech = false;
+/**
+ * Where the pointer was when she last moved, in window points, as main read it. Read fresh on
+ * every move rather than kept from the page's own mouse events: those stop when the pointer is
+ * over another window or the desktop changes, and a flag left set by the last one held her bubble
+ * where it was all day while she flew off (Nico, 14 Dec 2026).
+ */
+let pointer: Point | null = null;
 document.body.classList.toggle('roams', typeof window.naviChat?.onHer === 'function');
 function placeSpeech(): void {
   if (speech.hidden || her === null) return;
   // Held still for the pointer, or while it fades, unless she has flown under it: following the
   // pointer onto her own bubble put her words on top of her (Nico, 12 Dec 2026).
-  const held = onSpeech || speech.classList.contains('gone');
   const size = { width: speech.offsetWidth, height: speech.offsetHeight };
-  if (held && !coversHer({ x: speech.offsetLeft, y: speech.offsetTop }, size, her)) return;
-  const at = speechNearHer(her, { width: speech.offsetWidth, height: speech.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+  const box = { x: speech.offsetLeft, y: speech.offsetTop, ...size };
+  const held = (pointer !== null && within(pointer, box)) || speech.classList.contains('gone');
+  if (held && !coversHer(box, size, her)) return;
+  const at = speechNearHer(her, size, { width: window.innerWidth, height: window.innerHeight });
   speech.style.left = `${at.x}px`;
   speech.style.top = `${at.y}px`;
 }
 new ResizeObserver(placeSpeech).observe(speech);
-document.addEventListener('mousemove', (e) => {
-  onSpeech = (e.target as HTMLElement | null)?.closest('#speech') != null;
-});
-document.addEventListener('mouseleave', () => {
-  onSpeech = false;
-});
 
 window.naviChat?.onHer?.((p) => {
-  her = p;
+  her = { x: p.x, y: p.y };
+  pointer = p.pointer ?? null;
   placeSpeech();
 });
 

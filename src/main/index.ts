@@ -17,7 +17,7 @@ import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu,
 import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
@@ -87,7 +87,8 @@ import { createMacConnector } from './mac-connector.js';
 import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
-import { createStrain, type Strain } from './strain.js';
+import { cpuTimesOf, createStrain, type Strain } from './strain.js';
+import { modelIsLocal } from '../shared/fatigue.js';
 import { createTapGesture } from '../shared/tap-gesture.js';
 import { dismissCursorMarker, showCursorMarker } from './marker.js';
 import type { Diagnostic } from '../core/stores/diagnostics-store.js';
@@ -518,6 +519,7 @@ app.whenReady().then(() => {
     // A window nobody can see cannot be touched: hidden, or still in the envelope.
     bounds: () => (win && !win.isDestroyed() && win.isVisible() && !boxed ? win.getBounds() : null),
     numb: () => follow?.pushing() ?? false,
+    log: (line) => console.log(line),
     onSignal: (signal) => {
       // A stance she is holding lasts longer when she is touched again, but not for the pointer
       // passing through her: keeping away puts her where it crosses her, and each crossing used to
@@ -528,6 +530,9 @@ app.whenReady().then(() => {
       // hand that touched her until she has one: shy, she then backs away at once, rather than
       // trailing after it first (Nico, 10 Dec 2026).
       if (meant && stanceNow === null) follow?.startle(STARTLE_MS);
+      // The moment the pointer lands, before it is a pat or a blow: the sound she has already
+      // said it gets out of her plays now, not once the touch is named seconds later.
+      if (signal.type === 'impact') void askCore('impact', { force: signal.force }).catch(() => undefined);
       // What she makes of it is core's (`core/presence/touch.ts`): told of each touch once it has
       // a name, and of a stroke as soon as it is one, so she can take to it while it lasts.
       if (signal.type === 'touch') {
@@ -637,6 +642,7 @@ app.whenReady().then(() => {
       const seen = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisibleOnAllWorkspaces())
         .map((w) => `${w.id}${w === win ? ' (her)' : ''} ${behaviourOf(w) ?? '?'}`);
       console.log(`stationary: desktop changed; windows ${seen.join(', ')}`);
+      touch?.desktopChanged();
       // macOS puts a window shown on every desktop back on the new one: take it off again.
       const left = BrowserWindow.getAllWindows().map((w) => [w.id, keepInOverlaySpace(w)] as const).filter(([, ids]) => ids.length > 0);
       if (left.length > 0) console.log(`space: after the switch, ${left.map(([id, ids]) => `window ${id} left ${ids.join(', ')}`).join('; ')}`);
@@ -1899,6 +1905,19 @@ app.whenReady().then(() => {
       onBatteryPower: () => powerMonitor.isOnBatteryPower(),
       onScreen: () => !screenLocked && !!win && !win.isDestroyed() && win.isVisible(),
       appMb: () => app.getAppMetrics().reduce((kb, m) => kb + m.memory.workingSetSize, 0) / 1024,
+      pid: process.pid,
+      totalMb: totalmem() / 1024 / 1024,
+      cpuTimes: () => cpuTimesOf(cpus()),
+      loadedModelMb: async () => {
+        const s = load();
+        if (!modelIsLocal(s)) return null;
+        const res = await fetch(new URL('/api/ps', s.ollamaBaseUrl), { signal: AbortSignal.timeout(3000) });
+        if (!res.ok) return null;
+        const body = (await res.json()) as { models?: Array<{ size?: unknown }> };
+        if (!Array.isArray(body.models)) return null;
+        const bytes = body.models.reduce((n, m) => n + (typeof m.size === 'number' ? m.size : 0), 0);
+        return Math.round(bytes / 1024 / 1024);
+      },
       send: async (report) => { if (core?.mode === 'local') await askCore('strain', report); },
       today: async () => (core?.mode === 'local' ? (await askCore<{ days: string[] }>('fatigue:view')).days[0] ?? null : null),
       log: (line) => console.log(line),

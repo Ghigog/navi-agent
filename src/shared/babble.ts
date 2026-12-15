@@ -8,7 +8,7 @@
  *
  * Nothing is recorded or copied from anywhere. A chirp is a handful of harmonics shaped by two
  * vowel resonances (the vowel of the syllable it stands for), with a quick rise and a softer
- * fall, and a breath of noise for consonants and gasps. Her feelings move it: bolder and fonder,
+ * fall, and a breath of noise for consonants and sighs. Her feelings move it: bolder and fonder,
  * she is higher; with more energy, quicker; happier, brighter.
  *
  * Pure arithmetic over samples, no Web Audio: it runs in the main process (and is written to a
@@ -242,7 +242,8 @@ export function babble(text: string, mood: VoiceMood = voiceMood(), speed = 1): 
 }
 
 /** The sounds she can make that are not words. */
-export const SOUNDS = ['squeak', 'gasp', 'hum', 'yelp', 'coo', 'giggle', 'whimper', 'sigh'] as const;
+// No gasp: its breathy burst came out as a bark, and Nico could not stand it (15 Dec 2026).
+export const SOUNDS = ['squeak', 'hum', 'yelp', 'coo', 'giggle', 'whimper', 'sigh'] as const;
 export type Sound = (typeof SOUNDS)[number];
 
 export interface Noise {
@@ -260,9 +261,8 @@ export function noise(n: Noise, mood: VoiceMood = voiceMood()): Float32Array {
   const seed = hash(`${n.sound}${n.loud}${n.long}`);
   switch (n.sound) {
     case 'squeak':
-      return render([{ ms: len(110, 260), from: 1.6, to: 2.3, vowel: 'i', gain: g, breath: 0.02, attack: 0.25 }], m, seed);
-    case 'gasp':
-      return render([{ ms: len(240, 520), from: 1.1, to: 1.5, vowel: 'a', gain: g * 0.8, breath: 0.75, attack: 0.7 }], m, seed);
+      // Half as fast again as it was (110/260 ms; Nico, 15 Dec 2026): the same rise, over sooner.
+      return render([{ ms: len(73, 173), from: 1.6, to: 2.3, vowel: 'i', gain: g, breath: 0.02, attack: 0.25 }], m, seed);
     case 'hum':
       return render([{ ms: len(420, 1000), from: 0.8, to: 0.75, vowel: 'u', gain: g * 0.8, breath: 0.03, wobble: 0.015, wobbleHz: 5, attack: 0.2 }], m, seed);
     case 'yelp':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSpeechGlass, coversHer, speechNearHer, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, PILL_INSET, SPEECH_GAP, speechPaneBounds } from '../src/shared/geometry.js';
+import { asSpeechGlass, coversHer, speechNearHer, bubblePlacement, chatAtCursor, chatBounds, CHAT_GAP, INTERACTIVE_RADIUS, PILL_INSET, SPEECH_GAP, speechPaneBounds, within } from '../src/shared/geometry.js';
 
 // A 100px fairy window at (550, 350), so her body is centred on (600, 400).
 const FAIRY = { x: 550, y: 350, width: 100, height: 100 };
@@ -141,5 +141,17 @@ describe('coversHer', () => {
   it('counts her edge, not only her centre', () => {
     expect(coversHer({ x: 600, y: 300 }, bubble, { x: 680, y: 360 })).toBe(true);
     expect(coversHer({ x: 600, y: 300 }, bubble, { x: 680, y: 380 })).toBe(false);
+  });
+});
+
+describe('within', () => {
+  const box = { x: 100, y: 200, width: 50, height: 20 };
+  it('is true inside the box and on its edges', () => {
+    expect(within({ x: 120, y: 210 }, box)).toBe(true);
+    expect(within({ x: 150, y: 220 }, box)).toBe(true);
+  });
+  it('is false outside it', () => {
+    expect(within({ x: 99, y: 210 }, box)).toBe(false);
+    expect(within({ x: 120, y: 221 }, box)).toBe(false);
   });
 });

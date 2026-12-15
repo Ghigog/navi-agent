@@ -34,6 +34,7 @@ const settle = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(10
 
 const calm: StrainReport = {
   memory: 'normal', thermal: 'nominal', onBattery: false, battery: 80, lowPower: false, onScreen: true, appMb: 700, modelMb: 5000,
+  cpu: null, herCpu: null, gpu: null, memFree: null, totalMb: null,
 };
 
 function core(initial: Partial<Settings> = {}) {
@@ -74,7 +75,7 @@ function core(initial: Partial<Settings> = {}) {
     frames.flatMap((f) => (f.t === 'event' && f.event.type !== 'provider' && f.event.type !== 'emotion' ? [f.event] : []));
   const take = (): WireEvent[] => { const out = events(); frames.length = 0; return out; };
   return {
-    fake, fatigue, diagnostics, take,
+    fake, fatigue, diagnostics, take, runtime,
     unloads: () => unloads,
     finish: () => { release?.(); release = () => {}; },
     replyNow: () => { release = () => {}; },
@@ -134,7 +135,7 @@ describe('the hard stop', () => {
     expect(c.fake.streams).toHaveLength(0);
   });
 
-  it('lets her wake once the Mac has recovered, after a short hold, without loading the model', async () => {
+  it('lets her wake once the Mac has recovered, after a short hold, loading her model only when spoken to', async () => {
     const c = core();
     c.strain({ memory: 'critical' });
     await settle();
@@ -151,12 +152,15 @@ describe('the hard stop', () => {
     await vi.advanceTimersByTimeAsync(HARD_STOP_HOLD_MS);
     c.strain({ memory: 'normal' });
     await settle();
-    expect(c.take()).toEqual([READY]);
+    // Awake, with her model still unloaded: she looks asleep until it loads.
+    expect(c.take()).toEqual([READY, { type: 'presence', state: 'unloaded' }]);
     expect(c.fake.streams).toHaveLength(0);
     c.replyNow();
     c.say();
     await settle();
-    expect(c.take().map((e) => e.type)).toEqual(['user', 'start', 'delta', 'done']);
+    // Her model was unloaded: she is seen waking while it loads, then answers.
+    expect(c.take().map((e) => e.type === 'presence' ? `presence:${e.state}` : e.type))
+      .toEqual(['presence:warming', 'user', 'presence:ready', 'start', 'delta', 'done']);
   });
 
   it('lets a turn in hand finish before unloading', async () => {
@@ -199,5 +203,70 @@ describe('the hard stop', () => {
     // No health check reloads her model behind the Mac's back.
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(calls).toBe(1);
+  });
+});
+
+describe('room and her model in memory', () => {
+  const busy = (c: ReturnType<typeof core>, cpu: number): void => {
+    for (let i = 0; i < 5; i++) c.strain({ cpu, herCpu: 4 });
+  };
+
+  it('sleeps with her model unloaded when others leave her too little', async () => {
+    const c = core();
+    await settle();
+    c.take();
+    busy(c, 80);
+    await settle();
+    expect(c.take()).toContainEqual({ type: 'state', state: 'asleep', kind: 'no_room' });
+    // Unloaded again each minute it lasts, in case anything loaded it.
+    expect(c.unloads()).toBe(5);
+    expect(c.fatigue.level()).toBe('asleep');
+  });
+
+  it('cut back, she has no words of her own, and looks drowsy', async () => {
+    const c = core();
+    await settle();
+    c.take();
+    busy(c, 64);
+    await settle();
+    expect(c.take()).toContainEqual({ type: 'room', level: 'cutBack' });
+    expect(await c.runtime.think('I wonder')).toBe('');
+    expect(await c.runtime.word('sys', 'user')).not.toBeNull();
+  });
+
+  it('tired, her model goes at once and after each reply, and a message wakes her visibly', async () => {
+    const c = core();
+    await settle();
+    c.take();
+    busy(c, 69);
+    await settle();
+    expect(c.take()).toEqual(expect.arrayContaining([{ type: 'room', level: 'tired' }, { type: 'presence', state: 'unloaded' }]));
+    expect(c.unloads()).toBe(1);
+    expect(await c.runtime.word('sys', 'user')).toBeNull();
+    c.replyNow();
+    c.say();
+    await settle();
+    expect(c.take().map((e) => (e.type === 'presence' ? `presence:${e.state}` : e.type)))
+      .toEqual(['presence:warming', 'user', 'presence:ready', 'start', 'delta', 'done', 'presence:unloaded']);
+    expect(c.unloads()).toBe(2);
+  });
+
+  it('looks asleep once her keep-alive runs out, or Ollama says her model is gone', async () => {
+    const c = core({ ollamaKeepAlive: '30m' });
+    c.replyNow();
+    c.say();
+    await settle();
+    c.take();
+    await vi.advanceTimersByTimeAsync(30 * 60_000 + 3000);
+    expect(c.take()).toEqual([{ type: 'presence', state: 'unloaded' }]);
+
+    const d = core();
+    d.replyNow();
+    d.say();
+    await settle();
+    d.take();
+    d.strain({ modelMb: 0 });
+    await settle();
+    expect(d.take()).toEqual([{ type: 'presence', state: 'unloaded' }]);
   });
 });

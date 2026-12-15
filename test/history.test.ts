@@ -29,6 +29,12 @@ describe('cutPoint (NAV-149)', () => {
     expect([HISTORY_HIGH, HISTORY_LOW]).toEqual([40, 20]);
   });
 
+  it('with little room on the Mac, cuts past twenty down to eight', () => {
+    expect(cutPoint(chat(20), false, true)).toBe(0);
+    const messages = chat(22);
+    expect(messages.slice(cutPoint(messages, false, true))).toHaveLength(8);
+  });
+
   it('cuts forty-one messages to twenty', () => {
     // One message that was never answered, then twenty exchanges.
     const messages = [user('unanswered'), ...chat(40)];

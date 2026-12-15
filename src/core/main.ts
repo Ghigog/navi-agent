@@ -50,6 +50,7 @@ import { createBids } from './presence/bids.js';
 import { createTouchFelt } from './presence/touch.js';
 import { createAbilityState } from './abilities.js';
 import { canDo, glanceInstructions, glanceLine, parseGlance } from '../prompt/glance.js';
+import { BANNER_READ_INSTRUCTIONS, bannerLine, parseBannerRead } from '../prompt/notification.js';
 import { createGoalKeeper } from './goals.js';
 import { createQueries } from './queries.js';
 import { createRuntime } from './runtime.js';
@@ -262,6 +263,7 @@ async function main(): Promise<void> {
     remember: (query) => recall(memoryStore.load(), query).lines,
     habits: habitsStore,
     glance: async (app, title) => parseGlance(await runtime.word(glanceInstructions(canDo(abilityState.list())), glanceLine(app, title))),
+    readBanner: async (texts) => parseBannerRead(await runtime.word(BANNER_READ_INSTRUCTIONS, bannerLine(texts))),
     near: () => runtime.emit({ type: 'near' }),
     log,
   });

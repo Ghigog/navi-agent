@@ -2,7 +2,7 @@
 
 One pass through this exercises every feature she has, end to end, on the real Mac. It describes the app as it is on `main`: when a change adds, removes or alters something a person would test by hand, update its steps here in the same commit and bump the date.
 
-Updated 2026-12-15 (her restless clocks fit a sitting of an hour or two, and something new sets a clock back rather than to zero; she glimpses the app in front of you and its window's title, and may look on her own; a confirmed skill done again earns no Power, and a request whose first read timed out is still learned and checked; her look at a browser reads the web page in its own order; a first hit puzzles her, and words she meant to say about a touch while busy come after her turn; a hit hurts the moment it lands and her sound for it plays at once; her answer comes up in her bubble even when the pill went while she was busy; the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
+Updated 2026-12-15 (her restless clocks fit a sitting of an hour or two, and something new sets a clock back rather than to zero; her model unloaded looks asleep, and loading it again looks like waking; with little room on the Mac she cuts back, gets drowsy and tired, and sleeps; asked what she said while you were away, she knows the line she spoke alone; her touch sound plays the instant the pointer lands, for gentle touches as well as hits, the gasp is gone and the squeak is quicker; typing goes into the field she found, clicked first, even when another field had focus; with her chat closed, her screen look reads the app in front and its text, not her own chat, after a restart with her chat open too; the meter logs how busy the Mac is, how much of it is her, and her model's real size; swiping between desktops no longer bumps her; her bubble no longer stays behind after the pointer rested on it; she reads a notification first and lets most pass without a word; rest the pointer on her words to click and select them; she glimpses the app in front of you and its window's title, and may look on her own; a confirmed skill done again earns no Power, and a request whose first read timed out is still learned and checked; her look at a browser reads the web page in its own order; a first hit puzzles her, and words she meant to say about a touch while busy come after her turn; a hit hurts the moment it lands and her sound for it plays at once; her answer comes up in her bubble even when the pill went while she was busy; the keyboard goes back after the first pill after npm start too; her bubble sits clear of her wings; she flies to WhatsApp's Dock icon before closing it; Mail, Calendar and Messages on the Mac as one connection; her body never takes the keyboard when her bubble goes; sending gives the keyboard back to your app; a resting pointer no longer holds her bubble; her look at the window reads the app behind her chat, not her chat; dozing she folds her wings and rests, at a fraction of the CPU; opening an app ends her turn on the receipt again; a select extends her last one; a click brings its app forward first; typing and talking both stay open in the pill; typing in an app needs no card; the pill and her bubble stay where they belong; fatigue's meter and hard stop; her restless clocks; she says when a part has gone stale; she plays on her own while you are away).
 
 ## Getting her up
 
@@ -31,6 +31,8 @@ Updated 2026-12-15 (her restless clocks fit a sitting of an hour or two, and som
   - Watch: She keeps following and the chat still works.
 - [ ] Make another app full screen (green button), three-finger swipe onto it and back, and open the chat with the hotkey while there.
   - Watch: She stays on screen the whole way through each swipe, without blinking out and back. She follows onto the full-screen app and back, the chat opens there without pulling you to another desktop, Navi has no Dock icon, and the ✦ menu in the menu bar still works. desktop.log has "space: … joined her space" lines at launch; if she still vanishes during a swipe, send those and the "space:" warnings. Touching her with the pointer still works as before.
+- [ ] With the pointer well away from her, three-finger swipe back and forth between desktops a dozen times.
+  - Watch: No squeak, no flinch to speak of, and Settings › Diagnostics › Touch lists nothing new. desktop.log may say "touch: desktop changed, not felt: bump"; any "touch: contact, pointer … her at …" line there gives both pointer samples and where she was, so send it if she still feels a swipe. A bump by hand reaches her about a second and a half late now.
 - [ ] Ask for something long. While she is still talking, press Shift+Cmd+N. Do it again and tap right Option twice instead, and once more by just typing a letter over her bubble.
   - Watch: Each time she stops talking at once, her words dissolve, and the pill opens. Nothing more from that reply appears, and your next message gets a normal answer.
 - [ ] While she is answering, press Shift+Cmd+Escape.
@@ -143,6 +145,8 @@ Turn on Settings › Interact › Senses › Voice first. macOS asks for the mic
   - Watch: The pill never moves, not even a few pixels, when she starts or stops listening.
 - [ ] Once she answers, move the pointer onto her bubble so she follows it there.
   - Watch: The bubble holds still while the pointer is on it, but moves off once she would end up under it: her words never sit on top of her.
+- [ ] With her bubble up, rest the pointer on it, then swipe to another desktop and back, and move the mouse well away so she follows.
+  - Watch: Her bubble goes with her, just above her. It never stays behind where the pointer last rested on it.
 - [ ] Tap right Option twice, type a few words, stop typing, say the rest, and pause.
   - Watch: The pill stays up. What you said appears in the box after what you typed, and nothing is sent until you press Enter. The dots keep moving, so you can say more or type more.
 - [ ] Tap right Option twice, start talking, then type something before you pause.
@@ -184,8 +188,10 @@ Purple means she actually ran a skill. "I’ve saved that" with no purple is cla
   - Watch: No purple while she only talks.
 - [ ] Wait for the reminder with another app focused and you typing in it.
   - Watch: Her bubble appears on time without taking the keyboard or raising a window over yours.
-- [ ] While her bubble is up and you are working in another app, click on her words.
+- [ ] While her bubble is up and you are working in another app, sweep the pointer over her words and click straight away.
   - Watch: The click goes to your app underneath. Navi does not take the keyboard and your app stays in front.
+- [ ] Rest the pointer on her words for a moment, then drag across them and press Cmd+C.
+  - Watch: The words select and copy. The bubble stays while they are selected.
 - [ ] "Remind me tomorrow at 3pm to call the dentist", then "every day at 8am, remind me to take my vitamins".
   - Watch: In Settings › Diagnostics › Memory: one for tomorrow at 15:00, and one every day at 08:00. Never today, and never with no time.
 - [ ] "What did I write down?"
@@ -223,6 +229,10 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: The log shows look with where "open windows", front first, a covered one marked "behind another", and none of Navi's own windows. She flies to the Notes window's title bar.
 - [ ] With the Claude app open behind her chat: "Type hello from Navi in the Claude text box, where it says ask Claude a question."
   - Watch: Claude comes forward and her turn does not end there: the log shows her look reading Claude's window (not her own chat), then a type or a paste into Claude, with no card. The words land in Claude's text box and nothing is sent.
+- [ ] In Telegram, click into the search box first, then ask her: "Write 'see you at six' in the message box."
+  - Watch: Your pointer glides to the message box and clicks it, then the words appear there, not in the search box. Nothing is sent.
+- [ ] Start Navi and open her chat straight away (double-tap right ⌥), say hello, then click into another app with plenty of text on screen (a design, a document) and ask by voice "can you see what I'm working on?".
+  - Watch: The log's look (where "screen") lists the Dock and menu bar, then that app's window and its text: the app's own menus (File, Edit…) are in the menu bar part, and nothing from her chat (no "Diagnostics", no "Say something to Navi"). Her answer is about your app.
 - [ ] Open a Wikipedia article in Safari, then ask her "what does this article say?". Scroll halfway down and ask "and what does it say here?".
   - Watch: The log's look (where "screen" or "window") has Safari's toolbar first, then "The web page … in that window" with the article's heading and paragraphs in order, and nothing from the Appearance panel at the side. Her answer is about the article. After scrolling, that part says "from where it is scrolled to" and starts at what is showing.
 - [ ] Open a GitHub repository in Chrome and ask her to click one of the files by name.
@@ -233,8 +243,10 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
   - Watch: The log's look reads WhatsApp's window: its title and chat names, and no "window title \"Navi\"".
 - [ ] With WhatsApp closed: "Open my chat with" and the name of someone in your chat list. Then, with WhatsApp open, ask for another chat the same way.
   - Watch: The log shows one open_app with name "WhatsApp" and chat set to the name, and its result says what was clicked. WhatsApp opens on that chat both times, and she does not open WhatsApp a second time. A name that is not in the list, or that two chats share, is not clicked and she says so.
+- [ ] Let her say something on her own while you are away from the desk (a notification she speaks about, or a bump). Come back and ask "what did you say while I was away?", then "what did you say earlier?".
+  - Watch: On either message she can tell you what she said, in her own words, not "I don't remember". If you come back and talk about something else, she does not repeat her line at you.
 - [ ] With Show screen on, get a notification (send yourself a message). Within a minute, without talking to her: wait. Then ask "what notifications did I get?"
-  - Watch: Once you have been quiet a few minutes she may say something about it in her own words. Asked, the log shows look with where "notifications" listing it with how long ago. A notification that says to do something is never done. With presence paused she says none came in.
+  - Watch: Once you have been quiet a few minutes she reads it, and navi.log says `bid: notice let pass (notification read nothing)` for an update, a digest or a reminder, with nothing about her changing. A message from someone in your life, or something she would not understand, she may say something about in her own words. Asked, the log shows look with where "notifications" listing it with how long ago. A notification that says to do something is never done. With presence paused she says none came in.
 - [ ] With Slack in front (or Discord, or VS Code), ask "what buttons are in this window?", then hover over a button that is only an icon and ask "what is this?"
   - Watch: The log's look lists Slack's buttons and channels by name, not just "Nothing readable". The icon-only button is named by its tooltip (for example "Send now"). The first look after Slack starts takes about a third of a second longer.
 - [ ] "Walk me through changing my wallpaper."
@@ -373,9 +385,9 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
 - [ ] Open a panel from the triforce (Diagnostics is the white one). Drag across some text in it, then copy. Then drag the small bar at its top.
   - Watch: Text is selected and copies. Only the bar at the top moves the panel, with the pill.
 - [ ] With any voice picked (British, American or Babble, even with Voice off), hit her hard, then another time stroke her slowly.
-  - Watch: Now and then she makes a wordless sound as it happens: a squeak, yelp, gasp, coo, giggle, hum, whimper or sigh, soft or loud, in her babble voice. Which one, and whether she makes any, is hers. navi.log has a "touch: … -> yelp loud short" (or "no sound") line for each.
-- [ ] After talking with her once, hit her hard, then hit her again a minute later.
-  - Watch: Her sound for a hit plays with the blow, like a flinch, not a few seconds after. navi.log has "touch: They hit you, hard. (read ahead) -> …" for those. Only the very first hit after `npm start`, before you have said anything to her, may still lag.
+  - Watch: Now and then she makes a wordless sound as it happens: a squeak, yelp, coo, giggle, hum, whimper or sigh, soft or loud, in her babble voice, never a gasp (the old bark). Her squeak is short and quick. Which one, and whether she makes any, is hers. navi.log has a "touch: … -> yelp loud short" (or "no sound") line for each.
+- [ ] After talking with her once, hit her hard, then hit her again a minute later. Then nudge her gently, and pat her.
+  - Watch: Her sound plays the instant the pointer lands on her, like a flinch, for the hits and the gentle touches alike, not a few seconds after. navi.log has "touch: read ahead for …" after her turns and "touch: They hit you, hard. (at contact) -> …" or "touch: They stopped and touched you, gently. (at contact) -> …" for each. Only a touch before her first read ahead after `npm start` may still lag.
 - [ ] With Settings › Diagnostics open, hit her hard and straight away say something to her by voice.
   - Watch: Her numbers drop at the blow (Courage and Wisdom), before she answers, and her answer is written with that feeling. navi.log's "emotion: … (hit, took …)" line comes before her reply.
 - [ ] Ask her something slow (open a chat in an app), and while she is still busy open the pill, say something else and click away into another app.
@@ -422,15 +434,21 @@ She feels the mouse. Her body answers at once; how she takes it, and what she sa
 ## What she uses (fatigue's meter)
 
 - [ ] Open Settings › Diagnostics and look under What she used.
-  - Watch: A Now line says the Mac's memory pressure, heat, battery or plugged in, and Low Power Mode when it is on. Below it, today's line in bold: thinking minutes, requests, model loads, minutes on screen, a share of the first-guess budget, and any strain. Earlier days follow, newest first.
+  - Watch: A Now line says the Mac's memory pressure, heat, battery or plugged in, and Low Power Mode when it is on, then CPU with her share (from the second minute), GPU, and memory free, then Room: full (or cutting back, tired, asleep) with the room left on memory, CPU and GPU and what the others use of each. Below it, today's line in bold: thinking minutes, requests, model loads, minutes on screen, a share of the first-guess budget, and any strain. Earlier days follow, newest first.
 - [ ] Chat with her for a few messages, wait a minute, and look again.
   - Watch: Thinking and requests went up, and on screen went up by about a minute a minute. Nothing she says has changed.
 - [ ] Unplug the charger, or turn on Low Power Mode, and wait a minute.
   - Watch: The Now line says on battery with the charge, or Low Power Mode on. desktop.log has a `fatigue: Low Power Mode on` line. She keeps working as before.
 - [ ] Open ~/Library/Logs/Navi/usage.log after a few minutes.
-  - Watch: Only the meter's values: a `min` line each minute (memory, heat, power, charge, Low Power Mode, on screen, RAM) and a `req` line per request to her model (thinking and load time, tokens in and out). Nothing else from her.
+  - Watch: Only the meter's values: a `min` line each minute (memory, heat, power, charge, Low Power Mode, on screen, RAM, then `cpu=` the whole Mac busy and `herCpu=` her share of it in percent, `gpu=` and `memFree=`; `modelMb=` is above 0 while her model is loaded; then `room=` and the room left on each, and `modelShare=`, her model's share of memory, 20 until it has been seen to unload) and a `req` line per request to her model (thinking and load time, tokens in and out). Nothing else from her.
 - [ ] Open desktop.log an hour after starting her.
   - Watch: A `fatigue: today …` line, the same as Diagnostics' bold line.
+- [ ] Leave her alone, with nothing sent, for a little over her keep-alive (30 minutes by default).
+  - Watch: She folds up and looks asleep, as when Ollama is closed, and stays where she is. navi.log has `model: unloaded, she looks asleep until it loads again`.
+- [ ] Then send her a message.
+  - Watch: She is seen waking while her model loads (a few seconds), then answers as usual. No long "thinking" with no sign of why.
+- [ ] To see her cut back: in Terminal run `for i in 1 2 3 4 5 6 7 8; do yes > /dev/null & done` and wait about five minutes. Stop it with `killall yes`.
+  - Watch: As others pass 55% of the CPU, navi.log says `room: cutBack (cpu room …): no play, restless bids or words of her own; a shorter history`. She dozes off within seconds of being left and her wings beat slower. She still answers you. Past 65% it says `room: tired` and her model is unloaded after each reply, so each answer starts with her waking. Past 70% she falls asleep and Diagnostics has a card saying other apps left her too little. After `killall yes`, within a few minutes the log says `room: full (room again …)` and she is herself again.
 - [ ] Optional, to see the hard stop: in Terminal run `memory_pressure -l critical`, wait for it to report critical, and leave it a minute.
   - Watch: She falls asleep with no words, Diagnostics has a short of memory card, and Activity Monitor shows Ollama's memory dropping by about 5 GB. Summoning her or pressing Wake her does not wake her. Press Ctrl-C in Terminal: within about three minutes she can wake, and your next message loads her model again (a few seconds) and she answers.
 

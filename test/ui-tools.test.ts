@@ -341,6 +341,29 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(port.clickPoint).not.toHaveBeenCalled();
   });
 
+  it('types into an item from her look by clicking it first, whether she names it in "id" or "to"', async () => {
+    for (const args of [{ id: 'e2' }, { to: 'e2' }]) {
+      const port = fakePort();
+      const tools = createUiTools({ port, gate: realGate('x'), item });
+      const result = await byName(tools, 'act_on_ui').run({ op: 'type', text: 'hi Sam', ...args });
+      expect(result.isError).toBeUndefined();
+      expect(port.clickPoint).toHaveBeenCalledWith(350, 208);
+      expect(port.typeText).toHaveBeenCalledWith('hi Sam');
+      expect(result.content).toBe('Typed into e2, the text "hello". What it did could not be read.');
+    }
+  });
+
+  it('never types into a password field from her look, nor one the click landed in', async () => {
+    const port = fakePort();
+    const tools = createUiTools({ port, gate: realGate('x'), item });
+    expect((await byName(tools, 'act_on_ui').run({ op: 'type', text: 'x', id: 'e4' })).isError).toBe(true);
+    expect(port.clickPoint).not.toHaveBeenCalled();
+    const landed = fakePort({ focusedElementSecure: vi.fn(async () => ({ secure: true, app: { bundleId: 'com.x', name: 'X' } })) });
+    const out = await byName(createUiTools({ port: landed, gate: realGate('x'), item }), 'act_on_ui').run({ op: 'type', text: 'x', id: 'e2' });
+    expect(out.isError).toBe(true);
+    expect(landed.typeText).not.toHaveBeenCalled();
+  });
+
   it('brings the app forward before clicking in it when another app is active', async () => {
     const port = fakePort({ frontmostApp: vi.fn(async () => ({ bundleId: 'com.navi', name: 'Navi' })) });
     const order: string[] = [];

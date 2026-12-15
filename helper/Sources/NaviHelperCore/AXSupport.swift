@@ -191,14 +191,23 @@ func wakeAccessibility(pid: pid_t) -> Bool {
   return true
 }
 
+/// The app in front now, by pid. Asked of the accessibility server each time: this process blocks
+/// on stdin with no run loop, so `NSWorkspace.frontmostApplication` is never refreshed and stays
+/// whatever was in front when the helper started (14 December 2026: started while Navi had the
+/// keyboard, every look after read her own chat). NSWorkspace only when accessibility gives none.
+func frontmostPid() -> pid_t? {
+  if let app = axElement(systemWideElement, kAXFocusedApplicationAttribute), let pid = pidOf(app) { return pid }
+  return NSWorkspace.shared.frontmostApplication?.processIdentifier
+}
+
 /// The frontmost app's focused (falling back to main) window, as a raw element. Shared by
 /// `WindowList.focusedWindow()` (which summarises it) and `AXTree.dumpTree(handle: nil, …)`
 /// (which walks it) so there is one definition of "the window `observe_ui` means" rather than two
 /// that can drift apart.
 func focusedWindowAXElement() throws -> AXUIElement {
-  guard let running = NSWorkspace.shared.frontmostApplication else { throw HelperError.windowGone }
-  wakeAccessibility(pid: running.processIdentifier)
-  let appElement = AXUIElementCreateApplication(running.processIdentifier)
+  guard let pid = frontmostPid() else { throw HelperError.windowGone }
+  wakeAccessibility(pid: pid)
+  let appElement = AXUIElementCreateApplication(pid)
   guard let window = axElement(appElement, kAXFocusedWindowAttribute) ?? axElement(appElement, kAXMainWindowAttribute) else {
     throw HelperError.windowGone
   }
