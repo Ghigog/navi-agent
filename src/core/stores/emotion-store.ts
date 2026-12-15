@@ -132,9 +132,10 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
   let restless: Restless = NOT_RESTLESS;
 
   /** Something new for these parts, said in the log. */
-  const freshened = (parts: readonly Part[], why: string): void => {
-    for (const p of parts) restless = freshen(restless, p, why, now());
-    say(`restless: new for ${parts.join(' and ')} (${why})`);
+  const freshened = (parts: readonly Part[], why: string, clear = false): void => {
+    for (const p of parts) restless = freshen(restless, p, why, now(), clear);
+    const left = parts.map((p) => `${p} ${Math.round(restless.stale[p] / 60_000)} min`).join(', ');
+    say(`restless: new for ${parts.join(' and ')} (${why}) -> ${left}`);
   };
   /** The Love Meter moved by what happened. */
   const bondMoved = (delta: number): void => {
@@ -397,7 +398,10 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
     newMemory(text) {
       const state = read();
       // Something she read is new to know, not new about them.
-      freshened(isRead(text) ? ['wisdom'] : ['courage', 'wisdom'], `kept "${text.replace(/\s+/g, ' ').slice(0, 60)}"`);
+      // What she read she found while playing, which clears Wisdom; a memory about them sets both back.
+      const kept = `kept "${text.replace(/\s+/g, ' ').slice(0, 60)}"`;
+      if (isRead(text)) freshened(['wisdom'], kept, true);
+      else freshened(['courage', 'wisdom'], kept);
       persist(state);
     },
     played(moves, worked) {
@@ -407,7 +411,7 @@ export function createEmotionStore(dir: string, now: () => number = Date.now, sa
       restless = skills.restless;
       if (skills.fresh.length > 0) say(`restless: new for power (${restless.why.power})`);
       const found = worked.filter((t) => FINDING.has(t));
-      if (found.length > 0) freshened(['wisdom'], `found something while playing: ${[...new Set(found)].join(', ')}`);
+      if (found.length > 0) freshened(['wisdom'], `found something while playing: ${[...new Set(found)].join(', ')}`, true);
       persist(state);
       say(`emotion: played (C ${moves.courage}, W ${moves.wisdom}, P ${moves.power}) ${describe(state)}`);
       return load();
