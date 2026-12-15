@@ -102,6 +102,8 @@ function setup(
     tools?: Tool[];
     tricks?: { find(asked: string): { text: string; confirmed: boolean } | undefined; learn(text: string): void; confirm(text: string): void; forget(text: string): void };
     moments?: () => string;
+    gut?: { feel(message: string, reply: string): Promise<{ needsSkill: number; reportsAction: number } | null> };
+    tight?: boolean;
   } = {},
 ) {
   const scripted = opts.turns ? makeProvider({ turns: opts.turns }) : null;
@@ -130,6 +132,8 @@ function setup(
     emotion: emotion.store,
     ...(opts.tricks ? { tricks: opts.tricks } : {}),
     ...(opts.moments ? { moments: opts.moments } : {}),
+    ...(opts.gut ? { gut: opts.gut } : {}),
+    ...(opts.tight === undefined ? {} : { tight: () => opts.tight === true }),
     emit: (e) => events.push(e),
     classify: async () => ({ sentiment: opts.sentiment ?? 'neutral', fit: opts.fit ?? 'fits', type: opts.type ?? 'chat' }),
     judge: async (o) => ({ ...NOTHING_AFTERWARDS, ...opts.judge?.(o.reply, o.message, o) }),
@@ -1561,5 +1565,65 @@ describe('what she sees and how sure she is (8 December 2026)', () => {
     const { conversation, bodies } = setup({ fit: 'odd', state: makeState({ courage: 4 }) });
     await conversation.send('hello gentlemen');
     expect(JSON.stringify(bodies.at(-1))).not.toContain(ODD_LINE);
+  });
+});
+
+describe('her gut on a turn where no skill ran (15 December 2026)', () => {
+  const SURE = { needsSkill: 0.95, reportsAction: 0.9 };
+
+  it('counts a reply that says it was done, with nothing run, as something that did not work', async () => {
+    const asked: Array<[string, string]> = [];
+    const { conversation, emotion } = setup({
+      replies: ['I have closed all of your Terminal windows.'],
+      gut: { feel: async (message, reply) => (asked.push([message, reply]), SURE) },
+    });
+    await conversation.send('close all my terminal windows');
+    expect(asked).toEqual([['close all my terminal windows', 'I have closed all of your Terminal windows.']]);
+    expect(emotion.scored.at(-1)?.saidNotDone).toBe(true);
+    expect(emotion.current().power).toBe(-3);
+  });
+
+  it.each([
+    ['they asked for nothing a skill does', { needsSkill: 0.2, reportsAction: 0.9 }],
+    ['her reply reports nothing of her own', { needsSkill: 0.95, reportsAction: 0.3 }],
+    ['it had no reading', null],
+  ])('changes nothing when %s', async (_, feeling) => {
+    const { conversation, emotion } = setup({ gut: { feel: async () => feeling } });
+    await conversation.send('how are you?');
+    expect(emotion.scored.at(-1)?.saidNotDone).toBeUndefined();
+    expect(emotion.current().power).toBe(0);
+  });
+
+  it('changes nothing when it breaks', async () => {
+    const { conversation, emotion, events } = setup({ gut: { feel: () => Promise.reject(new Error('no encoder')) } });
+    await conversation.send('close it');
+    expect(emotion.scored.at(-1)?.saidNotDone).toBeUndefined();
+    expect(kinds(events)).not.toContain('error');
+  });
+
+  it('is not asked about a turn where a skill ran', async () => {
+    let asked = 0;
+    const close: Tool = {
+      schema: { name: 'close_window', description: 'Close.', parameters: { type: 'object', properties: {}, required: [] } },
+      run: async () => ({ content: 'DONE.' }),
+    };
+    const { conversation, emotion } = setup({
+      tools: [close],
+      turns: [[toolCallEvent('close_window', '{}', 'c1')], [textEvent('Done.')]],
+      gut: { feel: async () => (asked++, SURE) },
+    });
+    await conversation.send('close the window');
+    expect(asked).toBe(0);
+    expect(emotion.scored.at(-1)?.saidNotDone).toBeUndefined();
+  });
+
+  it('is not asked while the computer is short of room, nor about a turn of her own', async () => {
+    let asked = 0;
+    const gut = { feel: async () => (asked++, SURE) };
+    const short = setup({ gut, tight: true });
+    await short.conversation.send('close it');
+    const own = setup({ gut, replies: ['I will tidy the desktop.'] });
+    await own.conversation.think('(They have not said anything.)');
+    expect(asked).toBe(0);
   });
 });

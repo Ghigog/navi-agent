@@ -145,6 +145,11 @@ export const EVENTS = {
   /** A skill failed, or a goal step was blocked. One event however many did. */
   skillFailed: { dimension: 'power', delta: -3 },
   ceiling: { dimension: 'power', delta: -3 },
+  /**
+   * She said she did something, or was about to, and no skill ran (`shared/gut.ts`). To her it is
+   * a thing that did not work, the size of any other.
+   */
+  saidNotDone: { dimension: 'power', delta: -3 },
   /** She told them what went wrong or what she needs, about a need not yet spoken (`shared/needs.ts`). */
   askedForHelp: { dimension: 'power', delta: 1 },
   /** Something that had failed now worked: the need is met. On top of `skillWorked`. */
@@ -475,6 +480,12 @@ export interface TurnOutcome {
   goalBlocked?: boolean;
   /** The turn hit the round-trip ceiling. */
   hitCeiling?: boolean;
+  /**
+   * They asked for something a skill does, her reply reports it as done or under way, and no skill
+   * ran: her gut's reading of the exchange (`shared/gut.ts`, emotions.md §15). Absent when the gut
+   * had no reading.
+   */
+  saidNotDone?: boolean;
   /** She said what went wrong or what she needs, about a need she had not yet spoken (`shared/needs.ts`). */
   askedForHelp?: boolean;
   /** Something that had failed before worked this turn. */
@@ -554,6 +565,8 @@ function eventsOf(outcome: TurnOutcome, last: EmotionState['lastTurn']): EventNa
   if (worked && outcome.routine !== true) names.push('skillWorked');
   if (failed) names.push('skillFailed');
   if (outcome.hitCeiling === true) names.push('ceiling');
+  // Not on top of a real failure: a skill that ran and failed already told her it did not work.
+  if (outcome.saidNotDone === true && !failed && !worked) names.push('saidNotDone');
   if (outcome.askedForHelp === true) names.push('askedForHelp');
   if (outcome.needMet === true) names.push('needMet');
   // A new skill confirmed is a new power. One she already had, confirmed again, is not.

@@ -264,6 +264,14 @@ picks. The Godot build had ~150 trigger substrings that chose a skill *before th
 consulted*, and they beat the native tool calling that was added later. Do not add a fast path,
 a hint, or a "just for screenshots" special case (NAV-83).
 
+**Her gut is a second small model, and it only keeps score** (`src/agent/gut.ts`, emotions.md
+§15). `embeddinggemma` in local Ollama reads what they said and what she answered, and two
+trained yes-or-no heads say whether a skill was needed and whether she reported doing something.
+Both yes with no skill run costs her Power. It never chooses a tool and never writes to her
+prompt. Core asks Ollama for the encoder once if it is missing (or `ollama pull
+embeddinggemma:300m-qat-q8_0`), trains the heads on first use and keeps them in `gut.json`;
+without it nothing changes. Every reading is a `gut` line in `navi.log`.
+
 **There are no in-band control tags.** Text deltas go to the UI unbuffered and unmodified.
 Control flow is tool calls only. The old build parsed `[CONTINUE]` and `<scratchpad>` out of the
 same stream it was rendering, so a model that merely mentioned a tag triggered it (NAV-84).
