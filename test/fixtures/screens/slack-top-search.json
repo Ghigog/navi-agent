@@ -1,5 +1,5 @@
 {
- "note": "Slack's top-bar search, read 16 Dec 2026 (names changed). Screens: 0 a group chat open, its Search button keeping the last query; 1 the search box open on its recent list; 2 after typing; 3 Nora's 1:1 open.",
+ "note": "Slack's top-bar search, read 16 Dec 2026 (names changed). Screens: 0 a group chat open, its Search button keeping the last query; 1 the search box open on its recent list; 2 after typing; 3 Nora's 1:1 open. The Query box holds a text of what was typed (trial 11).",
  "screens": [
   {
    "at": 0,
@@ -157,15 +157,32 @@
       "title": "Query",
       "value": "Nora Alves",
       "frame": {
-       "x": 390,
-       "y": 40,
-       "width": 600,
-       "height": 30
+       "x": 436,
+       "y": 39,
+       "width": 504,
+       "height": 39
       },
       "enabled": true,
       "focused": false,
       "secure": false,
-      "children": []
+      "children": [
+       {
+        "handle": "r982",
+        "role": "text",
+        "title": null,
+        "value": "Nora Alves",
+        "frame": {
+         "x": 436,
+         "y": 50,
+         "width": 148,
+         "height": 17
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       }
+      ]
      },
      {
       "handle": "h51",

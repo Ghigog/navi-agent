@@ -47,7 +47,7 @@ function replay(screens: RecordedScreen[], onClick: (label: string) => number | 
     },
     item: (id: string) => {
       const it = tools.item(id);
-      return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y } : null;
+      return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y, bottom: it.rect.y + it.rect.height } : null;
     },
     wait: async () => {},
     log: (line: string) => { if (process.env.REPLAY_LOG) console.log(line); },
@@ -104,5 +104,22 @@ describe('Slack, recorded: the top search, from a group chat', () => {
     expect(r.clicks).toEqual(['button "Search: Nobody Atall in:Adam Gray, Milo Costa"', 'text "Nora Alves, Direct Message"']);
     expect(r.typed).toEqual(['Nora Alves']);
     expect(out.isError).toBeUndefined();
+  });
+});
+
+describe('Slack, recorded: the DMs list with only a group with her (trial 11)', () => {
+  const screens = fixture('slack-dm-list');
+  const onClick = (label: string): number | null =>
+    label === 'text "Dana Pine Away Dana Pine"' ? 3 : label.includes('Alex Espin, Dana Pine') ? 2 : null;
+
+  it('never presses the group with her in it; searches in the filter that still holds an old query, and presses her row', async () => {
+    // Return does nothing in this recording, so her row is pressed after it.
+    const r = replay(screens, onClick, () => 1);
+    const out = await openChatChain(r.deps, 'Slack', 'Dana Pine');
+    expect(r.clicks).toEqual(['text "Dana Pine Away Dana Pine"']);
+    expect(r.clicks.some((l) => l.includes('Alex Espin'))).toBe(false);
+    expect(r.typed[0]).toBe('Dana Pine');
+    expect(out.isError).toBeUndefined();
+    expect(out.content).toContain('Dana Pine (DM) - acme - Slack');
   });
 });

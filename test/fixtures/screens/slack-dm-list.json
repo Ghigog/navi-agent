@@ -1,0 +1,1387 @@
+{
+ "note": "Slack's DMs view from trial 11 (16 Dec 2026, names changed): no 1:1 row with Dana in the list, only a group with her; the filter still holds an earlier query; 30 more rows so a ranked look leaves things out. Screens: 0 the list, 1 after typing into the filter, 2 the group open, 3 her 1:1 open.",
+ "screens": [
+  {
+   "at": 0,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "r968",
+    "role": "window",
+    "title": "DMs - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "r960",
+      "role": "button",
+      "title": "Search",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "r962",
+      "role": "other",
+      "title": "Search query",
+      "value": " Nobody Atall ",
+      "frame": {
+       "x": 112,
+       "y": 121,
+       "width": 261,
+       "height": 17
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "r961",
+        "role": "text",
+        "title": null,
+        "value": "Nobody Atall",
+        "frame": {
+         "x": 112,
+         "y": 127,
+         "width": 76,
+         "height": 15
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       }
+      ]
+     },
+     {
+      "handle": "r967",
+      "role": "list",
+      "title": "Recent conversations",
+      "value": null,
+      "frame": {
+       "x": 67,
+       "y": 144,
+       "width": 325,
+       "height": 700
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "r964",
+        "role": "group",
+        "title": "Dana Pine to You, Alex Espin: Ohh got it! Thanks.",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 152,
+         "width": 319,
+         "height": 96
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r963",
+          "role": "text",
+          "title": null,
+          "value": "Alex Espin, Dana Pine",
+          "frame": {
+           "x": 131,
+           "y": 166,
+           "width": 134,
+           "height": 40
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r966",
+        "role": "group",
+        "title": "Fred to You, Alex Perry, Carl Ross, Nora Alves: Done.",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 152,
+         "width": 319,
+         "height": 1
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r965",
+          "role": "text",
+          "title": null,
+          "value": "Alex Perry, Carl Ross, Fred, Nora Alves",
+          "frame": {
+           "x": 131,
+           "y": 152,
+           "width": 104,
+           "height": 1
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r901",
+        "role": "group",
+        "title": "Person0 to You: message 0",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 200,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r900",
+          "role": "text",
+          "title": null,
+          "value": "Person0 Surname0",
+          "frame": {
+           "x": 131,
+           "y": 200,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r903",
+        "role": "group",
+        "title": "Person1 to You: message 1",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 220,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r902",
+          "role": "text",
+          "title": null,
+          "value": "Person1 Surname1",
+          "frame": {
+           "x": 131,
+           "y": 220,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r905",
+        "role": "group",
+        "title": "Person2 to You: message 2",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 240,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r904",
+          "role": "text",
+          "title": null,
+          "value": "Person2 Surname2",
+          "frame": {
+           "x": 131,
+           "y": 240,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r907",
+        "role": "group",
+        "title": "Person3 to You: message 3",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 260,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r906",
+          "role": "text",
+          "title": null,
+          "value": "Person3 Surname3",
+          "frame": {
+           "x": 131,
+           "y": 260,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r909",
+        "role": "group",
+        "title": "Person4 to You: message 4",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 280,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r908",
+          "role": "text",
+          "title": null,
+          "value": "Person4 Surname4",
+          "frame": {
+           "x": 131,
+           "y": 280,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r911",
+        "role": "group",
+        "title": "Person5 to You: message 5",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 300,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r910",
+          "role": "text",
+          "title": null,
+          "value": "Person5 Surname5",
+          "frame": {
+           "x": 131,
+           "y": 300,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r913",
+        "role": "group",
+        "title": "Person6 to You: message 6",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 320,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r912",
+          "role": "text",
+          "title": null,
+          "value": "Person6 Surname6",
+          "frame": {
+           "x": 131,
+           "y": 320,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r915",
+        "role": "group",
+        "title": "Person7 to You: message 7",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 340,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r914",
+          "role": "text",
+          "title": null,
+          "value": "Person7 Surname7",
+          "frame": {
+           "x": 131,
+           "y": 340,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r917",
+        "role": "group",
+        "title": "Person8 to You: message 8",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 360,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r916",
+          "role": "text",
+          "title": null,
+          "value": "Person8 Surname8",
+          "frame": {
+           "x": 131,
+           "y": 360,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r919",
+        "role": "group",
+        "title": "Person9 to You: message 9",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 380,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r918",
+          "role": "text",
+          "title": null,
+          "value": "Person9 Surname9",
+          "frame": {
+           "x": 131,
+           "y": 380,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r921",
+        "role": "group",
+        "title": "Person10 to You: message 10",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 400,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r920",
+          "role": "text",
+          "title": null,
+          "value": "Person10 Surname10",
+          "frame": {
+           "x": 131,
+           "y": 400,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r923",
+        "role": "group",
+        "title": "Person11 to You: message 11",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 420,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r922",
+          "role": "text",
+          "title": null,
+          "value": "Person11 Surname11",
+          "frame": {
+           "x": 131,
+           "y": 420,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r925",
+        "role": "group",
+        "title": "Person12 to You: message 12",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 440,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r924",
+          "role": "text",
+          "title": null,
+          "value": "Person12 Surname12",
+          "frame": {
+           "x": 131,
+           "y": 440,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r927",
+        "role": "group",
+        "title": "Person13 to You: message 13",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 460,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r926",
+          "role": "text",
+          "title": null,
+          "value": "Person13 Surname13",
+          "frame": {
+           "x": 131,
+           "y": 460,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r929",
+        "role": "group",
+        "title": "Person14 to You: message 14",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 480,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r928",
+          "role": "text",
+          "title": null,
+          "value": "Person14 Surname14",
+          "frame": {
+           "x": 131,
+           "y": 480,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r931",
+        "role": "group",
+        "title": "Person15 to You: message 15",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 500,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r930",
+          "role": "text",
+          "title": null,
+          "value": "Person15 Surname15",
+          "frame": {
+           "x": 131,
+           "y": 500,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r933",
+        "role": "group",
+        "title": "Person16 to You: message 16",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 520,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r932",
+          "role": "text",
+          "title": null,
+          "value": "Person16 Surname16",
+          "frame": {
+           "x": 131,
+           "y": 520,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r935",
+        "role": "group",
+        "title": "Person17 to You: message 17",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 540,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r934",
+          "role": "text",
+          "title": null,
+          "value": "Person17 Surname17",
+          "frame": {
+           "x": 131,
+           "y": 540,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r937",
+        "role": "group",
+        "title": "Person18 to You: message 18",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 560,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r936",
+          "role": "text",
+          "title": null,
+          "value": "Person18 Surname18",
+          "frame": {
+           "x": 131,
+           "y": 560,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r939",
+        "role": "group",
+        "title": "Person19 to You: message 19",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 580,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r938",
+          "role": "text",
+          "title": null,
+          "value": "Person19 Surname19",
+          "frame": {
+           "x": 131,
+           "y": 580,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r941",
+        "role": "group",
+        "title": "Person20 to You: message 20",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 600,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r940",
+          "role": "text",
+          "title": null,
+          "value": "Person20 Surname20",
+          "frame": {
+           "x": 131,
+           "y": 600,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r943",
+        "role": "group",
+        "title": "Person21 to You: message 21",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 620,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r942",
+          "role": "text",
+          "title": null,
+          "value": "Person21 Surname21",
+          "frame": {
+           "x": 131,
+           "y": 620,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r945",
+        "role": "group",
+        "title": "Person22 to You: message 22",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 640,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r944",
+          "role": "text",
+          "title": null,
+          "value": "Person22 Surname22",
+          "frame": {
+           "x": 131,
+           "y": 640,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r947",
+        "role": "group",
+        "title": "Person23 to You: message 23",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 660,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r946",
+          "role": "text",
+          "title": null,
+          "value": "Person23 Surname23",
+          "frame": {
+           "x": 131,
+           "y": 660,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r949",
+        "role": "group",
+        "title": "Person24 to You: message 24",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 680,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r948",
+          "role": "text",
+          "title": null,
+          "value": "Person24 Surname24",
+          "frame": {
+           "x": 131,
+           "y": 680,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r951",
+        "role": "group",
+        "title": "Person25 to You: message 25",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 700,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r950",
+          "role": "text",
+          "title": null,
+          "value": "Person25 Surname25",
+          "frame": {
+           "x": 131,
+           "y": 700,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r953",
+        "role": "group",
+        "title": "Person26 to You: message 26",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 720,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r952",
+          "role": "text",
+          "title": null,
+          "value": "Person26 Surname26",
+          "frame": {
+           "x": 131,
+           "y": 720,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r955",
+        "role": "group",
+        "title": "Person27 to You: message 27",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 740,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r954",
+          "role": "text",
+          "title": null,
+          "value": "Person27 Surname27",
+          "frame": {
+           "x": 131,
+           "y": 740,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r957",
+        "role": "group",
+        "title": "Person28 to You: message 28",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 760,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r956",
+          "role": "text",
+          "title": null,
+          "value": "Person28 Surname28",
+          "frame": {
+           "x": 131,
+           "y": 760,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "r959",
+        "role": "group",
+        "title": "Person29 to You: message 29",
+        "value": null,
+        "frame": {
+         "x": 71,
+         "y": 780,
+         "width": 319,
+         "height": 20
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r958",
+          "role": "text",
+          "title": null,
+          "value": "Person29 Surname29",
+          "frame": {
+           "x": 131,
+           "y": 780,
+           "width": 100,
+           "height": 18
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "at": 1,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "r977",
+    "role": "window",
+    "title": "DMs - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "r969",
+      "role": "button",
+      "title": "Search",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "r971",
+      "role": "other",
+      "title": "Search query",
+      "value": "Dana Pine",
+      "frame": {
+       "x": 112,
+       "y": 121,
+       "width": 261,
+       "height": 17
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "r970",
+        "role": "text",
+        "title": null,
+        "value": "Dana Pine",
+        "frame": {
+         "x": 112,
+         "y": 127,
+         "width": 76,
+         "height": 15
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       }
+      ]
+     },
+     {
+      "handle": "r976",
+      "role": "list",
+      "title": "Search query",
+      "value": null,
+      "frame": {
+       "x": 67,
+       "y": 144,
+       "width": 325,
+       "height": 264
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "r975",
+        "role": "group",
+        "title": null,
+        "value": null,
+        "frame": {
+         "x": 67,
+         "y": 144,
+         "width": 325,
+         "height": 264
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "r973",
+          "role": "text",
+          "title": null,
+          "value": "Dana Pine Away Dana Pine",
+          "frame": {
+           "x": 67,
+           "y": 156,
+           "width": 310,
+           "height": 32
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": [
+           {
+            "handle": "r972",
+            "role": "text",
+            "title": null,
+            "value": "Dana Pine",
+            "frame": {
+             "x": 119,
+             "y": 163,
+             "width": 73,
+             "height": 38
+            },
+            "enabled": true,
+            "focused": false,
+            "secure": false,
+            "children": []
+           }
+          ]
+         },
+         {
+          "handle": "r974",
+          "role": "text",
+          "title": null,
+          "value": "Alex Espin, Dana Pine",
+          "frame": {
+           "x": 67,
+           "y": 188,
+           "width": 310,
+           "height": 32
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "at": 2,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "r979",
+    "role": "window",
+    "title": "Alex Espin, Dana Pine (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "r978",
+      "role": "button",
+      "title": "Search",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "at": 3,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "r981",
+    "role": "window",
+    "title": "Dana Pine (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "r980",
+      "role": "button",
+      "title": "Search",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

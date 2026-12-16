@@ -535,10 +535,14 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
    * saying how many more were read. Ranking only: every item is still one plain look away.
    */
   const shorten = async (pool: readonly Candidate[], wanted: LookFor): Promise<{ items: Candidate[]; order: string; more: string | null }> => {
-    const scores = wanted.query && deps.rank ? await deps.rank(wanted.query, pool.map((c) => `${c.kind} ${c.text}`)) : null;
-    const { shown, more } = narrow(pool, { ...wanted, scores });
+    // The window's title always stays: it says which window this is, whatever was asked for
+    // (16 Dec 2026: ranked out of a Slack look, so nothing said the title names the open chat).
+    const titles = pool.filter((c) => c.source === 'window');
+    const rest = pool.filter((c) => c.source !== 'window');
+    const scores = wanted.query && deps.rank ? await deps.rank(wanted.query, rest.map((c) => `${c.kind} ${c.text}`)) : null;
+    const { shown, more } = narrow(rest, { ...wanted, scores });
     const order = wanted.query ? `closest to ${JSON.stringify(wanted.query)} first` : 'nearest the cursor first';
-    return { items: shown, order, more: moreLine(more, wanted.query) };
+    return { items: [...titles, ...shown], order, more: moreLine(more, wanted.query) };
   };
 
   /** OCR of a capture; nothing if the helper cannot. `withheld` means a denied app was in it. */

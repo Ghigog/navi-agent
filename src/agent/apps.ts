@@ -32,8 +32,9 @@ export interface SeenItem {
   secure?: boolean;
   /** Read from the picture, not from the app: no element to press, and its box may span rows. */
   ocr?: boolean;
-  /** Where its top edge is on screen, when known: which result is first. */
+  /** Where its top and bottom edges are on screen, when known: which result is first, what is inside a field. */
   y?: number;
+  bottom?: number;
 }
 
 /** Kinds that are never the thing to open: typing into these is not opening a chat. */
@@ -210,6 +211,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let searched = false;
   let searchOpened = false;
   let typedInto: SeenItem | null = null;
+  let returned = false;
   let clicks = 0;
   // Three looks: a window still drawing, then a search (four when the search had to be opened);
   // at most two clicks.
@@ -234,7 +236,16 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     }
     // Once the search is open, the name is typed before anything is picked: what it shows first is
     // a list of recent chats, not an answer (16 Dec 2026).
-    const pick = searchOpened && !searched ? null : pickItem(items, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
+    // What was typed shows again inside the field (Slack's Query box holds a text of it, 16 Dec
+    // 2026, and pressing that changes nothing): it is not a result.
+    // Found again by its name, whatever it holds now: 'element "Search query — Nobody Atall"' is
+    // 'element "Search query — Dana Pine"' once typed into.
+    const fieldName = typedInto ? typedInto.label.replace(/ — [^"]*"$/, '').replace(/"$/, '') : '';
+    const typedField = typedInto ? items.find((i) => i.label === `${fieldName}"` || i.label.startsWith(`${fieldName} — `)) : undefined;
+    const inField = (i: SeenItem): boolean => typedField?.y !== undefined && typedField.bottom !== undefined && i.y !== undefined
+      && i.y >= typedField.y - 2 && i.y <= typedField.bottom + 2;
+    const results = typedField ? items.filter((i) => i !== typedField && !inField(i)) : items;
+    const pick = searchOpened && !searched ? null : pickItem(results, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
       // A search button first: Slack has one at the top whose results are one row a chat, "Nora
@@ -246,7 +257,8 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         const more = await deps.look({ ...look, for: searchOpened ? 'search query' : 'search' });
         if (!more.isError) pool = seenIn(more, deps.item);
       }
-      const field = searched || !deps.type ? undefined : pool.find(searchOpened ? isQuery : isSearch);
+      // A search box left open (by an earlier job, 16 Dec 2026) is typed into like the window's own.
+      const field = searched || !deps.type ? undefined : (searchOpened ? pool.find(isQuery) : pool.find(isSearch) ?? pool.find(isQuery));
       if (field) {
         searched = true;
         log(`typing "${words}" into ${field.label}`);
@@ -255,7 +267,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         // The window's own search field, not a search box of its own (where the first row is
         // "Search for: …"): Return may open the first result (Nico, 16 Dec 2026), once a look
         // shows that the first result is the chat.
-        if (!searchOpened) typedInto = field;
+        typedInto = field;
         continue;
       }
       const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
@@ -277,10 +289,10 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     // Return, as a person ends a search, when the first result under the field is the one picked;
     // the field is found again in this look, so Return goes where the name was typed.
     // It now holds the name too: 'text field "Search query"' reads 'text field "Search query — Nora Alves"'.
-    const field = typedInto ? items.find((i) => i.label.startsWith(typedInto!.label.replace(/"$/, ''))) : undefined;
-    const first = field ? firstBelow(items, field) : undefined;
-    if (field && first && first.id === pick.id && deps.type) {
-      typedInto = null;
+    const field = typedField;
+    const first = field ? firstBelow(results, field) : undefined;
+    if (field && first && first.id === pick.id && deps.type && !returned) {
+      returned = true;
       log(`the first result is ${label}; pressing Return in ${field.label}`);
       clicks++;
       const out = await deps.type(field.id, words, true);
@@ -290,8 +302,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       if (verdict) return verdict;
       continue;
     }
-    if (field && first) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
-    typedInto = null;
+    if (field && first && first.id !== pick.id) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
     log(`clicking ${pick.id} ${label}`);
     clicks++;
     const out = await deps.click(pick.id);
