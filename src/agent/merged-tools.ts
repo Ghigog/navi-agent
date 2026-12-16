@@ -45,6 +45,7 @@
 
 import type { ToolSchema } from '../prompt/types.js';
 import type { Tool, ToolResult } from './tools.js';
+import { isLookKind, LOOK_KINDS } from '../shared/narrow.js';
 
 /** Where a call goes: the old tool's name and the arguments it takes. */
 export interface Route {
@@ -217,9 +218,11 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       // An app they name is read where it is, whatever is in front: its window, brought forward.
       // Not on a look outside any window: "right-click CurseForge in my Dock" names the icon, not a window to read.
       const app = OUTSIDE_WINDOWS.includes(where as string) ? undefined : text(args['app']);
-      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
+      // What the look is after (16 December 2026): passed on as it is, for the look to rank by.
+      const wanted = { ...pick(args, ['for']), ...(isLookKind(args['kind']) ? { kind: args['kind'] } : {}) };
+      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window', ...wanted }, before: { tool: 'switch_to_window', args: { name: app } } };
       if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
-      return { tool: to.tool, args: { ...to.args } };
+      return { tool: to.tool, args: { ...to.args, ...wanted } };
     }
     case 'save_note':
       return { tool: 'save_note', args: pick(args, ['text', 'tags']) };
@@ -300,6 +303,8 @@ const SCHEMAS: Record<ModelTool, ToolSchema> = {
     parameters: obj({
       where: oneOf(LOOK_WHERE, '"cursor" for "this"/"here" or what they point at, "screen" for the whole screen with its Dock and menu bar, "window" for its buttons and fields, "open windows" for every window\'s title and place, "notifications" for the ones that came in lately.'),
       app: str('An app they name, e.g. "WhatsApp": its window is brought forward and read.'),
+      for: str('What you are looking for there, in a few words, e.g. "Mum\'s chat": the ten items most like it are listed.'),
+      kind: oneOf(LOOK_KINDS, 'Only items of this kind.'),
     }, ['where']),
   },
   point_to: {
@@ -419,3 +424,6 @@ export function mergeTools(underlying: readonly Tool[]): Tool[] {
   }
   return merged;
 }
+
+/** The look's schema, for the eval to measure it without `for` and `kind` (`--look-plain`). */
+export const LOOK_SCHEMA = SCHEMAS.look;

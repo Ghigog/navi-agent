@@ -50,6 +50,7 @@ import { createWebCheck } from './web-check.js';
 import { createWebTools, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
+import { createRanker } from '../agent/rank.js';
 import { createMindSetup } from './mind-setup.js';
 import { scopePlan, setupAction, setupOffer, setupPlan, voiceAction, voiceOffer } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
@@ -697,6 +698,8 @@ app.whenReady().then(() => {
     markAnchor: showCursorMarker,
     // No outline on the item she points at: she flies to it, and that is the pointing. The
     // outline was drawn in the wrong place and added nothing to her being there.
+    // A look after something is ranked by meaning with the gut's encoder, on local Ollama.
+    rank: createRanker({ baseUrl: () => load().ollamaBaseUrl, log: (line) => console.log(line) }),
   });
 
   /**
