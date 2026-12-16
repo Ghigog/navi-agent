@@ -17,6 +17,7 @@ import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../src/agent/mac-tools.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+import { handsSchema } from '../src/agent/claude-hands.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
@@ -167,7 +168,8 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string | readonly string[]>> = {}, mac = false): ToolRegistry {
+/** A case's canned answers, by the name of the tool underneath. A list is answered in order. */
+export function answerer(results: Readonly<Record<string, string | readonly string[]>> = {}): (name: string, args?: Record<string, unknown>) => ToolResult {
   // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
   // A list is answered in order, its last entry from then on.
   const served = new Map<string, number>();
@@ -193,6 +195,23 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (area !== '' && Object.hasOwn(results, area)) return { content: next(area) };
     return Object.hasOwn(results, name) ? { content: next(name) } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   };
+  return answer;
+}
+
+/** The desktop's tools under their own names, answering from a case: what Claude is given in a handed job. */
+export function cannedDesktop(results: Readonly<Record<string, string | readonly string[]>> = {}): Tool[] {
+  const answer = answerer(results);
+  return DESKTOP_TOOLS.map(({ schema }) => ({ schema, run: async (args: Record<string, unknown>) => answer(schema.name, args) }));
+}
+
+export function evalRegistry(
+  goals: Goals = EMPTY_GOALS,
+  results: Readonly<Record<string, string | readonly string[]>> = {},
+  mac = false,
+  /** `ask_claude`, when the case is run with Claude as her hands: what a job comes back as. */
+  hands?: (job: string, results: Readonly<Record<string, string | readonly string[]>>) => Promise<ToolResult>,
+): ToolRegistry {
+  const answer = answerer(results);
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
@@ -238,6 +257,14 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
       const sends = schema.name === SEND_EMAIL || schema.name === SEND_IMESSAGE;
       registry.register({ schema, run: async () => ({ ...(sends ? { settled: true } : {}), ...answer(schema.name) }), changes: () => sends });
     }
+  }
+  // Claude as her hands (agent/claude-hands.ts): last, as core adds it, only when asked for.
+  if (hands) {
+    registry.register({
+      schema: handsSchema,
+      run: async (args) => hands(typeof args['job'] === 'string' ? args['job'] : '', results),
+      changes: () => true,
+    });
   }
   return registry;
 }

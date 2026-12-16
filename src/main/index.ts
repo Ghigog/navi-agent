@@ -17,7 +17,7 @@ import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu,
 import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
-import { cpus, tmpdir, totalmem } from 'node:os';
+import { cpus, homedir, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
@@ -68,7 +68,7 @@ import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
 import { createNotificationWatch } from './notifications.js';
 import { createIconLooks } from './icon-looks.js';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
@@ -107,7 +107,9 @@ import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
 import { giveKeyboardBack, rememberFrontmost } from './give-back.js';
-import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
+import { CORE_LOG, DESKTOP_LOG, dataDir, logDir } from '../core/paths.js';
+import { createHandsTool, handsEnv, handsTools, HANDS_CAPABILITY, runHands, type HandsOutcome } from '../agent/claude-hands.js';
+import { runHandsTrial } from './hands-trial.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
 
@@ -1822,6 +1824,46 @@ app.whenReady().then(() => {
     read_calendar: MAC_CAPABILITY.Calendar as Capability,
     send_text_message: MAC_CAPABILITY.Messages as Capability,
   };
+  // Claude as her hands (experiment, off unless `claudeHands`): one job at a time, through her own
+  // tools and this gate. A job's clicks reset the per-turn write budget at each of Claude's steps;
+  // HANDS_MAX_TURNS bounds the whole job instead. The stop key ends it.
+  const handsFolder = join(homedir(), 'Documents', 'Navi');
+  const runHandsJob = async (job: string): Promise<HandsOutcome> => {
+    mkdirSync(handsFolder, { recursive: true });
+    const allowedMac = macCapabilities(allowedMacApps(load().macApps));
+    const stopsAtStart = gate?.stops() ?? 0;
+    const out = await runHands(job, {
+      tools: handsTools([
+        ...screenTools.tools, ...uiTools, ...appTools, ...fileTools,
+        ...macTools.filter((t) => allowedMac.includes(macCapabilityOf[t.schema.name]!)),
+      ]),
+      model: load().claudeHandsModel,
+      cwd: handsFolder,
+      // claude.env beside core's default data, as told to Nico; else Claude Code's own login.
+      env: handsEnv(dataDir({ env: {} })),
+      beginStep: () => gate?.beginTurn(),
+      stopped: () => (gate?.stops() ?? 0) !== stopsAtStart,
+      log: (line) => console.log(line),
+    });
+    console.log(`hands: ${out.ok ? 'done' : 'failed'} in ${out.ms} ms, ${out.turns} turns, ${out.calls.length} calls, $${out.costUsd.toFixed(3)}, ${out.model}: ${out.text.slice(0, 300)}`);
+    return out;
+  };
+  const handsTool = createHandsTool({ run: runHandsJob, busy: (on) => win?.webContents.send('acting', on) });
+  if (process.env.NAVI_HANDS_TRIAL) {
+    const trialFile = process.env.NAVI_HANDS_TRIAL;
+    setTimeout(() => {
+      void runHandsTrial(trialFile, {
+        run: async (job) => {
+          win?.webContents.send('acting', true);
+          try { return await runHandsJob(job); } finally { win?.webContents.send('acting', false); }
+        },
+        beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
+        look: () => screenTools.tools.find((t) => t.schema.name === 'look_at_screen')!.run({}),
+        logDir: LOG_DIR,
+        log: (line) => console.log(line),
+      }).catch((err: unknown) => console.log(`hands trial: ${err instanceof Error ? err.message : String(err)}`));
+    }, 10_000);
+  }
   // Her DuckDuckGo search, here so its check can be shown to them (main/web-check.ts).
   const webCheck = createWebCheck((line) => console.log(line));
   const searchWeb = createWebTools({ fetch: webCheck.fetch, showCheck: webCheck.showCheck, log: (line) => console.log(line) })
@@ -1841,10 +1883,12 @@ app.whenReady().then(() => {
       { capability: 'web', tool: searchWeb },
       { capability: 'web', tool: searchWebQuiet },
       ...macTools.map((tool) => ({ capability: macCapabilityOf[tool.schema.name]!, tool })),
+      { capability: HANDS_CAPABILITY as Capability, tool: handsTool },
     ],
     enabled: () => [
       ...(load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] as const : ['pointing', 'ui', 'setup', 'apps', 'web'] as const),
       ...(macCapabilities(allowedMacApps(load().macApps)) as Capability[]),
+      ...(load().claudeHands ? [HANDS_CAPABILITY as Capability] : []),
     ],
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },

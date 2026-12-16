@@ -77,7 +77,7 @@ const settingsHtml = await readFile('src/renderer/settings.html', 'utf8');
 await writeFile('android/app/src/main/assets/settings/settings.html', settingsHtml.replace('<script type="module" src="./settings.js">', '<script src="./android-settings.js">').replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>'));
 
 for (const t of targets) {
-  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron', 'koffi'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };
+  const config = { ...t, bundle: true, sourcemap: true, target: 'node20', external: ['electron', 'koffi', '@anthropic-ai/claude-agent-sdk'], define: { __NAVI_BUILD_STAMP__: JSON.stringify(stamp), __NAVI_COMMIT__: JSON.stringify(commit) } };
   if (watch) {
     const ctx = await context(config);
     await ctx.watch();
