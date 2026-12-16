@@ -19,7 +19,7 @@ import { createPlay } from './presence/play.js';
 import { KEEP_SYSTEM, keepUser, parseKeep } from '../prompt/play.js';
 import { isRead, readText } from '../shared/play.js';
 import { keywords, stripEmoji } from '../shared/text.js';
-import { APP_TOOLS, LIST_OPEN_APPS } from '../agent/apps.js';
+import { APP_TOOLS, LIST_OPEN_APPS, OPEN_APP } from '../agent/apps.js';
 import { FILE_TOOLS, FILE_WRITES } from '../agent/files.js';
 import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../agent/mac-tools.js';
 import { mergeTools } from '../agent/merged-tools.js';
@@ -40,7 +40,7 @@ import { redactText } from '../shared/redact.js';
 import { PROVIDERS, type ProviderEntry } from '../shared/providers.js';
 import { resetOnRedeploy } from './redeploy.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
-import { HANDS_CAPABILITY, HANDS_DEADLINE_MS, HANDS_TOOL, handsSchema } from '../agent/claude-hands.js';
+import { HANDS_CAPABILITY, HANDS_DEADLINE_MS, HANDS_TAKE_OVER, HANDS_TOOL, handsSchema, withoutChat } from '../agent/claude-hands.js';
 import { createMcpManager } from './mcp/index.js';
 import { toViews } from './mcp/view.js';
 import { createBotApi } from '../telegram/bot-api.js';
@@ -373,6 +373,8 @@ async function main(): Promise<void> {
 
   /** Set once the tools are registered: offers Mail, Calendar and Messages while a desktop does. */
   let syncMacTools = (): void => {};
+  /** Her own tools set aside while Claude is her hands, to give back when it is not. */
+  const taken = new Map<string, Tool>();
   // Her gut (emotions.md §15): its own small model in local Ollama, its heads kept beside her
   // other files. Got ready now so the first turn already has a reading; without it nothing changes.
   const gutFile = join(dir, 'gut.json');
@@ -487,12 +489,25 @@ async function main(): Promise<void> {
     }
     // Claude as her hands (experiment, agent/claude-hands.ts): offered only while a desktop has the
     // setting on, so with it off her tools are exactly as measured. Last, like the Mac's apps.
+    // While it is offered, Claude does the clicking: her act_on_ui is withheld and open_app clicks no chat.
     const wantHands = runtime.offers(HANDS_CAPABILITY);
     if (wantHands && !have.has(HANDS_TOOL)) {
+      for (const name of HANDS_TAKE_OVER) {
+        const own = registry.get(name);
+        if (own) taken.set(name, own);
+        registry.unregister(name);
+      }
+      const open = registry.get(OPEN_APP);
+      if (open) {
+        taken.set(OPEN_APP, open);
+        registry.register({ ...open, schema: withoutChat(open.schema) });
+      }
       registry.register({ ...runtime.routedTool(handsSchema, HANDS_CAPABILITY, HANDS_DEADLINE_MS), changes: () => true });
       changed = true;
     } else if (!wantHands && have.has(HANDS_TOOL)) {
       registry.unregister(HANDS_TOOL);
+      for (const tool of taken.values()) registry.register(tool);
+      taken.clear();
       changed = true;
     }
     if (!changed) return;

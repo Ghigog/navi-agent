@@ -496,7 +496,7 @@ Look for anything confusing, broken or ugly.
 ## Claude as her hands (experiment, off by default)
 
 - [ ] Quit her, set `"claudeHands": true` in her settings.json (`~/Library/Application Support/navi/settings.json`), and npm start.
-  - Watch: Nothing else about her changes. With it false, she is never offered ask_claude.
+  - Watch: Claude does all clicking now: she is not offered act_on_ui, and open_app opens an app without clicking a chat in it. With it false, she is offered exactly what she was before, and never ask_claude.
 - [ ] Ask her: "open WhatsApp and open my most recent chat".
   - Watch: She hands it to Claude and lights up as acting until it is done. The pointer glides to each thing Claude clicks, as with her own clicks. desktop.log has `hands:` lines with each call and the time it took. She then says what Claude did, in her own words.
 - [ ] Ask her to make a bar chart from a table on screen.

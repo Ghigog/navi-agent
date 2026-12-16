@@ -20,6 +20,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import type { ToolSchema } from '../prompt/types.js';
 import { DENIED_APPS } from '../shared/policy.js';
+import { THEN_OPEN } from './apps.js';
 import type { Tool, ToolResult } from './tools.js';
 
 /** The one tool she is offered. */
@@ -47,6 +48,20 @@ export const handsSchema: ToolSchema = {
     required: ['job'],
   },
 };
+
+/**
+ * While Claude is her hands, Claude does all the clicking (Nico, 16 Dec 2026): her own act_on_ui is
+ * not offered, and open_app opens an app without clicking a chat in it. No wording of ask_claude
+ * moved her: she reached for these by name every time (30 cases, twice, three wordings).
+ */
+export const HANDS_TAKE_OVER: readonly string[] = ['act_on_ui'];
+
+/** open_app as offered while Claude is her hands: no chat to click open. */
+export function withoutChat(schema: ToolSchema): ToolSchema {
+  const params = schema.parameters as { properties?: Record<string, unknown>; required?: string[] };
+  const { [THEN_OPEN]: _chat, ...properties } = params.properties ?? {};
+  return { ...schema, parameters: { ...schema.parameters, properties, required: (params.required ?? []).filter((r) => r !== THEN_OPEN) } as ToolSchema['parameters'] };
+}
 
 // ---------------------------------------------------------------------------------------------
 // What Claude may run besides her tools.

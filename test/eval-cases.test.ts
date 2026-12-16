@@ -17,7 +17,11 @@ const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../eval
 
 const file = casesFile.parse(read('cases.json'));
 // With the Mac's apps connected: every tool a case can be offered.
-const schemas = new Map(evalRegistry(undefined, {}, true, async () => ({ content: 'Done.' })).schemas().map((s) => [s.name, s.parameters as ParameterSchema]));
+// Her tools as on main, and ask_claude as offered with Claude as her hands.
+const schemas = new Map([
+  ...evalRegistry(undefined, {}, false, async () => ({ content: 'Done.' })).schemas(),
+  ...evalRegistry(undefined, {}, true).schemas(),
+].map((s) => [s.name, s.parameters as ParameterSchema]));
 
 function has(parameters: ParameterSchema, path: string): boolean {
   let at: ParameterSchema | undefined = parameters;
