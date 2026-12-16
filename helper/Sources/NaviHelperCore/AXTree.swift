@@ -125,6 +125,17 @@ public final class AXTree {
     return (role == .secureField, appInfo(for: focused))
   }
 
+  /// What has keyboard focus, as a person would name it: its role and its title, description or
+  /// value. Nil for a password field's value, which is never read. A key's check (16 Dec 2026).
+  public func focusedElement() -> (role: String, name: String?, app: AppInfo?)? {
+    guard let focused = axElement(systemWideElement, kAXFocusedUIElementAttribute) else { return nil }
+    let role = neutralRole(role: axString(focused, kAXRoleAttribute), subrole: axString(focused, kAXSubroleAttribute))
+    let named = [axString(focused, kAXTitleAttribute), axString(focused, kAXDescriptionAttribute)]
+      .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+    let value = role == .secureField ? nil : axString(focused, kAXValueAttribute)
+    return (role.rawValue, named ?? value, appInfo(for: focused))
+  }
+
   /// The text the user has highlighted in whatever has keyboard focus, or nil when nothing is
   /// highlighted. Never from a password field, and never from an application on the deny list:
   /// that one throws `app_denied`, as reading it any other way would.

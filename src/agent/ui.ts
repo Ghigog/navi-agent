@@ -214,6 +214,8 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
               const found = lookUp(deps, id);
               if (!found.ok) return { content: found.reason, isError: true };
               const at = centre(found.rect);
+              const pressing = !right && args['press'] === true && found.handle;
+              const own = pressing ? await deps.port.describeElement(found.handle!).then((d) => ({ app: d.app }), () => undefined) : undefined;
               return runOnItems(
                 right ? 'right_click' : 'click_element',
                 deps,
@@ -225,9 +227,15 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
                 () => (right
                   ? deps.port.rightClickPoint(at.x, at.y)
                   : args['press'] === true && found.handle
-                    ? deps.port.clickElement(found.handle).catch(() => deps.port.clickPoint(at.x, at.y))
+                    ? deps.port.clickElement(found.handle).catch(async (e) => {
+                      // By the point only where the point is the element's own app.
+                      const there = await deps.port.appAtPoint(at.x, at.y);
+                      if (own && there?.bundleId !== own.app?.bundleId) throw e;
+                      await deps.port.clickPoint(at.x, at.y);
+                    })
                     : deps.port.clickPoint(at.x, at.y)),
                 `${right ? 'Right-clicked' : 'Clicked'} ${id}, the ${found.label}.`,
+                own,
               );
             }
             if (right) return { content: 'right_click needs "id", an item from your look this turn.', isError: true };
@@ -379,8 +387,13 @@ async function runOnItems(
   points: readonly Point[],
   perform: () => Promise<void>,
   done: string,
+  /**
+   * Pressed by the element itself: its own app, not what is at its point. Her card or chat over
+   * the row does not stop a press (trial 15, 16 Dec 2026), as it would a click at the point.
+   */
+  own?: { app: AppInfo | null },
 ): Promise<ToolResult> {
-  const appsAt = (): Promise<Array<AppInfo | null>> => Promise.all(points.map((p) => deps.port.appAtPoint(p.x, p.y)));
+  const appsAt = (): Promise<Array<AppInfo | null>> => own ? Promise.resolve(points.map(() => own.app)) : Promise.all(points.map((p) => deps.port.appAtPoint(p.x, p.y)));
   const idOf = (a: AppInfo | null): string | null => a?.bundleId ?? null;
   const apps = await appsAt();
   const first = apps[0] ?? null;

@@ -289,6 +289,51 @@ describe('Slack\'s top search (16 Dec 2026 read)', () => {
   });
 });
 
+describe('keyboard first (Nico, 16 Dec 2026)', () => {
+  const LIST_SLACK = ['window title "Marco Gil (DM) - acme - Slack"', 'text "Dana Pine, Alex Espin"'];
+  const JUMPED = [...LIST_SLACK, 'text field "Jump to — Dana Pine"', 'text "Dana Pine, Alex Espin"', 'text "Dana Pine"'];
+  const OPEN = ['window title "Dana Pine (DM) - acme - Slack"'];
+  const keyed = (keys: string[], focus: string[] = []) => ({
+    shortcut: async (c: string) => { keys.push(c); return { content: 'Pressed.' }; },
+    typeFocused: async () => ({ content: 'Typed.' }),
+    jump: async () => ({ content: 'Pressed Go > Jump to… in the menu.' }),
+    focused: async () => focus.shift() ?? null,
+  });
+
+  it('uses the app\'s jump command before any click, even with the name in view', async () => {
+    const w = fakeWindow([LIST_SLACK, JUMPED, OPEN]);
+    const keys: string[] = [];
+    const out = await openChatChain({ ...w.deps, ...keyed(keys, ['Jump to', 'Dana Pine, Alex Espin', 'Dana Pine']) }, 'Slack', 'Dana Pine');
+    expect(keys).toEqual(['down', 'down', 'return']);
+    expect(w.clicks).toEqual([]);
+    expect(out.settled).toBe(true);
+  });
+
+  it('the mouse when focus does not move with the arrows', async () => {
+    const w = fakeWindow([LIST_SLACK, JUMPED, OPEN]);
+    const keys: string[] = [];
+    const out = await openChatChain({ ...w.deps, ...keyed(keys, ['Jump to', 'Jump to']) }, 'Slack', 'Dana Pine');
+    expect(keys).toEqual(['down']);
+    expect(w.clicks).toEqual(['text "Dana Pine"']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('an app with no jump command goes on as before', async () => {
+    const w = fakeWindow([[...LIST_SLACK, 'text "Dana Pine"'], OPEN]);
+    const keys: string[] = [];
+    await openChatChain({ ...w.deps, ...keyed(keys), jump: async () => null }, 'Slack', 'Dana Pine');
+    expect(w.clicks).toEqual(['text "Dana Pine"']);
+    expect(keys).toEqual([]);
+  });
+
+  it('no jump when the chat is open already', async () => {
+    const w = fakeWindow([OPEN]);
+    let jumps = 0;
+    await openChatChain({ ...w.deps, ...keyed([]), jump: async () => { jumps++; return { content: 'Pressed.' }; } }, 'Slack', 'Dana Pine');
+    expect(jumps).toBe(0);
+  });
+});
+
 describe('the jump-to key (Nico, 16 Dec 2026)', () => {
   const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];
   const JUMP = [...BEFORE, 'text "Dana Pine, Alex Espin"', 'text "Dana Pine"'];

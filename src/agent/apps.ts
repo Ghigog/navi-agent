@@ -129,6 +129,13 @@ export interface ChatChainDeps {
   shortcut?(combo: string): Promise<ToolResult>;
   /** Types where the keyboard focus is, in the app, with the same refusals. */
   typeFocused?(text: string): Promise<ToolResult>;
+  /**
+   * The app's own command for going to a conversation by name, read from its menus (Slack's
+   * "Jump to…", 16 Dec 2026), pressed there or by its key: null when its menus have none.
+   */
+  jump?(): Promise<ToolResult | null>;
+  /** What has keyboard focus now, as its name; null when nothing does. */
+  focused?(): Promise<string | null>;
 }
 
 /** What a chain run is told besides the app and the words. */
@@ -138,6 +145,11 @@ export interface ChatChainOptions {
   /** Called when a step stops on a choice it will not make alone. */
   onChoice?(choice: ChatChoice): void;
 }
+
+/** Down presses she tries in a list before going to the mouse. */
+export const MAX_ARROWS = 6;
+/** How long a card she asked on takes to go, so a click after it lands on the app (trial 15). */
+export const CARD_GONE_MS = 2600;
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
@@ -276,6 +288,22 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let failed: { label: string; why: string } | null = null;
   let searchTries = 0;
   let jumped = false;
+  let arrowed = false;
+  /** The app's jump command, then the name typed where it put the keyboard. True when both went. */
+  const jumpTo = async (): Promise<boolean> => {
+    jumped = true;
+    const j = await deps.jump!().catch((e: unknown) => ({ content: String(e), isError: true }) as ToolResult);
+    if (j === null) { log('no jump command in its menus'); return false; }
+    if (j.isError) { log(`the jump command failed: ${j.content}`); return false; }
+    log(j.content);
+    await deps.wait(JUMP_WAIT_MS);
+    const t = await deps.typeFocused!(words);
+    if (t.isError) { log(`typing after the jump failed: ${t.content}`); return false; }
+    log(`typed "${words}" where it put the keyboard`);
+    searched = true;
+    searchOpened = true;
+    return true;
+  };
   let searched = false;
   let searchOpened = false;
   let typedInto: SeenItem | null = null;
@@ -298,6 +326,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     // The window's own element says its title again; it is never the chat to click.
     const titles = new Set(seen.filter(isTitle).map((i) => text(i.label)));
     const items = seen.filter((i) => isTitle(i) || !titles.has(text(i.label)));
+    // Keyboard first (Nico, 16 Dec 2026: "why didn't she use the keys?"): the app's own command
+    // for going to a conversation, from its menus, unless the chat is open already.
+    if (attempt === 0 && !jumped && !isOpen(items) && deps.jump && deps.typeFocused && await jumpTo()) continue;
     const already = clicked === null ? isOpen(items) : undefined;
     if (already) {
       log(`checked: already open (${already.label})`);
@@ -310,7 +341,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     // Found again by its name, whatever it holds now: 'element "Search query — Nobody Atall"' is
     // 'element "Search query — Dana Pine"' once typed into.
     const fieldName = typedInto ? typedInto.label.replace(/ — [^"]*"$/, '').replace(/"$/, '') : '';
-    const typedField = typedInto ? items.find((i) => i.label === `${fieldName}"` || i.label.startsWith(`${fieldName} — `)) : undefined;
+    const typedField = typedInto ? items.find((i) => i.label === `${fieldName}"` || i.label.startsWith(`${fieldName} — `))
+      // After the jump key: the field that holds what was typed.
+      : jumped && searched ? items.find((i) => /^(text field|search field|combo box|combobox|element)\b/.test(i.label) && text(i.label).includes(want)) : undefined;
     const inField = (i: SeenItem): boolean => typedField?.y !== undefined && typedField.bottom !== undefined && i.y !== undefined
       && i.y >= typedField.y - 2 && i.y <= typedField.bottom + 2;
     const results = typedField ? items.filter((i) => i !== typedField && !inField(i)) : items;
@@ -357,16 +390,19 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       // Cmd+K, as a person would (Nico, 16 Dec 2026). Only where a search button was there, so an
       // app with no such box gets no key it might take for something else.
       if (!searched && !jumped && searchTries > 0 && deps.shortcut && deps.typeFocused) {
-        jumped = true;
-        log('the search did not open; pressing cmd+k');
-        const k = await deps.shortcut('cmd+k');
-        if (k.isError) { log(`cmd+k failed: ${k.content}`); continue; }
-        await deps.wait(JUMP_WAIT_MS);
-        const t = await deps.typeFocused(words);
-        if (t.isError) { log(`typing after cmd+k failed: ${t.content}`); continue; }
-        log(`typed "${words}" where cmd+k put the keyboard`);
-        searched = true;
-        searchOpened = true;
+        log('the search did not open');
+        if (!(deps.jump && await jumpTo())) {
+          jumped = true;
+          log('pressing cmd+k');
+          const k = await deps.shortcut('cmd+k');
+          if (k.isError) { log(`cmd+k failed: ${k.content}`); continue; }
+          await deps.wait(JUMP_WAIT_MS);
+          const t = await deps.typeFocused(words);
+          if (t.isError) { log(`typing after cmd+k failed: ${t.content}`); continue; }
+          log(`typed "${words}" where cmd+k put the keyboard`);
+          searched = true;
+          searchOpened = true;
+        }
       }
       continue;
     }
@@ -399,6 +435,8 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
           if (typeof at === 'number' && options[at]) {
             log(`they chose ${options[at].label}`);
             chosen = options[at].id;
+            // The card is over the app until it goes: a click before that lands on her (trial 15).
+            await deps.wait(CARD_GONE_MS);
           } else if (at === 'none') {
             log('they said none of these; nothing is pressed');
             return { content: `${COUNT[options.length] ?? options.length} rows in ${app} show "${words}". They were asked which, and said none of these, so none was pressed.` };
@@ -425,16 +463,42 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     // It now holds the name too: 'text field "Search query"' reads 'text field "Search query — Nora Alves"'.
     const field = typedField;
     const first = field ? firstBelow(results, field) : undefined;
-    if (field && first && first.id === pickedId && deps.type && !returned) {
+    if (field && first && first.id === pickedId && (typedInto ? deps.type : deps.shortcut) && !returned) {
       returned = true;
       log(`the first result is ${label}; pressing Return in ${field.label}`);
       clicks++;
-      const out = await deps.type(field.id, words, true);
+      const out = typedInto ? await deps.type!(field.id, words, true) : await deps.shortcut!('return');
       if (out.isError) { log(`Return failed: ${out.content}`); continue; }
       clicked = `Return on ${label}`;
       const verdict = await check(items, titles, `Return was pressed on ${label}`);
       if (verdict) return kept(verdict, label);
       continue;
+    }
+    // Arrows after the jump: down until what has focus is the row picked, then Return, each key
+    // checked by what has focus; the mouse only when focus does not move or never gets there.
+    if (jumped && searched && !returned && !arrowed && deps.focused && deps.shortcut) {
+      arrowed = true;
+      const want = text(label);
+      let last = await deps.focused().catch(() => null);
+      for (let n = 0; n < MAX_ARROWS; n++) {
+        const k = await deps.shortcut('down');
+        if (k.isError) { log(`down failed: ${k.content}`); break; }
+        const now = await deps.focused().catch(() => null);
+        if (now === null || now === last) { log(`down ${n + 1}: focus did not move${now ? ` from "${now}"` : ''}; the mouse instead`); break; }
+        last = now;
+        log(`down ${n + 1}: focus on "${now}"`);
+        if (head(fold(now)) === want) {
+          returned = true;
+          clicks++;
+          const r = await deps.shortcut('return');
+          if (r.isError) { log(`Return failed: ${r.content}`); break; }
+          clicked = `Return on ${label}`;
+          const verdict = await check(items, titles, `Return was pressed on ${label}`);
+          if (verdict) return kept(verdict, label);
+          break;
+        }
+      }
+      if (returned) continue;
     }
     if (field && first && first.id !== pickedId) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
     log(`clicking ${pickedId} ${label}`);

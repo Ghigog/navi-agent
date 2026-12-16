@@ -72,6 +72,7 @@ import { createIconLooks } from './icon-looks.js';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
+import { findJumpCommand } from './chat-jump.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
 import { judgementProvider } from '../agent/judgement.js';
@@ -301,8 +302,15 @@ let helper: HelperHandle | null = null;
  */
 async function chainKeys(app: string, act: () => Promise<void>, done: string): Promise<ToolResult> {
   if (!helper) return { content: 'Nothing was done: the helper is not running.', isError: true };
-  const focus = await helper.port.focusedElementSecure().catch(() => null);
-  const front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  let focus = await helper.port.focusedElementSecure().catch(() => null);
+  let front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  // A tap on her card gives her the keyboard (trial 15): the app comes back in front first.
+  if (front && front.name.toLowerCase() !== app.toLowerCase()) {
+    await createRunner().run('open', ['-a', app]).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 400));
+    focus = await helper.port.focusedElementSecure().catch(() => null);
+    front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  }
   if (!front || front.name.toLowerCase() !== app.toLowerCase()) return { content: `Nothing was done: ${app} is not in front.`, isError: true };
   if (DENIED_APPS.includes(front.bundleId.trim().toLowerCase())) return { content: 'Nothing was done: that app is not one she acts in.', isError: true };
   if (focus?.secure !== false) return { content: 'Nothing was done: the keyboard is on a secure field.', isError: true };
@@ -1872,6 +1880,23 @@ app.whenReady().then(() => {
         // and never into a secure field.
         shortcut: (combo) => chainKeys(app, () => helper!.port.key(combo), `Pressed ${combo}.`),
         typeFocused: (text) => chainKeys(app, () => helper!.port.typeText(text), 'Typed.'),
+        // The app's own jump command, from its menus (Nico, 16 Dec 2026): pressed there, by its
+        // key when the press is refused.
+        jump: async () => {
+          if (!helper) return null;
+          const front = await chainKeys(app, async () => {}, '');
+          if (front.isError) return front;
+          const commands = await helper.menuCommands().catch(() => []);
+          const found = await findJumpCommand(commands, ranker);
+          if (!found) return null;
+          const name = `${found.command.menu} > ${found.command.title}`;
+          step(`jump command: ${name}${found.combo ? ` (${found.combo})` : ''}, ${found.score.toFixed(2)}`);
+          const pressed = await helper.pressMenuCommand(found.command.menu, found.command.title).then(() => true, () => false);
+          if (pressed) return { content: `Pressed ${name} in the menu.` };
+          if (!found.combo) return { content: `${name} could not be pressed.`, isError: true };
+          return chainKeys(app, () => helper!.port.key(found.combo!), `Pressed ${found.combo} (${name}).`);
+        },
+        focused: async () => (await helper?.focusedElement().catch(() => null))?.name ?? null,
       }, app, words, {
         ...(prefer ? { prefer } : {}),
         onChoice: (choice) => { pendingChoice = { ...choice, at: Date.now() }; },
