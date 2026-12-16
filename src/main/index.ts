@@ -78,7 +78,7 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools, type ScreenReader } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createAppTools, openChatChain, type AppPort } from '../agent/apps.js';
+import { createAppTools, openChatChain, type AppPort, type ChatChoice } from '../agent/apps.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
@@ -88,6 +88,7 @@ import { createMacConnector } from './mac-connector.js';
 import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
 import { recordingReader } from '../agent/screen-recording.js';
+import { createChatPicks } from './chat-picks.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
 import { cpuTimesOf, createStrain, type Strain } from './strain.js';
 import { modelIsLocal } from '../shared/fatigue.js';
@@ -117,6 +118,13 @@ import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } fr
 
 /** Where both logs go (~/Library/Logs/Navi on a Mac): navi.log is hers, desktop.log this app's. */
 const LOG_DIR = logDir();
+
+/** A choice she asked about, kept until their next request settles it. */
+let pendingChoice: (ChatChoice & { at: number }) | null = null;
+/** How long a choice she asked about waits for its answer. */
+const CHOICE_KEEP_MS = 10 * 60_000;
+/** How much nearer their words one option must be than the next to count as their pick. */
+const CHOICE_MARGIN = 0.03;
 
 /**
  * During a trial, or with NAVI_RECORD_SCREENS=1, every window she reads is kept as JSON in a
@@ -706,6 +714,8 @@ app.whenReady().then(() => {
       return typeof look === 'string' ? look : null;
     },
   });
+  const chatPicks = createChatPicks(join(app.getPath('userData'), 'chat-picks.json'));
+  const ranker = createRanker({ baseUrl: () => load().ollamaBaseUrl, log: (line) => console.log(line) });
   const screenTools = createScreenTools({
     screen: screenPort,
     // NAV-160: macOS reads the screen as text. `helper` is started further down.
@@ -717,7 +727,7 @@ app.whenReady().then(() => {
     // No outline on the item she points at: she flies to it, and that is the pointing. The
     // outline was drawn in the wrong place and added nothing to her being there.
     // A look after something is ranked by meaning with the gut's encoder, on local Ollama.
-    rank: createRanker({ baseUrl: () => load().ollamaBaseUrl, log: (line) => console.log(line) }),
+    rank: ranker,
   });
 
   /**
@@ -1787,6 +1797,20 @@ app.whenReady().then(() => {
       const started = Date.now();
       const step = (what: string): void => console.log(`open chat: ${what} at +${Date.now() - started} ms`);
       step(`${app} is open; looking for "${words}"`);
+      // A choice she asked about last time, settled by what they said since (Nico, 16 Dec 2026):
+      // the option nearest their words by meaning; failing that, no answer, which is her guess at
+      // middle Courage and nothing at low.
+      let prefer: string | undefined;
+      const asked = pendingChoice !== null && pendingChoice.app === app && Date.now() - pendingChoice.at < CHOICE_KEEP_MS ? pendingChoice : null;
+      pendingChoice = null;
+      if (asked) {
+        const scores = await ranker(`${callSaid} ${words}`, asked.options).catch(() => null);
+        const order = scores ? asked.options.map((o, i) => ({ o, s: scores[i]! })).sort((a, b) => b.s - a.s) : [];
+        if (order.length > 1 && order[0]!.s - order[1]!.s >= CHOICE_MARGIN) prefer = order[0]!.o;
+        else if (asked.silence === 'guess') prefer = asked.best;
+        step(`the choice asked last time: ${prefer ? `taking "${prefer}"` : 'no answer, so it is left'}`);
+      }
+      const c = feelingsNow?.courage ?? 0.5;
       const out = await openChatChain({
         look: (args) => Promise.race([
           look.run(args),
@@ -1797,7 +1821,14 @@ app.whenReady().then(() => {
         item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y, bottom: it.rect.y + it.rect.height } : null; },
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         log: step,
-      }, app, words);
+        courage: () => (c > 0.66 ? 'high' : c < 0.33 ? 'low' : 'middle'),
+        point: async (id) => { await screenTools.tools.find((t) => t.schema.name === 'point_to')?.run({ id }); },
+        remembered: (a, w) => chatPicks.get(a, w),
+        remember: (a, w, t) => chatPicks.set(a, w, t),
+      }, app, words, {
+        ...(prefer ? { prefer } : {}),
+        onChoice: (choice) => { pendingChoice = { ...choice, at: Date.now() }; },
+      });
       step(out.isError ? `missed: ${out.content.slice(0, 200)}` : 'done');
       return out;
     },

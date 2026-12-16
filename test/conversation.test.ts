@@ -1,13 +1,13 @@
 import { noteManner } from '../src/shared/manner.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../src/agent/client.js';
 import { fakeProvider as makeProvider, textEvent, toolCallEvent } from './fake-provider.js';
-import { createConversation, KEPT_RESULT_CHARS, LATE_READ_TIMEOUT_MS, type ChatEvent } from '../src/main/conversation.js';
+import { createConversation, CORRECT_AFTER_MS, KEPT_RESULT_CHARS, LATE_READ_TIMEOUT_MS, type ChatEvent } from '../src/main/conversation.js';
 import { ToolRegistry, type Tool } from '../src/agent/tools.js';
 import type { Need, TurnTools } from '../src/shared/needs.js';
 import { NO_READING, NOTHING_AFTERWARDS, type AfterReplyOptions, type Afterwards } from '../src/agent/sentiment.js';
 import { NUDGE_SYSTEM, TURN_NUDGE_SYSTEM } from '../src/prompt/memory.js';
-import { ODD_LINE } from '../src/prompt/behaviour.js';
+import { NEED_LEAD, ODD_LINE } from '../src/prompt/behaviour.js';
 import type { MemoryWrite } from '../src/shared/memory.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
 import {
@@ -1615,6 +1615,29 @@ describe('her gut on a turn where no skill ran (15 December 2026)', () => {
     await conversation.send('close the window');
     expect(asked).toBe(0);
     expect(emotion.scored.at(-1)?.saidNotDone).toBeUndefined();
+  });
+
+  it('after a failed skill and a reply saying it was done, she puts it right in a turn of her own, with no more Power lost', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const open: Tool = {
+        schema: { name: 'open_app', description: 'Open.', parameters: { type: 'object', properties: {}, required: [] } },
+        run: async () => ({ content: 'Nothing was pressed.', isError: true }),
+      };
+      const { conversation, emotion, bodies } = setup({
+        tools: [open],
+        turns: [[toolCallEvent('open_app', '{}', 'c1')], [textEvent('I have opened your chat.')], [textEvent('Sorry, that did not open.')]],
+        gut: { feel: async () => SURE },
+      });
+      await conversation.send('open my chat with Nora in Slack');
+      const power = emotion.current().power;
+      await vi.advanceTimersByTimeAsync(CORRECT_AFTER_MS + 100);
+      await vi.waitFor(() => expect(JSON.stringify(bodies.at(-1))).toContain(NEED_LEAD));
+      expect(emotion.scored.at(-2)?.saidNotDone).toBeUndefined();
+      expect(emotion.current().power).toBe(power);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is not asked while the computer is short of room, nor about a turn of her own', async () => {

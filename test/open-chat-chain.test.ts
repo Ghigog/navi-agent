@@ -93,11 +93,42 @@ describe('the open-chat chain', () => {
     expect(out.content).toContain('Nothing in WhatsApp\'s window showed "Grandma"');
   });
 
-  it('clicks nothing when two rows start with the name', async () => {
+  it('two rows start with the name: with middle Courage she points at each, asks, and clicks nothing', async () => {
     const w = fakeWindow([[...LIST, 'button "Mum — another"']]);
-    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    const pointed: string[] = [];
+    const choices: unknown[] = [];
+    const out = await openChatChain({ ...w.deps, point: async (id) => { pointed.push(id); } }, 'WhatsApp', 'Mum', { onChoice: (c) => choices.push(c) });
     expect(w.clicks).toEqual([]);
-    expect(out.content).toContain('More than one item');
+    expect(pointed).toHaveLength(2);
+    expect(out.isError).toBeUndefined();
+    expect(out.content).toBe('Two rows in WhatsApp show "Mum": e5 "Mum — message, call me when you can, 9:14 am, Received from Mum", e8 "Mum — another". None was pressed.');
+    expect(choices).toEqual([{ app: 'WhatsApp', words: 'Mum', options: ['mum — message, call me when you can, 9:14 am, received from mum', 'mum — another'], best: 'mum — another', silence: 'guess' }]);
+  });
+
+  it('with low Courage no answer means leave it', async () => {
+    const w = fakeWindow([[...LIST, 'button "Mum — another"']]);
+    const choices: Array<{ silence: string }> = [];
+    await openChatChain({ ...w.deps, courage: () => 'low' }, 'WhatsApp', 'Mum', { onChoice: (c) => choices.push(c) });
+    expect(choices[0]!.silence).toBe('leave');
+  });
+
+  it('with high Courage she takes her best guess, and the check judges it', async () => {
+    const w = fakeWindow([[...LIST, 'button "Mum — another"'], OPEN_MUM]);
+    const out = await openChatChain({ ...w.deps, courage: () => 'high' }, 'WhatsApp', 'Mum');
+    expect(w.clicks).toEqual(['button "Mum — another"']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('their answer, or what worked before, settles it and is kept', async () => {
+    const kept: Array<string | null> = [];
+    const w = fakeWindow([[...LIST, 'button "Mum — another"'], OPEN_MUM]);
+    const out = await openChatChain({ ...w.deps, remember: (_a, _w, t) => kept.push(t) }, 'WhatsApp', 'Mum', { prefer: 'Mum — message, call me when you can, 9:14 am, Received from Mum' });
+    expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am, Received from Mum"']);
+    expect(out.settled).toBe(true);
+    expect(kept).toEqual(['mum — message, call me when you can, 9:14 am, received from mum']);
+    const again = fakeWindow([[...LIST, 'button "Mum — another"'], OPEN_MUM]);
+    await openChatChain({ ...again.deps, remembered: () => 'mum — another' }, 'WhatsApp', 'Mum');
+    expect(again.clicks).toEqual(['button "Mum — another"']);
   });
 });
 

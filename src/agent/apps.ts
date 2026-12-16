@@ -96,6 +96,39 @@ export interface ChatChainDeps {
   item(id: string): SeenItem | null;
   wait(ms: number): Promise<void>;
   log?(line: string): void;
+  /** Her Courage now. Absent: middle. */
+  courage?(): CourageTier;
+  /** She flies to an item and points at it. */
+  point?(id: string): Promise<void>;
+  /** What worked before for these words in this app, as the item's text (step 2 of the plan). */
+  remembered?(app: string, words: string): string | null;
+  /** Keeps what worked, or forgets it (`text` null) when it led somewhere else. */
+  remember?(app: string, words: string, text: string | null): void;
+}
+
+/** What a chain run is told besides the app and the words. */
+export interface ChatChainOptions {
+  /** The item's text to press when a look shows it: their answer to a choice. */
+  prefer?: string;
+  /** Called when a step stops on a choice it will not make alone. */
+  onChoice?(choice: ChatChoice): void;
+}
+
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+/** How sure she is she has the right thing (emotions.md: Courage), as a chain uses it. */
+export type CourageTier = 'high' | 'middle' | 'low';
+
+/** A step that found more than one candidate and pressed none: what was shown, for asking. */
+export interface ChatChoice {
+  app: string;
+  words: string;
+  /** Each candidate's text, as the look read it. */
+  options: string[];
+  /** Her best guess among them: the one with least else in it. */
+  best: string;
+  /** What no answer means (Nico, 15 Dec 2026): middle Courage, her guess; low, nothing. */
+  silence: 'guess' | 'leave';
 }
 
 /** How many items the chain's look keeps: a chat list's rows sit among the open chat's messages. */
@@ -139,7 +172,7 @@ function firstBelow(items: readonly SeenItem[], field: SeenItem): SeenItem | und
  * A chain that ends without its check passing is an error: an honest miss, which costs her Power.
  * A dialog or sheet in front stops it: answering one is theirs.
  */
-export async function openChatChain(deps: ChatChainDeps, app: string, words: string): Promise<ToolResult> {
+export async function openChatChain(deps: ChatChainDeps, app: string, words: string, opts: ChatChainOptions = {}): Promise<ToolResult> {
   const log = deps.log ?? ((): void => {});
   const want = head(fold(words));
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -179,6 +212,14 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT, depth: CHAT_LOOK_DEPTH };
 
   let lastSeen: ToolResult | null = null;
+  // What a press came to, kept for next time: the item that opened the chat, or forgotten when
+  // the one kept from before opened another.
+  const kept = (verdict: ToolResult, label: string): ToolResult => {
+    const pressed = text(label);
+    if (verdict.settled) deps.remember?.(app, words, pressed);
+    else if (verdict.isError && pressed === prefer) deps.remember?.(app, words, null);
+    return verdict;
+  };
   /**
    * After a press: a look, and what it shows. The chat (done), another chat (said, and nothing more
    * is pressed: a second try would land somewhere else again), or nothing new (null: once more).
@@ -211,6 +252,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let searched = false;
   let searchOpened = false;
   let typedInto: SeenItem | null = null;
+  const prefer = opts.prefer ? head(fold(opts.prefer)) : deps.remembered?.(app, words) ?? null;
   let returned = false;
   let clicks = 0;
   // Three looks: a window still drawing, then a search (four when the search had to be opened);
@@ -245,7 +287,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const inField = (i: SeenItem): boolean => typedField?.y !== undefined && typedField.bottom !== undefined && i.y !== undefined
       && i.y >= typedField.y - 2 && i.y <= typedField.bottom + 2;
     const results = typedField ? items.filter((i) => i !== typedField && !inField(i)) : items;
-    const pick = searchOpened && !searched ? null : pickItem(results, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
+    const preferred = prefer ? results.find((i) => text(i.label) === prefer && !i.label.startsWith('window title ')) : undefined;
+    const pick = preferred ? { id: preferred.id }
+      : searchOpened && !searched ? null : pickItem(results, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
       // A search button first: Slack has one at the top whose results are one row a chat, "Nora
@@ -279,19 +323,37 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       }
       continue;
     }
-    // Two or more is a guess, so a miss (16 Dec 2026: Slack's search listed Milo five times and the
-    // chain said done with nothing open).
+    // More than one (16 Dec 2026: Nora's name on four group chats in Slack's list). What worked
+    // before, or their answer, settles it; else her Courage does (Nico, 16 Dec 2026): high, her
+    // best guess, which the check after the press judges; otherwise she points and asks.
+    let chosen: string | null = null;
     if ('several' in pick) {
-      log(`several show "${words}": ${pick.several.join(', ')}`);
-      return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}`, isError: true };
+      const options = pick.several.map((id) => results.find((i) => i.id === id)!).filter(Boolean);
+      const known = prefer ? options.find((i) => text(i.label) === prefer) : undefined;
+      const best = [...options].sort((a, b) => text(a.label).length - text(b.label).length)[0]!;
+      const tier = deps.courage?.() ?? 'middle';
+      if (known) {
+        log(`several show "${words}"; taking ${known.label}, as before or as told`);
+        chosen = known.id;
+      } else if (tier === 'high') {
+        log(`several show "${words}"; Courage is high, so guessing ${best.label}`);
+        chosen = best.id;
+      } else {
+        log(`several show "${words}": ${pick.several.join(', ')}; Courage is ${tier}, so asking`);
+        for (const o of options) await deps.point?.(o.id).catch(() => {});
+        opts.onChoice?.({ app, words, options: options.map((o) => text(o.label)), best: text(best.label), silence: tier === 'low' ? 'leave' : 'guess' });
+        const listed = options.map((o) => `${o.id} ${JSON.stringify(/^.*? "(.*)"$/s.exec(o.label)?.[1] ?? o.label)}`).join(', ');
+        return { content: `${COUNT[options.length] ?? options.length} rows in ${app} show "${words}": ${listed}. None was pressed.` };
+      }
     }
-    const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
+    const pickedId = chosen ?? (pick as { id: string }).id;
+    const label = items.find((i) => i.id === pickedId)?.label ?? pickedId;
     // Return, as a person ends a search, when the first result under the field is the one picked;
     // the field is found again in this look, so Return goes where the name was typed.
     // It now holds the name too: 'text field "Search query"' reads 'text field "Search query — Nora Alves"'.
     const field = typedField;
     const first = field ? firstBelow(results, field) : undefined;
-    if (field && first && first.id === pick.id && deps.type && !returned) {
+    if (field && first && first.id === pickedId && deps.type && !returned) {
       returned = true;
       log(`the first result is ${label}; pressing Return in ${field.label}`);
       clicks++;
@@ -299,17 +361,17 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       if (out.isError) { log(`Return failed: ${out.content}`); continue; }
       clicked = `Return on ${label}`;
       const verdict = await check(items, titles, `Return was pressed on ${label}`);
-      if (verdict) return verdict;
+      if (verdict) return kept(verdict, label);
       continue;
     }
-    if (field && first && first.id !== pick.id) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
-    log(`clicking ${pick.id} ${label}`);
+    if (field && first && first.id !== pickedId) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
+    log(`clicking ${pickedId} ${label}`);
     clicks++;
-    const out = await deps.click(pick.id);
+    const out = await deps.click(pickedId);
     if (out.isError) { log(`click failed: ${out.content}`); failed = { label, why: out.content }; continue; }
     clicked = label;
     const verdict = await check(items, titles, `${label} was clicked`);
-    if (verdict) return verdict;
+    if (verdict) return kept(verdict, label);
   }
   if (clicked !== null) {
     return { content: `${clicked} was clicked, but ${app}'s window showed nothing new with "${words}" in it after, so the chat did not open.`, isError: true };
