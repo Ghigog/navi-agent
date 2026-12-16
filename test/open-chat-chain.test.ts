@@ -138,6 +138,13 @@ describe('the open-chat chain', () => {
       expect(asked).toBe(0);
       expect(w.clicks[0]).toBe('text "Alex Ruiz"');
     });
+    it('the name alone in several rows is no 1:1 to take (trial 18)', async () => {
+      const w = fakeWindow([['window title "Marco Gil (DM) - acme - Slack"', 'text "Alex Ruiz, Ivo Dias"', 'text "Alex Ruiz"', 'text "Alex Ruiz, Ana Lu"', 'text "Alex Ruiz"']]);
+      let asked = 0;
+      await openChatChain({ ...w.deps, choose: async () => { asked++; return 'none'; } }, 'Slack', 'Alex');
+      expect(asked).toBe(1);
+      expect(w.clicks).toEqual([]);
+    });
     it('none of these presses nothing and is no failure', async () => {
       const w = fakeWindow([TWO]);
       const out = await openChatChain({ ...w.deps, choose: async () => 'none' }, 'WhatsApp', 'Mum');

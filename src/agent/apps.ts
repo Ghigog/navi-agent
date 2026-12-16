@@ -424,7 +424,10 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       // The 1:1 before groups that have the same person in them (Nico, 16 Dec 2026): when every
       // other row starts with the shortest one and goes on with more people, it is that person.
       const one = text(options[0]!.label).replace(/\s*\([^()]*\)$/, '');
-      const groupsOfOne = options.length > 1 && options.slice(1).every((o) => text(o.label).startsWith(`${one}, `));
+      // Only when that text is one item: Slack shows the name alone inside each group's row too
+      // (trial 18), and which row such an item is in is not seen.
+      const alone = pick.several.filter((id) => text(results.find((i) => i.id === id)?.label ?? '').replace(/\s*\([^()]*\)$/, '') === one).length === 1;
+      const groupsOfOne = alone && options.length > 1 && options.slice(1).every((o) => text(o.label).startsWith(`${one}, `));
       if (options.length === 1 || groupsOfOne) {
         log(`several show "${words}"; ${options.length === 1 ? 'all the same row' : 'the rest are groups with the same person'}; taking ${options[0]!.label}`);
         chosen = options[0]!.id;

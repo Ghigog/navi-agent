@@ -1894,10 +1894,16 @@ app.whenReady().then(() => {
           // Its check: a field that did not have the keyboard before has it now (trial 17: the
           // menu press left it in the open chat's message box, and the name went there).
           const was = await helper.focusedElement().catch(() => null);
+          // A field: a text field, or what macOS names no further (Slack's switcher box is a
+          // combo box, trial 18); never a row, button or list. Read twice: Slack draws it late.
           const moved = async (): Promise<Awaited<ReturnType<HelperHandle['focusedElement']>>> => {
-            await new Promise((r) => setTimeout(r, 400));
-            const now = await helper!.focusedElement().catch(() => null);
-            return now?.role === 'textField' && (now.name !== was?.name || was?.role !== 'textField') ? now : null;
+            for (const ms of [400, 900]) {
+              await new Promise((r) => setTimeout(r, ms));
+              const now = await helper!.focusedElement().catch(() => null);
+              const field = now?.role === 'textField' || now?.role === 'other';
+              if (now && field && (now.name !== was?.name || now.role !== was?.role)) return now;
+            }
+            return null;
           };
           const pressed = await helper.pressMenuCommand(found.command.menu, found.command.title).then(() => true, () => false);
           let focus = pressed ? await moved() : null;
