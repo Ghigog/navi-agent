@@ -496,7 +496,7 @@ Look for anything confusing, broken or ugly.
 ## Claude as her hands (experiment, off by default)
 
 - [ ] Quit her, set `"claudeHands": true` in her settings.json (`~/Library/Application Support/navi/settings.json`), and npm start.
-  - Watch: Nothing else about her changes. With it false, she is never offered ask_claude.
+  - Watch: She has the same tools as before, plus ask_claude. Her clicks, typing and "open the chat" are now carried out by Claude: the pointer still glides to what she chose, a few seconds later. With it false, nothing about her changes.
 - [ ] Ask her: "open WhatsApp and open my most recent chat".
   - Watch: She hands it to Claude and lights up as acting until it is done. The pointer glides to each thing Claude clicks, as with her own clicks. desktop.log has `hands:` lines with each call and the time it took. She then says what Claude did, in her own words.
 - [ ] Ask her to make a bar chart from a table on screen.
@@ -507,6 +507,8 @@ Look for anything confusing, broken or ugly.
   - Watch: The job ends; she says it did not finish.
 - [ ] Real-screen trial without her: `NAVI_HANDS_TRIAL=eval/hands-jobs.json npm start`.
   - Watch: Ten seconds after start the jobs run one by one; `hands-trial-*.json` appears in ~/Library/Logs/Navi.
+- [ ] The same through her: `NAVI_HANDS_TRIAL=eval/hands-jobs.json NAVI_HANDS_TRIAL_VIA=navi npm start`.
+  - Watch: Each job arrives in her chat as if typed; she answers each in turn; the JSON keeps her reply and every Claude run.
 
 ## A goal
 

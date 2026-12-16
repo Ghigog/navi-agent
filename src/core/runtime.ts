@@ -168,6 +168,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   const confirming = new Map<number, (said: boolean, by: string) => void>();
   let nextConfirmId = 0;
   let turnContext: SendContext = {};
+  /** What they said this turn: a desktop that hands her action to Claude passes it on (agent/claude-hands.ts). */
+  let turnSaid = '';
   let seq = 0;
   let turn = 0;
   let running = false;
@@ -495,6 +497,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
       turn++;
       turnFrom = next.from;
       turnContext = next.context ?? {};
+      turnSaid = next.text;
       broadcast({ type: 'user', text: next.text, from: next.from });
       gate.beginTurn();
       deps.onTurn?.();
@@ -540,6 +543,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
     turn++;
     turnFrom = 'navi';
     turnContext = {};
+    turnSaid = '';
     desktopOnly = true;
     gate.beginTurn();
     deps.onTurn?.();
@@ -783,7 +787,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
             deadlineMs,
           );
           pending.set(callId, { surface: target, finish });
-          target.send({ t: 'call', callId, tool: name, args, needs, context: { ...turnContext, turn }, deadlineMs });
+          target.send({ t: 'call', callId, tool: name, args, needs, context: { ...turnContext, turn, said: turnSaid }, deadlineMs });
         });
       },
     };

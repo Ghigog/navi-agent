@@ -169,3 +169,25 @@ describe('credentials', () => {
     });
   });
 });
+
+describe('her own step, carried out by Claude', () => {
+  it('carries her clicks and an open_app that opens a chat, not a plain open_app', async () => {
+    const { carried } = await import('../src/agent/claude-hands.js');
+    expect(carried('act_on_ui', { op: 'click', id: 'e1' })).toBe(true);
+    expect(carried('open_app', { name: 'WhatsApp', chat: 'Mum' })).toBe(true);
+    expect(carried('open_app', { name: 'WhatsApp' })).toBe(false);
+    expect(carried('look', {})).toBe(false);
+  });
+
+  it('names her items by what they are, since Claude numbers its own look afresh', async () => {
+    const { stepJob, stepText } = await import('../src/agent/claude-hands.js');
+    const label = (id: string): string | null => (id === 'e4' ? 'cell "Mum"' : null);
+    expect(stepText('act_on_ui', { op: 'click', id: 'e4' }, label)).toBe('click cell "Mum"');
+    expect(stepText('act_on_ui', { op: 'type', text: 'hi', id: 'e4' }, label)).toBe('type "hi" into cell "Mum"');
+    expect(stepText('act_on_ui', { op: 'select', id: 'e4', to: 'e9' }, label)).toBe('select from cell "Mum" through the item she saw as e9');
+    expect(stepText('open_app', { name: 'WhatsApp', chat: 'Mum' }, label)).toBe('open "WhatsApp" and open the chat "Mum" in it');
+    const job = stepJob('open my chat with mum', 'click cell "Mum"');
+    expect(job).toContain('They said to Navi: "open my chat with mum"');
+    expect(job).toContain('Do only this step');
+  });
+});

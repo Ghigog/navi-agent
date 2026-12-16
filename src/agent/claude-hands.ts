@@ -48,6 +48,60 @@ export const handsSchema: ToolSchema = {
   },
 };
 
+/**
+ * Her own acts, carried out by Claude (Nico, 16 Dec 2026). She keeps her tools and keeps choosing
+ * them; when the setting is on, the desktop runs these calls through Claude, with their words, so
+ * the click lands where she meant. Withholding them instead (so she would hand the job over) made
+ * her point or make tools up: 21/60 against 42/60.
+ */
+export const CARRIED: readonly string[] = ['act_on_ui', 'open_app'];
+
+/** Whether this call of hers is one Claude carries out. open_app only when it opens a chat too. */
+export function carried(tool: string, args: Record<string, unknown>): boolean {
+  if (tool === 'act_on_ui') return true;
+  return tool === 'open_app' && typeof args['chat'] === 'string' && args['chat'].trim() !== '';
+}
+
+const q = (v: unknown): string => JSON.stringify(String(v ?? '').trim());
+
+/** Her step, said for Claude. `label` names an item from her look by what it is, since Claude's look numbers items afresh. */
+export function stepText(tool: string, args: Record<string, unknown>, label: (id: string) => string | null): string {
+  const item = (key: string): string => {
+    const id = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
+    if (id === '') return '';
+    return label(id) ?? `the item she saw as ${id}`;
+  };
+  if (tool === 'open_app') return `open ${q(args['name'])} and open the chat ${q(args['chat'])} in it`;
+  const op = String(args['op'] ?? '');
+  switch (op) {
+    case 'click': return `click ${item('id') || item('handle') || 'what she meant'}`;
+    case 'right_click': return `right-click ${item('id') || 'what she meant'}`;
+    case 'drag': return `drag from ${item('id')} to ${item('to')}`;
+    case 'select': return args['to'] !== undefined ? `select from ${item('id')} through ${item('to')}` : `select ${item('id')}`;
+    case 'type': return `type ${q(args['text'])}${item('id') || item('to') ? ` into ${item('id') || item('to')}` : ' where the text cursor is'}`;
+    case 'key': return `press ${q(args['combo'])}`;
+    case 'scroll': return `scroll by ${Number(args['dx'] ?? 0)}, ${Number(args['dy'] ?? 0)}`;
+    case 'focus': return 'bring the window she meant to the front';
+    default: return `act_on_ui ${JSON.stringify(args)}`;
+  }
+}
+
+/** The job for one step of hers: her step, with their words as what it is for. */
+export function stepJob(said: string, step: string): string {
+  return [
+    said.trim() !== '' ? `They said to Navi: ${q(said)}` : 'Navi is acting on her own.',
+    `Navi is doing this step, and you carry it out on the screen for her: ${step}.`,
+    'Do only this step, then stop.',
+  ].join('\n');
+}
+
+/** What she reads back from a step Claude carried out. */
+export function carriedText(out: HandsOutcome, step: string): ToolResult {
+  const secs = Math.max(1, Math.round(out.ms / 1000));
+  if (!out.ok) return { content: `Claude could not ${step} (${out.text}).`, isError: true };
+  return { content: `Claude carried it out (${step}) in ${secs} s. Claude said: "${out.text.replace(/\s+/g, ' ')}"` };
+}
+
 // ---------------------------------------------------------------------------------------------
 // What Claude may run besides her tools.
 

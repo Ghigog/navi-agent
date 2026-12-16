@@ -78,7 +78,7 @@ import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
 import { createAppTools, pickItem, type AppPort } from '../agent/apps.js';
-import type { ToolResult } from '../agent/tools.js';
+import type { Tool, ToolResult } from '../agent/tools.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
 import { bringAppForward, createMacApps } from './apps.js';
@@ -108,7 +108,7 @@ import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
 import { giveKeyboardBack, rememberFrontmost } from './give-back.js';
 import { CORE_LOG, DESKTOP_LOG, dataDir, logDir } from '../core/paths.js';
-import { createHandsTool, handsEnv, handsTools, HANDS_CAPABILITY, runHands, type HandsOutcome } from '../agent/claude-hands.js';
+import { carried, carriedText, createHandsTool, handsEnv, handsTools, HANDS_CAPABILITY, runHands, stepJob, stepText, type HandsOutcome } from '../agent/claude-hands.js';
 import { runHandsTrial } from './hands-trial.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
@@ -219,6 +219,8 @@ const voiceOn = (): boolean => {
 let diagnostics: DiagnosticsHub | null = null;
 /** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
 let link: CoreLink | null = null;
+/** Waiting for her next finished turn: the hands trial through her (main/hands-trial.ts). */
+const doneWaiters: Array<(text: string) => void> = [];
 /** Opening, quitting and arranging apps on this Mac; also what tells her which apps are open. */
 let appPort: AppPort | null = null;
 
@@ -1828,6 +1830,8 @@ app.whenReady().then(() => {
   // tools and this gate. A job's clicks reset the per-turn write budget at each of Claude's steps;
   // HANDS_MAX_TURNS bounds the whole job instead. The stop key ends it.
   const handsFolder = join(homedir(), 'Documents', 'Navi');
+  /** Every job Claude ran, for the trial through her to read back. */
+  const handsLog: HandsOutcome[] = [];
   const runHandsJob = async (job: string): Promise<HandsOutcome> => {
     mkdirSync(handsFolder, { recursive: true });
     const allowedMac = macCapabilities(allowedMacApps(load().macApps));
@@ -1845,10 +1849,32 @@ app.whenReady().then(() => {
       stopped: () => (gate?.stops() ?? 0) !== stopsAtStart,
       log: (line) => console.log(line),
     });
+    handsLog.push(out);
     console.log(`hands: ${out.ok ? 'done' : 'failed'} in ${out.ms} ms, ${out.turns} turns, ${out.calls.length} calls, $${out.costUsd.toFixed(3)}, ${out.model}: ${out.text.slice(0, 300)}`);
     return out;
   };
   const handsTool = createHandsTool({ run: runHandsJob, busy: (on) => win?.webContents.send('acting', on) });
+  // With the setting on, her act_on_ui and "open the chat" are carried out by Claude: she still
+  // chooses them, with their words beside her step (Nico, 16 Dec 2026).
+  const trialThroughHer = process.env.NAVI_HANDS_TRIAL_VIA === 'navi';
+  const handsOn = (): boolean => load().claudeHands || trialThroughHer;
+  let callSaid = '';
+  const carry = (tool: Tool): Tool => ({
+    ...tool,
+    async run(args) {
+      if (!handsOn() || !carried(tool.schema.name, args)) return tool.run(args);
+      const step = stepText(tool.schema.name, args, (id) => {
+        const found = screenTools.item(id);
+        return found.ok ? found.label : null;
+      });
+      win?.webContents.send('acting', true);
+      try {
+        return carriedText(await runHandsJob(stepJob(callSaid, step)), step);
+      } finally {
+        win?.webContents.send('acting', false);
+      }
+    },
+  });
   if (process.env.NAVI_HANDS_TRIAL) {
     const trialFile = process.env.NAVI_HANDS_TRIAL;
     setTimeout(() => {
@@ -1859,6 +1885,17 @@ app.whenReady().then(() => {
         },
         beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
         look: () => screenTools.tools.find((t) => t.schema.name === 'look_at_screen')!.run({}),
+        ...(trialThroughHer ? {
+          ask: async (text: string) => {
+            const from = handsLog.length;
+            const reply = new Promise<string>((resolve) => {
+              doneWaiters.push(resolve);
+              setTimeout(() => resolve('(no reply in 5 minutes)'), 300_000);
+            });
+            await sendToHer(text);
+            return { reply: await reply, outcomes: handsLog.slice(from) };
+          },
+        } : {}),
         logDir: LOG_DIR,
         log: (line) => console.log(line),
       }).catch((err: unknown) => console.log(`hands trial: ${err instanceof Error ? err.message : String(err)}`));
@@ -1875,10 +1912,10 @@ app.whenReady().then(() => {
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
       { capability: 'pointing', tool: guideTool },
-      ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
+      ...uiTools.map((tool) => ({ capability: 'ui' as const, tool: carry(tool) })),
       { capability: 'setup', tool: permissionTool },
       { capability: 'setup', tool: settingsHint },
-      ...appTools.map((tool) => ({ capability: 'apps' as const, tool })),
+      ...appTools.map((tool) => ({ capability: 'apps' as const, tool: carry(tool) })),
       ...fileTools.map((tool) => ({ capability: 'apps' as const, tool })),
       { capability: 'web', tool: searchWeb },
       { capability: 'web', tool: searchWebQuiet },
@@ -1888,11 +1925,12 @@ app.whenReady().then(() => {
     enabled: () => [
       ...(load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] as const : ['pointing', 'ui', 'setup', 'apps', 'web'] as const),
       ...(macCapabilities(allowedMacApps(load().macApps)) as Capability[]),
-      ...(load().claudeHands ? [HANDS_CAPABILITY as Capability] : []),
+      ...(handsOn() ? [HANDS_CAPABILITY as Capability] : []),
     ],
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
+    context: (c) => { callSaid = typeof c['said'] === 'string' ? c['said'] : ''; },
     observed: (tool, ok, content) => {
       const line = sightLine(tool, ok, content);
       if (line !== null) senses.add('sight', line);
@@ -2031,6 +2069,7 @@ app.whenReady().then(() => {
         const event = frame.event;
         if (event.type === 'user' && event.from !== SURFACE_ID) senses.add('user', event.text);
         else if (event.type === 'done' && !event.cancelled) senses.add('navi', event.text);
+        if (event.type === 'done') for (const w of doneWaiters.splice(0)) w(event.cancelled ? '(cancelled)' : event.text);
         else if (event.type === 'remark') senses.add('navi', event.text);
         // Live in Settings › Diagnostics: her numbers as they move.
         if (event.type === 'emotion') void pushFeelings();

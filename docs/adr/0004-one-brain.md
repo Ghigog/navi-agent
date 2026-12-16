@@ -277,3 +277,7 @@ refused. It is not a router: nothing chooses for her, she calls the tool or does
 turns still never call a cloud model; a handed job does, and what Claude sees of the screen leaves
 the Mac. Whether this stays is decided on its eval numbers (`npm run eval -- --hands`, and the
 real-screen trial in `eval/hands-jobs.json`).
+
+The same day, after she was found never to hand over clicks (even with her own clicks withheld,
+when she pointed or made tool names up), the setting also has Claude carry out her own
+`act_on_ui` and `open_app` with a chat: she still chooses every step; Claude is how it lands.

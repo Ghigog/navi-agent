@@ -2,8 +2,9 @@
  * Real-screen trial of Claude as her hands (experiment): `NAVI_HANDS_TRIAL=eval/hands-jobs.json
  * npm start` runs each job in the file through the same runner as `ask_claude`, on the real
  * screen with the real helper and gate, and writes what happened to the log folder. Her model is
- * not asked anything: this measures the hands alone. Whether she hands a job over is measured by
- * `npm run eval -- --hands canned`.
+ * not asked anything: this measures the hands alone. With `NAVI_HANDS_TRIAL_VIA=navi` each job is
+ * sent to her as if typed instead, and her reply and every Claude run in her turn are kept: that is
+ * the whole path, her choosing and Claude carrying it out.
  *
  * Electron-free: the app passes in what it needs.
  */
@@ -23,6 +24,8 @@ export interface TrialJob {
 
 export interface TrialDeps {
   run(job: string): Promise<HandsOutcome>;
+  /** Through her: send the job as their message, and wait for her reply. */
+  ask?(text: string): Promise<{ reply: string; outcomes: HandsOutcome[] }>;
   /** A fresh turn: look ids and the write budget start again. */
   beginTurn(): void;
   /** The screen as text after the job, to judge it by. */
@@ -36,7 +39,7 @@ const sh = (command: string): Promise<void> =>
 
 export async function runHandsTrial(file: string, deps: TrialDeps): Promise<string> {
   const jobs = JSON.parse(await readFile(file, 'utf8')) as TrialJob[];
-  const results: Array<TrialJob & { outcome: HandsOutcome; after: string }> = [];
+  const results: Array<TrialJob & { ms: number; reply?: string; outcomes: HandsOutcome[]; after: string }> = [];
   for (const [i, j] of jobs.entries()) {
     if (j.setup) {
       await sh(j.setup);
@@ -44,11 +47,17 @@ export async function runHandsTrial(file: string, deps: TrialDeps): Promise<stri
     }
     deps.beginTurn();
     deps.log(`hands trial ${i + 1}/${jobs.length} ${j.id}: ${j.job}`);
-    const outcome = await deps.run(j.job);
+    const started = Date.now();
+    const asked = deps.ask ? await deps.ask(j.job) : null;
+    const outcomes = asked ? asked.outcomes : [await deps.run(j.job)];
+    const ms = Date.now() - started;
     deps.beginTurn();
     const after = await deps.look().then((r) => r.content.slice(0, 4000), (err: unknown) => `look failed: ${String(err)}`);
-    results.push({ ...j, outcome, after });
-    deps.log(`hands trial ${j.id}: ${outcome.ok ? 'ok' : 'FAILED'} ${(outcome.ms / 1000).toFixed(1)} s, first action ${outcome.firstCallMs ?? '-'} ms, ${outcome.calls.length} calls, ${outcome.turns} turns, $${outcome.costUsd.toFixed(3)}: ${outcome.text.slice(0, 300)}`);
+    results.push({ ...j, ms, ...(asked ? { reply: asked.reply } : {}), outcomes, after });
+    const runs = outcomes
+      .map((o) => `${o.ok ? 'ok' : 'FAILED'} ${(o.ms / 1000).toFixed(1)} s, first action ${o.firstCallMs ?? '-'} ms, ${o.calls.length} calls, $${o.costUsd.toFixed(3)}: ${o.text.slice(0, 200)}`)
+      .join(' | ');
+    deps.log(`hands trial ${j.id}: ${(ms / 1000).toFixed(1)} s in all; Claude ran ${outcomes.length}x${runs ? `: ${runs}` : ''}${asked ? `; she said: ${asked.reply.slice(0, 200)}` : ''}`);
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const out = join(deps.logDir, `hands-trial-${stamp}.json`);
