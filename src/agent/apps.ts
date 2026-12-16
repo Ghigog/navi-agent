@@ -96,6 +96,8 @@ export const CLEAR_SHORTER = 0.7;
 /** How long the card asking which one waits for a tap before no answer counts. */
 /** The most rows a which-one card offers. */
 export const MAX_CHOICES = 4;
+/** How long a jump-to box is given to open after its key. */
+export const JUMP_WAIT_MS = 500;
 export const CHOICE_WAIT_MS = 30_000;
 
 /** What the open-chat chain needs from the desktop: a look, a click by id, typing, and what an id was. */
@@ -120,6 +122,13 @@ export interface ChatChainDeps {
   remembered?(app: string, words: string): string | null;
   /** Keeps what worked, or forgets it (`text` null) when it led somewhere else. */
   remember?(app: string, words: string, text: string | null): void;
+  /**
+   * A key combo pressed in the app, with no card: asking for the chat is the permission for the
+   * chain's own keys (Nico, 16 Dec 2026). An error when the app is not in front or focus is secure.
+   */
+  shortcut?(combo: string): Promise<ToolResult>;
+  /** Types where the keyboard focus is, in the app, with the same refusals. */
+  typeFocused?(text: string): Promise<ToolResult>;
 }
 
 /** What a chain run is told besides the app and the words. */
@@ -266,6 +275,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let clicked: string | null = null;
   let failed: { label: string; why: string } | null = null;
   let searchTries = 0;
+  let jumped = false;
   let searched = false;
   let searchOpened = false;
   let typedInto: SeenItem | null = null;
@@ -341,6 +351,22 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         const opened = await deps.click(button.id);
         // Not opened (16 Dec 2026: "what was there changed before you clicked"): the next look tries it again, once.
         if (opened.isError) { log(`opening the search failed: ${opened.content}`); searchOpened = false; }
+        continue;
+      }
+      // The search button would not open (trial 14, 16 Dec 2026): the app's own "jump to" key,
+      // Cmd+K, as a person would (Nico, 16 Dec 2026). Only where a search button was there, so an
+      // app with no such box gets no key it might take for something else.
+      if (!searched && !jumped && searchTries > 0 && deps.shortcut && deps.typeFocused) {
+        jumped = true;
+        log('the search did not open; pressing cmd+k');
+        const k = await deps.shortcut('cmd+k');
+        if (k.isError) { log(`cmd+k failed: ${k.content}`); continue; }
+        await deps.wait(JUMP_WAIT_MS);
+        const t = await deps.typeFocused(words);
+        if (t.isError) { log(`typing after cmd+k failed: ${t.content}`); continue; }
+        log(`typed "${words}" where cmd+k put the keyboard`);
+        searched = true;
+        searchOpened = true;
       }
       continue;
     }

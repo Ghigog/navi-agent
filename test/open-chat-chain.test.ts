@@ -289,6 +289,36 @@ describe('Slack\'s top search (16 Dec 2026 read)', () => {
   });
 });
 
+describe('the jump-to key (Nico, 16 Dec 2026)', () => {
+  const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];
+  const JUMP = [...BEFORE, 'text "Dana Pine, Alex Espin"', 'text "Dana Pine"'];
+  const OPEN = ['window title "Dana Pine (DM) - acme - Slack"'];
+  const failing = (w: ReturnType<typeof fakeWindow>) => async (id: string): Promise<ToolResult> =>
+    w.deps.item(id)?.label === 'button "Search"' ? { content: 'Nothing was done: what was there changed before you clicked.', isError: true } : w.deps.click(id);
+
+  it('when the search button will not open, presses cmd+k, types the name there, and opens the row', async () => {
+    const w = fakeWindow([BEFORE, BEFORE, BEFORE, JUMP, OPEN]);
+    const keys: string[] = [];
+    const typed: string[] = [];
+    const out = await openChatChain({
+      ...w.deps, click: failing(w), type: async () => ({ content: 'Typed.' }),
+      shortcut: async (c) => { keys.push(c); return { content: 'Pressed.' }; },
+      typeFocused: async (t) => { typed.push(t); return { content: 'Typed.' }; },
+    }, 'Slack', 'Dana Pine');
+    expect(keys).toEqual(['cmd+k']);
+    expect(typed).toEqual(['Dana Pine']);
+    expect(w.clicks).toEqual(['text "Dana Pine"']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('no key where there was no search button to begin with', async () => {
+    const w = fakeWindow([['window title "Marco Gil (DM) - acme - Slack"']]);
+    const keys: string[] = [];
+    await openChatChain({ ...w.deps, type: async () => ({ content: 'Typed.' }), shortcut: async (c) => { keys.push(c); return { content: 'Pressed.' }; }, typeFocused: async () => ({ content: 'Typed.' }) }, 'Slack', 'Dana Pine');
+    expect(keys).toEqual([]);
+  });
+});
+
 describe('Slack trial 7 (16 Dec 2026, real screen)', () => {
   const typer = (typed: string[]) => async (_id: string, text: string): Promise<ToolResult> => { typed.push(text); return { content: 'Typed.' }; };
   const DM = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];

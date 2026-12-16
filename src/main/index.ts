@@ -294,6 +294,21 @@ let leaveByReminders: Reminders | null = null;
 let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
+
+/**
+ * A chat chain's own key or typing (Nico, 16 Dec 2026: asking for the chat is the permission):
+ * only while that app is in front and focus is not a secure field, and never in a denied app.
+ */
+async function chainKeys(app: string, act: () => Promise<void>, done: string): Promise<ToolResult> {
+  if (!helper) return { content: 'Nothing was done: the helper is not running.', isError: true };
+  const focus = await helper.port.focusedElementSecure().catch(() => null);
+  const front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  if (!front || front.name.toLowerCase() !== app.toLowerCase()) return { content: `Nothing was done: ${app} is not in front.`, isError: true };
+  if (DENIED_APPS.includes(front.bundleId.trim().toLowerCase())) return { content: 'Nothing was done: that app is not one she acts in.', isError: true };
+  if (focus?.secure !== false) return { content: 'Nothing was done: the keyboard is on a secure field.', isError: true };
+  await act();
+  return { content: done };
+}
 let activitySignal: ActivitySignal | null = null;
 /** Notification banners she has seen lately (`notifications.ts`). Polls only while presence is on and she may see the screen. */
 const notificationWatch = createNotificationWatch({
@@ -1853,6 +1868,10 @@ app.whenReady().then(() => {
         }),
         remembered: (a, w) => chatPicks.get(a, w),
         remember: (a, w, t) => chatPicks.set(a, w, t),
+        // The chain's own keys need no card (Nico, 16 Dec 2026), but only into this app, in front,
+        // and never into a secure field.
+        shortcut: (combo) => chainKeys(app, () => helper!.port.key(combo), `Pressed ${combo}.`),
+        typeFocused: (text) => chainKeys(app, () => helper!.port.typeText(text), 'Typed.'),
       }, app, words, {
         ...(prefer ? { prefer } : {}),
         onChoice: (choice) => { pendingChoice = { ...choice, at: Date.now() }; },
