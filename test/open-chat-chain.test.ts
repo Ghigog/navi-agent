@@ -100,3 +100,39 @@ describe('the open-chat chain', () => {
     expect(out.content).toContain('More than one item');
   });
 });
+
+describe('the open-chat chain on Slack and Messages (real screen, 16 Dec 2026)', () => {
+  const SLACK = [
+    'element "Mael Costa de Aguiar (DM) - ioetec - Slack"',
+    'window title "Mael Costa de Aguiar (DM) - ioetec - Slack"',
+    'button "Chat with Slackbot AI"',
+    'checkbox "DMs"',
+    'element "Nicole Alvarez"',
+  ];
+
+  it('takes a window title that names the chat as already open, and never clicks the title', async () => {
+    const w = fakeWindow([SLACK]);
+    const out = await openChatChain(w.deps, 'Slack', 'Mael Costa de Aguiar');
+    expect(w.clicks).toEqual([]);
+    expect(out.settled).toBe(true);
+    expect(out.content).toContain('already shows the chat');
+  });
+
+  it('stops at a dialog in front, clicking nothing', async () => {
+    const w = fakeWindow([['button "Continue"']]);
+    const look = w.deps.look;
+    w.deps.look = async () => { const r = await look(); return { content: `Messages has a dialog open in front, waiting for an answer.\n${r.content}` }; };
+    const out = await openChatChain(w.deps, 'Messages', 'Continue');
+    expect(w.clicks).toEqual([]);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('waiting for an answer');
+  });
+
+  it('says the click did not go through, not that nothing showed the name', async () => {
+    const w = fakeWindow([LIST]);
+    w.deps.click = async () => ({ content: 'Nothing was done: they took the mouse back while you were moving it.', isError: true });
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('clicking it did not go through: Nothing was done: they took the mouse back');
+  });
+});

@@ -110,17 +110,30 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   // Not a chat row: WhatsApp's end "…Received from Paul Growcoot" too (16 Dec 2026, real screen),
   // and a row starts with the name.
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
+  const isTitle = (i: SeenItem): boolean => i.label.startsWith('window title ');
+  // Or the window's title names it: Slack's is "Mael Costa de Aguiar (DM) - ioetec - Slack" (16 Dec 2026).
   const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
-    items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
+    items.find((i) => isTitle(i) && names.test(text(i.label)))
+    ?? items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
+  const waiting = /has a dialog open in front|^A dialog is open in front/m;
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
   let lastSeen: ToolResult | null = null;
   let clicked: string | null = null;
+  let failed: { label: string; why: string } | null = null;
   for (const wait of [600, 1500]) {
     await deps.wait(wait);
     const before = await deps.look(look);
     if (before.isError) { log(`look failed: ${before.content}`); continue; }
     lastSeen = before;
-    const items = seenIn(before, deps.item);
+    // A first-run sheet or a question in front (Messages, 16 Dec 2026): not ours to answer.
+    if (waiting.test(before.content)) {
+      log('the app is waiting on a dialog; nothing clicked');
+      return { content: `${app} is waiting for an answer to what it shows in front, so nothing was clicked. ${before.content}`, isError: true };
+    }
+    const seen = seenIn(before, deps.item);
+    // The window's own element says its title again; it is never the chat to click.
+    const titles = new Set(seen.filter(isTitle).map((i) => text(i.label)));
+    const items = seen.filter((i) => isTitle(i) || !titles.has(text(i.label)));
     const already = clicked === null ? isOpen(items) : undefined;
     if (already) {
       log(`checked: already open (${already.label})`);
@@ -132,7 +145,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
     log(`clicking ${pick.id} ${label}`);
     const out = await deps.click(pick.id);
-    if (out.isError) { log(`click failed: ${out.content}`); continue; }
+    if (out.isError) { log(`click failed: ${out.content}`); failed = { label, why: out.content }; continue; }
     clicked = label;
     await deps.wait(400);
     const after = await deps.look(look);
@@ -149,6 +162,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   }
   if (clicked !== null) {
     return { content: `${clicked} was clicked, but ${app}'s window showed nothing new with "${words}" in it after, so the chat did not open.`, isError: true };
+  }
+  if (failed !== null) {
+    return { content: `${failed.label} was found in ${app}'s window, but clicking it did not go through: ${failed.why}`, isError: true };
   }
   return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${lastSeen ? ` ${lastSeen.content}` : ''}`, isError: true };
 }
