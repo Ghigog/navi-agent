@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { asRun, cannedDesktop, evalRegistry, setEvalRanker } from '../eval/registry.js';
-import { LOOK_SCHEMA } from '../src/agent/merged-tools.js';
 import { createRanker } from '../src/agent/rank.js';
 import { handsSchema, handsText, handsTools, HANDS_DEFAULT_MODEL, runHands, type HandsOutcome } from '../src/agent/claude-hands.js';
 import type { ToolResult } from '../src/agent/tools.js';
@@ -45,7 +44,6 @@ const USAGE = `npm run eval -- --model <name> [options]
   --cold <n>         Ollama: cold samples, each unloading the model first (default 3, 0 for none).
                      With --conversation, 0 means do not unload before turn 1.
   --base-url <url>   where the provider is
-  --look-plain       look without "for" and "kind", to measure them against
   --context <n>      Ollama num_ctx (default ${DEFAULTS.ollamaContext})
   --timeout <s>      longest a turn may take (default 180)
   --abilities <set>  what she is told she cannot do: fresh (a new install's list, default) | none
@@ -75,7 +73,6 @@ function options() {
   const { values } = parseArgs({
     options: {
       provider: { type: 'string', default: 'ollama' },
-      'look-plain': { type: 'boolean', default: false },
       model: { type: 'string' },
       conversation: { type: 'boolean', default: false },
       limit: { type: 'string' },
@@ -120,7 +117,6 @@ function options() {
   return {
     settings,
     model: values.model,
-    lookPlain: values['look-plain'],
     baseUrl: values['base-url'],
     conversation: values.conversation,
     limit: values.limit === undefined ? undefined : wholeNumber('limit', values.limit),
@@ -497,11 +493,6 @@ async function main(): Promise<void> {
   // A look after something is ranked as the app ranks it: by meaning with the gut's encoder on
   // local Ollama, by shared words when that is not there.
   setEvalRanker(createRanker({ baseUrl: () => settings.ollamaBaseUrl }));
-  if (opts.lookPlain) {
-    const props = (LOOK_SCHEMA.parameters as { properties: Record<string, unknown> }).properties;
-    delete props['for'];
-    delete props['kind'];
-  }
   const registry = evalRegistry(undefined, {}, false, hands);
   const harness: Harness = {
     provider: createProvider(settings, opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
