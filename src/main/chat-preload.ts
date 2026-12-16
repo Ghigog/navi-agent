@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('naviChat', {
   approve: (liked: boolean) => ipcRenderer.send('chat:approve', liked),
   /** The answer to a confirmation card (NAV-91). Answered by id: two can be up at once. */
   confirm: (id: number, said: boolean) => ipcRenderer.send('chat:confirm', { id, said }),
+  /** The answer to her "which one?" card: the option's index, or null for none of these. */
+  choose: (id: number, index: number | null) => ipcRenderer.send('chat:choose', { id, index }),
   hide: () => ipcRenderer.send('chat:hide'),
   openSettings: () => ipcRenderer.send('settings:open'),
   /** A triforce piece: that page's settings, in a panel beside the pill (toggles). */

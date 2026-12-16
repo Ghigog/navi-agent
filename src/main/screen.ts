@@ -191,9 +191,11 @@ export function createScreenReader(helper: () => HelperHandle | null, notificati
       const app = w?.app ?? (await live().port.frontmostApp());
       return { app, title: read.title ?? null, main: read.main, frame: read.frame, runs: read.runs, more: read.more };
     },
-    focusedWindow: async () => {
+    focusedWindow: async (depth?: number) => {
       const w = await theirs();
-      return w ? live().windowTree(w.id, FOCUSED_WINDOW_DEPTH) : live().port.focusedWindow(FOCUSED_WINDOW_DEPTH);
+      // The helper stops at 40 levels whatever is asked.
+      const levels = Math.min(depth ?? FOCUSED_WINDOW_DEPTH, 40);
+      return w ? live().windowTree(w.id, levels) : live().port.focusedWindow(levels);
     },
   };
 }

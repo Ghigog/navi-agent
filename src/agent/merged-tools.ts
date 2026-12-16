@@ -45,6 +45,7 @@
 
 import type { ToolSchema } from '../prompt/types.js';
 import type { Tool, ToolResult } from './tools.js';
+import { isLookKind } from '../shared/narrow.js';
 
 /** Where a call goes: the old tool's name and the arguments it takes. */
 export interface Route {
@@ -217,9 +218,12 @@ export function route(name: string, args: Record<string, unknown>): Route | { er
       // An app they name is read where it is, whatever is in front: its window, brought forward.
       // Not on a look outside any window: "right-click CurseForge in my Dock" names the icon, not a window to read.
       const app = OUTSIDE_WINDOWS.includes(where as string) ? undefined : text(args['app']);
-      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window' }, before: { tool: 'switch_to_window', args: { name: app } } };
+      // What the look is after (16 December 2026): passed on for the look to rank by. Not in her
+      // schema: offered to her, she never filled it in (0 of 64 looks) and it cost ~155 ms a turn.
+      const wanted = { ...pick(args, ['for']), ...(isLookKind(args['kind']) ? { kind: args['kind'] } : {}) };
+      if (app !== undefined) return { tool: 'look_at_screen', args: { area: 'window', ...wanted }, before: { tool: 'switch_to_window', args: { name: app } } };
       if (!to) return { error: `look needs "where": one of ${choices(LOOK_WHERE)}.` };
-      return { tool: to.tool, args: { ...to.args } };
+      return { tool: to.tool, args: { ...to.args, ...wanted } };
     }
     case 'save_note':
       return { tool: 'save_note', args: pick(args, ['text', 'tags']) };

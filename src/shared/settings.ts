@@ -150,6 +150,15 @@ export interface Settings {
   seeScreen: boolean;
 
   /**
+   * Experiment (16 Dec 2026, `agent/claude-hands.ts`): she is offered `ask_claude`, which hands one
+   * job on the Mac to Claude Code through her own tools and gate. Off by default: with it off she
+   * is offered nothing new and her turns are as they were. Her own turns stay on her local model.
+   */
+  claudeHands: boolean;
+  /** The Claude model a handed job runs on. */
+  claudeHandsModel: string;
+
+  /**
    * Whether she may move the pointer: touching back, as a nuzzle, a push or a hit, when her stance
    * reaches for their hand (emotions.md §14, `shared/nuzzle.ts`). On by default.
    * Settings calls the switch "Touch".
@@ -212,6 +221,8 @@ export const DEFAULTS: Settings = {
   killHotkey: 'Shift+Command+Escape',
   ambientPaused: false,
   seeScreen: true,
+  claudeHands: false,
+  claudeHandsModel: 'claude-haiku-5-5',
   nuzzle: true,
   quietHoursStart: 0,
   quietHoursEnd: 0,

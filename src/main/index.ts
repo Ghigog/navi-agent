@@ -17,7 +17,7 @@ import { app, clipboard, globalShortcut, ipcMain, type IpcMainInvokeEvent, Menu,
 import { execFile, spawn } from 'node:child_process';
 import { open, unlink, writeFile } from 'node:fs/promises';
 import { encodeWav, WAV_HEADER_BYTES, wavDurationMs } from '../shared/wav.js';
-import { cpus, tmpdir, totalmem } from 'node:os';
+import { cpus, homedir, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createOverlay } from './overlay.js';
 import { createChatWindow, type ChatWindow } from './chat-window.js';
@@ -50,6 +50,7 @@ import { createWebCheck } from './web-check.js';
 import { createWebTools, SEARCH_WEB, SEARCH_WEB_QUIET } from '../agent/web.js';
 import { createPermissionTool } from '../agent/permission.js';
 import { createSettingsHintTool } from '../agent/settings-hint.js';
+import { createRanker } from '../agent/rank.js';
 import { createMindSetup } from './mind-setup.js';
 import { scopePlan, setupAction, setupOffer, setupPlan, voiceAction, voiceOffer } from '../shared/mind-setup.js';
 import { createSurfaceEvents, type SurfaceEvents } from './surface-events.js';
@@ -68,17 +69,18 @@ import { createGate, type Gate } from './gate.js';
 import { createActivitySignal, type ActivitySignal } from './activity-signal.js';
 import { createNotificationWatch } from './notifications.js';
 import { createIconLooks } from './icon-looks.js';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
+import { findJumpCommand } from './chat-jump.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
 import { judgementProvider } from '../agent/judgement.js';
-import { createScreenTools } from '../agent/screen.js';
+import { createScreenTools, type ScreenReader } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createAppTools, pickItem, type AppPort } from '../agent/apps.js';
-import type { ToolResult } from '../agent/tools.js';
+import { createAppTools, openChatChain, type AppPort, type ChatChoice } from '../agent/apps.js';
+import type { Tool, ToolResult } from '../agent/tools.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
 import { bringAppForward, createMacApps } from './apps.js';
@@ -86,6 +88,8 @@ import { createMacTools } from '../agent/mac-tools.js';
 import { createMacConnector } from './mac-connector.js';
 import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
+import { recordingReader } from '../agent/screen-recording.js';
+import { createChatPicks } from './chat-picks.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
 import { cpuTimesOf, createStrain, type Strain } from './strain.js';
 import { modelIsLocal } from '../shared/fatigue.js';
@@ -107,12 +111,38 @@ import { createCrashGuard } from './crash-guard.js';
 import { behaviourOf, holdStill } from './stationary.js';
 import { joinOverlaySpace, keepInOverlaySpace } from './overlay-space.js';
 import { giveKeyboardBack, rememberFrontmost } from './give-back.js';
-import { CORE_LOG, DESKTOP_LOG, logDir } from '../core/paths.js';
+import { CORE_LOG, DESKTOP_LOG, dataDir, logDir } from '../core/paths.js';
+import { carried, carriedText, createHandsTool, handsEnv, handsTools, HANDS_CAPABILITY, runHands, stepJob, stepText, type HandsOutcome } from '../agent/claude-hands.js';
+import { runHandsTrial } from './hands-trial.js';
 import { createActivityLog, teeConsole } from '../core/activity-log.js';
 import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } from '../shared/settings-relay.js';
 
 /** Where both logs go (~/Library/Logs/Navi on a Mac): navi.log is hers, desktop.log this app's. */
 const LOG_DIR = logDir();
+
+/** A choice she asked about, kept until their next request settles it. */
+let pendingChoice: (ChatChoice & { at: number }) | null = null;
+/** How long a choice she asked about waits for its answer. */
+const CHOICE_KEEP_MS = 10 * 60_000;
+/** How much nearer their words one option must be than the next to count as their pick. */
+const CHOICE_MARGIN = 0.03;
+
+/**
+ * During a trial, or with NAVI_RECORD_SCREENS=1, every window she reads is kept as JSON in a
+ * screens-… folder beside the logs (agent/screen-recording.ts), so the code that acted on it can be
+ * replayed in tests. It holds what the windows said, so it stays on this Mac.
+ */
+function recordScreens(reader: ScreenReader): ScreenReader {
+  if (!process.env.NAVI_HANDS_TRIAL && process.env.NAVI_RECORD_SCREENS !== '1') return reader;
+  const dir = join(LOG_DIR, `screens-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  let n = 0;
+  return recordingReader(reader, (screen) => {
+    try {
+      mkdirSync(dir, { recursive: true });
+      void writeFile(join(dir, `${String(++n).padStart(3, '0')}.json`), JSON.stringify(screen)).catch(() => {});
+    } catch { /* a recording that cannot be written is left out */ }
+  });
+}
 // Everything this app prints, kept on disk too; the terminal still shows it.
 teeConsole(createActivityLog({ file: join(LOG_DIR, DESKTOP_LOG) }));
 
@@ -217,6 +247,8 @@ const voiceOn = (): boolean => {
 let diagnostics: DiagnosticsHub | null = null;
 /** The socket to core, and which core it is. Both arrive after the windows, once a core is chosen. */
 let link: CoreLink | null = null;
+/** Waiting for her next finished turn: the hands trial through her (main/hands-trial.ts). */
+const doneWaiters: Array<(text: string) => void> = [];
 /** Opening, quitting and arranging apps on this Mac; also what tells her which apps are open. */
 let appPort: AppPort | null = null;
 
@@ -263,6 +295,28 @@ let leaveByReminders: Reminders | null = null;
 let calendarSync: CalendarSync | null = null;
 let gate: Gate | null = null;
 let helper: HelperHandle | null = null;
+
+/**
+ * A chat chain's own key or typing (Nico, 16 Dec 2026: asking for the chat is the permission):
+ * only while that app is in front and focus is not a secure field, and never in a denied app.
+ */
+async function chainKeys(app: string, act: () => Promise<void>, done: string): Promise<ToolResult> {
+  if (!helper) return { content: 'Nothing was done: the helper is not running.', isError: true };
+  let focus = await helper.port.focusedElementSecure().catch(() => null);
+  let front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  // A tap on her card gives her the keyboard (trial 15): the app comes back in front first.
+  if (front && front.name.toLowerCase() !== app.toLowerCase()) {
+    await createRunner().run('open', ['-a', app]).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 400));
+    focus = await helper.port.focusedElementSecure().catch(() => null);
+    front = focus?.app ?? await helper.port.frontmostApp().catch(() => null);
+  }
+  if (!front || front.name.toLowerCase() !== app.toLowerCase()) return { content: `Nothing was done: ${app} is not in front.`, isError: true };
+  if (DENIED_APPS.includes(front.bundleId.trim().toLowerCase())) return { content: 'Nothing was done: that app is not one she acts in.', isError: true };
+  if (focus?.secure !== false) return { content: 'Nothing was done: the keyboard is on a secure field.', isError: true };
+  await act();
+  return { content: done };
+}
 let activitySignal: ActivitySignal | null = null;
 /** Notification banners she has seen lately (`notifications.ts`). Polls only while presence is on and she may see the screen. */
 const notificationWatch = createNotificationWatch({
@@ -385,6 +439,8 @@ function showRemark(frame: RemarkFrame): void {
  * -1: the two never meet, and an answer for an id not in here belongs to core.
  */
 const pendingConfirmations = new Map<number, (said: boolean) => void>();
+/** Her "which one?" cards waiting for a tap, by id: the index, 'none', or null for no answer. */
+const pendingChoices = new Map<number, (answer: number | 'none' | null) => void>();
 let nextConfirmation = -1;
 /** Where core's own loopback fallback listens when the configured one is unreachable. */
 const LOCAL_CORE_PORT = 7420;
@@ -683,16 +739,20 @@ app.whenReady().then(() => {
       return typeof look === 'string' ? look : null;
     },
   });
+  const chatPicks = createChatPicks(join(app.getPath('userData'), 'chat-picks.json'));
+  const ranker = createRanker({ baseUrl: () => load().ollamaBaseUrl, log: (line) => console.log(line) });
   const screenTools = createScreenTools({
     screen: screenPort,
     // NAV-160: macOS reads the screen as text. `helper` is started further down.
-    reader: createScreenReader(() => helper, () => notificationWatch.recent(), iconLooks),
+    reader: recordScreens(createScreenReader(() => helper, () => notificationWatch.recent(), iconLooks)),
     cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
     // Never rejects — a pointing gesture that goes wrong costs the gesture, not the turn.
     point: async (target) => follow?.flyTo(target),
     markAnchor: showCursorMarker,
     // No outline on the item she points at: she flies to it, and that is the pointing. The
     // outline was drawn in the wrong place and added nothing to her being there.
+    // A look after something is ranked by meaning with the gut's encoder, on local Ollama.
+    rank: ranker,
   });
 
   /**
@@ -1066,6 +1126,11 @@ app.whenReady().then(() => {
       pendingConfirmations.delete(id);
       resolve(false);
     }
+    for (const [id, resolve] of pendingChoices) {
+      pendingChoices.delete(id);
+      resolve(null);
+      chat?.send('chat:event', { type: 'confirmClosed', id });
+    }
   };
 
   /**
@@ -1143,6 +1208,15 @@ app.whenReady().then(() => {
    */
   ipcMain.on('chat:approve', (_e, liked: unknown) => {
     if (typeof liked === 'boolean' && lastTurn !== null) link?.feedback(lastTurn, liked);
+  });
+  ipcMain.on('chat:choose', (_e, payload: unknown) => {
+    if (payload === null || typeof payload !== 'object') return;
+    const { id, index } = payload as { id?: unknown; index?: unknown };
+    if (typeof id !== 'number' || !(index === null || typeof index === 'number')) return;
+    const resolve = pendingChoices.get(id);
+    if (!resolve) return;
+    pendingChoices.delete(id);
+    resolve(index === null ? 'none' : index);
   });
   ipcMain.on('chat:confirm', (_e, payload: unknown) => {
     if (payload === null || typeof payload !== 'object') return;
@@ -1762,30 +1836,94 @@ app.whenReady().then(() => {
       const started = Date.now();
       const step = (what: string): void => console.log(`open chat: ${what} at +${Date.now() - started} ms`);
       step(`${app} is open; looking for "${words}"`);
-      let seen: ToolResult | null = null;
-      for (const wait of [600, 1500]) {
-        await new Promise((r) => setTimeout(r, wait));
-        seen = await Promise.race([
-          look.run({ area: 'window' }),
-          new Promise<ToolResult>((r) => setTimeout(() => r({ content: `${app}'s window could not be read in time.`, isError: true }), CHAT_LOOK_MS)),
-        ]);
-        step(seen.isError ? `look failed: ${seen.content}` : `looked, ${(seen.content.match(/^e\d+ /gm) ?? []).length} items`);
-        if (seen.isError) continue;
-        const items = [...seen.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
-          const it = screenTools.item(id);
-          return it.ok ? [{ id, label: it.label, secure: it.secure }] : [];
-        });
-        const pick = pickItem(items, words);
-        if (pick && 'id' in pick) {
-          step(`clicking ${pick.id}`);
-          const out = await click.run({ op: 'click', id: pick.id });
-          step(`click done${out.isError ? `: ${out.content}` : ''}`);
-          return out;
-        }
-        if (pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${seen.content}` };
+      // A choice she asked about last time, settled by what they said since (Nico, 16 Dec 2026):
+      // the option nearest their words by meaning; failing that, no answer, which is her guess at
+      // middle Courage and nothing at low.
+      let prefer: string | undefined;
+      const asked = pendingChoice !== null && pendingChoice.app === app && Date.now() - pendingChoice.at < CHOICE_KEEP_MS ? pendingChoice : null;
+      pendingChoice = null;
+      if (asked) {
+        const scores = await ranker(`${callSaid} ${words}`, asked.options).catch(() => null);
+        const order = scores ? asked.options.map((o, i) => ({ o, s: scores[i]! })).sort((a, b) => b.s - a.s) : [];
+        if (order.length > 1 && order[0]!.s - order[1]!.s >= CHOICE_MARGIN) prefer = order[0]!.o;
+        else if (asked.silence === 'guess') prefer = asked.best;
+        step(`the choice asked last time: ${prefer ? `taking "${prefer}"` : 'no answer, so it is left'}`);
       }
-      step('nothing matched');
-      return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${seen && !seen.isError ? ` ${seen.content}` : ''}` };
+      const c = feelingsNow?.courage ?? 0.5;
+      const out = await openChatChain({
+        look: (args) => Promise.race([
+          look.run(args),
+          new Promise<ToolResult>((r) => setTimeout(() => r({ content: `${app}'s window could not be read in time.`, isError: true }), CHAT_LOOK_MS)),
+        ]),
+        click: (id) => click.run({ op: 'click', id, press: true }),
+        type: (id, text, submit) => click.run({ op: 'type', id, text, replace: true, ...(submit ? { submit: true } : {}) }),
+        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y, bottom: it.rect.y + it.rect.height } : null; },
+        wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+        log: step,
+        courage: () => (c > 0.66 ? 'high' : c < 0.33 ? 'low' : 'middle'),
+        point: async (id) => { await screenTools.tools.find((t) => t.schema.name === 'point_to')?.run({ id }); },
+        // Her asking is her speaking: the card shows beside her without taking the keyboard.
+        choose: (question, options, waitMs) => new Promise((resolve) => {
+          const id = nextConfirmation--;
+          const timer = setTimeout(() => {
+            if (!pendingChoices.delete(id)) return;
+            chat?.send('chat:event', { type: 'confirmClosed', id });
+            resolve(null);
+          }, waitMs);
+          pendingChoices.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+          if (win && !chat?.isOpen()) chat?.speak(win);
+          chat?.send('chat:event', { type: 'choose', id, question, options: [...options] });
+        }),
+        remembered: (a, w) => chatPicks.get(a, w),
+        remember: (a, w, t) => chatPicks.set(a, w, t),
+        // The chain's own keys need no card (Nico, 16 Dec 2026), but only into this app, in front,
+        // and never into a secure field.
+        shortcut: (combo) => chainKeys(app, () => helper!.port.key(combo), `Pressed ${combo}.`),
+        typeFocused: (text) => chainKeys(app, () => helper!.port.typeText(text), 'Typed.'),
+        // The app's own jump command, from its menus (Nico, 16 Dec 2026): pressed there, by its
+        // key when the press is refused.
+        jump: async () => {
+          if (!helper) return null;
+          const front = await chainKeys(app, async () => {}, '');
+          if (front.isError) return front;
+          const commands = await helper.menuCommands().catch(() => []);
+          const found = await findJumpCommand(commands, ranker);
+          if (!found) return null;
+          const name = `${found.command.menu} > ${found.command.title}`;
+          step(`jump command: ${name}${found.combo ? ` (${found.combo})` : ''}, ${found.score.toFixed(2)}`);
+          // Its check: a field that did not have the keyboard before has it now (trial 17: the
+          // menu press left it in the open chat's message box, and the name went there).
+          const was = await helper.focusedElement().catch(() => null);
+          // A field: a text field, or what macOS names no further (Slack's switcher box is a
+          // combo box, trial 18); never a row, button or list. Read twice: Slack draws it late.
+          const moved = async (): Promise<Awaited<ReturnType<HelperHandle['focusedElement']>>> => {
+            for (const ms of [400, 900]) {
+              await new Promise((r) => setTimeout(r, ms));
+              const now = await helper!.focusedElement().catch(() => null);
+              const field = now?.role === 'textField' || now?.role === 'other';
+              if (now && field && (now.name !== was?.name || now.role !== was?.role)) return now;
+            }
+            return null;
+          };
+          const pressed = await helper.pressMenuCommand(found.command.menu, found.command.title).then(() => true, () => false);
+          let focus = pressed ? await moved() : null;
+          let how = `Pressed ${name} in the menu.`;
+          if (!focus && found.combo) {
+            const k = await chainKeys(app, () => helper!.port.key(found.combo!), '');
+            if (k.isError) return k;
+            focus = await moved();
+            how = `Pressed ${found.combo} (${name}).`;
+          }
+          if (!focus) return { content: `${name} was ${pressed ? 'pressed' : 'tried'}, but no new field to type in took the keyboard.`, isError: true };
+          return { content: `${how} The keyboard is in ${focus.name ? `"${focus.name}"` : 'a text field'}.` };
+        },
+        focused: async () => (await helper?.focusedElement().catch(() => null))?.name ?? null,
+      }, app, words, {
+        ...(prefer ? { prefer } : {}),
+        onChoice: (choice) => { pendingChoice = { ...choice, at: Date.now() }; },
+      });
+      step(out.isError ? `missed: ${out.content.slice(0, 200)}` : 'done');
+      return out;
     },
   });
   // Finding, opening, copying and pasting (agent/files.ts): the same gate, and the same wait for her words.
@@ -1822,6 +1960,83 @@ app.whenReady().then(() => {
     read_calendar: MAC_CAPABILITY.Calendar as Capability,
     send_text_message: MAC_CAPABILITY.Messages as Capability,
   };
+  // Claude as her hands (experiment, off unless `claudeHands`): one job at a time, through her own
+  // tools and this gate. A job's clicks reset the per-turn write budget at each of Claude's steps;
+  // HANDS_MAX_TURNS bounds the whole job instead. The stop key ends it.
+  const handsFolder = join(homedir(), 'Documents', 'Navi');
+  /** Every job Claude ran, for the trial through her to read back. */
+  const handsLog: HandsOutcome[] = [];
+  const runHandsJob = async (job: string): Promise<HandsOutcome> => {
+    mkdirSync(handsFolder, { recursive: true });
+    const allowedMac = macCapabilities(allowedMacApps(load().macApps));
+    const stopsAtStart = gate?.stops() ?? 0;
+    const out = await runHands(job, {
+      tools: handsTools([
+        ...screenTools.tools, ...uiTools, ...appTools, ...fileTools,
+        ...macTools.filter((t) => allowedMac.includes(macCapabilityOf[t.schema.name]!)),
+      ]),
+      model: load().claudeHandsModel,
+      cwd: handsFolder,
+      // claude.env beside core's default data, as told to Nico; else Claude Code's own login.
+      env: handsEnv(dataDir({ env: {} })),
+      beginStep: () => gate?.beginTurn(),
+      stopped: () => (gate?.stops() ?? 0) !== stopsAtStart,
+      log: (line) => console.log(line),
+    });
+    handsLog.push(out);
+    console.log(`hands: ${out.ok ? 'done' : 'failed'} in ${out.ms} ms, ${out.turns} turns, ${out.calls.length} calls, $${out.costUsd.toFixed(3)}, ${out.model}: ${out.text.slice(0, 300)}`);
+    return out;
+  };
+  const handsTool = createHandsTool({ run: runHandsJob, busy: (on) => win?.webContents.send('acting', on) });
+  // With the setting on, her act_on_ui and "open the chat" are carried out by Claude: she still
+  // chooses them, with their words beside her step (Nico, 16 Dec 2026).
+  // `navi` types the trial's jobs to her with Claude as her hands; `navi-local` types them to her
+  // with Claude off, so her own chains do the work (16 Dec 2026).
+  const trialThroughHer = process.env.NAVI_HANDS_TRIAL_VIA === 'navi' || process.env.NAVI_HANDS_TRIAL_VIA === 'navi-local';
+  const handsOn = (): boolean => load().claudeHands || process.env.NAVI_HANDS_TRIAL_VIA === 'navi';
+  let callSaid = '';
+  const carry = (tool: Tool): Tool => ({
+    ...tool,
+    async run(args) {
+      if (!handsOn() || !carried(tool.schema.name, args)) return tool.run(args);
+      const step = stepText(tool.schema.name, args, (id) => {
+        const found = screenTools.item(id);
+        return found.ok ? found.label : null;
+      });
+      win?.webContents.send('acting', true);
+      try {
+        return carriedText(await runHandsJob(stepJob(callSaid, step)), step);
+      } finally {
+        win?.webContents.send('acting', false);
+      }
+    },
+  });
+  if (process.env.NAVI_HANDS_TRIAL) {
+    const trialFile = process.env.NAVI_HANDS_TRIAL;
+    setTimeout(() => {
+      void runHandsTrial(trialFile, {
+        run: async (job) => {
+          win?.webContents.send('acting', true);
+          try { return await runHandsJob(job); } finally { win?.webContents.send('acting', false); }
+        },
+        beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
+        look: () => screenTools.tools.find((t) => t.schema.name === 'look_at_screen')!.run({}),
+        ...(trialThroughHer ? {
+          ask: async (text: string) => {
+            const from = handsLog.length;
+            const reply = new Promise<string>((resolve) => {
+              doneWaiters.push(resolve);
+              setTimeout(() => resolve('(no reply in 5 minutes)'), 300_000);
+            });
+            await sendToHer(text);
+            return { reply: await reply, outcomes: handsLog.slice(from) };
+          },
+        } : {}),
+        logDir: LOG_DIR,
+        log: (line) => console.log(line),
+      }).catch((err: unknown) => console.log(`hands trial: ${err instanceof Error ? err.message : String(err)}`));
+    }, 10_000);
+  }
   // Her DuckDuckGo search, here so its check can be shown to them (main/web-check.ts).
   const webCheck = createWebCheck((line) => console.log(line));
   const searchWeb = createWebTools({ fetch: webCheck.fetch, showCheck: webCheck.showCheck, log: (line) => console.log(line) })
@@ -1833,22 +2048,25 @@ app.whenReady().then(() => {
     tools: [
       ...screenTools.tools.map((tool) => ({ capability: 'screen' as const, tool })),
       { capability: 'pointing', tool: guideTool },
-      ...uiTools.map((tool) => ({ capability: 'ui' as const, tool })),
+      ...uiTools.map((tool) => ({ capability: 'ui' as const, tool: carry(tool) })),
       { capability: 'setup', tool: permissionTool },
       { capability: 'setup', tool: settingsHint },
-      ...appTools.map((tool) => ({ capability: 'apps' as const, tool })),
+      ...appTools.map((tool) => ({ capability: 'apps' as const, tool: carry(tool) })),
       ...fileTools.map((tool) => ({ capability: 'apps' as const, tool })),
       { capability: 'web', tool: searchWeb },
       { capability: 'web', tool: searchWebQuiet },
       ...macTools.map((tool) => ({ capability: macCapabilityOf[tool.schema.name]!, tool })),
+      { capability: HANDS_CAPABILITY as Capability, tool: handsTool },
     ],
     enabled: () => [
       ...(load().seeScreen ? ['screen', 'pointing', 'ui', 'setup', 'apps', 'web'] as const : ['pointing', 'ui', 'setup', 'apps', 'web'] as const),
       ...(macCapabilities(allowedMacApps(load().macApps)) as Capability[]),
+      ...(handsOn() ? [HANDS_CAPABILITY as Capability] : []),
     ],
     freeze: (sample) => screenTools.freeze(sample),
     beginTurn: () => { gate?.beginTurn(); screenTools.beginTurn(); },
     result: (callId, outcome) => link?.result(callId, outcome),
+    context: (c) => { callSaid = typeof c['said'] === 'string' ? c['said'] : ''; },
     observed: (tool, ok, content) => {
       const line = sightLine(tool, ok, content);
       if (line !== null) senses.add('sight', line);
@@ -1987,6 +2205,7 @@ app.whenReady().then(() => {
         const event = frame.event;
         if (event.type === 'user' && event.from !== SURFACE_ID) senses.add('user', event.text);
         else if (event.type === 'done' && !event.cancelled) senses.add('navi', event.text);
+        if (event.type === 'done') for (const w of doneWaiters.splice(0)) w(event.cancelled ? '(cancelled)' : event.text);
         else if (event.type === 'remark') senses.add('navi', event.text);
         // Live in Settings › Diagnostics: her numbers as they move.
         if (event.type === 'emotion') void pushFeelings();

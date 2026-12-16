@@ -17,7 +17,7 @@ import type { CallFrame } from '../shared/protocol.js';
  * machine can do. `apps`: opening and quitting apps on it. `mail`, `mac-calendar`, `messages`: the
  * Mac's own apps, each once macOS allowed it (`shared/mac-connector.ts`).
  */
-export type Capability = 'screen' | 'pointing' | 'ui' | 'setup' | 'apps' | 'web' | 'mail' | 'mac-calendar' | 'messages';
+export type Capability = 'screen' | 'pointing' | 'ui' | 'setup' | 'apps' | 'web' | 'mail' | 'mac-calendar' | 'messages' | 'claude';
 
 export interface HostedTool {
   capability: Capability;
@@ -34,6 +34,8 @@ export interface ToolHostDeps {
   beginTurn(): void;
   /** core-link's `result`. */
   result(callId: string, outcome: { ok: boolean; data?: unknown; reason?: string }): void;
+  /** The call's context (her turn, their words), just before the tool runs. */
+  context?(context: Record<string, unknown>): void;
   /** Told what each call came to, for the senses log (`shared/senses-log.ts`). */
   observed?(tool: string, ok: boolean, content: string): void;
 }
@@ -89,6 +91,7 @@ export function createToolHost(deps: ToolHostDeps): ToolHost {
         if (isPoint(cursor)) deps.freeze({ x: cursor.x, y: cursor.y });
         else if (newTurn) deps.freeze();
 
+        deps.context?.(call.context ?? {});
         answer(await hosted.tool.run(asArgs(call.args)));
       } catch (err) {
         deps.result(call.callId, { ok: false, reason: `${call.tool} failed: ${err instanceof Error ? err.message : String(err)}` });

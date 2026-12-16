@@ -563,11 +563,11 @@ describe('opening a chat inside the app', () => {
     expect(out).toEqual({ content: 'Spotify is open. Clicked e4, the cell "Mum".', settled: true });
   });
 
-  it('is never an error once the app is open, whatever the chat did', async () => {
+  it('is a miss when the chat asked for did not open, though the app did (16 Dec 2026)', async () => {
     const gate = createGate({ allowedApps: () => [], confirm: async () => true, now: () => 0 });
     const [open] = createAppTools({ port: fakePort(), gate, openChat: async () => { throw new Error('the helper is not running'); } });
     const out = await open!.run({ name: 'Spotify', chat: 'Mum' });
-    expect(out.isError).toBeUndefined();
+    expect(out.isError).toBe(true);
     expect(out.settled).toBeUndefined();
     expect(out.content).toBe('Spotify is open. the helper is not running');
   });

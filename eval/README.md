@@ -19,6 +19,16 @@ It drives `takeTurn` with the real prompt, tool schemas and provider. The handle
 (`registry.ts`): nothing is saved, set, captured or pointed at. Cold samples and the cache check
 unload the model from Ollama, which affects anything else using it; `--cold 0` leaves it alone.
 
+## Claude as her hands (experiment)
+
+`--hands canned` offers her `ask_claude` and answers every job "done": it measures whether she
+hands a job over, and whether she hands over things she should just talk about. `--hands live`
+runs each job through Claude Code (`src/agent/claude-hands.ts`) against the case's canned screen,
+and scores Claude's look and act calls as if they were hers, so a click case passes when Claude
+clicked the right item. Live jobs use the Mac's Claude Code login (or `ANTHROPIC_API_KEY`), print
+time, calls and cost per job, and take `--hands-model`. The real screen is a separate trial:
+`NAVI_HANDS_TRIAL=eval/hands-jobs.json npm start`.
+
 ## Cases
 
 `cases.json` starts with a table from the names the cases use (`note_save`) to the tools the model

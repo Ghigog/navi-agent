@@ -1,0 +1,24 @@
+[
+  {
+    "id": "whatsapp-recent",
+    "job": "Open WhatsApp and open my most recent chat."
+  },
+  {
+    "id": "slack-dms",
+    "job": "Open Slack and go to my DMs."
+  },
+  {
+    "id": "chart-from-table",
+    "setup": "mkdir -p /tmp/navi-trial && printf '<html><head><title>Sales by month</title></head><body><h1>Sales by month</h1><table border=1><tr><th>Month</th><th>Sales</th></tr><tr><td>July</td><td>120</td></tr><tr><td>August</td><td>95</td></tr><tr><td>September</td><td>140</td></tr><tr><td>October</td><td>180</td></tr></table></body></html>' > /tmp/navi-trial/sales.html && open /tmp/navi-trial/sales.html",
+    "job": "Make me a bar chart from the table on my screen."
+  },
+  {
+    "id": "email-draft",
+    "job": "Draft an email in Mail to test@example.com, subject \"Sales chart\", saying here is the sales chart, with the chart you just made attached. Don't send it."
+  },
+  {
+    "id": "select-lines",
+    "setup": "mkdir -p /tmp/navi-trial && printf 'First line to keep.\\nSecond line to keep.\\nThird line, leave this one.\\n' > /tmp/navi-trial/lines.txt && open -a TextEdit /tmp/navi-trial/lines.txt",
+    "job": "In the TextEdit window, select the first two lines of text."
+  }
+]

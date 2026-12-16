@@ -262,3 +262,22 @@ change) stays in the code for that.
   `qwen2.5:7b-instruct` ties on total at about a third of the speed. Neither starts goals.
 - **A cloud model as a favour for hard requests (NAV-163).** Withdrawn by the owner: every skill is local.
 - **Steering the reply from the mood read (NAV-175).** Tried and not merged, above.
+
+## Experiment: Claude as her hands (16 December 2026)
+
+Reopened on purpose, as an experiment the owner asked for, and off by default (`claudeHands`). Her
+assistant side failed on the real screen with every local model tried (0/11 opening a WhatsApp
+chat, misclicks in Slack, no drags, claims of clicks that did not happen), and bigger local models
+clicked worse. So her turns stay as above, one local model kept warm, and she is offered one more
+tool, `ask_claude`, which hands a single job to Claude Code running headless through the Claude
+Agent SDK (`src/agent/claude-hands.ts`). Claude works through her own look and act tools, served
+to it as an in-process MCP server, so the gate, the never-act apps and the cards hold for it too;
+its own tools are cut to scripts, files and the web, and scripts that would go round her hands are
+refused. It is not a router: nothing chooses for her, she calls the tool or does not. Her own
+turns still never call a cloud model; a handed job does, and what Claude sees of the screen leaves
+the Mac. Whether this stays is decided on its eval numbers (`npm run eval -- --hands`, and the
+real-screen trial in `eval/hands-jobs.json`).
+
+The same day, after she was found never to hand over clicks (even with her own clicks withheld,
+when she pointed or made tool names up), the setting also has Claude carry out her own
+`act_on_ui` and `open_app` with a chat: she still chooses every step; Claude is how it lands.

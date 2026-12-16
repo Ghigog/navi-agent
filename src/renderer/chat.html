@@ -714,6 +714,23 @@
       0 0 16px 5px var(--air-halo),
       var(--air-lift);
   }
+  /* Which one: each row she found on its own line, wrapped, so a long row is read whole. */
+  .card .actions.choices {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #stage .card .actions.choices .btn {
+    justify-content: flex-start;
+    padding: 6px 10px;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    background: var(--track);
+  }
+  #stage .card .actions.choices .btn:hover {
+    filter: brightness(1.08);
+  }
   .card.confirm .what::before {
     content: '';
     display: inline-block;

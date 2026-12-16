@@ -34,7 +34,7 @@ export const WORD_TIMEOUT_MS = 6000;
 /** How long the tone read gets when it is asked again after the reply (the first try has `TIMEOUT_MS`). */
 export const LATE_READ_TIMEOUT_MS = 8000;
 import { cleanReason, needWords, unspoken, type Need, type TurnTools } from '../shared/needs.js';
-import { behaviourLine, CHAT_LINE, wantsSearch } from '../prompt/behaviour.js';
+import { behaviourLine, CHAT_LINE, needLine, wantsSearch } from '../prompt/behaviour.js';
 import { stripTurnFence } from '../prompt/builder.js';
 import { nudgeSession, nudgeTurn, summariseSession } from '../agent/summary.js';
 import { MAX_SESSION_LINES, type MemoryWrite } from '../shared/memory.js';
@@ -52,7 +52,7 @@ import { apartBody, spanWords } from '../shared/apart.js';
 import { saidAloneLine, SILENCE } from '../prompt/thought.js';
 import { callWords, trickLine, trickText, type Call } from '../shared/tricks.js';
 import { DID_LEAD } from '../prompt/sentiment.js';
-import { saidNotDone, type Feeling } from '../shared/gut.js';
+import { REPORTS_AT, saidNotDone, type Feeling } from '../shared/gut.js';
 import {
   containsHedging,
   intensityOf,
@@ -129,6 +129,11 @@ export type ChatEvent =
       tool?: string;
       args?: Record<string, unknown>;
     }
+  /**
+   * She is not sure which of several things they meant, and asks (Nico, 16 Dec 2026): one button
+   * per option and one for none of them. Answered by id, like a confirmation.
+   */
+  | { type: 'choose'; id: number; question: string; options: string[] }
   /**
    * A step-by-step walk-through (NAV-106) has reached a step. Emitted by `main/guidance.ts`
    * rather than by a turn, because the tool call awaits the whole run — the chat window has to
@@ -360,6 +365,9 @@ export interface Conversation {
   describeState(): void;
   history(): readonly ChatCompletionMessageParam[];
 }
+
+/** How soon after a reply that said a failed thing was done she puts it right. */
+export const CORRECT_AFTER_MS = 1500;
 
 export function createConversation(deps: ConversationDeps): Conversation {
   const classify = deps.classify ?? appraise;
@@ -757,7 +765,8 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // Her gut on the same exchange, when no skill ran: did they ask for something a skill does,
       // and does her reply say it was done? Beside the reads, not after them: it is another model.
       // Not while the Mac is short of room: it is one more model to hold in memory.
-      const gutRead = !own && toolsUsed.length === 0 && deps.gut && deps.tight?.() !== true
+      // Also when a skill failed: a reply that says it was done anyway is put right (below).
+      const gutRead = !own && (toolsUsed.length === 0 || failedNow.length > 0) && deps.gut && deps.tight?.() !== true
         ? deps.gut.feel(asked, result.text, controller.signal).catch(() => null)
         : Promise.resolve(null);
       const after = await judge({
@@ -772,7 +781,16 @@ export function createConversation(deps: ConversationDeps): Conversation {
         signal: controller.signal,
       });
       const gutFeeling = await gutRead;
-      const hollow = gutFeeling !== null && saidNotDone(gutFeeling);
+      const hollow = gutFeeling !== null && toolsUsed.length === 0 && saidNotDone(gutFeeling);
+      // A skill failed and her reply says it was done (16 Dec 2026: "I have opened your chat"
+      // right after the chain said nothing was clicked). Power already fell for the miss (Nico:
+      // not twice); she is handed what failed in a turn of her own straight after, so they are
+      // not left with what is not so.
+      const contradicted = !own && failedNow.length > 0 && gutFeeling !== null && gutFeeling.reportsAction >= REPORTS_AT && !after.told;
+      if (contradicted) {
+        deps.trace?.({ kind: 'gut', feeling: gutFeeling, saidNotDone: false });
+        setTimeout(() => { void conversation.think(needLine([failedNow[0]!])).catch(() => ''); }, CORRECT_AFTER_MS);
+      }
       if (gutFeeling !== null) deps.trace?.({ kind: 'gut', feeling: gutFeeling, saidNotDone: hollow });
       // Their answer to her check-in, if she had just asked how she is doing (emotions.md §13).
       // A yes to it confirms the skill she asked about, a new power; otherwise it counts as liked
@@ -891,7 +909,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
     }
   };
 
-  return {
+  const conversation: Conversation = {
     busy: () => inFlight !== null,
     history: () => messages,
     snapshot,
@@ -995,6 +1013,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
 
     send: (text, images) => turn(text, images),
   };
+  return conversation;
 }
 
 /** Skills that are themselves her saying what she needs: they put the fix in front of the person. */

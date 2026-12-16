@@ -9,7 +9,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
-import { asRun, evalRegistry } from '../eval/registry.js';
+import { asRun, cannedDesktop, evalRegistry, setEvalRanker } from '../eval/registry.js';
+import { createRanker } from '../src/agent/rank.js';
+import { handsSchema, handsText, handsTools, HANDS_DEFAULT_MODEL, runHands, type HandsOutcome } from '../src/agent/claude-hands.js';
+import type { ToolResult } from '../src/agent/tools.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { abilities } from '../src/shared/abilities.js';
 import { caseFelt, caseState, cacheSummary, READ_BUDGET_MS, runCase, runConversation, type Harness, type Turn } from '../eval/runner.js';
 import { casesFile, conversationFile, type EvalCase } from '../eval/schema.js';
@@ -19,7 +24,7 @@ import { feltLine, parseStance, stanceInstructions } from '../src/prompt/touch.j
 import { BANNER_READ_INSTRUCTIONS, bannerLine, parseBannerRead } from '../src/prompt/notification.js';
 import { feelingWords } from '../src/shared/emotion.js';
 import {
-  scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type Spread,
+  scoreCase, spread, summariseScores, tokensPerSecond, type CaseScore, type ModelCall, type Spread,
 } from '../src/shared/eval-score.js';
 import { PROVIDERS, providerById, type ProviderEntry } from '../src/shared/providers.js';
 import { DEFAULTS, type Settings } from '../src/shared/settings.js';
@@ -45,6 +50,12 @@ const USAGE = `npm run eval -- --model <name> [options]
   --checking         a case that expects a skill is run as a new request is in the app: she is
                      asked to check after settled actions
   --out <dir>        where results go (default eval/results)
+  --hands <mode>     Claude as her hands (agent/claude-hands.ts): she is offered ask_claude.
+                     canned: a job always comes back done, to measure whether she hands it over.
+                     live: Claude Code runs the job against the case's canned screen; its calls
+                     are scored as hers. Uses this Mac's Claude Code login, or ANTHROPIC_API_KEY.
+  --hands-model <m>  the Claude model for live jobs (default ${HANDS_DEFAULT_MODEL})
+  --hands-description <text>  ask_claude's description, to measure a wording before it is changed
 
 A hosted provider's key is read from its environment variable (${PROVIDERS.flatMap((p: ProviderEntry) => p.envKey ?? []).join(', ')}).`;
 
@@ -77,6 +88,9 @@ function options() {
       abilities: { type: 'string', default: 'fresh' },
       checking: { type: 'boolean', default: false },
       out: { type: 'string', default: 'eval/results' },
+      hands: { type: 'string', default: 'off' },
+      'hands-model': { type: 'string', default: HANDS_DEFAULT_MODEL },
+      'hands-description': { type: 'string' },
       help: { type: 'boolean', default: false },
     },
   });
@@ -89,6 +103,7 @@ function options() {
   const unknownEdge = edges?.find((e) => !Object.hasOwn(ROUGH_EDGES, e));
   if (unknownEdge !== undefined) throw new Usage(`No rough edge called "${unknownEdge}". There are: ${Object.keys(ROUGH_EDGES).join(', ')}.`);
   const rough = values.rough || edges !== undefined;
+  if (!['off', 'canned', 'live'].includes(values.hands)) throw new Usage(`--hands is off, canned or live, not "${values.hands}".`);
 
   const settings: Settings = {
     ...DEFAULTS,
@@ -115,6 +130,9 @@ function options() {
     out: values.out,
     abilities: values.abilities,
     checking: values.checking,
+    hands: values.hands as 'off' | 'canned' | 'live',
+    handsModel: values['hands-model'],
+    handsDescription: values['hands-description'],
   };
 }
 
@@ -283,12 +301,21 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
         ? parseBannerRead(await askWord({ provider: harness.provider, model: harness.provider.model, timeoutMs: 30_000 }, BANNER_READ_INSTRUCTIONS, bannerLine(c.notice.banner)))
         : undefined;
       const passed = bannerRead !== undefined && bannerRead !== 'personal' && bannerRead !== 'unknown';
+      handed = [];
       const turn: Turn = passed
         ? { reply: '', rounds: [], calls: [], ttftMs: null, system: '', tools: [], offeredNames: [], exhausted: false }
         : await runCase(harness, bannerRead !== undefined && c.notice !== undefined ? { ...c, notice: { ...c.notice, read: bannerRead as 'personal' | 'unknown' } } : c);
+      // With Claude as her hands, what Claude did in a job she handed over is scored as hers.
+      const viaClaude = opts.hands === 'live' ? claudeCalls() : [];
+      const offered = viaClaude.length === 0 ? turn.tools : [
+        ...turn.tools,
+        ...harness.registry.schemas().filter((t) => !turn.tools.some((o) => o.name === t.name) && viaClaude.some((v) => v.name === t.name))
+          .map((t) => ({ name: t.name, parameters: t.parameters as never })),
+      ];
       const score = turn.error === undefined
-        ? scoreCase(c, { calls: turn.calls, texts: turn.rounds.map((r) => r.text), reply: turn.reply }, turn.tools, file.tools, file.moodWords, asRun)
+        ? scoreCase(c, { calls: [...turn.calls, ...viaClaude], texts: turn.rounds.map((r) => r.text), reply: turn.reply }, offered, file.tools, file.moodWords, asRun)
         : null;
+      const handsNote = handed.length === 0 ? '' : `  [claude: ${handed.map((h) => h.outcome === null ? 'handed' : `${h.outcome.ok ? 'ok' : 'FAILED'} ${(h.outcome.ms / 1000).toFixed(1)} s, ${h.outcome.calls.length} calls, $${h.outcome.costUsd.toFixed(3)}`).join('; ')}]`;
       // A touch case also asks how she holds herself, as the app does (emotions.md §14): one word.
       let stance: { got: string | null; want: readonly string[]; ok: boolean } | undefined;
       if (c.touch !== undefined && c.stance !== undefined) {
@@ -300,14 +327,14 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
         stance = { got, want: c.stance, ok: got !== null && c.stance.includes(got) };
       }
       const scored = score !== null && stance !== undefined && !stance.ok ? { ...score, pass: false } : score;
-      results.push({ ...c, ...record(turn), score: scored, ...(stance ? { stanceRead: stance } : {}), ...(bannerRead !== undefined ? { bannerRead } : {}), ...(opts.repeat > 1 ? { run } : {}) });
+      results.push({ ...c, ...record(turn), score: scored, ...(handed.length > 0 ? { handed: handed.map((h) => ({ job: h.job, ...(h.outcome ?? {}) })) } : {}), ...(stance ? { stanceRead: stance } : {}), ...(bannerRead !== undefined ? { bannerRead } : {}), ...(opts.repeat > 1 ? { run } : {}) });
       const flags = score === null ? '' : FLAGS.filter(([k]) => score[k] === true).map(([, label]) => label).join(', ');
       const verdict = score === null
         ? `ERROR ${turn.error}`
         : passed ? `let pass (read ${bannerRead ?? 'none'})`
         : scored?.pass ? 'pass' : [flags, stance !== undefined && !stance.ok ? `stance ${stance.got ?? 'none'}, wanted ${stance.want.join(' or ')}` : ''].filter((x) => x !== '').join(', ');
       const at = opts.repeat > 1 ? `${run}:` : '';
-      say(`${at}${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}`);
+      say(`${at}${i + 1}/${selected.length}  ${c.id.padEnd(20)} ${whole(turn.ttftMs).padStart(6)} ms  ${verdict}${handsNote}`);
     }
   }
 
@@ -353,6 +380,16 @@ async function cases(opts: Options, harness: Harness, base: string | null) {
   if (rough) {
     say();
     for (const { edge, line } of rough) say(`${edge.padEnd(10)} ${line}`);
+  }
+  if (opts.hands !== 'off') {
+    const withJob = results.filter((r) => 'handed' in r && Array.isArray(r.handed) && r.handed.length > 0) as Array<{ handed: Array<Partial<HandsOutcome>> }>;
+    const jobs = withJob.flatMap((r) => r.handed);
+    const done = jobs.filter((j) => j.ok === true);
+    say();
+    say(`handed to Claude in ${withJob.length} of ${results.length} cases`);
+    if (opts.hands === 'live' && jobs.length > 0) {
+      say(`Claude jobs: ${done.length} of ${jobs.length} finished; job time median ${whole(spread(jobs.map((j) => j.ms ?? null)).median)} ms, p90 ${whole(spread(jobs.map((j) => j.ms ?? null)).p90)} ms; first action median ${whole(spread(jobs.map((j) => j.firstCallMs ?? null)).median)} ms; cost $${jobs.reduce((a, j) => a + (j.costUsd ?? 0), 0).toFixed(2)}`);
+    }
   }
 
   return {
@@ -415,20 +452,56 @@ async function conversation(opts: Options, harness: Harness, base: string | null
   };
 }
 
+// ---- Claude as her hands (--hands). ----
+
+/** The jobs handed over in the case being run, with what Claude did in each. */
+let handed: Array<{ job: string; outcome: HandsOutcome | null }> = [];
+
+/** Claude's look, said as hers, so a case's expectations score it. */
+const LOOK_AS_HERS: Record<string, string> = { screen: 'screen', window: 'window', cursor: 'cursor', dock: 'screen', menu_bar: 'screen', windows: 'open windows', notifications: 'notifications' };
+
+/** Claude's calls in the case's jobs, under her tool names. */
+function claudeCalls(): ModelCall[] {
+  return handed.flatMap((h) => (h.outcome?.calls ?? []).map((c) => c.tool === 'look'
+    ? { name: 'look', args: JSON.stringify({ where: LOOK_AS_HERS[String(c.args['area'] ?? 'screen')] ?? 'screen' }) }
+    : { name: c.tool, args: JSON.stringify(c.args) }));
+}
+
+function handsFor(opts: Options): ((job: string, results: Readonly<Record<string, string | readonly string[]>>) => Promise<ToolResult>) | undefined {
+  if (opts.hands === 'off') return undefined;
+  if (opts.hands === 'canned') {
+    return async (job) => {
+      handed.push({ job, outcome: null });
+      return { content: 'Claude finished in 20 s. Claude said: "Done."', receipt: 'Claude, 20 s' };
+    };
+  }
+  const cwd = mkdtempSync(join(tmpdir(), 'navi-hands-'));
+  return async (job, results) => {
+    const outcome = await runHands(job, { tools: handsTools(cannedDesktop(results)), model: opts.handsModel, cwd, maxTurns: 12 });
+    handed.push({ job, outcome });
+    return handsText(outcome);
+  };
+}
+
 async function main(): Promise<void> {
   const opts = options();
   if (opts === null) return say(USAGE);
 
   const { settings } = opts;
-  const registry = evalRegistry();
+  const hands = handsFor(opts);
+  if (opts.handsDescription) handsSchema.description = opts.handsDescription;
+  // A look after something is ranked as the app ranks it: by meaning with the gut's encoder on
+  // local Ollama, by shared words when that is not there.
+  setEvalRanker(createRanker({ baseUrl: () => settings.ollamaBaseUrl }));
+  const registry = evalRegistry(undefined, {}, false, hands);
   const harness: Harness = {
     provider: createProvider(settings, opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
     registry,
     goalRegistry: evalRegistry,
     settings,
     timeoutMs: opts.timeoutMs,
-    withResults: (results) => evalRegistry(undefined, results),
-    withMac: (results) => evalRegistry(undefined, results, true),
+    withResults: (results) => evalRegistry(undefined, results, false, hands),
+    withMac: (results) => evalRegistry(undefined, results, true, hands),
     ...(opts.checking ? { checking: true } : {}),
     // NAV-174: what a new install tells her she cannot do (NAV-167), so a case like "send an
     // email" is scored with the line she would really have read: no connectors, no speed check,

@@ -20,8 +20,43 @@ public final class InputSynthesis {
   public func clickElement(handle: String) throws {
     guard let element = registry.resolve(handle) else { throw HelperError.elementGone }
     guard elementIsAlive(element) else { throw HelperError.elementGone }
-    let err = AXUIElementPerformAction(element, kAXPressAction as CFString)
+    if canPress(element) {
+      let err = AXUIElementPerformAction(element, kAXPressAction as CFString)
+      guard err == .success else { throw HelperError.actionFailed("AXPress returned \(err.rawValue)") }
+      return
+    }
+    // A row's name is often a static text inside it that cannot be pressed (Slack, 16 Dec 2026).
+    // Of up to five enclosing elements that can be pressed, the first whose own title or
+    // description says the same name is pressed: in Slack that is the DM row ("You to Nora
+    // Alves: …"), not the untitled group just around the text, which takes a press and does
+    // nothing. With none that says it, the nearest that can be pressed.
+    let said = [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute]
+      .compactMap { axString(element, $0 as String) }
+      .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    var pressable: [AXUIElement] = []
+    var current = axElement(element, kAXParentAttribute)
+    for _ in 0..<5 {
+      guard let node = current else { break }
+      if canPress(node) { pressable.append(node) }
+      current = axElement(node, kAXParentAttribute)
+    }
+    let naming = pressable.first { node in
+      guard let said else { return false }
+      return [kAXTitleAttribute, kAXDescriptionAttribute]
+        .compactMap { axString(node, $0 as String) }
+        .contains { $0.localizedCaseInsensitiveContains(said) }
+    }
+    guard let target = naming ?? pressable.first else {
+      throw HelperError.actionFailed("it cannot be pressed, and nothing around it can")
+    }
+    let err = AXUIElementPerformAction(target, kAXPressAction as CFString)
     guard err == .success else { throw HelperError.actionFailed("AXPress returned \(err.rawValue)") }
+  }
+
+  private func canPress(_ element: AXUIElement) -> Bool {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(element, &names) == .success, let list = names as? [String] else { return false }
+    return list.contains(kAXPressAction as String)
   }
 
   public func setValue(handle: String, text: String) throws {
@@ -68,6 +103,11 @@ public final class InputSynthesis {
     var expected = from
     var last = start
     var handMs = 0.0
+    // A hand is a pointer that keeps going its own way: off the path in two samples running, and
+    // moving between them. One sample off, or a pointer held still off the path, is the system's
+    // (16 Dec 2026: her first glide of a session was taken for a hard hit, with nobody at the Mac).
+    var seen: CGPoint? = nil
+    var offBefore = false
     while true {
       usleep(10_000)
       let now = Date()
@@ -79,9 +119,13 @@ public final class InputSynthesis {
       if let here = CGEvent(source: nil)?.location {
         let dx = here.x - expected.x, dy = here.y - expected.y
         let moved = (dx * dx + dy * dy).squareRoot()
-        if moved / dt > InputSynthesis.jerkSpeed {
+        let stirred = seen.map { (here.x - $0.x) * (here.x - $0.x) + (here.y - $0.y) * (here.y - $0.y) >= 1 } ?? true
+        let off = moved / dt > InputSynthesis.jerkSpeed && stirred
+        if off && offBefore {
           return Steering(arrived: false, handMs: handMs, yank: (speed: moved / dt, x: dx / moved, y: dy / moved))
         }
+        offBefore = off
+        seen = here
         if moved >= 0.5 { handMs += dt * 1000 }
       }
       let elapsed = now.timeIntervalSince(start)

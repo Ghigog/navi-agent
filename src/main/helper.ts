@@ -167,6 +167,22 @@ export type MenuBarItem = z.infer<typeof menuBarSchema>['items'][number];
 /** The menu bar: the app in front's menus, then every app's status icons (`menu_bar_items`). */
 export const parseMenuBarItems = (result: unknown): MenuBarItem[] => parseResult('menu_bar_items', menuBarSchema, result).items;
 
+const menuCommandsSchema = z.object({ commands: z.array(z.object({ menu: z.string(), title: z.string(), key: z.string().nullable().optional(), modifiers: z.number(), enabled: z.boolean() })) });
+export type MenuCommand = z.infer<typeof menuCommandsSchema>['commands'][number];
+/** The front app's menu commands with their keys (`menu_commands`). */
+export const parseMenuCommands = (result: unknown): MenuCommand[] => parseResult('menu_commands', menuCommandsSchema, result).commands;
+const focusedSchema = z.object({ element: z.object({ role: z.string(), name: z.string().nullable(), app: appSchema.nullable() }).nullable() });
+export type FocusedElement = NonNullable<z.infer<typeof focusedSchema>['element']>;
+/** What has keyboard focus (`focused_element`). */
+export const parseFocused = (result: unknown): FocusedElement | null => parseResult('focused_element', focusedSchema, result).element;
+
+/** A menu command's key as a combo for `key`: "cmd+k", "cmd+shift+f". Null when it has none or no ⌘. */
+export function commandCombo(c: Pick<MenuCommand, 'key' | 'modifiers'>): string | null {
+  if (!c.key || c.key.length !== 1 || (c.modifiers & 8) !== 0) return null;
+  const mods = ['cmd', ...(c.modifiers & 4 ? ['ctrl'] : []), ...(c.modifiers & 2 ? ['alt'] : []), ...(c.modifiers & 1 ? ['shift'] : [])];
+  return [...mods, c.key].join('+');
+}
+
 const windowsSchema = z.object({ windows: z.array(z.object({ id: z.string(), app: appSchema, title: z.string(), frame: frameSchema, focused: z.boolean(), pid: z.number().nullable().optional() })) });
 export interface ScreenWindow {
   /** A handle `windowTree` reads, good until the window closes. */
@@ -217,6 +233,12 @@ export interface HelperHandle {
   dockItems(): Promise<DockItem[]>;
   /** The menu bar's menus and status icons (`menu_bar_items`). An older helper rejects with `unknown_op`. */
   menuBarItems(): Promise<MenuBarItem[]>;
+  /** The front app's menu commands, closed menus too, with their keys (`menu_commands`). */
+  menuCommands(): Promise<MenuCommand[]>;
+  /** Presses a front-app menu command by menu path ("File > Open Recent") and title. */
+  pressMenuCommand(menu: string, title: string): Promise<void>;
+  /** What has keyboard focus now, named (`focused_element`). */
+  focusedElement(): Promise<FocusedElement | null>;
   /** Every window on screen, front first, with its title and frame (`list_windows`). */
   windows(): Promise<ScreenWindow[]>;
   /** The notification banners on screen now (`notifications`). An older helper rejects with `unknown_op`. */
@@ -428,6 +450,15 @@ export function startHelper(): HelperHandle {
     },
     async menuBarItems() {
       return parseMenuBarItems(await call('menu_bar_items'));
+    },
+    async menuCommands() {
+      return parseMenuCommands(await call('menu_commands'));
+    },
+    async pressMenuCommand(menu, title) {
+      await call('press_menu_command', { menu, title });
+    },
+    async focusedElement() {
+      return parseFocused(await call('focused_element'));
     },
     async windows() {
       return parseWindows(await call('list_windows'));

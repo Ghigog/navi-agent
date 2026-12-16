@@ -17,6 +17,10 @@ import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../src/agent/mac-tools.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
+import { handsSchema } from '../src/agent/claude-hands.js';
+import { lookFor } from '../src/agent/screen.js';
+import type { Ranker } from '../src/agent/rank.js';
+import { moreLine, narrow } from '../src/shared/narrow.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
@@ -167,7 +171,8 @@ export function caseGoals(goal: { goal: string; steps: Array<{ text: string; sta
  * are offered too, as core offers them then. Goal tools run the real reducer on a store in memory.
  * `results` replaces the canned text of the tools it names, for one case (NAV-174).
  */
-export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Record<string, string | readonly string[]>> = {}, mac = false): ToolRegistry {
+/** A case's canned answers, by the name of the tool underneath. A list is answered in order. */
+export function answerer(results: Readonly<Record<string, string | readonly string[]>> = {}): (name: string, args?: Record<string, unknown>) => ToolResult {
   // `look_at_screen:dock` answers only a look at the Dock, so a look at the wrong place reads the wrong place.
   // A list is answered in order, its last entry from then on.
   const served = new Map<string, number>();
@@ -193,11 +198,72 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
     if (area !== '' && Object.hasOwn(results, area)) return { content: next(area) };
     return Object.hasOwn(results, name) ? { content: next(name) } : { ...(CANNED[name] ?? { content: 'Done.' }) };
   };
+  return answer;
+}
+
+/** Scores a narrowed canned look by meaning, as the app does; unset, by shared words only. */
+let ranker: Ranker | null = null;
+export function setEvalRanker(r: Ranker | null): void {
+  ranker = r;
+}
+
+const ITEM_LINE = /^(e\d+) (.*?)(?: ("(?:[^"\\]|\\.)*"))? — (.*)$/;
+
+/**
+ * A canned look answered as the app answers a look with `for` or `kind` (16 December 2026):
+ * the first list's items ranked by `shared/narrow.ts`, ten shown with their own ids, and the line
+ * counting the rest. Ids are kept, so a case's expected id means the same item either way.
+ */
+export async function narrowCanned(content: string, args: Record<string, unknown>): Promise<string> {
+  const wanted = lookFor(args);
+  if (wanted === null) return content;
+  const lines = content.split('\n');
+  const open = lines.indexOf('<<<SCREEN');
+  const close = lines.indexOf('SCREEN>>>', open + 1);
+  if (open < 1 || close < 0) return content;
+  const items = lines.slice(open + 1, close).flatMap((line) => {
+    const m = ITEM_LINE.exec(line);
+    if (!m) return [];
+    let text = '';
+    try { text = m[3] ? String(JSON.parse(m[3])) : ''; } catch { text = m[3] ?? ''; }
+    return [{ line, kind: m[2]!, text }];
+  });
+  if (items.length === 0) return content;
+  const scores = wanted.query && ranker ? await ranker(wanted.query, items.map((i) => `${i.kind} ${i.text}`)) : null;
+  const { shown, more } = narrow(items, { ...wanted, scores });
+  const header = lines.slice(0, open).map((l, i) => i !== 0 ? l : l.replace(/\((\d+) items?, ([^)]*)\)/, () =>
+    `(${shown.length} item${shown.length === 1 ? '' : 's'}, ${wanted.query ? `closest to ${JSON.stringify(wanted.query)} first` : 'nearest the cursor first'})`));
+  const after = moreLine(more, wanted.query);
+  return [...header, '<<<SCREEN', ...shown.map((i) => i.line), 'SCREEN>>>', ...(after ? [after] : []), ...lines.slice(close + 1)].join('\n');
+}
+
+const LOOKS = new Set(['look_at_screen', 'look_near_cursor']);
+
+/** The desktop's tools under their own names, answering from a case: what Claude is given in a handed job. */
+export function cannedDesktop(results: Readonly<Record<string, string | readonly string[]>> = {}): Tool[] {
+  const answer = answerer(results);
+  return DESKTOP_TOOLS.map(({ schema }) => ({ schema, run: async (args: Record<string, unknown>) => answer(schema.name, args) }));
+}
+
+export function evalRegistry(
+  goals: Goals = EMPTY_GOALS,
+  results: Readonly<Record<string, string | readonly string[]>> = {},
+  mac = false,
+  /** `ask_claude`, when the case is run with Claude as her hands: what a job comes back as. */
+  hands?: (job: string, results: Readonly<Record<string, string | readonly string[]>>) => Promise<ToolResult>,
+): ToolRegistry {
+  const answer = answerer(results);
   const underlying: Tool[] = [
     ...createNoteTools(unused()),
     ...createMemoryTools(unused()),
     ...DESKTOP_TOOLS,
-  ].map(({ schema }) => ({ schema, run: async (args: Record<string, unknown>) => answer(schema.name, args) }));
+  ].map(({ schema }) => ({
+    schema,
+    run: async (args: Record<string, unknown>): Promise<ToolResult> => {
+      const said = answer(schema.name, args);
+      return LOOKS.has(schema.name) && typeof said.content === 'string' ? { ...said, content: await narrowCanned(said.content, args) } : said;
+    },
+  }));
 
   const registry = new ToolRegistry();
   for (const tool of mergeTools(underlying)) registry.register(tool);
@@ -238,6 +304,14 @@ export function evalRegistry(goals: Goals = EMPTY_GOALS, results: Readonly<Recor
       const sends = schema.name === SEND_EMAIL || schema.name === SEND_IMESSAGE;
       registry.register({ schema, run: async () => ({ ...(sends ? { settled: true } : {}), ...answer(schema.name) }), changes: () => sends });
     }
+  }
+  // Claude as her hands (agent/claude-hands.ts): last, as core adds it, only when asked for.
+  if (hands) {
+    registry.register({
+      schema: handsSchema,
+      run: async (args) => hands(typeof args['job'] === 'string' ? args['job'] : '', results),
+      changes: () => true,
+    });
   }
   return registry;
 }

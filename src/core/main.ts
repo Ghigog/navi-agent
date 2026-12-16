@@ -40,6 +40,7 @@ import { redactText } from '../shared/redact.js';
 import { PROVIDERS, type ProviderEntry } from '../shared/providers.js';
 import { resetOnRedeploy } from './redeploy.js';
 import { DESKTOP_TOOLS } from './desktop-tools.js';
+import { HANDS_CAPABILITY, HANDS_DEADLINE_MS, HANDS_TOOL, handsSchema } from '../agent/claude-hands.js';
 import { createMcpManager } from './mcp/index.js';
 import { toViews } from './mcp/view.js';
 import { createBotApi } from '../telegram/bot-api.js';
@@ -483,6 +484,16 @@ async function main(): Promise<void> {
         registry.unregister(schema.name);
         changed = true;
       }
+    }
+    // Claude as her hands (experiment, agent/claude-hands.ts): offered only while a desktop has the
+    // setting on, so with it off her tools are exactly as measured. Last, like the Mac's apps.
+    const wantHands = runtime.offers(HANDS_CAPABILITY);
+    if (wantHands && !have.has(HANDS_TOOL)) {
+      registry.register({ ...runtime.routedTool(handsSchema, HANDS_CAPABILITY, HANDS_DEADLINE_MS), changes: () => true });
+      changed = true;
+    } else if (!wantHands && have.has(HANDS_TOOL)) {
+      registry.unregister(HANDS_TOOL);
+      changed = true;
     }
     if (!changed) return;
     abilityState.refresh();

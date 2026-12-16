@@ -28,6 +28,8 @@ import { pageLines, pageRead, shows, type PageRun } from '../shared/page.js';
 import type { AppInfo, UiNode, UiRole } from '../shared/ui-protocol.js';
 import { SCREEN_TEXT_IS_NOT_INSTRUCTION } from '../prompt/screen.js';
 import type { Tool, ToolResult } from './tools.js';
+import type { Ranker } from './rank.js';
+import { isLookKind, moreLine, narrow, type LookKind } from '../shared/narrow.js';
 
 /** Whether the platform will let us read the screen at all. macOS is the one that says no. */
 export type ScreenAccess = 'granted' | 'denied' | 'unknown';
@@ -98,8 +100,8 @@ export interface ScreenReader {
   ocr(image: CapturedImage, frame: Rect, deny: readonly string[]): Promise<OcrLines>;
   /** The app in front, asked before its window is read so a denied one is never read. */
   frontmostApp(): Promise<AppInfo | null>;
-  /** The focused window's accessibility tree. */
-  focusedWindow(): Promise<UiNode>;
+  /** The focused window's accessibility tree, to `depth` levels when given. */
+  focusedWindow(depth?: number): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
   dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }>>;
   /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
@@ -145,6 +147,27 @@ export interface ScreenToolsDeps {
   markAnchor?(point: Point): void;
   /** Outlines the rect of the item she just pointed at (NAV-161), after she has arrived. */
   markItem?(rect: Rect): void;
+  /** How alike a look's `for` and each item are, by meaning (`agent/rank.ts`). Absent: shared words only. */
+  rank?: Ranker;
+}
+
+/** What a look is after: `for` and `kind`, as `look` passes them (shared/narrow.ts). */
+export interface LookFor {
+  query?: string;
+  kind?: LookKind;
+  /** How many to show; `SHORT` when not given. Code's own looks (the open-chat chain) take more. */
+  max?: number;
+  /** How deep the window's tree is read; the reader's own depth when not given. Code's looks only. */
+  depth?: number;
+}
+
+/** A look's `for` and `kind` from its arguments; nothing when neither narrows. */
+export function lookFor(args: Record<string, unknown>): LookFor | null {
+  const query = typeof args['for'] === 'string' && args['for'].trim() !== '' ? args['for'].trim() : undefined;
+  const kind = isLookKind(args['kind']) && args['kind'] !== 'any' ? args['kind'] : undefined;
+  const max = typeof args['limit'] === 'number' && args['limit'] >= 1 ? Math.floor(args['limit']) : undefined;
+  const depth = typeof args['depth'] === 'number' && args['depth'] >= 1 ? Math.floor(args['depth']) : undefined;
+  return query === undefined && kind === undefined ? null : { ...(query ? { query } : {}), ...(kind ? { kind } : {}), ...(max ? { max } : {}), ...(depth ? { depth } : {}) };
 }
 
 /** Where an item in a look came from. */
@@ -158,6 +181,8 @@ export interface ScreenItem {
   secure: boolean;
   /** What it is, as the look said it ("button \"New Tab\""), for the card and the log. */
   label: string;
+  /** Its accessibility handle, when it has one: what a press by the element itself goes by. */
+  handle?: string;
 }
 
 export type ItemLookup = ({ ok: true } & ScreenItem) | { ok: false; reason: string };
@@ -320,6 +345,9 @@ export function waitingFor(root: UiNode, app: string | null): string | null {
 export function cleanText(raw: string): string {
   const flat = raw
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    // Direction marks (16 December 2026): WhatsApp starts nearly every label with one, unseen, so
+    // "\u200eWhatsApp" was not "WhatsApp" to anything comparing names.
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/<{3,}|>{3,}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -350,10 +378,17 @@ function fromTree(root: UiNode): Candidate[] {
   const walk = (node: UiNode): void => {
     if (node.secure || node.role === 'secureField') {
       out.push({ kind: 'password field', text: '', rect: node.frame, source: 'accessibility', handle: node.handle });
-    } else if (!CONTAINERS.has(node.role)) {
+    } else if (!CONTAINERS.has(node.role) && node.frame.width > 0 && node.frame.height > 0) {
+      // Nothing of no size (16 Dec 2026): Slack keeps an unseen screen-reader announcement,
+      // "Milo Costa de Abreu, 1 of 5 results", at zero height, and the chain clicked it twice.
       // A secure field's value never reaches here; anything else's title and value may.
       const text = joinText([node.title, node.value]);
-      if (text !== '') out.push({ kind: KIND[node.role] ?? 'element', text, rect: node.frame, source: 'accessibility', handle: node.handle });
+      if (text !== '') {
+        out.push({ kind: KIND[node.role] ?? 'element', text, rect: node.frame, source: 'accessibility', handle: node.handle });
+        // A text's own pieces say it again: Slack's row "Nora Alves Active Nora Alves" holds
+        // "Nora Alves" twice more (16 Dec 2026), and those are not things of their own.
+        if (node.role === 'text') return;
+      }
     }
     for (const child of node.children) walk(child);
   };
@@ -395,7 +430,7 @@ export function positionWord(r: Rect, anchor: Point): string {
  * Accessibility wins over OCR it overlaps; then nearest the anchor first, at most `MAX_ITEMS`.
  * Exported for the tests, which check the ordering without going through a capture.
  */
-export function arrange(accessibility: readonly Candidate[], ocr: readonly Candidate[], others: readonly Candidate[], anchor: Point): Candidate[] {
+export function arrange(accessibility: readonly Candidate[], ocr: readonly Candidate[], others: readonly Candidate[], anchor: Point, max = MAX_ITEMS): Candidate[] {
   const ax = accessibility.filter((c, i) => !accessibility.slice(0, i).some((d) => d.text === c.text && d.kind === c.kind && overlapArea(d.rect, c.rect) > 0));
   const text = ocr.filter((c) => !covered(c.rect, ax));
   const all = [...others, ...ax, ...text];
@@ -404,7 +439,7 @@ export function arrange(accessibility: readonly Candidate[], ocr: readonly Candi
   return all
     .map((c, i) => ({ c, i, d: dist(c), m: centreDistance(c.rect, anchor) }))
     .sort((a, b) => a.d - b.d || a.m - b.m || rank[a.c.source] - rank[b.c.source] || a.i - b.i)
-    .slice(0, MAX_ITEMS)
+    .slice(0, max)
     .map(({ c }) => c);
 }
 
@@ -483,7 +518,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const lines = items.map((c) => {
       const id = `e${table.size + 1}`;
       const label = c.text === '' ? c.kind : `${c.kind} ${JSON.stringify(cleanText(c.text))}`;
-      table.set(id, { rect: { ...c.rect }, source: c.source, secure: c.kind === 'password field', label });
+      table.set(id, { rect: { ...c.rect }, source: c.source, secure: c.kind === 'password field', label, ...(c.handle ? { handle: c.handle } : {}) });
       return renderLine(id, c, at);
     });
     return [
@@ -493,6 +528,21 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       ...lines,
       FENCE_CLOSE,
     ].join('\n');
+  };
+
+  /**
+   * The items a look shows when it is after something (`for`, `kind`): the closest ten, and a line
+   * saying how many more were read. Ranking only: every item is still one plain look away.
+   */
+  const shorten = async (pool: readonly Candidate[], wanted: LookFor): Promise<{ items: Candidate[]; order: string; more: string | null }> => {
+    // The window's title always stays: it says which window this is, whatever was asked for
+    // (16 Dec 2026: ranked out of a Slack look, so nothing said the title names the open chat).
+    const titles = pool.filter((c) => c.source === 'window');
+    const rest = pool.filter((c) => c.source !== 'window');
+    const scores = wanted.query && deps.rank ? await deps.rank(wanted.query, rest.map((c) => `${c.kind} ${c.text}`)) : null;
+    const { shown, more } = narrow(rest, { ...wanted, scores });
+    const order = wanted.query ? `closest to ${JSON.stringify(wanted.query)} first` : 'nearest the cursor first';
+    return { items: [...titles, ...shown], order, more: moreLine(more, wanted.query) };
   };
 
   /** OCR of a capture; nothing if the helper cannot. `withheld` means a denied app was in it. */
@@ -528,10 +578,10 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     reader?.selectedText ? highlightedBlock(await reader.selectedText(deny).catch(() => null)) : '';
   const withHighlight = (content: string, block: string): string => (block === '' ? content : `${content}\n${block}`);
 
-  const lookNear = async (): Promise<ToolResult> => {
+  const lookNear = async (wanted: LookFor | null = null): Promise<ToolResult> => {
     // No cursor sample (she was asked to look before anything was asked): the whole screen instead
     // (Nico, 10 December 2026), rather than a result telling her which other look to take.
-    if (anchor === null) return lookWide('screen');
+    if (anchor === null) return lookWide('screen', wanted);
     const at = anchor;
 
     // The element under the frozen point, and its neighbours. Null when the helper cannot.
@@ -564,8 +614,10 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const image = await tryCapture(display, region);
     const ocr = image ? await readText(image, toScreen(region, display, pixels)) : { lines: [], withheld: false };
 
-    const items = arrange(accessibility ?? [], ocr.lines, [], at);
-    const content = withHighlight(present(items, at, 'around the cursor as it was when the user asked'), await highlighted());
+    const short = wanted === null ? null : await shorten(arrange(accessibility ?? [], ocr.lines, [], at, Infinity), wanted);
+    const items = short?.items ?? arrange(accessibility ?? [], ocr.lines, [], at);
+    const read = present(items, at, 'around the cursor as it was when the user asked', short?.order);
+    const content = withHighlight(short?.more ? `${read}\n${short.more}` : read, await highlighted());
     return result(content, items.length, image, ocr.withheld, true);
   };
 
@@ -704,7 +756,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     };
   };
 
-  const lookWide = async (area: Area): Promise<ToolResult> => {
+  const lookWide = async (area: Area, wanted: LookFor | null = null): Promise<ToolResult> => {
     if (area === 'notifications') return lookNotifications();
     if (area === 'dock') return lookDock();
     if (area === 'menu_bar') return lookMenuBar();
@@ -719,7 +771,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       try {
         const app = await reader.frontmostApp();
         if (isDenied(app)) return { content: DENIED_APP, isError: true };
-        const root = await reader.focusedWindow();
+        const root = await reader.focusedWindow(wanted?.depth);
         windowFrame = root.frame;
         waiting = waitingFor(root, app?.name ?? null);
         const name = joinText([root.title]);
@@ -755,13 +807,16 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // things she cannot tell apart when asked to click one.
     const page = tree === null ? null : await pageOn();
     const fresh = (c: Candidate): boolean => page === null || !page.says(c.text);
-    const around = arrange((tree ?? []).filter(fresh), ocr.lines.filter(fresh), title ? [title] : [], at);
+    const around = arrange((tree ?? []).filter(fresh), ocr.lines.filter(fresh), title ? [title] : [], at, wanted === null ? MAX_ITEMS : Infinity);
     // The window keeps its own room (14 December 2026): counted with the Dock and menu bar, a Mac
     // with 22 icons and 14 extras left the window 4 items, and none once a page was read, so asked
     // about a mockup in front of her she had only the Dock, the menu bar and a page to go on.
     const room = page === null ? MAX_ITEMS : WITH_A_PAGE;
-    const items = [...dock, ...menu, ...around.slice(0, room)];
-    const window = items.length === 0 && page !== null ? '' : present(items, at, area === 'window' ? 'from the focused window' : 'from the screen');
+    // A look after something ranks everything it read, the Dock and menu bar with the window.
+    const short = wanted === null ? null : await shorten([...dock, ...menu, ...around], wanted);
+    const items = short?.items ?? [...dock, ...menu, ...around.slice(0, room)];
+    const listed = items.length === 0 && page !== null ? '' : present(items, at, area === 'window' ? 'from the focused window' : 'from the screen', short?.order);
+    const window = short?.more && listed !== '' ? `${listed}\n${short.more}` : listed;
     const lines = page?.render() ?? null;
     const read = lines === null ? (window === '' ? NOTHING_READABLE : window) : [window, lines.text].filter((t) => t !== '').join('\n');
     // What is open is not part of a look (10 December 2026): leading with it, asked for suggestions
@@ -781,7 +836,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     // schema, because this name is no longer offered to the model.
     async run(args): Promise<ToolResult> {
       const area = args['area'];
-      return lookWide(typeof area === 'string' && (AREAS as readonly string[]).includes(area) ? (area as Area) : 'screen');
+      return lookWide(typeof area === 'string' && (AREAS as readonly string[]).includes(area) ? (area as Area) : 'screen', lookFor(args));
     },
   };
 
@@ -793,7 +848,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
         'their message.',
       parameters: { type: 'object', properties: {}, required: [] },
     },
-    run: lookNear,
+    run: (args) => lookNear(lookFor(args ?? {})),
   };
 
   const itemFor = (id: string): ItemLookup => {

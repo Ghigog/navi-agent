@@ -1,0 +1,510 @@
+{
+ "note": "Slack's top-bar search, read 16 Dec 2026 (names changed). Screens: 0 a group chat open, its Search button keeping the last query; 1 the search box open on its recent list; 2 after typing; 3 Nora's 1:1 open. The Query box holds a text of what was typed (trial 11).",
+ "screens": [
+  {
+   "at": 0,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "h32",
+    "role": "window",
+    "title": "Alex Espin, Dana Pine (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "h30",
+      "role": "button",
+      "title": "Search: Nobody Atall in:Adam Gray, Milo Costa",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "h31",
+      "role": "text",
+      "title": null,
+      "value": "hello",
+      "frame": {
+       "x": 420,
+       "y": 400,
+       "width": 300,
+       "height": 20
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "at": 1,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "h36",
+    "role": "window",
+    "title": "Alex Espin, Dana Pine (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "h33",
+      "role": "other",
+      "title": "Query",
+      "value": null,
+      "frame": {
+       "x": 390,
+       "y": 40,
+       "width": 600,
+       "height": 30
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "h35",
+      "role": "list",
+      "title": "Suggestions",
+      "value": null,
+      "frame": {
+       "x": 380,
+       "y": 132,
+       "width": 640,
+       "height": 200
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "h34",
+        "role": "text",
+        "title": null,
+        "value": "Alex Espin, Dana Pine Fred, Nora Alves Marco Gil, Direct Message",
+        "frame": {
+         "x": 380,
+         "y": 132,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "at": 2,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "h52",
+    "role": "window",
+    "title": "Alex Espin, Dana Pine (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "h37",
+      "role": "other",
+      "title": "Query",
+      "value": "Nora Alves",
+      "frame": {
+       "x": 436,
+       "y": 39,
+       "width": 504,
+       "height": 39
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "r982",
+        "role": "text",
+        "title": null,
+        "value": "Nora Alves",
+        "frame": {
+         "x": 436,
+         "y": 50,
+         "width": 148,
+         "height": 17
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       }
+      ]
+     },
+     {
+      "handle": "h51",
+      "role": "list",
+      "title": "Suggestions",
+      "value": null,
+      "frame": {
+       "x": 380,
+       "y": 132,
+       "width": 640,
+       "height": 468
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": [
+       {
+        "handle": "h39",
+        "role": "text",
+        "title": null,
+        "value": "Search for: Nora Alves",
+        "frame": {
+         "x": 380,
+         "y": 132,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h38",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 140,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "h40",
+        "role": "other",
+        "title": null,
+        "value": null,
+        "frame": {
+         "x": 380,
+         "y": 172,
+         "width": 640,
+         "height": 1
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": []
+       },
+       {
+        "handle": "h42",
+        "role": "text",
+        "title": null,
+        "value": "Nora Alves, Direct Message",
+        "frame": {
+         "x": 380,
+         "y": 212,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h41",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 220,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "h44",
+        "role": "text",
+        "title": null,
+        "value": "Clara, Nora Alves",
+        "frame": {
+         "x": 380,
+         "y": 252,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h43",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 260,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "h46",
+        "role": "text",
+        "title": null,
+        "value": "Fred, Nora Alves",
+        "frame": {
+         "x": 380,
+         "y": 292,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h45",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 300,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "h48",
+        "role": "text",
+        "title": null,
+        "value": "Adam Gray, Nora Alves, Pablo Pons",
+        "frame": {
+         "x": 380,
+         "y": 332,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h47",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 340,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       },
+       {
+        "handle": "h50",
+        "role": "text",
+        "title": null,
+        "value": "Nora Alves, Pablo Pons, Sam Silva, Uri Mendez",
+        "frame": {
+         "x": 380,
+         "y": 372,
+         "width": 640,
+         "height": 40
+        },
+        "enabled": true,
+        "focused": false,
+        "secure": false,
+        "children": [
+         {
+          "handle": "h49",
+          "role": "text",
+          "title": null,
+          "value": "Nora Alves",
+          "frame": {
+           "x": 440,
+           "y": 380,
+           "width": 100,
+           "height": 20
+          },
+          "enabled": true,
+          "focused": false,
+          "secure": false,
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "at": 3,
+   "app": {
+    "bundleId": "com.tinyspeck.slackmacgap",
+    "name": "Slack"
+   },
+   "window": {
+    "handle": "h27",
+    "role": "window",
+    "title": "Nora Alves (DM) - acme - Slack",
+    "value": null,
+    "frame": {
+     "x": 0,
+     "y": 25,
+     "width": 1440,
+     "height": 875
+    },
+    "enabled": true,
+    "focused": false,
+    "secure": false,
+    "children": [
+     {
+      "handle": "h1",
+      "role": "button",
+      "title": "Search",
+      "value": null,
+      "frame": {
+       "x": 398,
+       "y": 36,
+       "width": 604,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "h2",
+      "role": "button",
+      "title": "DMs",
+      "value": null,
+      "frame": {
+       "x": 8,
+       "y": 100,
+       "width": 50,
+       "height": 40
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "h25",
+      "role": "textField",
+      "title": "Search query",
+      "value": null,
+      "frame": {
+       "x": 67,
+       "y": 110,
+       "width": 325,
+       "height": 28
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     },
+     {
+      "handle": "h26",
+      "role": "textField",
+      "title": "Message Nora Alves",
+      "value": null,
+      "frame": {
+       "x": 420,
+       "y": 800,
+       "width": 900,
+       "height": 40
+      },
+      "enabled": true,
+      "focused": false,
+      "secure": false,
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}

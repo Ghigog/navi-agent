@@ -1,4 +1,5 @@
 import { MAC_TOOLS } from '../src/agent/mac-tools.js';
+import { HANDS_TOOL } from '../src/agent/claude-hands.js';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { evalRegistry } from '../eval/registry.js';
@@ -16,7 +17,7 @@ const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../eval
 
 const file = casesFile.parse(read('cases.json'));
 // With the Mac's apps connected: every tool a case can be offered.
-const schemas = new Map(evalRegistry(undefined, {}, true).schemas().map((s) => [s.name, s.parameters as ParameterSchema]));
+const schemas = new Map(evalRegistry(undefined, {}, true, async () => ({ content: 'Done.' })).schemas().map((s) => [s.name, s.parameters as ParameterSchema]));
 
 function has(parameters: ParameterSchema, path: string): boolean {
   let at: ParameterSchema | undefined = parameters;
@@ -56,7 +57,7 @@ describe('eval/cases.json', () => {
       const args = Object.fromEntries(Object.entries(alias.args ?? {}).flatMap(([k, m]) =>
         'absent' in m ? [] : [[k, 'equals' in m ? m.equals : 'oneOf' in m ? m.oneOf[0] : 'list']]));
       // The goal, app, file and web tools route to no old tool (NAV-166); the rest must route.
-      if (![...GOAL_TOOLS, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS, ...WEB_TOOLS, ...MAC_TOOLS].includes(alias.name)) expect(route(alias.name, args), key).not.toHaveProperty('error');
+      if (![...GOAL_TOOLS, ...APP_TOOLS, LIST_OPEN_APPS, ...FILE_TOOLS, ...WEB_TOOLS, ...MAC_TOOLS, HANDS_TOOL].includes(alias.name)) expect(route(alias.name, args), key).not.toHaveProperty('error');
       const satisfied = Object.keys(file.tools).filter((other) => scoreCase(
         { expect: { tool: other } },
         { calls: [{ name: alias.name, args: JSON.stringify(args) }], reply: '', texts: [] },

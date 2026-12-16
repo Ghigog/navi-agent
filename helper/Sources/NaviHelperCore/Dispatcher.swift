@@ -106,6 +106,21 @@ public final class Dispatcher {
         ])
       )
 
+    case "menu_commands":
+      return .success(request.id, .object(["commands": toJSONValue(menuBar.commands())]))
+
+    case "press_menu_command":
+      try menuBar.pressCommand(menu: try requireString(request.params, "menu"), title: try requireString(request.params, "title"))
+      return .success(request.id, .object(["ok": true]))
+
+    case "focused_element":
+      guard let f = tree.focusedElement() else { return .success(request.id, .object(["element": .null])) }
+      return .success(request.id, .object(["element": .object([
+        "role": .string(f.role),
+        "name": f.name.map(JSONValue.string) ?? .null,
+        "app": f.app.map(toJSONValue) ?? .null,
+      ])]))
+
     case "focused_element_secure":
       let f = tree.focusedElementSecure()
       return .success(request.id, .object(["secure": .bool(f.secure), "app": f.app.map(toJSONValue) ?? .null]))
