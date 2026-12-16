@@ -142,12 +142,31 @@ describe('the open-chat chain when the row is out of view or another chat opens'
     const BEFORE = ['window title "Slack"', 'text field "Search query"', 'element "Dana Pine"'];
     const RESULTS = [...BEFORE, 'element "Milo Costa de Abreu"'];
     const OPEN = ['window title "Milo Costa de Abreu (DM) - acme - Slack"', 'text field "Message Milo Costa de Abreu"'];
-    const w = fakeWindow([BEFORE, RESULTS, OPEN]);
+    // Return changed nothing: the results are picked from.
+    const w = fakeWindow([BEFORE, RESULTS, RESULTS, OPEN]);
     const typed: string[] = [];
-    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Milo Costa de Abreu');
-    expect(typed).toEqual(['Milo Costa de Abreu']);
+    const out = await openChatChain({ ...w.deps, type: async (_id, text, submit) => { typed.push(`${text}${submit ? '⏎' : ''}`); return { content: 'Typed.' }; } }, 'Slack', 'Milo Costa de Abreu');
+    expect(typed).toEqual(['Milo Costa de Abreu⏎']);
     expect(w.clicks).toEqual(['element "Milo Costa de Abreu"']);
     expect(out.settled).toBe(true);
+  });
+
+  it('types the name and Return; when that opens the chat, nothing is clicked', async () => {
+    const BEFORE = ['window title "Slack"', 'text field "Search query"'];
+    const OPEN = ['window title "Milo Costa de Abreu (DM) - acme - Slack"'];
+    const w = fakeWindow([BEFORE, OPEN]);
+    const out = await openChatChain({ ...w.deps, type: async () => ({ content: 'Typed.' }) }, 'Slack', 'Milo Costa de Abreu');
+    expect(w.clicks).toEqual([]);
+    expect(out.settled).toBe(true);
+  });
+
+  it('says so when Return opened another chat', async () => {
+    const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'text field "Search query"'];
+    const GROUP = ['window title "Fred, Milo Costa de Abreu (DM) - acme - Slack"'];
+    const w = fakeWindow([BEFORE, GROUP]);
+    const out = await openChatChain({ ...w.deps, type: async () => ({ content: 'Typed.' }) }, 'Slack', 'Milo Costa de Abreu');
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('Return pressed, but its window changed to window title "Fred, Milo Costa de Abreu (DM) - acme - Slack"');
   });
 
   it('says so when another chat came up instead, and clicks nothing more', async () => {

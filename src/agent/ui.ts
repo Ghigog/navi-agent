@@ -311,6 +311,8 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
                   // selected first, so a search for Dana does not become "MiloDana" (16 Dec 2026).
                   if (args['replace'] === true) await deps.port.key('cmd+a');
                   await deps.port.typeText(text);
+                  // `submit` (code's own calls only): Return after it, as a person ends a search.
+                  if (args['submit'] === true) await deps.port.key('return');
                 },
                 `Typed into ${into}, the ${found.label}.`,
               );

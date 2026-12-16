@@ -88,8 +88,8 @@ export function pickItem(items: readonly SeenItem[], words: string, opts: { rows
 export interface ChatChainDeps {
   look(args: Record<string, unknown>): Promise<ToolResult>;
   click(id: string): Promise<ToolResult>;
-  /** Types into the field with this id (clicked first). Without it there is no search. */
-  type?(id: string, text: string): Promise<ToolResult>;
+  /** Types into the field with this id (clicked first), then Return when `submit`. Without it there is no search. */
+  type?(id: string, text: string, submit?: boolean): Promise<ToolResult>;
   item(id: string): SeenItem | null;
   wait(ms: number): Promise<void>;
   log?(line: string): void;
@@ -208,20 +208,42 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         const more = await deps.look({ ...look, for: searchOpened ? 'search query' : 'search' });
         if (!more.isError) pool = seenIn(more, deps.item);
       }
+      const field = searched || !deps.type ? undefined : pool.find(searchOpened ? isQuery : isSearch);
+      if (field) {
+        searched = true;
+        // The window's own search field: the name, then Return, as a person would (Nico, 16 Dec
+        // 2026): the first result is nearly always the chat, and the check says if it was. Not in
+        // a search box of its own, where the first row is "Search for: …".
+        const submit = !searchOpened;
+        log(`typing "${words}" into ${field.label}${submit ? ', then Return' : ''}`);
+        const typed = await deps.type!(field.id, words, submit);
+        if (typed.isError) { log(`typing failed: ${typed.content}`); continue; }
+        if (!submit) continue;
+        await deps.wait(600);
+        const after = await deps.look(look);
+        if (after.isError) continue;
+        const now = seenIn(after, deps.item);
+        const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
+        const had = new Set(items.map((i) => text(i.label)));
+        const shown = isOpen(now) ?? (newTitle || namesSomething(now) ? undefined : now.find((i) => /^(button|link)\b/.test(i.label) && names.test(text(i.label)) && !had.has(text(i.label)) && !starts.test(text(i.label))));
+        if (shown) {
+          log(`checked after Return: ${shown.label}`);
+          return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
+        }
+        if (newTitle) {
+          log(`checked after Return: the window changed to ${newTitle.label}, not "${words}"`);
+          return { content: `"${words}" was searched for in ${app} and Return pressed, but its window changed to ${newTitle.label}, not the chat "${words}".`, isError: true };
+        }
+        // Nothing opened: the results are still listed, and are picked from on the next look.
+        log('checked after Return: no chat opened; picking from the results');
+        continue;
+      }
       const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
       if (button) {
         searchOpened = true;
         log(`opening the search: ${button.label}`);
         const opened = await deps.click(button.id);
         if (opened.isError) log(`opening the search failed: ${opened.content}`);
-        continue;
-      }
-      const field = searched || !deps.type ? undefined : pool.find(searchOpened ? isQuery : isSearch);
-      if (field) {
-        searched = true;
-        log(`typing "${words}" into ${field.label}`);
-        const typed = await deps.type!(field.id, words);
-        if (typed.isError) log(`typing failed: ${typed.content}`);
       }
       continue;
     }

@@ -58,18 +58,23 @@ function replay(screens: RecordedScreen[], onClick: (label: string) => number | 
 describe('Slack, recorded: the DM view\'s filter', () => {
   const screens = fixture('slack-dm-filter');
   // Her 1:1 row opens her chat; any other row opens a group with her in it.
-  // Its top Search button is pressed first and is left out here: the filter beside the list then
-  // takes the name.
   const onClick = (label: string): number | null =>
     label.startsWith('button "Search') ? null : label === 'text "Nora Alves Active Nora Alves"' ? 2 : 3;
 
-  it('types her name, presses her own row (not a group, not the picture\'s text), and checks the title', async () => {
+  it('types her name and Return; when Return opens nothing, presses her own row (not a group, not the picture\'s text)', async () => {
     const r = replay(screens, onClick, () => 1);
     const out = await openChatChain(r.deps, 'Slack', 'Nora Alves');
     expect(r.typed).toEqual(['Nora Alves']);
-    expect(r.clicks).toEqual(['button "Search"', 'text "Nora Alves Active Nora Alves"']);
+    expect(r.clicks).toEqual(['text "Nora Alves Active Nora Alves"']);
     expect(out.isError).toBeUndefined();
     expect(out.content).toContain('window title "Nora Alves (DM) - acme - Slack"');
+  });
+
+  it('types her name and Return, and the title says her chat opened', async () => {
+    const r = replay(screens, onClick, () => 2);
+    const out = await openChatChain(r.deps, 'Slack', 'Nora Alves');
+    expect(r.clicks).toEqual([]);
+    expect(out.isError).toBeUndefined();
   });
 
   it('misses honestly when nobody by that name is there', async () => {

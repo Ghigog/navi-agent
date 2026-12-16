@@ -366,6 +366,12 @@ describe('act_on_ui — clicking an item from her look', () => {
     expect(plain.key).not.toHaveBeenCalled();
   });
 
+  it('presses Return after typing when code asks to submit, and only then', async () => {
+    const port = fakePort();
+    await byName(createUiTools({ port, gate: realGate('x'), item }), 'act_on_ui').run({ op: 'type', text: 'Dana', id: 'e2', submit: true });
+    expect(port.key).toHaveBeenLastCalledWith('return');
+  });
+
   it('types into an item from her look by clicking it first, whether she names it in "id" or "to"', async () => {
     for (const args of [{ id: 'e2' }, { to: 'e2' }]) {
       const port = fakePort();
