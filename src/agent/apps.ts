@@ -55,16 +55,22 @@ export function pickItem(items: readonly SeenItem[], words: string, opts: { rows
     if (item.secure) return [];
     const m = /^(.*?) "(.*)"$/s.exec(item.label);
     if (!m || NOT_OPENED.test(m[1]!)) return [];
-    return [{ id: item.id, text: head(fold(m[2]!)) }];
+    return [{ id: item.id, kind: m[1]!, text: head(fold(m[2]!)) }];
   });
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // A text that says the name twice is a list read as one (Slack, 16 Dec 2026: "Nicole Alvarez
+  // Active Nicole Alvarez Claudia, Nicole Alvarez Frank, …"); pressing it opens whichever row it
+  // lands on. A row of WhatsApp's may say it twice ("Mum — …, Received from Mum"), but is a button.
+  const again = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'gu');
+  const listed = (i: { kind: string; text: string }): boolean => i.kind === 'text' && (i.text.match(again) ?? []).length > 1;
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
-  const levels = [seen.filter((i) => i.text === want), seen.filter((i) => starts.test(i.text))];
+  const rows = seen.filter((i) => !listed(i));
+  const levels = [rows.filter((i) => i.text === want), rows.filter((i) => starts.test(i.text))];
   // In a search's results the name inside other text is another row's (Slack, 16 Dec 2026: "Search
   // for: Nobody Atall in: …", and its recent list read as one text, "Frank, Nicole Alvarez Marcelo
   // Gallegos, Direct Message"), so only the first two levels count there.
-  if (!opts.rowsOnly) levels.push(seen.filter((i) => whole.test(i.text)));
+  if (!opts.rowsOnly) levels.push(rows.filter((i) => whole.test(i.text)));
   for (const level of levels) {
     if (level.length === 1) return { id: level[0]!.id };
     if (level.length > 1) return { several: level.map((i) => i.id) };
@@ -182,7 +188,14 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       log(`nothing shows "${words}" (${items.length} items)`);
       // A search button first: Slack has one at the top whose results are one row a chat, "Nicole
       // Alvarez, Direct Message" (16 Dec 2026), and a field beside the list that only narrows it.
-      const button = searched || searchOpened || !deps.type ? undefined : items.find(isSearchButton);
+      // The look is ranked by the name, so the search may be left out of it (Slack, 16 Dec 2026:
+      // its top "Search" was not among the 25): a look for "search" finds it.
+      let pool = items;
+      if (!searched && deps.type && !items.some(searchOpened ? isQuery : (i) => isSearchButton(i) || isSearch(i))) {
+        const more = await deps.look({ area: 'window', for: searchOpened ? 'search query' : 'search', limit: CHAT_LOOK_LIMIT });
+        if (!more.isError) pool = seenIn(more, deps.item);
+      }
+      const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
       if (button) {
         searchOpened = true;
         log(`opening the search: ${button.label}`);
@@ -190,7 +203,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         if (opened.isError) log(`opening the search failed: ${opened.content}`);
         continue;
       }
-      const field = searched || !deps.type ? undefined : items.find(searchOpened ? isQuery : isSearch);
+      const field = searched || !deps.type ? undefined : pool.find(searchOpened ? isQuery : isSearch);
       if (field) {
         searched = true;
         log(`typing "${words}" into ${field.label}`);

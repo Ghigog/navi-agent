@@ -230,3 +230,26 @@ describe('Slack trial 7 (16 Dec 2026, real screen)', () => {
     expect(out.isError).toBe(true);
   });
 });
+
+describe('Slack trial 8 (16 Dec 2026, real screen)', () => {
+  it('a text that says the name several times is a list read as one, never a row', () => {
+    const items = [{ id: 'e1', label: 'text "Nicole Alvarez Active Nicole Alvarez Claudia, Nicole Alvarez Frank, Nicole Alvarez"' }];
+    expect(pickItem(items, 'Nicole Alvarez')).toBeNull();
+    const withRow = [...items, { id: 'e2', label: 'text "Nicole Alvarez, Direct Message"' }];
+    expect(pickItem(withRow, 'Nicole Alvarez')).toEqual({ id: 'e2' });
+  });
+
+  it('looks for the search when the look ranked by the name left it out', async () => {
+    const CHAT = ['window title "Alejandro Espinel, Daniela Pino (DM) - ioetec - Slack"', 'text "hello"'];
+    const SEARCHLOOK = [...CHAT, 'button "Search"'];
+    const BOX = [...CHAT, 'element "Query"'];
+    const RESULTS = [...CHAT, 'element "Query — Mael Costa de Aguiar"', 'text "Mael Costa de Aguiar, Direct Message"'];
+    const OPEN = ['window title "Mael Costa de Aguiar (DM) - ioetec - Slack"'];
+    const w = fakeWindow([CHAT, SEARCHLOOK, BOX, RESULTS, OPEN]);
+    const typed: string[] = [];
+    const out = await openChatChain({ ...w.deps, type: async (_id, t) => { typed.push(t); return { content: 'Typed.' }; } }, 'Slack', 'Mael Costa de Aguiar');
+    expect(w.clicks).toEqual(['button "Search"', 'text "Mael Costa de Aguiar, Direct Message"']);
+    expect(typed).toEqual(['Mael Costa de Aguiar']);
+    expect(out.settled).toBe(true);
+  });
+});
