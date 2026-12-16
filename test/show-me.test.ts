@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRoute, replayable, routeFrom } from '../src/agent/show-me.js';
+import { describeRoute, replayable, routeFrom, routeToKeep } from '../src/agent/show-me.js';
 import { openChatChain, type SeenItem } from '../src/agent/apps.js';
 import type { ToolResult } from '../src/agent/tools.js';
 
@@ -23,6 +23,16 @@ describe('what they showed, as her tools', () => {
     ]);
     expect(describeRoute(route)).toBe('(a click on "Navi" in Navi: none of your tools does this), cmd+k, type the name into "Query", press their row');
     expect(replayable(route)).toBe(true);
+  });
+  it('keeps only what led to the row: a stray click and a repeated key go (trial 21)', () => {
+    const route = routeFrom([
+      { kind: 'key', combo: 'cmd+k' },
+      { kind: 'click', role: 'group', name: 'Conversation with Marco Gil', app: slack },
+      { kind: 'key', combo: 'cmd+k' },
+      { kind: 'typed', role: 'other', name: 'Query', app: slack, matches: true, secure: false },
+      { kind: 'key', combo: 'return' },
+    ], 'Slack', 'Dana Pine');
+    expect(routeToKeep(route)).toEqual([{ tool: 'key', combo: 'cmd+k' }, { tool: 'type-name', field: 'Query' }, { tool: 'key', combo: 'return' }]);
   });
   it('typing that was not the name is a gap with no words in it', () => {
     expect(routeFrom([{ kind: 'typed', role: 'textField', app: slack, matches: false, secure: false }], 'Slack', 'Alex'))

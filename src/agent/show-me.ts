@@ -50,6 +50,22 @@ export function routeFrom(steps: readonly ShownStep[], app: string, words: strin
   return out;
 }
 
+/**
+ * Only what led to their row: the keys right before the name was typed, the typing, and what
+ * came after. Clicks before it were finding the window or a stray click (trial 21: "Conversation
+ * with Alejandro Pérez", the chat open before, which no later replay can find).
+ */
+export function routeToKeep(route: readonly RouteStep[]): RouteStep[] {
+  const typedAt = route.findIndex((s) => s.tool === 'type-name');
+  if (typedAt < 0) return [...route];
+  let from = typedAt;
+  while (from > 0 && route[from - 1]!.tool === 'key') from--;
+  // One key is enough when the same was pressed twice to open what it opens.
+  const keys = route.slice(from, typedAt);
+  const lastKey = keys[keys.length - 1];
+  return [...(lastKey ? [lastKey] : []), ...route.slice(typedAt)];
+}
+
 /** The route in a line for her and the log: "cmd+k, type the name, press their row". */
 export function describeRoute(route: readonly RouteStep[]): string {
   return route.map((s) =>

@@ -74,7 +74,7 @@ import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
 import { findJumpCommand } from './chat-jump.js';
 import { createChatRoutes, type ChatRoutes } from './chat-routes.js';
-import { describeRoute, replayable, routeFrom } from '../agent/show-me.js';
+import { describeRoute, replayable, routeFrom, routeToKeep } from '../agent/show-me.js';
 import type { ShownStep } from '../shared/ui-protocol.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
@@ -342,9 +342,10 @@ async function showMe(
   }
   await helper.showStop();
   const route = routeFrom(steps, app, words);
-  const kept = open && replayable(route);
-  if (kept) routes.set(app, route);
-  step(`show me: ${open ? 'the chat opened' : 'the chat did not open'}; ${kept ? 'kept' : 'not kept'}: ${describeRoute(route)}`);
+  const keep = routeToKeep(route);
+  const kept = open && replayable(keep);
+  if (kept) routes.set(app, keep);
+  step(`show me: ${open ? 'the chat opened' : 'the chat did not open'}; seen: ${describeRoute(route)}; ${kept ? `kept: ${describeRoute(keep)}` : 'not kept'}`);
   return {
     content: `They showed you how to open the chat "${words}" in ${app}: ${describeRoute(route) || 'nothing you saw'}. `
       + (open ? `${app} shows the chat now.${kept ? ' This way is kept for next time.' : ''}` : 'The chat did not open while you watched, so nothing was kept.'),
@@ -1954,6 +1955,8 @@ app.whenReady().then(() => {
           // Its check: a field that did not have the keyboard before has it now (trial 17: the
           // menu press left it in the open chat's message box, and the name went there).
           const was = await helper.focusedElement().catch(() => null);
+          // Open already (a route got this far): a box that is no text field has the keyboard.
+          if (was?.role === 'other' && was.name) return { content: `The keyboard is in "${was.name}" already.` };
           // A field: a text field, or what macOS names no further (Slack's switcher box is a
           // combo box, trial 18); never a row, button or list. Read twice: Slack draws it late.
           const moved = async (): Promise<Awaited<ReturnType<HelperHandle['focusedElement']>>> => {

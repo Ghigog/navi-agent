@@ -301,6 +301,13 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
    */
   const replay = async (): Promise<boolean> => {
     log('following the route they showed');
+    const ok = await follow();
+    // A route that broke part way leaves what its keys opened: Escape closes it, so the next way
+    // starts from the window as it was (trial 21: the jump key then closed the switcher instead).
+    if (!ok && route.some((s) => s.tool === 'key') && deps.shortcut) await deps.shortcut('escape');
+    return ok;
+  };
+  const follow = async (): Promise<boolean> => {
     for (const step of route) {
       if (step.tool === 'gap') continue;
       if (step.tool === 'press-name') return true;

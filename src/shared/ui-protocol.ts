@@ -129,7 +129,7 @@ export function parseEventLine(line: string): { event: 'key'; kind: KeyEventKind
 export type ShownStep =
   | { kind: 'click'; role: string; name?: string; app?: AppInfo }
   | { kind: 'key'; combo: string }
-  | { kind: 'typed'; role: string; name?: string; app?: AppInfo; matches: boolean; secure: boolean };
+  | { kind: 'typed'; role: string; name?: string; app?: AppInfo; matches: boolean; secure: boolean; letters?: number };
 
 /** A `show` line, or null for any other line. Never throws. */
 export function parseShowLine(line: string): ShownStep | null {
@@ -141,7 +141,7 @@ export function parseShowLine(line: string): ShownStep | null {
     const role = typeof o['role'] === 'string' ? o['role'] : 'other';
     if (o['kind'] === 'click') return { kind: 'click', role, ...(name ? { name } : {}), ...(app ? { app } : {}) };
     if (o['kind'] === 'key' && typeof o['combo'] === 'string') return { kind: 'key', combo: o['combo'] };
-    if (o['kind'] === 'typed') return { kind: 'typed', role, ...(name ? { name } : {}), ...(app ? { app } : {}), matches: o['matches'] === true, secure: o['secure'] === true };
+    if (o['kind'] === 'typed') return { kind: 'typed', role, ...(name ? { name } : {}), ...(app ? { app } : {}), matches: o['matches'] === true, secure: o['secure'] === true, ...(typeof o['letters'] === 'number' ? { letters: o['letters'] } : {}) };
     return null;
   } catch {
     return null;
