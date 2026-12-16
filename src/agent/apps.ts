@@ -67,10 +67,12 @@ export function pickItem(items: readonly SeenItem[], words: string): { id: strin
   return null;
 }
 
-/** What the open-chat chain needs from the desktop: a look, a click by id, and what an id was. */
+/** What the open-chat chain needs from the desktop: a look, a click by id, typing, and what an id was. */
 export interface ChatChainDeps {
   look(args: Record<string, unknown>): Promise<ToolResult>;
   click(id: string): Promise<ToolResult>;
+  /** Types into the field with this id (clicked first). Without it there is no search. */
+  type?(id: string, text: string): Promise<ToolResult>;
   item(id: string): SeenItem | null;
   wait(ms: number): Promise<void>;
   log?(line: string): void;
@@ -90,13 +92,17 @@ const seenIn = (look: ToolResult, item: (id: string) => SeenItem | null): SeenIt
  * check of its own, and a step whose check fails is done again, once. Only the end reaches her.
  *
  * 1. Find: a look at the app's window ranked by the name (all of it, not the forty nearest the
- *    pointer), and `pickItem`. Nothing yet: the window may still be drawing, so look again.
+ *    pointer), and `pickItem`. Already open (the title or a control names it): done, no click.
+ *    Not in view (a list scrolled away, 16 Dec 2026): the name is typed into the app's own search
+ *    field and the look is taken again.
  * 2. Click it.
  * 3. Check, by what the screen shows and never by what was said: after the click the window shows
  *    something with the name in it that it did not show before (the chat's header, its call
- *    buttons, its messages). If not, the chat did not open, and steps 1 to 3 run once more.
+ *    buttons, its title). If the title now names another chat, that is said and nothing more is
+ *    clicked; if nothing changed, steps 1 to 3 run once more.
  *
  * A chain that ends without its check passing is an error: an honest miss, which costs her Power.
+ * A dialog or sheet in front stops it: answering one is theirs.
  */
 export async function openChatChain(deps: ChatChainDeps, app: string, words: string): Promise<ToolResult> {
   const log = deps.log ?? ((): void => {});
@@ -115,13 +121,18 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
     items.find((i) => isTitle(i) && names.test(text(i.label)))
     ?? items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
+  const isSearch = (i: SeenItem): boolean => /^(text field|search field)\b/.test(i.label) && /search/i.test(i.label);
   const waiting = /has a dialog open in front|^A dialog is open in front/m;
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
+
   let lastSeen: ToolResult | null = null;
   let clicked: string | null = null;
   let failed: { label: string; why: string } | null = null;
-  for (const wait of [600, 1500]) {
-    await deps.wait(wait);
+  let searched = false;
+  let clicks = 0;
+  // Three looks: a window still drawing, then a search; at most two clicks.
+  for (let attempt = 0; attempt < 3 && clicks < 2; attempt++) {
+    await deps.wait(attempt === 0 ? 600 : 1200);
     const before = await deps.look(look);
     if (before.isError) { log(`look failed: ${before.content}`); continue; }
     lastSeen = before;
@@ -140,10 +151,21 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       return { content: `${app} already shows the chat "${words}": ${already.label} is on screen.`, settled: true };
     }
     const pick = pickItem(items, words);
-    if (pick === null) { log(`nothing shows "${words}" (${items.length} items)`); continue; }
+    if (pick === null) {
+      log(`nothing shows "${words}" (${items.length} items)`);
+      const field = searched || !deps.type ? undefined : items.find(isSearch);
+      if (field) {
+        searched = true;
+        log(`typing "${words}" into ${field.label}`);
+        const typed = await deps.type!(field.id, words);
+        if (typed.isError) log(`typing failed: ${typed.content}`);
+      }
+      continue;
+    }
     if ('several' in pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}` };
     const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
     log(`clicking ${pick.id} ${label}`);
+    clicks++;
     const out = await deps.click(pick.id);
     if (out.isError) { log(`click failed: ${out.content}`); failed = { label, why: out.content }; continue; }
     clicked = label;
@@ -157,6 +179,13 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       log(`checked: ${shown.label} is new`);
       return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
     }
+    // Another chat came up instead (Slack, 16 Dec 2026: the list moved under the click). Said,
+    // and nothing more is clicked: a second try would land somewhere else again.
+    const title = now.find(isTitle);
+    if (title && !titles.has(text(title.label))) {
+      log(`checked: the window changed to ${title.label}, not "${words}"`);
+      return { content: `${label} was clicked, but ${app}'s window changed to ${title.label}, not the chat "${words}".`, isError: true };
+    }
     log(`checked: nothing new with the name; trying once more. Seen after the click:\n${after.content.split('\n').filter((l) => /^e\d+ /.test(l)).slice(0, 25).join('\n')}`);
     lastSeen = after;
   }
@@ -166,7 +195,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   if (failed !== null) {
     return { content: `${failed.label} was found in ${app}'s window, but clicking it did not go through: ${failed.why}`, isError: true };
   }
-  return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${lastSeen ? ` ${lastSeen.content}` : ''}`, isError: true };
+  return { content: `Nothing in ${app}'s window showed "${words}"${searched ? ', even after searching for it' : ''}, so nothing was clicked.${lastSeen ? ` ${lastSeen.content}` : ''}`, isError: true };
 }
 
 /** Named close_app, not quit_app (owner, 10 Dec 2026): on gemma4:e2b "close the discord app" went to close_window 2/2 under every description, and a tool's name outweighs its description. It still quits, as Cmd-Q does. */

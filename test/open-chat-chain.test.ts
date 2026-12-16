@@ -136,3 +136,27 @@ describe('the open-chat chain on Slack and Messages (real screen, 16 Dec 2026)',
     expect(out.content).toContain('clicking it did not go through: Nothing was done: they took the mouse back');
   });
 });
+
+describe('the open-chat chain when the row is out of view or another chat opens', () => {
+  it('types the name into the app\'s search field when no row shows it, then opens the result', async () => {
+    const BEFORE = ['window title "Slack"', 'text field "Search query"', 'element "Daniela Pino"'];
+    const RESULTS = [...BEFORE, 'element "Mael Costa de Aguiar"'];
+    const OPEN = ['window title "Mael Costa de Aguiar (DM) - ioetec - Slack"', 'text field "Message Mael Costa de Aguiar"'];
+    const w = fakeWindow([BEFORE, RESULTS, OPEN]);
+    const typed: string[] = [];
+    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Mael Costa de Aguiar');
+    expect(typed).toEqual(['Mael Costa de Aguiar']);
+    expect(w.clicks).toEqual(['element "Mael Costa de Aguiar"']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('says so when another chat came up instead, and clicks nothing more', async () => {
+    const BEFORE = ['window title "Mael (DM) - Slack"', 'text "Nicole Alvarez"'];
+    const AFTER = ['window title "Marcelo Gallegos (DM) - Slack"', 'text "Nicole Alvarez"'];
+    const w = fakeWindow([BEFORE, AFTER]);
+    const out = await openChatChain(w.deps, 'Slack', 'Nicole Alvarez');
+    expect(w.clicks).toHaveLength(1);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('changed to window title "Marcelo Gallegos (DM) - Slack", not the chat "Nicole Alvarez"');
+  });
+});
