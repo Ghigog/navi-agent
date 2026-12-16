@@ -46,7 +46,7 @@ import { classify as classifyFailure, stateEvent, type FailureKind, type StateEv
 import type { ToolRegistry } from '../agent/tools.js';
 import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
-import { stripEmoji, unquoteWhole } from '../shared/text.js';
+import { dropEcho, stripEmoji, unquoteWhole } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
 import { saidAloneLine, SILENCE } from '../prompt/thought.js';
@@ -133,7 +133,7 @@ export type ChatEvent =
    * She is not sure which of several things they meant, and asks (Nico, 16 Dec 2026): one button
    * per option and one for none of them. Answered by id, like a confirmation.
    */
-  | { type: 'choose'; id: number; question: string; options: string[] }
+  | { type: 'choose'; id: number; question: string; options: string[]; none?: string }
   /**
    * A step-by-step walk-through (NAV-106) has reached a step. Emitted by `main/guidance.ts`
    * rather than by a turn, because the tool call awaits the whole run — the chat window has to
@@ -717,6 +717,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is
       // kept in history for her to read back, and what the chat log keeps are all this text.
       result.text = unquoteWhole(stripEmoji(result.text));
+      if (!own) result.text = dropEcho(result.text, asked);
 
       // What she did stays in history beside what she said. With only her words kept, every
       // earlier request read "close it" / "I will close it now" with no action in between, and

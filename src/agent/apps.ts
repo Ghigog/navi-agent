@@ -16,6 +16,7 @@
 
 import type { Action } from '../shared/policy.js';
 import type { Tool, ToolResult } from './tools.js';
+import type { RouteStep } from './show-me.js';
 
 export const OPEN_APP = 'open_app';
 /**
@@ -136,6 +137,8 @@ export interface ChatChainDeps {
   jump?(): Promise<ToolResult | null>;
   /** What has keyboard focus now, as its name; null when nothing does. */
   focused?(): Promise<string | null>;
+  /** The route they showed her for this app ("show me"), tried first: her tools' steps. */
+  route?(): readonly RouteStep[] | null;
 }
 
 /** What a chain run is told besides the app and the words. */
@@ -291,6 +294,46 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let searchTries = 0;
   let jumped = false;
   let arrowed = false;
+  const route = deps.route?.() ?? [];
+  /**
+   * The route they showed her, step by step, up to their row, which the look after it picks as
+   * any search's rows are picked. True when it got that far; a step that fails ends it.
+   */
+  const replay = async (): Promise<boolean> => {
+    log('following the route they showed');
+    const ok = await follow();
+    // A route that broke part way leaves what its keys opened: Escape closes it, so the next way
+    // starts from the window as it was (trial 21: the jump key then closed the switcher instead).
+    if (!ok && route.some((s) => s.tool === 'key') && deps.shortcut) await deps.shortcut('escape');
+    return ok;
+  };
+  const follow = async (): Promise<boolean> => {
+    for (const step of route) {
+      if (step.tool === 'gap') continue;
+      if (step.tool === 'press-name') return true;
+      if (step.tool === 'key') {
+        const k = deps.shortcut ? await deps.shortcut(step.combo) : { content: 'no keys', isError: true };
+        if (k.isError) { log(`route: ${step.combo} failed: ${k.content}`); return false; }
+        log(`route: pressed ${step.combo}`);
+      } else if (step.tool === 'type-name') {
+        const t = deps.typeFocused ? await deps.typeFocused(words) : { content: 'no typing', isError: true };
+        if (t.isError) { log(`route: typing failed: ${t.content}`); return false; }
+        log(`route: typed "${words}"`);
+        jumped = true;
+        searched = true;
+        searchOpened = true;
+      } else {
+        const seenNow = await deps.look(look);
+        const target = seenIn(seenNow, deps.item).find((i) => text(i.label) === head(fold(step.text)));
+        if (!target) { log(`route: "${step.text}" is not on screen`); return false; }
+        const c = await deps.click(target.id);
+        if (c.isError) { log(`route: pressing "${step.text}" failed: ${c.content}`); return false; }
+        log(`route: pressed ${target.label}`);
+      }
+      await deps.wait(JUMP_WAIT_MS);
+    }
+    return searched;
+  };
   /** The app's jump command, then the name typed where it put the keyboard. True when both went. */
   const jumpTo = async (): Promise<boolean> => {
     jumped = true;
@@ -330,6 +373,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const items = seen.filter((i) => isTitle(i) || !titles.has(text(i.label)));
     // Keyboard first (Nico, 16 Dec 2026: "why didn't she use the keys?"): the app's own command
     // for going to a conversation, from its menus, unless the chat is open already.
+    if (attempt === 0 && !isOpen(items) && route.length > 0 && await replay()) continue;
     if (attempt === 0 && !jumped && !isOpen(items) && deps.jump && deps.typeFocused && await jumpTo()) continue;
     const already = clicked === null ? isOpen(items) : undefined;
     if (already) {

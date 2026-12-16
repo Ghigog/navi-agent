@@ -32,6 +32,20 @@ export function stripEmoji(text: string): string {
   return text.replace(EMOJI, '');
 }
 
+/**
+ * Their words said back as the start of her reply ("Open my chat with Jamila in Slack. I see…",
+ * 16 Dec 2026): e2b echoes what it was asked, and it reads as her speaking as them. Only their
+ * whole message, at the very start; nothing else she says is touched.
+ */
+export function dropEcho(reply: string, asked: string): string {
+  const a = asked.trim().replace(/[.!?]+$/, '');
+  if (a.length < 8) return reply;
+  const r = reply.trimStart();
+  if (!r.toLowerCase().startsWith(a.toLowerCase())) return reply;
+  const rest = r.slice(a.length).replace(/^[\s.!?,:;"'\u201d]+/, '');
+  return rest === '' ? reply : rest;
+}
+
 const QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [['"', '"'], ['\u201c', '\u201d'], ["'", "'"], ['\u2018', '\u2019']];
 
 /**
