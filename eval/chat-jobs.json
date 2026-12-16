@@ -1,6 +1,6 @@
 [
   { "id": "chat-open", "job": "Open my chat with Paul Growcoot in WhatsApp." },
   { "id": "chat-already-open", "job": "Open my chat with Paul Growcoot in WhatsApp." },
-  { "id": "chat-other", "job": "Now open my chat with My Love Nicole in WhatsApp." },
+  { "id": "chat-other", "job": "Now open my chat with My Love Nora in WhatsApp." },
   { "id": "chat-nobody", "job": "Open my chat with Nobody Atall in WhatsApp." }
 ]

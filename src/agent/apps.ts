@@ -30,6 +30,8 @@ export interface SeenItem {
   id: string;
   label: string;
   secure?: boolean;
+  /** Read from the picture, not from the app: no element to press, and its box may span rows. */
+  ocr?: boolean;
 }
 
 /** Kinds that are never the thing to open: typing into these is not opening a chat. */
@@ -37,7 +39,7 @@ const NOT_OPENED = /^(window title|text field|search field|secure text field|men
 
 const fold = (t: string): string => t.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** The label with what comes before its first letter or digit taken off: "❤️ My Love Nicole" is "my love nicole". */
+/** The label with what comes before its first letter or digit taken off: "❤️ My Love Nora" is "my love nicole". */
 const head = (t: string): string => t.replace(/^[^\p{L}\p{N}]+/u, '');
 
 /**
@@ -48,31 +50,35 @@ const head = (t: string): string => t.replace(/^[^\p{L}\p{N}]+/u, '');
  * 3. its text holds the words whole anywhere.
  * Two or more at the best level is a guess, so none is picked.
  */
-export function pickItem(items: readonly SeenItem[], words: string, opts: { rowsOnly?: boolean } = {}): { id: string } | { several: string[] } | null {
+export function pickItem(items: readonly SeenItem[], words: string, opts: { rowsOnly?: boolean; shortest?: boolean } = {}): { id: string } | { several: string[] } | null {
   const want = head(fold(words));
   if (want === '') return null;
   const seen = items.flatMap((item) => {
-    if (item.secure) return [];
+    // Text read off the picture (16 Dec 2026): Slack's search results came as one block of several
+    // rows, "Nora Alves Active Nora Alves Clara, Nora Alves …", and a press there
+    // lands on whichever row is under its middle.
+    if (item.secure || item.ocr) return [];
     const m = /^(.*?) "(.*)"$/s.exec(item.label);
     if (!m || NOT_OPENED.test(m[1]!)) return [];
-    return [{ id: item.id, kind: m[1]!, text: head(fold(m[2]!)) }];
+    return [{ id: item.id, text: head(fold(m[2]!)) }];
   });
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // A text that says the name twice is a list read as one (Slack, 16 Dec 2026: "Nicole Alvarez
-  // Active Nicole Alvarez Claudia, Nicole Alvarez Frank, …"); pressing it opens whichever row it
-  // lands on. A row of WhatsApp's may say it twice ("Mum — …, Received from Mum"), but is a button.
-  const again = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'gu');
-  const listed = (i: { kind: string; text: string }): boolean => i.kind === 'text' && (i.text.match(again) ?? []).length > 1;
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
-  const rows = seen.filter((i) => !listed(i));
-  const levels = [rows.filter((i) => i.text === want), rows.filter((i) => starts.test(i.text))];
+  const levels = [seen.filter((i) => i.text === want), seen.filter((i) => starts.test(i.text))];
   // In a search's results the name inside other text is another row's (Slack, 16 Dec 2026: "Search
-  // for: Nobody Atall in: …", and its recent list read as one text, "Frank, Nicole Alvarez Marcelo
+  // for: Nobody Atall in: …", and its recent list read as one text, "Fred, Nora Alves Marcelo
   // Gallegos, Direct Message"), so only the first two levels count there.
-  if (!opts.rowsOnly) levels.push(rows.filter((i) => whole.test(i.text)));
+  if (!opts.rowsOnly) levels.push(seen.filter((i) => whole.test(i.text)));
   for (const level of levels) {
     if (level.length === 1) return { id: level[0]!.id };
+    // Where the window's title will say which chat opened, the row with least else in it is tried
+    // first: Slack lists "Nora Alves Active Nora Alves" (her 1:1) above "Nora Alves,
+    // Pablo Pons, …" (a group), 16 Dec 2026. The title check catches a wrong one.
+    if (level.length > 1 && opts.shortest) {
+      const sorted = [...level].sort((x, y) => x.text.length - y.text.length);
+      if (sorted[0]!.text.length < sorted[1]!.text.length) return { id: sorted[0]!.id };
+    }
     if (level.length > 1) return { several: level.map((i) => i.id) };
   }
   return null;
@@ -91,6 +97,12 @@ export interface ChatChainDeps {
 
 /** How many items the chain's look keeps: a chat list's rows sit among the open chat's messages. */
 export const CHAT_LOOK_LIMIT = 25;
+/**
+ * How deep the chain reads the window. Twelve, her own looks' depth, stops above Slack's lists:
+ * its search results are pressable rows (16 Dec 2026 dump) that her look never listed, so only the
+ * picture's text of them came through.
+ */
+export const CHAT_LOOK_DEPTH = 30;
 
 const seenIn = (look: ToolResult, item: (id: string) => SeenItem | null): SeenItem[] =>
   [...look.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
@@ -129,17 +141,17 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   // and a row starts with the name.
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const isTitle = (i: SeenItem): boolean => i.label.startsWith('window title ');
-  // Or the window's title is the chat: Slack's is "Mael Costa de Aguiar (DM) - ioetec - Slack" (16 Dec
-  // 2026). Its first part must be the name and nothing else: "Frank, Nicole Alvarez (DM)" is a group
+  // Or the window's title is the chat: Slack's is "Milo Costa de Abreu (DM) - acme - Slack" (16 Dec
+  // 2026). Its first part must be the name and nothing else: "Fred, Nora Alves (DM)" is a group
   // chat with her in it, not hers.
   const titled = (i: SeenItem): boolean => {
     if (!isTitle(i)) return false;
     const first = text(i.label).split(/ [-\u2013\u2014|] /)[0]!.replace(/\s*\([^)]*\)\s*$/, '').trim();
     return first === want;
   };
-  // An app whose title names what is open (Slack: "Frank, Nicole Alvarez (DM) - ioetec - Slack")
-  // is judged by its title alone: a group chat's "Conversation details for Alejandro Espinel,
-  // Daniela Pino" ends with the name too (16 Dec 2026). WhatsApp's title is only "WhatsApp".
+  // An app whose title names what is open (Slack: "Fred, Nora Alves (DM) - acme - Slack")
+  // is judged by its title alone: a group chat's "Conversation details for Alex Espin,
+  // Dana Pine" ends with the name too (16 Dec 2026). WhatsApp's title is only "WhatsApp".
   const appName = head(fold(app));
   const namesSomething = (items: readonly SeenItem[]): boolean =>
     items.some((i) => isTitle(i) && text(i.label).split(/ [-\u2013\u2014|] /)[0]!.trim() !== appName);
@@ -149,10 +161,11 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       : items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label))));
   const isSearch = (i: SeenItem): boolean => /^(text field|search field)\b/.test(i.label) && /search/i.test(i.label);
   // Slack's search is a button, "Search", that opens a box of its own, "Query" (16 Dec 2026).
-  const isSearchButton = (i: SeenItem): boolean => /^button\b/.test(i.label) && text(i.label) === 'search';
+  // Its label keeps the last query: "Search: Nobody Atall in:Adam Gray, …" (16 Dec 2026).
+  const isSearchButton = (i: SeenItem): boolean => /^button\b/.test(i.label) && /^search($|:)/.test(text(i.label));
   const isQuery = (i: SeenItem): boolean => /^(text field|search field|element)\b/.test(i.label) && /search|query/i.test(i.label);
   const waiting = /has a dialog open in front|^A dialog is open in front/m;
-  const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
+  const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT, depth: CHAT_LOOK_DEPTH };
 
   let lastSeen: ToolResult | null = null;
   let clicked: string | null = null;
@@ -183,16 +196,16 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     }
     // Once the search is open, the name is typed before anything is picked: what it shows first is
     // a list of recent chats, not an answer (16 Dec 2026).
-    const pick = searchOpened && !searched ? null : pickItem(items, words, { rowsOnly: searched || namesSomething(items) });
+    const pick = searchOpened && !searched ? null : pickItem(items, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
-      // A search button first: Slack has one at the top whose results are one row a chat, "Nicole
-      // Alvarez, Direct Message" (16 Dec 2026), and a field beside the list that only narrows it.
+      // A search button first: Slack has one at the top whose results are one row a chat, "Nora
+      // Alves, Direct Message" (16 Dec 2026), and a field beside the list that only narrows it.
       // The look is ranked by the name, so the search may be left out of it (Slack, 16 Dec 2026:
       // its top "Search" was not among the 25): a look for "search" finds it.
       let pool = items;
       if (!searched && deps.type && !items.some(searchOpened ? isQuery : (i) => isSearchButton(i) || isSearch(i))) {
-        const more = await deps.look({ area: 'window', for: searchOpened ? 'search query' : 'search', limit: CHAT_LOOK_LIMIT });
+        const more = await deps.look({ ...look, for: searchOpened ? 'search query' : 'search' });
         if (!more.isError) pool = seenIn(more, deps.item);
       }
       const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
@@ -212,7 +225,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       }
       continue;
     }
-    // Two or more is a guess, so a miss (16 Dec 2026: Slack's search listed Mael five times and the
+    // Two or more is a guess, so a miss (16 Dec 2026: Slack's search listed Milo five times and the
     // chain said done with nothing open).
     if ('several' in pick) {
       log(`several show "${words}": ${pick.several.join(', ')}`);

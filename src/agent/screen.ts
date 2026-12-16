@@ -100,8 +100,8 @@ export interface ScreenReader {
   ocr(image: CapturedImage, frame: Rect, deny: readonly string[]): Promise<OcrLines>;
   /** The app in front, asked before its window is read so a denied one is never read. */
   frontmostApp(): Promise<AppInfo | null>;
-  /** The focused window's accessibility tree. */
-  focusedWindow(): Promise<UiNode>;
+  /** The focused window's accessibility tree, to `depth` levels when given. */
+  focusedWindow(depth?: number): Promise<UiNode>;
   /** The Dock's icons, in order. Absent or failing (an older helper): they are left out. */
   dockItems?(): Promise<Array<{ title: string; frame: Rect; kind?: 'menu item'; looks?: string }>>;
   /** The app in front's menus, then every app's status icons. Absent or failing: a menu bar look says it could not read it. */
@@ -157,6 +157,8 @@ export interface LookFor {
   kind?: LookKind;
   /** How many to show; `SHORT` when not given. Code's own looks (the open-chat chain) take more. */
   max?: number;
+  /** How deep the window's tree is read; the reader's own depth when not given. Code's looks only. */
+  depth?: number;
 }
 
 /** A look's `for` and `kind` from its arguments; nothing when neither narrows. */
@@ -164,7 +166,8 @@ export function lookFor(args: Record<string, unknown>): LookFor | null {
   const query = typeof args['for'] === 'string' && args['for'].trim() !== '' ? args['for'].trim() : undefined;
   const kind = isLookKind(args['kind']) && args['kind'] !== 'any' ? args['kind'] : undefined;
   const max = typeof args['limit'] === 'number' && args['limit'] >= 1 ? Math.floor(args['limit']) : undefined;
-  return query === undefined && kind === undefined ? null : { ...(query ? { query } : {}), ...(kind ? { kind } : {}), ...(max ? { max } : {}) };
+  const depth = typeof args['depth'] === 'number' && args['depth'] >= 1 ? Math.floor(args['depth']) : undefined;
+  return query === undefined && kind === undefined ? null : { ...(query ? { query } : {}), ...(kind ? { kind } : {}), ...(max ? { max } : {}), ...(depth ? { depth } : {}) };
 }
 
 /** Where an item in a look came from. */
@@ -377,10 +380,15 @@ function fromTree(root: UiNode): Candidate[] {
       out.push({ kind: 'password field', text: '', rect: node.frame, source: 'accessibility', handle: node.handle });
     } else if (!CONTAINERS.has(node.role) && node.frame.width > 0 && node.frame.height > 0) {
       // Nothing of no size (16 Dec 2026): Slack keeps an unseen screen-reader announcement,
-      // "Mael Costa de Aguiar, 1 of 5 results", at zero height, and the chain clicked it twice.
+      // "Milo Costa de Abreu, 1 of 5 results", at zero height, and the chain clicked it twice.
       // A secure field's value never reaches here; anything else's title and value may.
       const text = joinText([node.title, node.value]);
-      if (text !== '') out.push({ kind: KIND[node.role] ?? 'element', text, rect: node.frame, source: 'accessibility', handle: node.handle });
+      if (text !== '') {
+        out.push({ kind: KIND[node.role] ?? 'element', text, rect: node.frame, source: 'accessibility', handle: node.handle });
+        // A text's own pieces say it again: Slack's row "Nora Alves Active Nora Alves" holds
+        // "Nora Alves" twice more (16 Dec 2026), and those are not things of their own.
+        if (node.role === 'text') return;
+      }
     }
     for (const child of node.children) walk(child);
   };
@@ -759,7 +767,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
       try {
         const app = await reader.frontmostApp();
         if (isDenied(app)) return { content: DENIED_APP, isError: true };
-        const root = await reader.focusedWindow();
+        const root = await reader.focusedWindow(wanted?.depth);
         windowFrame = root.frame;
         waiting = waitingFor(root, app?.name ?? null);
         const name = joinText([root.title]);

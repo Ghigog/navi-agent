@@ -308,7 +308,7 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
                   await new Promise((resolve) => setTimeout(resolve, TYPE_AFTER_CLICK_MS));
                   if ((await deps.port.focusedElementSecure()).secure) throw new Error('it clicked a password field, so nothing was typed');
                   // `replace` (code's own calls only, not in her schema): what the field held is
-                  // selected first, so a search for Daniela does not become "MaelDaniela" (16 Dec 2026).
+                  // selected first, so a search for Dana does not become "MiloDana" (16 Dec 2026).
                   if (args['replace'] === true) await deps.port.key('cmd+a');
                   await deps.port.typeText(text);
                 },

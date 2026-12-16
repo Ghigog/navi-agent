@@ -75,7 +75,7 @@ import { DENIED_APPS } from '../shared/policy.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
 import { judgementProvider } from '../agent/judgement.js';
-import { createScreenTools } from '../agent/screen.js';
+import { createScreenTools, type ScreenReader } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
 import { createAppTools, openChatChain, type AppPort } from '../agent/apps.js';
@@ -87,6 +87,7 @@ import { createMacTools } from '../agent/mac-tools.js';
 import { createMacConnector } from './mac-connector.js';
 import { allowedMacApps, MAC_APPS, MAC_CAPABILITY, macCapabilities, macStatusLine } from '../shared/mac-connector.js';
 import { createScreenPort, createScreenReader } from './screen.js';
+import { recordingReader } from '../agent/screen-recording.js';
 import { startHelper, type HelperHandle, type WatchedKey } from './helper.js';
 import { cpuTimesOf, createStrain, type Strain } from './strain.js';
 import { modelIsLocal } from '../shared/fatigue.js';
@@ -116,6 +117,23 @@ import { relayRequest, RELAYED_CHANNELS, SETTINGS_CAPABILITY, SETTINGS_TOOL } fr
 
 /** Where both logs go (~/Library/Logs/Navi on a Mac): navi.log is hers, desktop.log this app's. */
 const LOG_DIR = logDir();
+
+/**
+ * During a trial, or with NAVI_RECORD_SCREENS=1, every window she reads is kept as JSON in a
+ * screens-… folder beside the logs (agent/screen-recording.ts), so the code that acted on it can be
+ * replayed in tests. It holds what the windows said, so it stays on this Mac.
+ */
+function recordScreens(reader: ScreenReader): ScreenReader {
+  if (!process.env.NAVI_HANDS_TRIAL && process.env.NAVI_RECORD_SCREENS !== '1') return reader;
+  const dir = join(LOG_DIR, `screens-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  let n = 0;
+  return recordingReader(reader, (screen) => {
+    try {
+      mkdirSync(dir, { recursive: true });
+      void writeFile(join(dir, `${String(++n).padStart(3, '0')}.json`), JSON.stringify(screen)).catch(() => {});
+    } catch { /* a recording that cannot be written is left out */ }
+  });
+}
 // Everything this app prints, kept on disk too; the terminal still shows it.
 teeConsole(createActivityLog({ file: join(LOG_DIR, DESKTOP_LOG) }));
 
@@ -691,7 +709,7 @@ app.whenReady().then(() => {
   const screenTools = createScreenTools({
     screen: screenPort,
     // NAV-160: macOS reads the screen as text. `helper` is started further down.
-    reader: createScreenReader(() => helper, () => notificationWatch.recent(), iconLooks),
+    reader: recordScreens(createScreenReader(() => helper, () => notificationWatch.recent(), iconLooks)),
     cursor: () => cursor?.current() ?? screen.getCursorScreenPoint(),
     // Never rejects — a pointing gesture that goes wrong costs the gesture, not the turn.
     point: async (target) => follow?.flyTo(target),
@@ -1776,7 +1794,7 @@ app.whenReady().then(() => {
         ]),
         click: (id) => click.run({ op: 'click', id, press: true }),
         type: (id, text) => click.run({ op: 'type', id, text, replace: true }),
-        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure } : null; },
+        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr' } : null; },
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         log: step,
       }, app, words);

@@ -27,8 +27,8 @@ public final class InputSynthesis {
     }
     // A row's name is often a static text inside it that cannot be pressed (Slack, 16 Dec 2026).
     // Of up to five enclosing elements that can be pressed, the first whose own title or
-    // description says the same name is pressed: in Slack that is the DM row ("You to Nicole
-    // Alvarez: …"), not the untitled group just around the text, which takes a press and does
+    // description says the same name is pressed: in Slack that is the DM row ("You to Nora
+    // Alves: …"), not the untitled group just around the text, which takes a press and does
     // nothing. With none that says it, the nearest that can be pressed.
     let said = [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute]
       .compactMap { axString(element, $0 as String) }

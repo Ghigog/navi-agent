@@ -359,7 +359,7 @@ describe('act_on_ui — clicking an item from her look', () => {
   it('selects what a field held before typing when code asks to replace it, and only then', async () => {
     const port = fakePort();
     const tools = createUiTools({ port, gate: realGate('x'), item });
-    await byName(tools, 'act_on_ui').run({ op: 'type', text: 'Daniela', id: 'e2', replace: true });
+    await byName(tools, 'act_on_ui').run({ op: 'type', text: 'Dana', id: 'e2', replace: true });
     expect(port.key).toHaveBeenCalledWith('cmd+a');
     const plain = fakePort();
     await byName(createUiTools({ port: plain, gate: realGate('x'), item }), 'act_on_ui').run({ op: 'type', text: 'hi', id: 'e2' });

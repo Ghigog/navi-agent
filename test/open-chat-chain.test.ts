@@ -32,7 +32,7 @@ const LIST = [
   'window title "WhatsApp"',
   'text "message, Dad: did you call Mum?, 12:01 pm, Received from Dad"',
   'button "Paul Growcoot — Your message, However, there\'s another part"',
-  'button "❤️ My Love Nicole — Your message, acept, 3:39 pm"',
+  'button "❤️ My Love Nora — Your message, acept, 3:39 pm"',
   'button "Mum — message, call me when you can, 9:14 am, Received from Mum"',
   'button "Archived"',
   'text field "Search"',
@@ -46,7 +46,7 @@ describe('pickItem on real WhatsApp rows', () => {
     expect(pickItem(items, 'paul growcoot')).toEqual({ id: 'e3' });
   });
   it('reads past an emoji and a direction mark', () => {
-    expect(pickItem(items, 'My Love Nicole')).toEqual({ id: 'e4' });
+    expect(pickItem(items, 'My Love Nora')).toEqual({ id: 'e4' });
     expect(pickItem([{ id: 'e1', label: 'button "‎Mum — hi"' }], 'Mum')).toEqual({ id: 'e1' });
   });
 });
@@ -103,16 +103,16 @@ describe('the open-chat chain', () => {
 
 describe('the open-chat chain on Slack and Messages (real screen, 16 Dec 2026)', () => {
   const SLACK = [
-    'element "Mael Costa de Aguiar (DM) - ioetec - Slack"',
-    'window title "Mael Costa de Aguiar (DM) - ioetec - Slack"',
+    'element "Milo Costa de Abreu (DM) - acme - Slack"',
+    'window title "Milo Costa de Abreu (DM) - acme - Slack"',
     'button "Chat with Slackbot AI"',
     'checkbox "DMs"',
-    'element "Nicole Alvarez"',
+    'element "Nora Alves"',
   ];
 
   it('takes a window title that names the chat as already open, and never clicks the title', async () => {
     const w = fakeWindow([SLACK]);
-    const out = await openChatChain(w.deps, 'Slack', 'Mael Costa de Aguiar');
+    const out = await openChatChain(w.deps, 'Slack', 'Milo Costa de Abreu');
     expect(w.clicks).toEqual([]);
     expect(out.settled).toBe(true);
     expect(out.content).toContain('already shows the chat');
@@ -139,92 +139,92 @@ describe('the open-chat chain on Slack and Messages (real screen, 16 Dec 2026)',
 
 describe('the open-chat chain when the row is out of view or another chat opens', () => {
   it('types the name into the app\'s search field when no row shows it, then opens the result', async () => {
-    const BEFORE = ['window title "Slack"', 'text field "Search query"', 'element "Daniela Pino"'];
-    const RESULTS = [...BEFORE, 'element "Mael Costa de Aguiar"'];
-    const OPEN = ['window title "Mael Costa de Aguiar (DM) - ioetec - Slack"', 'text field "Message Mael Costa de Aguiar"'];
+    const BEFORE = ['window title "Slack"', 'text field "Search query"', 'element "Dana Pine"'];
+    const RESULTS = [...BEFORE, 'element "Milo Costa de Abreu"'];
+    const OPEN = ['window title "Milo Costa de Abreu (DM) - acme - Slack"', 'text field "Message Milo Costa de Abreu"'];
     const w = fakeWindow([BEFORE, RESULTS, OPEN]);
     const typed: string[] = [];
-    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Mael Costa de Aguiar');
-    expect(typed).toEqual(['Mael Costa de Aguiar']);
-    expect(w.clicks).toEqual(['element "Mael Costa de Aguiar"']);
+    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Milo Costa de Abreu');
+    expect(typed).toEqual(['Milo Costa de Abreu']);
+    expect(w.clicks).toEqual(['element "Milo Costa de Abreu"']);
     expect(out.settled).toBe(true);
   });
 
   it('says so when another chat came up instead, and clicks nothing more', async () => {
-    const BEFORE = ['window title "Mael (DM) - Slack"', 'text "Nicole Alvarez"'];
-    const AFTER = ['window title "Marcelo Gallegos (DM) - Slack"', 'text "Nicole Alvarez"'];
+    const BEFORE = ['window title "Milo (DM) - Slack"', 'text "Nora Alves"'];
+    const AFTER = ['window title "Marco Gil (DM) - Slack"', 'text "Nora Alves"'];
     const w = fakeWindow([BEFORE, AFTER]);
-    const out = await openChatChain(w.deps, 'Slack', 'Nicole Alvarez');
+    const out = await openChatChain(w.deps, 'Slack', 'Nora Alves');
     expect(w.clicks).toHaveLength(1);
     expect(out.isError).toBe(true);
-    expect(out.content).toContain('changed to window title "Marcelo Gallegos (DM) - Slack", not the chat "Nicole Alvarez"');
+    expect(out.content).toContain('changed to window title "Marco Gil (DM) - Slack", not the chat "Nora Alves"');
   });
 });
 
 describe('a group chat with the name in it is not their chat', () => {
   it('says another chat came up when the new title is a group with them', async () => {
-    const BEFORE = ['window title "Marcelo Gallegos (DM) - ioetec - Slack"', 'element "Nicole Alvarez Active"'];
-    const AFTER = ['window title "Frank, Nicole Alvarez (DM) - ioetec - Slack"', 'element "Nicole Alvarez Active"'];
+    const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'element "Nora Alves Active"'];
+    const AFTER = ['window title "Fred, Nora Alves (DM) - acme - Slack"', 'element "Nora Alves Active"'];
     const w = fakeWindow([BEFORE, AFTER]);
-    const out = await openChatChain(w.deps, 'Slack', 'Nicole Alvarez');
+    const out = await openChatChain(w.deps, 'Slack', 'Nora Alves');
     expect(out.isError).toBe(true);
-    expect(out.content).toContain('changed to window title "Frank, Nicole Alvarez (DM) - ioetec - Slack"');
+    expect(out.content).toContain('changed to window title "Fred, Nora Alves (DM) - acme - Slack"');
   });
 });
 
 describe('Slack\'s top search (16 Dec 2026 read)', () => {
   it('picks the 1:1 row from the results; a group with them starts with another name', () => {
     const items = [
-      { id: 'e1', label: 'text "Search for: Nicole Alvarez"' },
-      { id: 'e2', label: 'text "Nicole Alvarez, Direct Message"' },
-      { id: 'e3', label: 'text "Claudia, Nicole Alvarez"' },
+      { id: 'e1', label: 'text "Search for: Nora Alves"' },
+      { id: 'e2', label: 'text "Nora Alves, Direct Message"' },
+      { id: 'e3', label: 'text "Clara, Nora Alves"' },
     ];
-    expect(pickItem(items, 'Nicole Alvarez')).toEqual({ id: 'e2' });
+    expect(pickItem(items, 'Nora Alves')).toEqual({ id: 'e2' });
   });
 
   it('opens the search with its button when there is no search field, types into its box, then picks the row', async () => {
-    const BEFORE = ['window title "Marcelo Gallegos (DM) - ioetec - Slack"', 'button "Search"'];
+    const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];
     const BOX = [...BEFORE, 'element "Query"'];
-    const RESULTS = [...BEFORE, 'element "Query — Nicole Alvarez"', 'text "Search for: Nicole Alvarez"', 'text "Nicole Alvarez, Direct Message"', 'text "Claudia, Nicole Alvarez"'];
-    const OPEN = ['window title "Nicole Alvarez (DM) - ioetec - Slack"', 'text field "Message Nicole Alvarez"'];
+    const RESULTS = [...BEFORE, 'element "Query — Nora Alves"', 'text "Search for: Nora Alves"', 'text "Nora Alves, Direct Message"', 'text "Clara, Nora Alves"'];
+    const OPEN = ['window title "Nora Alves (DM) - acme - Slack"', 'text field "Message Nora Alves"'];
     const w = fakeWindow([BEFORE, BOX, RESULTS, OPEN]);
     const typed: string[] = [];
-    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Nicole Alvarez');
-    expect(w.clicks).toEqual(['button "Search"', 'text "Nicole Alvarez, Direct Message"']);
-    expect(typed).toEqual(['Nicole Alvarez']);
+    const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Nora Alves');
+    expect(w.clicks).toEqual(['button "Search"', 'text "Nora Alves, Direct Message"']);
+    expect(typed).toEqual(['Nora Alves']);
     expect(out.settled).toBe(true);
   });
 });
 
 describe('Slack trial 7 (16 Dec 2026, real screen)', () => {
   const typer = (typed: string[]) => async (_id: string, text: string): Promise<ToolResult> => { typed.push(text); return { content: 'Typed.' }; };
-  const DM = ['window title "Marcelo Gallegos (DM) - ioetec - Slack"', 'button "Search"'];
+  const DM = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];
 
   it('types the name before picking: the recent list that opens first is not an answer', async () => {
-    const RECENT = [...DM, 'element "Query"', 'text "Alejandro Espinel, Daniela Pino Frank, Nicole Alvarez Marcelo Gallegos, Direct Message"'];
-    const RESULTS = [...DM, 'element "Query — Nicole Alvarez"', 'text "Search for: Nicole Alvarez"', 'text "Nicole Alvarez, Direct Message"', 'text "Frank, Nicole Alvarez"'];
-    const OPEN = ['window title "Nicole Alvarez (DM) - ioetec - Slack"'];
+    const RECENT = [...DM, 'element "Query"', 'text "Alex Espin, Dana Pine Fred, Nora Alves Marco Gil, Direct Message"'];
+    const RESULTS = [...DM, 'element "Query — Nora Alves"', 'text "Search for: Nora Alves"', 'text "Nora Alves, Direct Message"', 'text "Fred, Nora Alves"'];
+    const OPEN = ['window title "Nora Alves (DM) - acme - Slack"'];
     const w = fakeWindow([DM, RECENT, RESULTS, OPEN]);
     const typed: string[] = [];
-    const out = await openChatChain({ ...w.deps, type: typer(typed) }, 'Slack', 'Nicole Alvarez');
-    expect(typed).toEqual(['Nicole Alvarez']);
-    expect(w.clicks).toEqual(['button "Search"', 'text "Nicole Alvarez, Direct Message"']);
+    const out = await openChatChain({ ...w.deps, type: typer(typed) }, 'Slack', 'Nora Alves');
+    expect(typed).toEqual(['Nora Alves']);
+    expect(w.clicks).toEqual(['button "Search"', 'text "Nora Alves, Direct Message"']);
     expect(out.settled).toBe(true);
   });
 
   it('never takes "Search for: …" for the chat', async () => {
     const BOX = [...DM, 'element "Query"'];
-    const RESULTS = [...DM, 'element "Query — Nobody Atall"', 'text "Search for: Nobody Atall Search for: Nobody Atall in:Adri Gonzalez, in channel"'];
+    const RESULTS = [...DM, 'element "Query — Nobody Atall"', 'text "Search for: Nobody Atall Search for: Nobody Atall in:Adam Gray, in channel"'];
     const w = fakeWindow([DM, BOX, RESULTS]);
     const out = await openChatChain({ ...w.deps, type: typer([]) }, 'Slack', 'Nobody Atall');
     expect(w.clicks).toEqual(['button "Search"']);
     expect(out.isError).toBe(true);
   });
 
-  it('a group chat\'s "Conversation details for …, Daniela Pino" is not her chat when the title names the group', async () => {
-    const BEFORE = ['window title "Alejandro Espinel, Daniela Pino (DM) - ioetec - Slack"', 'button "Conversation details for Alejandro Espinel, Daniela Pino"'];
+  it('a group chat\'s "Conversation details for …, Dana Pine" is not her chat when the title names the group', async () => {
+    const BEFORE = ['window title "Alex Espin, Dana Pine (DM) - acme - Slack"', 'button "Conversation details for Alex Espin, Dana Pine"'];
     const w = fakeWindow([BEFORE]);
-    const out = await openChatChain(w.deps, 'Slack', 'Daniela Pino');
+    const out = await openChatChain(w.deps, 'Slack', 'Dana Pine');
     expect(w.clicks).toEqual([]);
     expect(out.settled).toBeUndefined();
     expect(out.isError).toBe(true);
@@ -232,24 +232,31 @@ describe('Slack trial 7 (16 Dec 2026, real screen)', () => {
 });
 
 describe('Slack trial 8 (16 Dec 2026, real screen)', () => {
-  it('a text that says the name several times is a list read as one, never a row', () => {
-    const items = [{ id: 'e1', label: 'text "Nicole Alvarez Active Nicole Alvarez Claudia, Nicole Alvarez Frank, Nicole Alvarez"' }];
-    expect(pickItem(items, 'Nicole Alvarez')).toBeNull();
-    const withRow = [...items, { id: 'e2', label: 'text "Nicole Alvarez, Direct Message"' }];
-    expect(pickItem(withRow, 'Nicole Alvarez')).toEqual({ id: 'e2' });
+  it('never picks text read off the picture: its box may span several rows', () => {
+    const block = { id: 'e1', label: 'text "Nora Alves Active Nora Alves Clara, Nora Alves Fred, Nora Alves"', ocr: true };
+    expect(pickItem([block], 'Nora Alves')).toBeNull();
+  });
+
+  it('where the title will tell, tries the row with least else in it first (her 1:1 over a group)', () => {
+    const rows = [
+      { id: 'e1', label: 'text "Nora Alves Active Nora Alves"' },
+      { id: 'e2', label: 'text "Nora Alves, Pablo Pons, Sam Silva, Uri Mendez"' },
+    ];
+    expect(pickItem(rows, 'Nora Alves', { shortest: true })).toEqual({ id: 'e1' });
+    expect(pickItem(rows, 'Nora Alves')).toEqual({ several: ['e1', 'e2'] });
   });
 
   it('looks for the search when the look ranked by the name left it out', async () => {
-    const CHAT = ['window title "Alejandro Espinel, Daniela Pino (DM) - ioetec - Slack"', 'text "hello"'];
+    const CHAT = ['window title "Alex Espin, Dana Pine (DM) - acme - Slack"', 'text "hello"'];
     const SEARCHLOOK = [...CHAT, 'button "Search"'];
     const BOX = [...CHAT, 'element "Query"'];
-    const RESULTS = [...CHAT, 'element "Query — Mael Costa de Aguiar"', 'text "Mael Costa de Aguiar, Direct Message"'];
-    const OPEN = ['window title "Mael Costa de Aguiar (DM) - ioetec - Slack"'];
+    const RESULTS = [...CHAT, 'element "Query — Milo Costa de Abreu"', 'text "Milo Costa de Abreu, Direct Message"'];
+    const OPEN = ['window title "Milo Costa de Abreu (DM) - acme - Slack"'];
     const w = fakeWindow([CHAT, SEARCHLOOK, BOX, RESULTS, OPEN]);
     const typed: string[] = [];
-    const out = await openChatChain({ ...w.deps, type: async (_id, t) => { typed.push(t); return { content: 'Typed.' }; } }, 'Slack', 'Mael Costa de Aguiar');
-    expect(w.clicks).toEqual(['button "Search"', 'text "Mael Costa de Aguiar, Direct Message"']);
-    expect(typed).toEqual(['Mael Costa de Aguiar']);
+    const out = await openChatChain({ ...w.deps, type: async (_id, t) => { typed.push(t); return { content: 'Typed.' }; } }, 'Slack', 'Milo Costa de Abreu');
+    expect(w.clicks).toEqual(['button "Search"', 'text "Milo Costa de Abreu, Direct Message"']);
+    expect(typed).toEqual(['Milo Costa de Abreu']);
     expect(out.settled).toBe(true);
   });
 });
