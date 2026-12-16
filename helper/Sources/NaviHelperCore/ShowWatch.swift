@@ -139,7 +139,10 @@ public final class ShowWatch {
   /// What was typed, said as the field and whether it was their words; the text itself never.
   private func flushTyping() {
     guard let into = typedInto else { return }
-    let matches = !secureTyping && !words.isEmpty && Self.fold(typed) == words
+    // The name, or the start of it, or the name with more of it (trial 20: what was typed did not
+    // read as the name exactly): still only a yes or no ever leaves here.
+    let t = Self.fold(typed)
+    let matches = !secureTyping && !words.isEmpty && t.count >= 3 && (t == words || words.hasPrefix(t) || t.hasPrefix(words))
     var out: [String: JSONValue] = [
       "kind": .string("typed"),
       "role": .string(into.role),
