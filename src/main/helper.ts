@@ -26,6 +26,8 @@ import {
   encodeRequest,
   HelperOpError,
   parseEventLine,
+  parseShowLine,
+  type ShownStep,
   parseResponseLine,
   type AppInfo,
   type KeyEventKind,
@@ -274,6 +276,9 @@ export interface HelperHandle {
    * `onKey`. Resolves false when no tap could be made. A helper built before it rejects with `unknown_op`.
    */
   watchKey(key: WatchedKey | null, onKey: (kind: KeyEventKind) => void): Promise<boolean>;
+  /** Watches what they do while they show her (`show_start`), each step to `onStep`, until `showStop`. */
+  showStart(words: string, onStep: (step: ShownStep) => void): Promise<boolean>;
+  showStop(): Promise<void>;
   stop(): void;
 }
 
@@ -294,6 +299,7 @@ export function startHelper(): HelperHandle {
   let lastFailure = `navi-helper has not started yet.`;
   const pending = new Map<number, Pending>();
   let onKey: ((kind: KeyEventKind) => void) | null = null;
+  let onShown: ((step: ShownStep) => void) | null = null;
 
   const failAll = (err: Error): void => {
     for (const [, p] of pending) p.reject(err);
@@ -302,6 +308,11 @@ export function startHelper(): HelperHandle {
 
   const handleLine = (line: string): void => {
     // The key watch's lines answer no request.
+    const shown = parseShowLine(line);
+    if (shown !== null) {
+      onShown?.(shown);
+      return;
+    }
     const event = parseEventLine(line);
     if (event !== null) {
       onKey?.(event.kind);
@@ -503,6 +514,15 @@ export function startHelper(): HelperHandle {
       onKey = key === null ? null : listener;
       const result = (await call('watch_key', { key })) as { watching?: unknown };
       return result.watching === true;
+    },
+    async showStart(words, onStep) {
+      onShown = onStep;
+      const result = (await call('show_start', { words })) as { watching?: unknown };
+      return result.watching === true;
+    },
+    async showStop() {
+      await call('show_stop').catch(() => undefined);
+      onShown = null;
     },
     stop() {
       child?.kill();

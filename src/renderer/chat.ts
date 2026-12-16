@@ -884,8 +884,8 @@ function askWhich(event: Extract<ChatEvent, { type: 'choose' }>): void {
   const none = document.createElement('button');
   none.type = 'button';
   none.className = 'btn';
-  none.textContent = 'None of these';
-  none.addEventListener('click', answer(null, 'None of these'));
+  none.textContent = event.none ?? 'None of these';
+  none.addEventListener('click', answer(null, none.textContent));
   actions.append(none);
   el.append(what, actions);
 }

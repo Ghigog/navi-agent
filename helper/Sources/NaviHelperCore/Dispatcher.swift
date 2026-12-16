@@ -15,6 +15,7 @@ public final class Dispatcher {
   private lazy var page = Page()
   private lazy var notifications = Notifications()
   private lazy var keyWatch = KeyWatch(emit: { [weak self] event in self?.emit?(event) })
+  private lazy var showWatch = ShowWatch(emit: { [weak self] event in self?.emit?(event) })
 
   /// Writes a line that answers no request: the watched key's events (`KeyWatch`). `main.swift`
   /// sets it; with nothing set they go nowhere.
@@ -209,6 +210,14 @@ public final class Dispatcher {
       let key = name.flatMap(KeyWatch.Key.init(rawValue:))
       if name != nil && key == nil { throw HelperError.invalidParams("unknown key \"\(name!)\"") }
       return .success(request.id, .object(["watching": .bool(keyWatch.watch(key))]))
+
+    case "show_start":
+      // They agreed to show her: what they do is reported as `show` events until `show_stop`.
+      return .success(request.id, .object(["watching": .bool(showWatch.start(words: request.params?["words"]?.stringValue ?? ""))]))
+
+    case "show_stop":
+      showWatch.stop()
+      return .success(request.id, .object(["ok": true]))
 
     default:
       throw HelperError.unknownOp(request.op)

@@ -125,6 +125,29 @@ export function parseEventLine(line: string): { event: 'key'; kind: KeyEventKind
   }
 }
 
+/** One thing they did while showing her (`show_start` to `show_stop`), as the helper saw it. */
+export type ShownStep =
+  | { kind: 'click'; role: string; name?: string; app?: AppInfo }
+  | { kind: 'key'; combo: string }
+  | { kind: 'typed'; role: string; name?: string; app?: AppInfo; matches: boolean; secure: boolean };
+
+/** A `show` line, or null for any other line. Never throws. */
+export function parseShowLine(line: string): ShownStep | null {
+  try {
+    const o = JSON.parse(line.trim()) as Record<string, unknown> | null;
+    if (o === null || typeof o !== 'object' || o['event'] !== 'show') return null;
+    const app = o['app'] && typeof o['app'] === 'object' ? (o['app'] as AppInfo) : undefined;
+    const name = typeof o['name'] === 'string' ? o['name'] : undefined;
+    const role = typeof o['role'] === 'string' ? o['role'] : 'other';
+    if (o['kind'] === 'click') return { kind: 'click', role, ...(name ? { name } : {}), ...(app ? { app } : {}) };
+    if (o['kind'] === 'key' && typeof o['combo'] === 'string') return { kind: 'key', combo: o['combo'] };
+    if (o['kind'] === 'typed') return { kind: 'typed', role, ...(name ? { name } : {}), ...(app ? { app } : {}), matches: o['matches'] === true, secure: o['secure'] === true };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Never throws: a line that fails to parse is reported to the caller as `null`, not an exception. */
 export function parseResponseLine(line: string): HelperResponse | null {
   const trimmed = line.trim();

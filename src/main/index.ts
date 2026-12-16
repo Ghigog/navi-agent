@@ -73,6 +73,9 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createAttention, type AttentionSignal } from './attention.js';
 import { DENIED_APPS } from '../shared/policy.js';
 import { findJumpCommand } from './chat-jump.js';
+import { createChatRoutes, type ChatRoutes } from './chat-routes.js';
+import { describeRoute, replayable, routeFrom } from '../agent/show-me.js';
+import type { ShownStep } from '../shared/ui-protocol.js';
 import { factsFor, quietHoursFrom } from '../shared/interruption.js';
 import { recordActivity, type ActivityLogEntry, type AmbientSnapshot, type JudgementLogEntry } from '../shared/ambient-log.js';
 import { judgementProvider } from '../agent/judgement.js';
@@ -300,6 +303,54 @@ let helper: HelperHandle | null = null;
  * A chat chain's own key or typing (Nico, 16 Dec 2026: asking for the chat is the permission):
  * only while that app is in front and focus is not a secure field, and never in a denied app.
  */
+/** How long they have to show her, and how often the window is read for the chat while they do. */
+const SHOW_MS = 60_000;
+const SHOW_POLL_MS = 1000;
+const SHOW_ASK_MS = 30_000;
+
+/**
+ * "Show me" (Nico, 16 Dec 2026): after a miss she asks, and only on their yes watches what they
+ * do until the window's title names the chat, Escape, or a minute. What they did is kept as her
+ * tools' steps for that app, when the chat opened and the steps are hers to do again.
+ */
+async function showMe(
+  app: string,
+  words: string,
+  ask: (question: string, options: readonly string[], waitMs: number, none?: string) => Promise<number | 'none' | null>,
+  step: (line: string) => void,
+  routes: ChatRoutes,
+): Promise<ToolResult | null> {
+  if (!helper) return null;
+  const answer = await ask('Show me?', ['Show me'], SHOW_ASK_MS, 'Not now');
+  if (answer !== 0) { step('show me: not now'); return null; }
+  const steps: ShownStep[] = [];
+  const watching = await helper.showStart(words, (s) => { steps.push(s); step(`show me: ${JSON.stringify(s)}`); }).catch(() => false);
+  if (!watching) { step('show me: could not watch'); return null; }
+  const want = words.normalize('NFKD').replace(/[\p{M}]/gu, '').toLowerCase().trim();
+  let open = false;
+  const until = Date.now() + SHOW_MS;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, SHOW_POLL_MS));
+    if (steps.some((s) => s.kind === 'key' && s.combo === 'escape')) break;
+    const windows = await helper.windows().catch(() => []);
+    open = windows.some((w) => {
+      if (w.app.name.toLowerCase() !== app.toLowerCase()) return false;
+      const first = w.title.split(/ [-\u2013\u2014|] /)[0]!.replace(/\s*\([^)]*\)\s*$/, '').normalize('NFKD').replace(/[\p{M}]/gu, '').toLowerCase().trim();
+      return first === want || (first.startsWith(`${want} `) && !first.includes(','));
+    });
+    if (open) break;
+  }
+  await helper.showStop();
+  const route = routeFrom(steps, app, words);
+  const kept = open && replayable(route);
+  if (kept) routes.set(app, route);
+  step(`show me: ${open ? 'the chat opened' : 'the chat did not open'}; ${kept ? 'kept' : 'not kept'}: ${describeRoute(route)}`);
+  return {
+    content: `They showed you how to open the chat "${words}" in ${app}: ${describeRoute(route) || 'nothing you saw'}. `
+      + (open ? `${app} shows the chat now.${kept ? ' This way is kept for next time.' : ''}` : 'The chat did not open while you watched, so nothing was kept.'),
+    ...(open ? { settled: true } : {}),
+  };
+}
 async function chainKeys(app: string, act: () => Promise<void>, done: string): Promise<ToolResult> {
   if (!helper) return { content: 'Nothing was done: the helper is not running.', isError: true };
   let focus = await helper.port.focusedElementSecure().catch(() => null);
@@ -740,6 +791,7 @@ app.whenReady().then(() => {
     },
   });
   const chatPicks = createChatPicks(join(app.getPath('userData'), 'chat-picks.json'));
+  const chatRoutes = createChatRoutes(join(app.getPath('userData'), 'chat-routes.json'));
   const ranker = createRanker({ baseUrl: () => load().ollamaBaseUrl, log: (line) => console.log(line) });
   const screenTools = createScreenTools({
     screen: screenPort,
@@ -1850,6 +1902,19 @@ app.whenReady().then(() => {
         step(`the choice asked last time: ${prefer ? `taking "${prefer}"` : 'no answer, so it is left'}`);
       }
       const c = feelingsNow?.courage ?? 0.5;
+      // Her asking is her speaking: the card shows beside her without taking the keyboard.
+      const askCard = (question: string, options: readonly string[], waitMs: number, none?: string): Promise<number | 'none' | null> => new Promise((resolve) => {
+        const id = nextConfirmation--;
+        const timer = setTimeout(() => {
+          if (!pendingChoices.delete(id)) return;
+          chat?.send('chat:event', { type: 'confirmClosed', id });
+          resolve(null);
+        }, waitMs);
+        pendingChoices.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+        if (win && !chat?.isOpen()) chat?.speak(win);
+        chat?.send('chat:event', { type: 'choose', id, question, options: [...options], ...(none ? { none } : {}) });
+      });
+      const shownRoute = chatRoutes.get(app);
       const out = await openChatChain({
         look: (args) => Promise.race([
           look.run(args),
@@ -1863,17 +1928,7 @@ app.whenReady().then(() => {
         courage: () => (c > 0.66 ? 'high' : c < 0.33 ? 'low' : 'middle'),
         point: async (id) => { await screenTools.tools.find((t) => t.schema.name === 'point_to')?.run({ id }); },
         // Her asking is her speaking: the card shows beside her without taking the keyboard.
-        choose: (question, options, waitMs) => new Promise((resolve) => {
-          const id = nextConfirmation--;
-          const timer = setTimeout(() => {
-            if (!pendingChoices.delete(id)) return;
-            chat?.send('chat:event', { type: 'confirmClosed', id });
-            resolve(null);
-          }, waitMs);
-          pendingChoices.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
-          if (win && !chat?.isOpen()) chat?.speak(win);
-          chat?.send('chat:event', { type: 'choose', id, question, options: [...options] });
-        }),
+        choose: (question, options, waitMs) => askCard(question, options, waitMs),
         remembered: (a, w) => chatPicks.get(a, w),
         remember: (a, w, t) => chatPicks.set(a, w, t),
         // The chain's own keys need no card (Nico, 16 Dec 2026), but only into this app, in front,
@@ -1918,11 +1973,19 @@ app.whenReady().then(() => {
           return { content: `${how} The keyboard is in ${focus.name ? `"${focus.name}"` : 'a text field'}.` };
         },
         focused: async () => (await helper?.focusedElement().catch(() => null))?.name ?? null,
+        route: () => shownRoute,
       }, app, words, {
         ...(prefer ? { prefer } : {}),
         onChoice: (choice) => { pendingChoice = { ...choice, at: Date.now() }; },
       });
       step(out.isError ? `missed: ${out.content.slice(0, 200)}` : 'done');
+      // A route they showed that no longer gets there is forgotten.
+      if (out.isError && shownRoute) { chatRoutes.set(app, null); step('the route they showed did not get there; forgotten'); }
+      // Missed: she asks them to show her (Nico, 16 Dec 2026), and watches only if they say yes.
+      if (out.isError && helper) {
+        const shown = await showMe(app, words, askCard, step, chatRoutes);
+        if (shown) return shown;
+      }
       return out;
     },
   });
