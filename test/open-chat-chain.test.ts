@@ -160,3 +160,14 @@ describe('the open-chat chain when the row is out of view or another chat opens'
     expect(out.content).toContain('changed to window title "Marcelo Gallegos (DM) - Slack", not the chat "Nicole Alvarez"');
   });
 });
+
+describe('a group chat with the name in it is not their chat', () => {
+  it('says another chat came up when the new title is a group with them', async () => {
+    const BEFORE = ['window title "Marcelo Gallegos (DM) - ioetec - Slack"', 'element "Nicole Alvarez Active"'];
+    const AFTER = ['window title "Frank, Nicole Alvarez (DM) - ioetec - Slack"', 'element "Nicole Alvarez Active"'];
+    const w = fakeWindow([BEFORE, AFTER]);
+    const out = await openChatChain(w.deps, 'Slack', 'Nicole Alvarez');
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('changed to window title "Frank, Nicole Alvarez (DM) - ioetec - Slack"');
+  });
+});

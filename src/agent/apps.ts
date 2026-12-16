@@ -117,9 +117,16 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   // and a row starts with the name.
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const isTitle = (i: SeenItem): boolean => i.label.startsWith('window title ');
-  // Or the window's title names it: Slack's is "Mael Costa de Aguiar (DM) - ioetec - Slack" (16 Dec 2026).
+  // Or the window's title is the chat: Slack's is "Mael Costa de Aguiar (DM) - ioetec - Slack" (16 Dec
+  // 2026). Its first part must be the name and nothing else: "Frank, Nicole Alvarez (DM)" is a group
+  // chat with her in it, not hers.
+  const titled = (i: SeenItem): boolean => {
+    if (!isTitle(i)) return false;
+    const first = text(i.label).split(/ [-\u2013\u2014|] /)[0]!.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    return first === want;
+  };
   const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
-    items.find((i) => isTitle(i) && names.test(text(i.label)))
+    items.find(titled)
     ?? items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
   const isSearch = (i: SeenItem): boolean => /^(text field|search field)\b/.test(i.label) && /search/i.test(i.label);
   const waiting = /has a dialog open in front|^A dialog is open in front/m;
@@ -179,7 +186,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     if (after.isError) { log(`check look failed: ${after.content}`); continue; }
     const had = new Set(items.map((i) => text(i.label)));
     const now = seenIn(after, deps.item);
-    const shown = isOpen(now) ?? now.find((i) => names.test(text(i.label)) && !had.has(text(i.label)));
+    // A new title is the whole answer when there is one: it says which chat is open.
+    const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
+    const shown = isOpen(now) ?? (newTitle ? undefined : now.find((i) => names.test(text(i.label)) && !had.has(text(i.label))));
     if (shown) {
       log(`checked: ${shown.label} is new`);
       return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
