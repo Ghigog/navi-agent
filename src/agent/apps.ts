@@ -94,7 +94,8 @@ const seenIn = (look: ToolResult, item: (id: string) => SeenItem | null): SeenIt
  * 1. Find: a look at the app's window ranked by the name (all of it, not the forty nearest the
  *    pointer), and `pickItem`. Already open (the title or a control names it): done, no click.
  *    Not in view (a list scrolled away, 16 Dec 2026): the name is typed into the app's own search
- *    field and the look is taken again.
+ *    (its "Search" button opened first when it has one, as Slack's top bar does) and the look is
+ *    taken again.
  * 2. Click it.
  * 3. Check, by what the screen shows and never by what was said: after the click the window shows
  *    something with the name in it that it did not show before (the chat's header, its call
@@ -129,6 +130,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     items.find(titled)
     ?? items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
   const isSearch = (i: SeenItem): boolean => /^(text field|search field)\b/.test(i.label) && /search/i.test(i.label);
+  // Slack's search is a button, "Search", that opens a box of its own, "Query" (16 Dec 2026).
+  const isSearchButton = (i: SeenItem): boolean => /^button\b/.test(i.label) && text(i.label) === 'search';
+  const isQuery = (i: SeenItem): boolean => /^(text field|search field|element)\b/.test(i.label) && /search|query/i.test(i.label);
   const waiting = /has a dialog open in front|^A dialog is open in front/m;
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
 
@@ -136,9 +140,11 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   let clicked: string | null = null;
   let failed: { label: string; why: string } | null = null;
   let searched = false;
+  let searchOpened = false;
   let clicks = 0;
-  // Three looks: a window still drawing, then a search; at most two clicks.
-  for (let attempt = 0; attempt < 3 && clicks < 2; attempt++) {
+  // Three looks: a window still drawing, then a search (four when the search had to be opened);
+  // at most two clicks.
+  for (let attempt = 0; attempt < (searchOpened ? 4 : 3) && clicks < 2; attempt++) {
     await deps.wait(attempt === 0 ? 600 : 1200);
     const before = await deps.look(look);
     if (before.isError) { log(`look failed: ${before.content}`); continue; }
@@ -160,7 +166,17 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const pick = pickItem(items, words);
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
-      const field = searched || !deps.type ? undefined : items.find(isSearch);
+      // A search button first: Slack has one at the top whose results are one row a chat, "Nicole
+      // Alvarez, Direct Message" (16 Dec 2026), and a field beside the list that only narrows it.
+      const button = searched || searchOpened || !deps.type ? undefined : items.find(isSearchButton);
+      if (button) {
+        searchOpened = true;
+        log(`opening the search: ${button.label}`);
+        const opened = await deps.click(button.id);
+        if (opened.isError) log(`opening the search failed: ${opened.content}`);
+        continue;
+      }
+      const field = searched || !deps.type ? undefined : items.find(searchOpened ? isQuery : isSearch);
       if (field) {
         searched = true;
         log(`typing "${words}" into ${field.label}`);

@@ -279,7 +279,7 @@ Most likely to be broken: this has only run against a fake helper. macOS may ask
 - [ ] "Open my chat with <someone> in WhatsApp" (someone whose chat is not the open one), then the same again.
   - Watch: desktop.log shows `open chat:` lines: looked, clicking the row that starts with their name (not a message that mentions it), then `checked: … is new`. The chat opens. The second time it says `checked: already open` and clicks nothing.
 - [ ] In Slack, scroll the DM list so someone's DM row is out of view, then: "Open my chat with <them> in Slack."
-  - Watch: `open chat:` says nothing shows the name, then `typing "<name>" into text field "Search…"`, then clicks the result and checks the window title names them. If a different DM opens instead, she says so and nothing more is clicked.
+  - Watch: `open chat:` says nothing shows the name, then `opening the search: button "Search"` (Slack's top bar), then `typing "<name>" into …`, then clicks the row "<name>, Direct Message" (not a group chat with them in it) and checks the window title is their name. Without a Search button (WhatsApp) the name goes into the window's search field instead. If a different DM opens instead, she says so and nothing more is clicked.
 - [ ] "Open my chat with Nobody Atall in WhatsApp."
   - Watch: `open chat:` ends `missed: Nothing in WhatsApp's window showed …`, and she says it didn't work rather than that it's open.
 - [ ] With WhatsApp open: "Close WhatsApp."
