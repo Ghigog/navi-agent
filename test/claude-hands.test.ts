@@ -30,6 +30,7 @@ describe('what Claude may run besides her tools', () => {
     expect(scriptRefusal(`osascript -e 'tell application "System Events" to keystroke "hi"'`)).not.toBeNull();
     expect(scriptRefusal(`osascript -e 'tell application "System Events" to click button 1 of window 1'`)).not.toBeNull();
     expect(scriptRefusal('cliclick c:100,200')).not.toBeNull();
+    expect(scriptRefusal('screencapture -x /tmp/s.png')).not.toBeNull();
   });
 
   it('refuses a send from a script', () => {

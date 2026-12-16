@@ -70,6 +70,7 @@ export function scriptRefusal(command: string): string | null {
     return 'Clicks and keys go through the navi tools (act_on_ui), not System Events.';
   }
   if (/\bcliclick\b|\bxdotool\b/.test(c)) return 'Clicks and keys go through the navi tools (act_on_ui).';
+  if (/\bscreencapture\b/.test(c)) return 'The screen is read through the navi tools (look).';
   if (/(osascript|tell application)/.test(c) && /"(mail|messages)"/.test(c) && /\bsend\b/.test(c)) {
     return 'Sending goes through send_email or send_text_message, which ask them first. A draft left unsent is fine.';
   }
