@@ -13,6 +13,8 @@ import { GUT_MODEL } from '../shared/gut.js';
 
 /** A look waits on this, so it stays short; the encoder reads 60 short lines in well under it. */
 export const TIMEOUT_MS = 1500;
+/** The first read loads the encoder into memory (timed out at 1.5 s on the Air, 16 Dec 2026). */
+export const FIRST_TIMEOUT_MS = 6000;
 const KEEP_ALIVE = '5m';
 /** Item texts already read, so the same window looked at twice is read once. */
 const CACHE = 2000;
@@ -36,6 +38,7 @@ export function createRanker(deps: RankerDeps): Ranker {
   const log = deps.log ?? ((): void => {});
   const cache = new Map<string, number[]>();
   let missing = false;
+  let warm = false;
 
   const embed = async (input: string[], signal: AbortSignal): Promise<number[][]> => {
     const res = await call(`${deps.baseUrl().replace(/\/+$/, '')}/api/embed`, {
@@ -53,11 +56,12 @@ export function createRanker(deps: RankerDeps): Ranker {
 
   return async (query, texts) => {
     if (missing || query.trim() === '' || texts.length === 0) return null;
-    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const signal = AbortSignal.timeout(warm ? TIMEOUT_MS : FIRST_TIMEOUT_MS);
     try {
       const fresh = [...new Set(texts.filter((t) => !cache.has(t)))];
       const read = await embed([`task: search result | query: ${query}`, ...fresh.map((t) => `title: none | text: ${t}`)], signal);
       const q = read[0]!;
+      warm = true;
       fresh.forEach((t, i) => cache.set(t, read[i + 1]!));
       while (cache.size > CACHE) cache.delete(cache.keys().next().value as string);
       return texts.map((t) => cosine(q, cache.get(t)!));

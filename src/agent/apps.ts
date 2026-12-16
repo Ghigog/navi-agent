@@ -107,8 +107,11 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   // A control that ends with the name is the open chat's own: "Start video call with Mum" in
   // WhatsApp, "Message Mum" in Slack. Never a message: those are text, and one may end "…call Mum".
   const ends = new RegExp(`[^\\p{L}\\p{N}]${escaped}$`, 'u');
+  // Not a chat row: WhatsApp's end "…Received from Paul Growcoot" too (16 Dec 2026, real screen),
+  // and a row starts with the name.
+  const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
-    items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)));
+    items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
   let lastSeen: ToolResult | null = null;
   let clicked: string | null = null;

@@ -33,7 +33,7 @@ const LIST = [
   'text "message, Dad: did you call Mum?, 12:01 pm, Received from Dad"',
   'button "Paul Growcoot — Your message, However, there\'s another part"',
   'button "❤️ My Love Nicole — Your message, acept, 3:39 pm"',
-  'button "Mum — message, call me when you can, 9:14 am"',
+  'button "Mum — message, call me when you can, 9:14 am, Received from Mum"',
   'button "Archived"',
   'text field "Search"',
 ];
@@ -55,7 +55,7 @@ describe('the open-chat chain', () => {
   it('finds, clicks and checks: the chat is open once something new names it', async () => {
     const w = fakeWindow([LIST, OPEN_MUM]);
     const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
-    expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am"']);
+    expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am, Received from Mum"']);
     expect(out.isError).toBeUndefined();
     expect(out.settled).toBe(true);
     expect(out.content).toContain('shows the chat "Mum" now');
