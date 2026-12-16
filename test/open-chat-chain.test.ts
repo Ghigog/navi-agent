@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { openChatChain, pickItem, type SeenItem } from '../src/agent/apps.js';
+import type { ToolResult } from '../src/agent/tools.js';
+
+/** A fake window: each look lists the screens in order (the last one from then on), with fresh ids. */
+function fakeWindow(screens: string[][]) {
+  const table = new Map<string, SeenItem>();
+  let looks = 0;
+  const clicks: string[] = [];
+  return {
+    clicks,
+    get looks() { return looks; },
+    deps: {
+      look: async (): Promise<ToolResult> => {
+        const labels = screens[Math.min(looks, screens.length - 1)]!;
+        looks++;
+        const lines = labels.map((label) => {
+          const id = `e${table.size + 1}`;
+          table.set(id, { id, label });
+          return `${id} ${label} — left of the cursor`;
+        });
+        return { content: ['Read from the focused window:', '<<<SCREEN', ...lines, 'SCREEN>>>'].join('\n') };
+      },
+      click: async (id: string): Promise<ToolResult> => { clicks.push(table.get(id)!.label); return { content: 'Clicked.' }; },
+      item: (id: string) => table.get(id) ?? null,
+      wait: async () => {},
+    },
+  };
+}
+
+const LIST = [
+  'window title "WhatsApp"',
+  'text "message, Dad: did you call Mum?, 12:01 pm, Received from Dad"',
+  'button "Paul Growcoot — Your message, However, there\'s another part"',
+  'button "❤️ My Love Nicole — Your message, acept, 3:39 pm"',
+  'button "Mum — message, call me when you can, 9:14 am"',
+  'button "Archived"',
+  'text field "Search"',
+];
+const OPEN_MUM = [...LIST, 'button "Mum"', 'button "Start video call with Mum"', 'text field "Compose message"'];
+
+describe('pickItem on real WhatsApp rows', () => {
+  const items = LIST.map((label, i) => ({ id: `e${i + 1}`, label }));
+  it('takes the row that starts with the name over a message that mentions it', () => {
+    expect(pickItem(items, 'Mum')).toEqual({ id: 'e5' });
+    expect(pickItem(items, 'paul growcoot')).toEqual({ id: 'e3' });
+  });
+  it('reads past an emoji and a direction mark', () => {
+    expect(pickItem(items, 'My Love Nicole')).toEqual({ id: 'e4' });
+    expect(pickItem([{ id: 'e1', label: 'button "‎Mum — hi"' }], 'Mum')).toEqual({ id: 'e1' });
+  });
+});
+
+describe('the open-chat chain', () => {
+  it('finds, clicks and checks: the chat is open once something new names it', async () => {
+    const w = fakeWindow([LIST, OPEN_MUM]);
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am"']);
+    expect(out.isError).toBeUndefined();
+    expect(out.settled).toBe(true);
+    expect(out.content).toContain('shows the chat "Mum" now');
+  });
+
+  it('clicks nothing when the chat is already open', async () => {
+    const w = fakeWindow([OPEN_MUM]);
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(w.clicks).toEqual([]);
+    expect(out.content).toContain('already shows the chat "Mum"');
+  });
+
+  it('tries once more when the click changed nothing, then misses honestly', async () => {
+    const w = fakeWindow([LIST]);
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(w.clicks).toHaveLength(2);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('did not open');
+  });
+
+  it('takes the second try when the first did not land', async () => {
+    const w = fakeWindow([LIST, LIST, LIST, OPEN_MUM]);
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(w.clicks).toHaveLength(2);
+    expect(out.settled).toBe(true);
+  });
+
+  it('waits for a window still drawing, and misses when the name never shows', async () => {
+    const w = fakeWindow([['window title "WhatsApp"'], LIST, OPEN_MUM]);
+    expect((await openChatChain(w.deps, 'WhatsApp', 'Mum')).settled).toBe(true);
+    const none = fakeWindow([LIST]);
+    const out = await openChatChain(none.deps, 'WhatsApp', 'Grandma');
+    expect(none.clicks).toEqual([]);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('Nothing in WhatsApp\'s window showed "Grandma"');
+  });
+
+  it('clicks nothing when two rows start with the name', async () => {
+    const w = fakeWindow([[...LIST, 'button "Mum — another"']]);
+    const out = await openChatChain(w.deps, 'WhatsApp', 'Mum');
+    expect(w.clicks).toEqual([]);
+    expect(out.content).toContain('More than one item');
+  });
+});

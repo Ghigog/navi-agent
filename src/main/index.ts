@@ -78,7 +78,7 @@ import { judgementProvider } from '../agent/judgement.js';
 import { createScreenTools } from '../agent/screen.js';
 import { createGuidanceTool } from '../agent/guidance.js';
 import { createUiTools } from '../agent/ui.js';
-import { createAppTools, pickItem, type AppPort } from '../agent/apps.js';
+import { createAppTools, openChatChain, type AppPort } from '../agent/apps.js';
 import type { Tool, ToolResult } from '../agent/tools.js';
 import { createFileTools } from '../agent/files.js';
 import { createMacFiles } from './files.js';
@@ -1769,30 +1769,18 @@ app.whenReady().then(() => {
       const started = Date.now();
       const step = (what: string): void => console.log(`open chat: ${what} at +${Date.now() - started} ms`);
       step(`${app} is open; looking for "${words}"`);
-      let seen: ToolResult | null = null;
-      for (const wait of [600, 1500]) {
-        await new Promise((r) => setTimeout(r, wait));
-        seen = await Promise.race([
-          look.run({ area: 'window' }),
+      const out = await openChatChain({
+        look: (args) => Promise.race([
+          look.run(args),
           new Promise<ToolResult>((r) => setTimeout(() => r({ content: `${app}'s window could not be read in time.`, isError: true }), CHAT_LOOK_MS)),
-        ]);
-        step(seen.isError ? `look failed: ${seen.content}` : `looked, ${(seen.content.match(/^e\d+ /gm) ?? []).length} items`);
-        if (seen.isError) continue;
-        const items = [...seen.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
-          const it = screenTools.item(id);
-          return it.ok ? [{ id, label: it.label, secure: it.secure }] : [];
-        });
-        const pick = pickItem(items, words);
-        if (pick && 'id' in pick) {
-          step(`clicking ${pick.id}`);
-          const out = await click.run({ op: 'click', id: pick.id });
-          step(`click done${out.isError ? `: ${out.content}` : ''}`);
-          return out;
-        }
-        if (pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${seen.content}` };
-      }
-      step('nothing matched');
-      return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${seen && !seen.isError ? ` ${seen.content}` : ''}` };
+        ]),
+        click: (id) => click.run({ op: 'click', id }),
+        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure } : null; },
+        wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+        log: step,
+      }, app, words);
+      step(out.isError ? `missed: ${out.content.slice(0, 200)}` : 'done');
+      return out;
     },
   });
   // Finding, opening, copying and pasting (agent/files.ts): the same gate, and the same wait for her words.

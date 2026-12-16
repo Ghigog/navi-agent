@@ -155,13 +155,16 @@ export interface ScreenToolsDeps {
 export interface LookFor {
   query?: string;
   kind?: LookKind;
+  /** How many to show; `SHORT` when not given. Code's own looks (the open-chat chain) take more. */
+  max?: number;
 }
 
 /** A look's `for` and `kind` from its arguments; nothing when neither narrows. */
 export function lookFor(args: Record<string, unknown>): LookFor | null {
   const query = typeof args['for'] === 'string' && args['for'].trim() !== '' ? args['for'].trim() : undefined;
   const kind = isLookKind(args['kind']) && args['kind'] !== 'any' ? args['kind'] : undefined;
-  return query === undefined && kind === undefined ? null : { ...(query ? { query } : {}), ...(kind ? { kind } : {}) };
+  const max = typeof args['limit'] === 'number' && args['limit'] >= 1 ? Math.floor(args['limit']) : undefined;
+  return query === undefined && kind === undefined ? null : { ...(query ? { query } : {}), ...(kind ? { kind } : {}), ...(max ? { max } : {}) };
 }
 
 /** Where an item in a look came from. */
@@ -337,6 +340,9 @@ export function waitingFor(root: UiNode, app: string | null): string | null {
 export function cleanText(raw: string): string {
   const flat = raw
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    // Direction marks (16 December 2026): WhatsApp starts nearly every label with one, unseen, so
+    // "\u200eWhatsApp" was not "WhatsApp" to anything comparing names.
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/<{3,}|>{3,}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

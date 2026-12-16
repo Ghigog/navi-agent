@@ -35,29 +35,121 @@ export interface SeenItem {
 /** Kinds that are never the thing to open: typing into these is not opening a chat. */
 const NOT_OPENED = /^(window title|text field|search field|secure text field|menu|dock icon|status icon)$/;
 
-const fold = (t: string): string => t.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const fold = (t: string): string => t.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** The label with what comes before its first letter or digit taken off: "❤️ My Love Nicole" is "my love nicole". */
+const head = (t: string): string => t.replace(/^[^\p{L}\p{N}]+/u, '');
 
 /**
- * The one item in a window that shows `words`: an exact match first, else the items whose text
- * holds the words whole. Two or more at the best level is a guess, so none is picked.
+ * The one item in a window that shows `words`, best level first:
+ * 1. its whole text is the words;
+ * 2. its text starts with them, as a chat row does ("Paul Growcoot — Your message, …" in WhatsApp,
+ *    16 December 2026), so a message that only mentions the name further in is not taken for it;
+ * 3. its text holds the words whole anywhere.
+ * Two or more at the best level is a guess, so none is picked.
  */
 export function pickItem(items: readonly SeenItem[], words: string): { id: string } | { several: string[] } | null {
-  const want = fold(words);
+  const want = head(fold(words));
   if (want === '') return null;
   const seen = items.flatMap((item) => {
     if (item.secure) return [];
     const m = /^(.*?) "(.*)"$/s.exec(item.label);
     if (!m || NOT_OPENED.test(m[1]!)) return [];
-    return [{ id: item.id, text: fold(m[2]!) }];
+    return [{ id: item.id, text: head(fold(m[2]!)) }];
   });
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
-  for (const level of [seen.filter((i) => i.text === want), seen.filter((i) => whole.test(i.text))]) {
+  for (const level of [seen.filter((i) => i.text === want), seen.filter((i) => starts.test(i.text)), seen.filter((i) => whole.test(i.text))]) {
     if (level.length === 1) return { id: level[0]!.id };
     if (level.length > 1) return { several: level.map((i) => i.id) };
   }
   return null;
 }
+
+/** What the open-chat chain needs from the desktop: a look, a click by id, and what an id was. */
+export interface ChatChainDeps {
+  look(args: Record<string, unknown>): Promise<ToolResult>;
+  click(id: string): Promise<ToolResult>;
+  item(id: string): SeenItem | null;
+  wait(ms: number): Promise<void>;
+  log?(line: string): void;
+}
+
+/** How many items the chain's look keeps: a chat list's rows sit among the open chat's messages. */
+export const CHAT_LOOK_LIMIT = 25;
+
+const seenIn = (look: ToolResult, item: (id: string) => SeenItem | null): SeenItem[] =>
+  [...look.content.matchAll(/^e\d+(?= )/gm)].flatMap(([id]) => {
+    const it = item(id);
+    return it ? [it] : [];
+  });
+
+/**
+ * "Open my chat with Mum in WhatsApp" as code (Nico's plan, 16 December 2026): each step has a
+ * check of its own, and a step whose check fails is done again, once. Only the end reaches her.
+ *
+ * 1. Find: a look at the app's window ranked by the name (all of it, not the forty nearest the
+ *    pointer), and `pickItem`. Nothing yet: the window may still be drawing, so look again.
+ * 2. Click it.
+ * 3. Check, by what the screen shows and never by what was said: after the click the window shows
+ *    something with the name in it that it did not show before (the chat's header, its call
+ *    buttons, its messages). If not, the chat did not open, and steps 1 to 3 run once more.
+ *
+ * A chain that ends without its check passing is an error: an honest miss, which costs her Power.
+ */
+export async function openChatChain(deps: ChatChainDeps, app: string, words: string): Promise<ToolResult> {
+  const log = deps.log ?? ((): void => {});
+  const want = head(fold(words));
+  const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
+  const text = (label: string): string => head(fold(/^(.*?) "(.*)"$/s.exec(label)?.[2] ?? label));
+  // A control that ends with the name is the open chat's own: "Start video call with Mum" in
+  // WhatsApp, "Message Mum" in Slack. Never a message: those are text, and one may end "…call Mum".
+  const ends = new RegExp(`[^\\p{L}\\p{N}]${escaped}$`, 'u');
+  const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
+    items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)));
+  const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT };
+  let lastSeen: ToolResult | null = null;
+  let clicked: string | null = null;
+  for (const wait of [600, 1500]) {
+    await deps.wait(wait);
+    const before = await deps.look(look);
+    if (before.isError) { log(`look failed: ${before.content}`); continue; }
+    lastSeen = before;
+    const items = seenIn(before, deps.item);
+    const already = clicked === null ? isOpen(items) : undefined;
+    if (already) {
+      log(`checked: already open (${already.label})`);
+      return { content: `${app} already shows the chat "${words}": ${already.label} is on screen.`, settled: true };
+    }
+    const pick = pickItem(items, words);
+    if (pick === null) { log(`nothing shows "${words}" (${items.length} items)`); continue; }
+    if ('several' in pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}` };
+    const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
+    log(`clicking ${pick.id} ${label}`);
+    const out = await deps.click(pick.id);
+    if (out.isError) { log(`click failed: ${out.content}`); continue; }
+    clicked = label;
+    await deps.wait(400);
+    const after = await deps.look(look);
+    if (after.isError) { log(`check look failed: ${after.content}`); continue; }
+    const had = new Set(items.map((i) => text(i.label)));
+    const now = seenIn(after, deps.item);
+    const shown = isOpen(now) ?? now.find((i) => names.test(text(i.label)) && !had.has(text(i.label)));
+    if (shown) {
+      log(`checked: ${shown.label} is new`);
+      return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
+    }
+    log('checked: nothing new with the name; trying once more');
+    lastSeen = after;
+  }
+  if (clicked !== null) {
+    return { content: `${clicked} was clicked, but ${app}'s window showed nothing new with "${words}" in it after, so the chat did not open.`, isError: true };
+  }
+  return { content: `Nothing in ${app}'s window showed "${words}", so nothing was clicked.${lastSeen ? ` ${lastSeen.content}` : ''}`, isError: true };
+}
+
 /** Named close_app, not quit_app (owner, 10 Dec 2026): on gemma4:e2b "close the discord app" went to close_window 2/2 under every description, and a tool's name outweighs its description. It still quits, as Cmd-Q does. */
 export const QUIT_APP = 'close_app';
 export const MINIMIZE_WINDOW = 'minimize_window';
@@ -227,8 +319,8 @@ export function createAppTools(deps: AppToolsDeps): Tool[] {
       const chat = typeof args[THEN_OPEN] === 'string' ? args[THEN_OPEN].trim() : '';
       if (tool === OPEN_APP && chat !== '' && deps.openChat) {
         const inside = await deps.openChat(out.name, chat).catch((err: unknown) => ({ content: err instanceof Error ? err.message : String(err), isError: true }) as ToolResult);
-        // The open worked whatever the click did, so it is never an error; settled only when the click says so.
-        return { content: `${openedText(out)} ${inside.content}`, ...(inside.settled && !inside.isError ? { settled: true } : {}) };
+        // A chat asked for and not opened is a miss of the whole request (16 December 2026), though the app opened.
+        return { content: `${openedText(out)} ${inside.content}`, ...(inside.isError ? { isError: true } : inside.settled ? { settled: true } : {}) };
       }
       return {
         content: tool === OPEN_APP
