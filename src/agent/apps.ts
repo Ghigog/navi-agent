@@ -228,7 +228,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   const titled = (i: SeenItem): boolean => {
     if (!isTitle(i)) return false;
     const first = text(i.label).split(/ [-\u2013\u2014|] /)[0]!.replace(/\s*\([^)]*\)\s*$/, '').trim();
-    return first === want;
+    // Or the whole name the words begin, one person's ("Alejandro Pérez" for "Alejandro", trial
+    // 19): a group's title lists more, after a comma.
+    return first === want || (first.startsWith(`${want} `) && !first.includes(','));
   };
   // An app whose title names what is open (Slack: "Fred, Nora Alves (DM) - acme - Slack")
   // is judged by its title alone: a group chat's "Conversation details for Alex Espin,
