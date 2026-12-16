@@ -121,6 +121,8 @@ describe('a job', () => {
     expect(out.calls.map((c) => c.tool)).toEqual(['look', 'act_on_ui']);
     expect(steps).toBe(3);
     expect(captured.options?.['settingSources']).toEqual([]);
+    expect(captured.options?.['strictMcpConfig']).toBe(true);
+    expect(captured.options?.['settings']).toEqual({ disableClaudeAiConnectors: true });
     expect(handsText(out).content).toContain('Claude said: "I opened the chat with Sam."');
   });
 

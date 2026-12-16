@@ -299,6 +299,9 @@ export async function runHands(job: string, deps: HandsDeps): Promise<HandsOutco
     mcpServers: { [HANDS_SERVER]: server },
     // No user or project settings: an allow rule in ~/.claude must not open a way round canUseTool.
     settingSources: [],
+    // Only her tools: no claude.ai connectors (Gmail, Drive, ...) and no MCP servers from ~/.claude.
+    strictMcpConfig: true,
+    settings: { disableClaudeAiConnectors: true },
     permissionMode: 'default',
     maxTurns: deps.maxTurns ?? HANDS_MAX_TURNS,
     abortController: abort,
