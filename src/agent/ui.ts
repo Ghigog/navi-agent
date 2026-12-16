@@ -219,7 +219,14 @@ export function createUiTools(deps: UiToolsDeps): Tool[] {
                 deps,
                 [found],
                 [at],
-                () => (right ? deps.port.rightClickPoint(at.x, at.y) : deps.port.clickPoint(at.x, at.y)),
+                // `press` (code's own calls only, not in her schema): pressed by the element itself
+                // when it has a handle, where Slack's positions sent the pointer to the row below
+                // (16 Dec 2026); by the point when the press is refused.
+                () => (right
+                  ? deps.port.rightClickPoint(at.x, at.y)
+                  : args['press'] === true && found.handle
+                    ? deps.port.clickElement(found.handle).catch(() => deps.port.clickPoint(at.x, at.y))
+                    : deps.port.clickPoint(at.x, at.y)),
                 `${right ? 'Right-clicked' : 'Clicked'} ${id}, the ${found.label}.`,
               );
             }

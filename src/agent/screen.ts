@@ -178,6 +178,8 @@ export interface ScreenItem {
   secure: boolean;
   /** What it is, as the look said it ("button \"New Tab\""), for the card and the log. */
   label: string;
+  /** Its accessibility handle, when it has one: what a press by the element itself goes by. */
+  handle?: string;
 }
 
 export type ItemLookup = ({ ok: true } & ScreenItem) | { ok: false; reason: string };
@@ -506,7 +508,7 @@ export function createScreenTools(deps: ScreenToolsDeps): ScreenTools {
     const lines = items.map((c) => {
       const id = `e${table.size + 1}`;
       const label = c.text === '' ? c.kind : `${c.kind} ${JSON.stringify(cleanText(c.text))}`;
-      table.set(id, { rect: { ...c.rect }, source: c.source, secure: c.kind === 'password field', label });
+      table.set(id, { rect: { ...c.rect }, source: c.source, secure: c.kind === 'password field', label, ...(c.handle ? { handle: c.handle } : {}) });
       return renderLine(id, c, at);
     });
     return [

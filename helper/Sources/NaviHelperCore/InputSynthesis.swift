@@ -20,8 +20,18 @@ public final class InputSynthesis {
   public func clickElement(handle: String) throws {
     guard let element = registry.resolve(handle) else { throw HelperError.elementGone }
     guard elementIsAlive(element) else { throw HelperError.elementGone }
-    let err = AXUIElementPerformAction(element, kAXPressAction as CFString)
-    guard err == .success else { throw HelperError.actionFailed("AXPress returned \(err.rawValue)") }
+    // A row's name is often a static text inside it that cannot be pressed (Slack, 16 Dec 2026):
+    // the nearest of up to four enclosing elements that can be pressed is pressed instead.
+    var target: AXUIElement? = element
+    var err = AXError.actionUnsupported
+    for _ in 0..<5 {
+      guard let current = target else { break }
+      err = AXUIElementPerformAction(current, kAXPressAction as CFString)
+      if err == .success { return }
+      if err != .actionUnsupported && err != .attributeUnsupported { break }
+      target = axElement(current, kAXParentAttribute)
+    }
+    throw HelperError.actionFailed("AXPress returned \(err.rawValue)")
   }
 
   public func setValue(handle: String, text: String) throws {

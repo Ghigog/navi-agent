@@ -252,6 +252,21 @@ describe('act_on_ui — clicking an item from her look', () => {
   };
   const item = (id: string): ItemLookup => ITEMS[id] ?? { ok: false, reason: `there is no item "${id}" this turn` };
 
+  it('presses by the element when code asks and the item has a handle, by the point otherwise', async () => {
+    const port = fakePort();
+    const withHandle = (id: string): ItemLookup => (id === 'e1' ? { ...(ITEMS['e1'] as Extract<ItemLookup, { ok: true }>), handle: 'el_5' } : item(id));
+    const tools = createUiTools({ port, gate: realGate('nothing.listed'), item: withHandle });
+    await byName(tools, 'act_on_ui').run({ op: 'click', id: 'e1', press: true });
+    expect(port.clickElement).toHaveBeenCalledWith('el_5');
+    expect(port.clickPoint).not.toHaveBeenCalled();
+    const refused = fakePort({ clickElement: vi.fn(async () => { throw new Error('AXPress returned -25206'); }) });
+    await byName(createUiTools({ port: refused, gate: realGate('nothing.listed'), item: withHandle }), 'act_on_ui').run({ op: 'click', id: 'e1', press: true });
+    expect(refused.clickPoint).toHaveBeenCalledWith(110, 20);
+    const plain = fakePort();
+    await byName(createUiTools({ port: plain, gate: realGate('nothing.listed'), item: withHandle }), 'act_on_ui').run({ op: 'click', id: 'e1' });
+    expect(plain.clickElement).not.toHaveBeenCalled();
+  });
+
   it('drives the pointer there, rests, and clicks the centre, with no card', async () => {
     const port = fakePort();
     const tools = createUiTools({ port, gate: realGate('nothing.listed'), item });

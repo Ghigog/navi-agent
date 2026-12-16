@@ -1774,7 +1774,7 @@ app.whenReady().then(() => {
           look.run(args),
           new Promise<ToolResult>((r) => setTimeout(() => r({ content: `${app}'s window could not be read in time.`, isError: true }), CHAT_LOOK_MS)),
         ]),
-        click: (id) => click.run({ op: 'click', id }),
+        click: (id) => click.run({ op: 'click', id, press: true }),
         type: (id, text) => click.run({ op: 'type', id, text, replace: true }),
         item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure } : null; },
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),

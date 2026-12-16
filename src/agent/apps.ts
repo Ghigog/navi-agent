@@ -162,7 +162,12 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       }
       continue;
     }
-    if ('several' in pick) return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}` };
+    // Two or more is a guess, so a miss (16 Dec 2026: Slack's search listed Mael five times and the
+    // chain said done with nothing open).
+    if ('several' in pick) {
+      log(`several show "${words}": ${pick.several.join(', ')}`);
+      return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}`, isError: true };
+    }
     const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
     log(`clicking ${pick.id} ${label}`);
     clicks++;
