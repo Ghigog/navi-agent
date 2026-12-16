@@ -1892,9 +1892,15 @@ app.whenReady().then(() => {
           const name = `${found.command.menu} > ${found.command.title}`;
           step(`jump command: ${name}${found.combo ? ` (${found.combo})` : ''}, ${found.score.toFixed(2)}`);
           const pressed = await helper.pressMenuCommand(found.command.menu, found.command.title).then(() => true, () => false);
-          if (pressed) return { content: `Pressed ${name} in the menu.` };
-          if (!found.combo) return { content: `${name} could not be pressed.`, isError: true };
-          return chainKeys(app, () => helper!.port.key(found.combo!), `Pressed ${found.combo} (${name}).`);
+          const out = pressed ? { content: `Pressed ${name} in the menu.` }
+            : found.combo ? await chainKeys(app, () => helper!.port.key(found.combo!), `Pressed ${found.combo} (${name}).`)
+            : { content: `${name} could not be pressed.`, isError: true };
+          if (out.isError) return out;
+          // Its check: a field to type in has the keyboard now. Not, and it was not the jump.
+          await new Promise((r) => setTimeout(r, 400));
+          const focus = await helper.focusedElement().catch(() => null);
+          if (focus?.role !== 'textField') return { content: `${out.content.replace(/\.$/, '')}, but no field to type in took the keyboard (${focus ? `${focus.role} "${focus.name ?? ''}"` : 'nothing'} has it).`, isError: true };
+          return { content: `${out.content} The keyboard is in ${focus.name ? `"${focus.name}"` : 'a text field'}.` };
         },
         focused: async () => (await helper?.focusedElement().catch(() => null))?.name ?? null,
       }, app, words, {
