@@ -16,7 +16,7 @@ const fixture = (name: string): RecordedScreen[] =>
   (JSON.parse(readFileSync(new URL(`./fixtures/screens/${name}.json`, import.meta.url), 'utf8')) as { screens: RecordedScreen[] }).screens;
 
 /** Plays `screens`: `onClick(label)` and `onType(text)` say which screen comes next. */
-function replay(screens: RecordedScreen[], onClick: (label: string) => number | null, onType: (text: string) => number | null) {
+function replay(screens: RecordedScreen[], onClick: (label: string) => number | null, onType: (text: string, submit: boolean) => number | null) {
   const reader = replayReader(screens);
   const screen: ScreenPort = {
     access: () => 'granted',
@@ -39,15 +39,15 @@ function replay(screens: RecordedScreen[], onClick: (label: string) => number | 
       if (next !== null) reader.show(next);
       return { content: 'Pressed.' };
     },
-    type: async (_id: string, text: string): Promise<ToolResult> => {
-      typed.push(text);
-      const next = onType(text);
+    type: async (_id: string, text: string, submit?: boolean): Promise<ToolResult> => {
+      typed.push(`${text}${submit ? '⏎' : ''}`);
+      const next = onType(text, submit === true);
       if (next !== null) reader.show(next);
       return { content: 'Typed.' };
     },
     item: (id: string) => {
       const it = tools.item(id);
-      return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr' } : null;
+      return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y } : null;
     },
     wait: async () => {},
     log: (line: string) => { if (process.env.REPLAY_LOG) console.log(line); },
@@ -61,19 +61,27 @@ describe('Slack, recorded: the DM view\'s filter', () => {
   const onClick = (label: string): number | null =>
     label.startsWith('button "Search') ? null : label === 'text "Nora Alves Active Nora Alves"' ? 2 : 3;
 
-  it('types her name and Return; when Return opens nothing, presses her own row (not a group, not the picture\'s text)', async () => {
-    const r = replay(screens, onClick, () => 1);
+  it('types her name, looks, sees her own row first (not a group, not the picture\'s text), presses Return, and the title says her chat opened', async () => {
+    const r = replay(screens, onClick, (_t, submit) => (submit ? 2 : 1));
     const out = await openChatChain(r.deps, 'Slack', 'Nora Alves');
-    expect(r.typed).toEqual(['Nora Alves']);
-    expect(r.clicks).toEqual(['text "Nora Alves Active Nora Alves"']);
+    expect(r.typed).toEqual(['Nora Alves', 'Nora Alves⏎']);
+    expect(r.clicks).toEqual([]);
     expect(out.isError).toBeUndefined();
     expect(out.content).toContain('window title "Nora Alves (DM) - acme - Slack"');
   });
 
-  it('types her name and Return, and the title says her chat opened', async () => {
-    const r = replay(screens, onClick, () => 2);
+  it('says so when Return opened a group instead, and presses nothing more', async () => {
+    const r = replay(screens, onClick, (_t, submit) => (submit ? 3 : 1));
     const out = await openChatChain(r.deps, 'Slack', 'Nora Alves');
     expect(r.clicks).toEqual([]);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('Return was pressed on text "Nora Alves Active Nora Alves", but Slack\'s window changed to');
+  });
+
+  it('presses her row when Return did nothing', async () => {
+    const r = replay(screens, onClick, () => 1);
+    const out = await openChatChain(r.deps, 'Slack', 'Nora Alves');
+    expect(r.clicks).toEqual(['text "Nora Alves Active Nora Alves"']);
     expect(out.isError).toBeUndefined();
   });
 

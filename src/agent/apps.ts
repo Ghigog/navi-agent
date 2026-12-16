@@ -32,6 +32,8 @@ export interface SeenItem {
   secure?: boolean;
   /** Read from the picture, not from the app: no element to press, and its box may span rows. */
   ocr?: boolean;
+  /** Where its top edge is on screen, when known: which result is first. */
+  y?: number;
 }
 
 /** Kinds that are never the thing to open: typing into these is not opening a chat. */
@@ -110,6 +112,14 @@ const seenIn = (look: ToolResult, item: (id: string) => SeenItem | null): SeenIt
     return it ? [it] : [];
   });
 
+/** The item nearest below `field`, by top edge: a search's first result. Undefined without positions. */
+function firstBelow(items: readonly SeenItem[], field: SeenItem): SeenItem | undefined {
+  if (field.y === undefined) return undefined;
+  return items
+    .filter((i) => i.y !== undefined && i.y > field.y! && i.id !== field.id && !i.label.startsWith('window title ') && !i.secure && !i.ocr)
+    .sort((a, b) => a.y! - b.y!)[0];
+}
+
 /**
  * "Open my chat with Mum in WhatsApp" as code (Nico's plan, 16 December 2026): each step has a
  * check of its own, and a step whose check fails is done again, once. Only the end reaches her.
@@ -168,10 +178,38 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   const look = { area: 'window', for: words, limit: CHAT_LOOK_LIMIT, depth: CHAT_LOOK_DEPTH };
 
   let lastSeen: ToolResult | null = null;
+  /**
+   * After a press: a look, and what it shows. The chat (done), another chat (said, and nothing more
+   * is pressed: a second try would land somewhere else again), or nothing new (null: once more).
+   */
+  const check = async (items: readonly SeenItem[], titles: ReadonlySet<string>, what: string): Promise<ToolResult | null> => {
+    await deps.wait(400);
+    const after = await deps.look(look);
+    if (after.isError) { log(`check look failed: ${after.content}`); return null; }
+    const had = new Set(items.map((i) => text(i.label)));
+    const now = seenIn(after, deps.item);
+    // A new title is the whole answer when there is one: it says which chat is open.
+    const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
+    const shown = isOpen(now) ?? (newTitle || namesSomething(now) ? undefined : now.find((i) => names.test(text(i.label)) && !had.has(text(i.label))));
+    if (shown) {
+      log(`checked: ${shown.label} is new`);
+      return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
+    }
+    // Another chat came up instead (Slack, 16 Dec 2026: the list moved under the click).
+    const title = now.find(isTitle);
+    if (title && !titles.has(text(title.label))) {
+      log(`checked: the window changed to ${title.label}, not "${words}"`);
+      return { content: `${what}, but ${app}'s window changed to ${title.label}, not the chat "${words}".`, isError: true };
+    }
+    log(`checked: nothing new with the name; trying once more. Seen after it:\n${after.content.split('\n').filter((l) => /^e\d+ /.test(l)).slice(0, 25).join('\n')}`);
+    lastSeen = after;
+    return null;
+  };
   let clicked: string | null = null;
   let failed: { label: string; why: string } | null = null;
   let searched = false;
   let searchOpened = false;
+  let typedInto: SeenItem | null = null;
   let clicks = 0;
   // Three looks: a window still drawing, then a search (four when the search had to be opened);
   // at most two clicks.
@@ -211,31 +249,13 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       const field = searched || !deps.type ? undefined : pool.find(searchOpened ? isQuery : isSearch);
       if (field) {
         searched = true;
-        // The window's own search field: the name, then Return, as a person would (Nico, 16 Dec
-        // 2026): the first result is nearly always the chat, and the check says if it was. Not in
-        // a search box of its own, where the first row is "Search for: …".
-        const submit = !searchOpened;
-        log(`typing "${words}" into ${field.label}${submit ? ', then Return' : ''}`);
-        const typed = await deps.type!(field.id, words, submit);
+        log(`typing "${words}" into ${field.label}`);
+        const typed = await deps.type!(field.id, words);
         if (typed.isError) { log(`typing failed: ${typed.content}`); continue; }
-        if (!submit) continue;
-        await deps.wait(600);
-        const after = await deps.look(look);
-        if (after.isError) continue;
-        const now = seenIn(after, deps.item);
-        const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
-        const had = new Set(items.map((i) => text(i.label)));
-        const shown = isOpen(now) ?? (newTitle || namesSomething(now) ? undefined : now.find((i) => /^(button|link)\b/.test(i.label) && names.test(text(i.label)) && !had.has(text(i.label)) && !starts.test(text(i.label))));
-        if (shown) {
-          log(`checked after Return: ${shown.label}`);
-          return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
-        }
-        if (newTitle) {
-          log(`checked after Return: the window changed to ${newTitle.label}, not "${words}"`);
-          return { content: `"${words}" was searched for in ${app} and Return pressed, but its window changed to ${newTitle.label}, not the chat "${words}".`, isError: true };
-        }
-        // Nothing opened: the results are still listed, and are picked from on the next look.
-        log('checked after Return: no chat opened; picking from the results');
+        // The window's own search field, not a search box of its own (where the first row is
+        // "Search for: …"): Return may open the first result (Nico, 16 Dec 2026), once a look
+        // shows that the first result is the chat.
+        if (!searchOpened) typedInto = field;
         continue;
       }
       const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
@@ -254,32 +274,31 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       return { content: `More than one item in ${app}'s window shows "${words}" (${pick.several.join(', ')}), so none was clicked. ${before.content}`, isError: true };
     }
     const label = items.find((i) => i.id === pick.id)?.label ?? pick.id;
+    // Return, as a person ends a search, when the first result under the field is the one picked;
+    // the field is found again in this look, so Return goes where the name was typed.
+    // It now holds the name too: 'text field "Search query"' reads 'text field "Search query — Nora Alves"'.
+    const field = typedInto ? items.find((i) => i.label.startsWith(typedInto!.label.replace(/"$/, ''))) : undefined;
+    const first = field ? firstBelow(items, field) : undefined;
+    if (field && first && first.id === pick.id && deps.type) {
+      typedInto = null;
+      log(`the first result is ${label}; pressing Return in ${field.label}`);
+      clicks++;
+      const out = await deps.type(field.id, words, true);
+      if (out.isError) { log(`Return failed: ${out.content}`); continue; }
+      clicked = `Return on ${label}`;
+      const verdict = await check(items, titles, `Return was pressed on ${label}`);
+      if (verdict) return verdict;
+      continue;
+    }
+    if (field && first) log(`the first result is ${first.label}, not the chat; pressing ${label} instead`);
+    typedInto = null;
     log(`clicking ${pick.id} ${label}`);
     clicks++;
     const out = await deps.click(pick.id);
     if (out.isError) { log(`click failed: ${out.content}`); failed = { label, why: out.content }; continue; }
     clicked = label;
-    await deps.wait(400);
-    const after = await deps.look(look);
-    if (after.isError) { log(`check look failed: ${after.content}`); continue; }
-    const had = new Set(items.map((i) => text(i.label)));
-    const now = seenIn(after, deps.item);
-    // A new title is the whole answer when there is one: it says which chat is open.
-    const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
-    const shown = isOpen(now) ?? (newTitle || namesSomething(now) ? undefined : now.find((i) => names.test(text(i.label)) && !had.has(text(i.label))));
-    if (shown) {
-      log(`checked: ${shown.label} is new`);
-      return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
-    }
-    // Another chat came up instead (Slack, 16 Dec 2026: the list moved under the click). Said,
-    // and nothing more is clicked: a second try would land somewhere else again.
-    const title = now.find(isTitle);
-    if (title && !titles.has(text(title.label))) {
-      log(`checked: the window changed to ${title.label}, not "${words}"`);
-      return { content: `${label} was clicked, but ${app}'s window changed to ${title.label}, not the chat "${words}".`, isError: true };
-    }
-    log(`checked: nothing new with the name; trying once more. Seen after the click:\n${after.content.split('\n').filter((l) => /^e\d+ /.test(l)).slice(0, 25).join('\n')}`);
-    lastSeen = after;
+    const verdict = await check(items, titles, `${label} was clicked`);
+    if (verdict) return verdict;
   }
   if (clicked !== null) {
     return { content: `${clicked} was clicked, but ${app}'s window showed nothing new with "${words}" in it after, so the chat did not open.`, isError: true };

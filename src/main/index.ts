@@ -1794,7 +1794,7 @@ app.whenReady().then(() => {
         ]),
         click: (id) => click.run({ op: 'click', id, press: true }),
         type: (id, text, submit) => click.run({ op: 'type', id, text, replace: true, ...(submit ? { submit: true } : {}) }),
-        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr' } : null; },
+        item: (id) => { const it = screenTools.item(id); return it.ok ? { id, label: it.label, secure: it.secure, ocr: it.source === 'ocr', y: it.rect.y } : null; },
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         log: step,
       }, app, words);
