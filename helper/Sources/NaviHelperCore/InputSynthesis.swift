@@ -20,18 +20,43 @@ public final class InputSynthesis {
   public func clickElement(handle: String) throws {
     guard let element = registry.resolve(handle) else { throw HelperError.elementGone }
     guard elementIsAlive(element) else { throw HelperError.elementGone }
-    // A row's name is often a static text inside it that cannot be pressed (Slack, 16 Dec 2026):
-    // the nearest of up to four enclosing elements that can be pressed is pressed instead.
-    var target: AXUIElement? = element
-    var err = AXError.actionUnsupported
-    for _ in 0..<5 {
-      guard let current = target else { break }
-      err = AXUIElementPerformAction(current, kAXPressAction as CFString)
-      if err == .success { return }
-      if err != .actionUnsupported && err != .attributeUnsupported { break }
-      target = axElement(current, kAXParentAttribute)
+    if canPress(element) {
+      let err = AXUIElementPerformAction(element, kAXPressAction as CFString)
+      guard err == .success else { throw HelperError.actionFailed("AXPress returned \(err.rawValue)") }
+      return
     }
-    throw HelperError.actionFailed("AXPress returned \(err.rawValue)")
+    // A row's name is often a static text inside it that cannot be pressed (Slack, 16 Dec 2026).
+    // Of up to five enclosing elements that can be pressed, the first whose own title or
+    // description says the same name is pressed: in Slack that is the DM row ("You to Nicole
+    // Alvarez: …"), not the untitled group just around the text, which takes a press and does
+    // nothing. With none that says it, the nearest that can be pressed.
+    let said = [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute]
+      .compactMap { axString(element, $0 as String) }
+      .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    var pressable: [AXUIElement] = []
+    var current = axElement(element, kAXParentAttribute)
+    for _ in 0..<5 {
+      guard let node = current else { break }
+      if canPress(node) { pressable.append(node) }
+      current = axElement(node, kAXParentAttribute)
+    }
+    let naming = pressable.first { node in
+      guard let said else { return false }
+      return [kAXTitleAttribute, kAXDescriptionAttribute]
+        .compactMap { axString(node, $0 as String) }
+        .contains { $0.localizedCaseInsensitiveContains(said) }
+    }
+    guard let target = naming ?? pressable.first else {
+      throw HelperError.actionFailed("it cannot be pressed, and nothing around it can")
+    }
+    let err = AXUIElementPerformAction(target, kAXPressAction as CFString)
+    guard err == .success else { throw HelperError.actionFailed("AXPress returned \(err.rawValue)") }
+  }
+
+  private func canPress(_ element: AXUIElement) -> Bool {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(element, &names) == .success, let list = names as? [String] else { return false }
+    return list.contains(kAXPressAction as String)
   }
 
   public func setValue(handle: String, text: String) throws {

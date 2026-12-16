@@ -375,7 +375,9 @@ function fromTree(root: UiNode): Candidate[] {
   const walk = (node: UiNode): void => {
     if (node.secure || node.role === 'secureField') {
       out.push({ kind: 'password field', text: '', rect: node.frame, source: 'accessibility', handle: node.handle });
-    } else if (!CONTAINERS.has(node.role)) {
+    } else if (!CONTAINERS.has(node.role) && node.frame.width > 0 && node.frame.height > 0) {
+      // Nothing of no size (16 Dec 2026): Slack keeps an unseen screen-reader announcement,
+      // "Mael Costa de Aguiar, 1 of 5 results", at zero height, and the chain clicked it twice.
       // A secure field's value never reaches here; anything else's title and value may.
       const text = joinText([node.title, node.value]);
       if (text !== '') out.push({ kind: KIND[node.role] ?? 'element', text, rect: node.frame, source: 'accessibility', handle: node.handle });
