@@ -1847,8 +1847,10 @@ app.whenReady().then(() => {
   const handsTool = createHandsTool({ run: runHandsJob, busy: (on) => win?.webContents.send('acting', on) });
   // With the setting on, her act_on_ui and "open the chat" are carried out by Claude: she still
   // chooses them, with their words beside her step (Nico, 16 Dec 2026).
-  const trialThroughHer = process.env.NAVI_HANDS_TRIAL_VIA === 'navi';
-  const handsOn = (): boolean => load().claudeHands || trialThroughHer;
+  // `navi` types the trial's jobs to her with Claude as her hands; `navi-local` types them to her
+  // with Claude off, so her own chains do the work (16 Dec 2026).
+  const trialThroughHer = process.env.NAVI_HANDS_TRIAL_VIA === 'navi' || process.env.NAVI_HANDS_TRIAL_VIA === 'navi-local';
+  const handsOn = (): boolean => load().claudeHands || process.env.NAVI_HANDS_TRIAL_VIA === 'navi';
   let callSaid = '';
   const carry = (tool: Tool): Tool => ({
     ...tool,
