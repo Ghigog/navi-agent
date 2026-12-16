@@ -157,7 +157,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       log(`checked: ${shown.label} is new`);
       return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };
     }
-    log('checked: nothing new with the name; trying once more');
+    log(`checked: nothing new with the name; trying once more. Seen after the click:\n${after.content.split('\n').filter((l) => /^e\d+ /.test(l)).slice(0, 25).join('\n')}`);
     lastSeen = after;
   }
   if (clicked !== null) {
