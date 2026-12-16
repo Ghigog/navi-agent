@@ -1915,6 +1915,11 @@ app.whenReady().then(() => {
         chat?.send('chat:event', { type: 'choose', id, question, options: [...options], ...(none ? { none } : {}) });
       });
       const shownRoute = chatRoutes.get(app);
+      // A trial of "show me" with nothing missed first (NAVI_SHOW_ME_FIRST=1): the card at once.
+      if (process.env.NAVI_SHOW_ME_FIRST === '1' && !shownRoute && helper) {
+        const shown = await showMe(app, words, askCard, step, chatRoutes);
+        if (shown) return shown;
+      }
       const out = await openChatChain({
         look: (args) => Promise.race([
           look.run(args),
