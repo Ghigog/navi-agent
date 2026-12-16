@@ -32,6 +32,24 @@ export function stripEmoji(text: string): string {
   return text.replace(EMOJI, '');
 }
 
+const QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [['"', '"'], ['\u201c', '\u201d'], ["'", "'"], ['\u2018', '\u2019']];
+
+/**
+ * Her whole reply wrapped in quotation marks, as a line in a script ("That was a bit sudden.",
+ * 16 Dec 2026, after a touch turn) comes out without them: she says it, she does not quote it.
+ * Quotes inside a reply stay.
+ */
+export function unquoteWhole(text: string): string {
+  const t = text.trim();
+  for (const [open, close] of QUOTE_PAIRS) {
+    if (t.length > 2 && t.startsWith(open) && t.endsWith(close)) {
+      const inner = t.slice(open.length, t.length - close.length);
+      if (!inner.includes(open) && !inner.includes(close)) return inner.trim();
+    }
+  }
+  return text;
+}
+
 /**
  * Words too common to mean anything about topical overlap. Short, on purpose: this is a rough
  * measure and a long stopword list would imply a precision it does not have.
