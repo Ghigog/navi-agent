@@ -123,6 +123,21 @@ describe('the open-chat chain', () => {
       await openChatChain({ ...w.deps, choose: async (_q, o) => { offered = o; return 'none'; } }, 'WhatsApp', 'Mum');
       expect(offered).toEqual(['Mum, Dad', 'Mum, Ana', 'Mum — another', 'Mum, Dad, Paul, Nora, Ana']);
     });
+    it('a row and the same row with its state are one: no card', async () => {
+      const w = fakeWindow([['window title "Marco Gil (DM) - acme - Slack"', 'text "Alex Ruiz (active)"', 'text "Alex Ruiz"'], ['window title "Alex Ruiz (DM) - acme - Slack"']]);
+      let asked = 0;
+      const out = await openChatChain({ ...w.deps, choose: async () => { asked++; return 0; } }, 'Slack', 'Alex');
+      expect(asked).toBe(0);
+      expect(w.clicks).toEqual(['text "Alex Ruiz"']);
+      expect(out.content).toContain('Alex Ruiz');
+    });
+    it('the 1:1 over groups that start with the same person: no card (trial 16)', async () => {
+      const w = fakeWindow([['window title "Marco Gil (DM) - acme - Slack"', 'text "Alex Ruiz, Ivo Dias, Ana Lu"', 'text "Alex Ruiz (active)"', 'text "Alex Ruiz"', 'text "Alex Ruiz, Ivo Dias"']]);
+      let asked = 0;
+      await openChatChain({ ...w.deps, choose: async () => { asked++; return 0; } }, 'Slack', 'Alex');
+      expect(asked).toBe(0);
+      expect(w.clicks[0]).toBe('text "Alex Ruiz"');
+    });
     it('none of these presses nothing and is no failure', async () => {
       const w = fakeWindow([TWO]);
       const out = await openChatChain({ ...w.deps, choose: async () => 'none' }, 'WhatsApp', 'Mum');

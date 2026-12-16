@@ -416,11 +416,19 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       const seenText = new Set<string>();
       const options = pick.several.map((id) => results.find((i) => i.id === id)!).filter(Boolean)
         .sort((a, b) => text(a.label).length - text(b.label).length)
-        .filter((o) => { const t = text(o.label); if (seenText.has(t)) return false; seenText.add(t); return true; })
+        // The same row twice, once with a state after it: "Name" and "Name (active)" (Slack, trial 16).
+        .filter((o) => { const t = text(o.label).replace(/\s*\([^()]*\)$/, ''); if (seenText.has(t)) return false; seenText.add(t); return true; })
         .slice(0, MAX_CHOICES);
       const known = prefer ? options.find((i) => text(i.label) === prefer) : undefined;
       const best = [...options].sort((a, b) => text(a.label).length - text(b.label).length)[0]!;
-      if (known) {
+      // The 1:1 before groups that have the same person in them (Nico, 16 Dec 2026): when every
+      // other row starts with the shortest one and goes on with more people, it is that person.
+      const one = text(options[0]!.label).replace(/\s*\([^()]*\)$/, '');
+      const groupsOfOne = options.length > 1 && options.slice(1).every((o) => text(o.label).startsWith(`${one}, `));
+      if (options.length === 1 || groupsOfOne) {
+        log(`several show "${words}"; ${options.length === 1 ? 'all the same row' : 'the rest are groups with the same person'}; taking ${options[0]!.label}`);
+        chosen = options[0]!.id;
+      } else if (known) {
         log(`several show "${words}"; taking ${known.label}, as before or as told`);
         chosen = known.id;
       } else if (tier === 'high') {
