@@ -101,8 +101,8 @@ describe('the open-chat chain', () => {
     expect(w.clicks).toEqual([]);
     expect(pointed).toHaveLength(2);
     expect(out.isError).toBeUndefined();
-    expect(out.content).toBe('Two rows in WhatsApp show "Mum": e5 "Mum — message, call me when you can, 9:14 am, Received from Mum", e8 "Mum — another". None was pressed.');
-    expect(choices).toEqual([{ app: 'WhatsApp', words: 'Mum', options: ['mum — message, call me when you can, 9:14 am, received from mum', 'mum — another'], best: 'mum — another', silence: 'guess' }]);
+    expect(out.content).toBe('Two rows in WhatsApp show "Mum": e8 "Mum — another", e5 "Mum — message, call me when you can, 9:14 am, Received from Mum". None was pressed.');
+    expect(choices).toEqual([{ app: 'WhatsApp', words: 'Mum', options: ['mum — another', 'mum — message, call me when you can, 9:14 am, received from mum'], best: 'mum — another', silence: 'guess' }]);
   });
 
   describe('the choice card', () => {
@@ -111,11 +111,17 @@ describe('the open-chat chain', () => {
       const w = fakeWindow([TWO, OPEN_MUM]);
       const asked: Array<{ q: string; o: readonly string[] }> = [];
       const kept: Array<string | null> = [];
-      const out = await openChatChain({ ...w.deps, remember: (_a, _w, t) => kept.push(t), choose: async (q, o) => { asked.push({ q, o }); return 0; } }, 'WhatsApp', 'Mum');
-      expect(asked).toEqual([{ q: 'Which Mum?', o: ['Mum — message, call me when you can, 9:14 am, Received from Mum', 'Mum — another'] }]);
+      const out = await openChatChain({ ...w.deps, remember: (_a, _w, t) => kept.push(t), choose: async (q, o) => { asked.push({ q, o }); return 1; } }, 'WhatsApp', 'Mum');
+      expect(asked).toEqual([{ q: 'Which Mum?', o: ['Mum — another', 'Mum — message, call me when you can, 9:14 am, Received from Mum'] }]);
       expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am, Received from Mum"']);
       expect(out.settled).toBe(true);
       expect(kept).toEqual(['mum — message, call me when you can, 9:14 am, received from mum']);
+    });
+    it('offers the rows with least else in them first, one of each, at most four', async () => {
+      const w = fakeWindow([[...LIST, 'button "Mum, Dad, Paul, Nora, Ana"', 'button "Mum, Dad"', 'button "Mum — another"', 'button "Mum — another"', 'button "Mum, Ana"']]);
+      let offered: readonly string[] = [];
+      await openChatChain({ ...w.deps, choose: async (_q, o) => { offered = o; return 'none'; } }, 'WhatsApp', 'Mum');
+      expect(offered).toEqual(['Mum, Dad', 'Mum, Ana', 'Mum — another', 'Mum, Dad, Paul, Nora, Ana']);
     });
     it('none of these presses nothing and is no failure', async () => {
       const w = fakeWindow([TWO]);
@@ -262,6 +268,23 @@ describe('Slack\'s top search (16 Dec 2026 read)', () => {
     const out = await openChatChain({ ...w.deps, type: async (_id, text) => { typed.push(text); return { content: 'Typed.' }; } }, 'Slack', 'Nora Alves');
     expect(w.clicks).toEqual(['button "Search"', 'text "Nora Alves, Direct Message"']);
     expect(typed).toEqual(['Nora Alves']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('a search button that did not open is tried once more (trial 14: "what was there changed")', async () => {
+    const BEFORE = ['window title "Marco Gil (DM) - acme - Slack"', 'button "Search"'];
+    const BOX = [...BEFORE, 'element "Query"'];
+    const RESULTS = [...BEFORE, 'element "Query — Dana Pine"', 'text "Dana Pine, Direct Message"'];
+    const OPEN = ['window title "Dana Pine (DM) - acme - Slack"'];
+    const w = fakeWindow([BEFORE, BEFORE, BOX, RESULTS, OPEN]);
+    let tries = 0;
+    const click = async (id: string): Promise<ToolResult> => {
+      if (w.deps.item(id)?.label === 'button "Search"' && tries++ === 0) return { content: 'Nothing was done: what was there changed before you clicked.', isError: true };
+      return w.deps.click(id);
+    };
+    const out = await openChatChain({ ...w.deps, click, type: async () => ({ content: 'Typed.' }) }, 'Slack', 'Dana Pine');
+    expect(tries).toBe(2);
+    expect(w.clicks).toEqual(['button "Search"', 'text "Dana Pine, Direct Message"']);
     expect(out.settled).toBe(true);
   });
 });

@@ -94,6 +94,8 @@ export function pickItem(items: readonly SeenItem[], words: string, opts: { rows
 export const CLEAR_SHORTER = 0.7;
 
 /** How long the card asking which one waits for a tap before no answer counts. */
+/** The most rows a which-one card offers. */
+export const MAX_CHOICES = 4;
 export const CHOICE_WAIT_MS = 30_000;
 
 /** What the open-chat chain needs from the desktop: a look, a click by id, typing, and what an id was. */
@@ -263,6 +265,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
   };
   let clicked: string | null = null;
   let failed: { label: string; why: string } | null = null;
+  let searchTries = 0;
   let searched = false;
   let searchOpened = false;
   let typedInto: SeenItem | null = null;
@@ -330,12 +333,14 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
         typedInto = field;
         continue;
       }
-      const button = searched || searchOpened || !deps.type ? undefined : pool.find(isSearchButton);
+      const button = searched || searchOpened || searchTries >= 2 || !deps.type ? undefined : pool.find(isSearchButton);
       if (button) {
         searchOpened = true;
+        searchTries++;
         log(`opening the search: ${button.label}`);
         const opened = await deps.click(button.id);
-        if (opened.isError) log(`opening the search failed: ${opened.content}`);
+        // Not opened (16 Dec 2026: "what was there changed before you clicked"): the next look tries it again, once.
+        if (opened.isError) { log(`opening the search failed: ${opened.content}`); searchOpened = false; }
       }
       continue;
     }
@@ -344,7 +349,13 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     // best guess, which the check after the press judges; otherwise she points and asks.
     let chosen: string | null = null;
     if ('several' in pick) {
-      const options = pick.several.map((id) => results.find((i) => i.id === id)!).filter(Boolean);
+      // The rows with least else in them first (a 1:1 before a group that has the name too,
+      // Slack 16 Dec 2026), one of each text, at most four: a card a person can read.
+      const seenText = new Set<string>();
+      const options = pick.several.map((id) => results.find((i) => i.id === id)!).filter(Boolean)
+        .sort((a, b) => text(a.label).length - text(b.label).length)
+        .filter((o) => { const t = text(o.label); if (seenText.has(t)) return false; seenText.add(t); return true; })
+        .slice(0, MAX_CHOICES);
       const known = prefer ? options.find((i) => text(i.label) === prefer) : undefined;
       const best = [...options].sort((a, b) => text(a.label).length - text(b.label).length)[0]!;
       if (known) {
