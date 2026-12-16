@@ -1891,16 +1891,25 @@ app.whenReady().then(() => {
           if (!found) return null;
           const name = `${found.command.menu} > ${found.command.title}`;
           step(`jump command: ${name}${found.combo ? ` (${found.combo})` : ''}, ${found.score.toFixed(2)}`);
+          // Its check: a field that did not have the keyboard before has it now (trial 17: the
+          // menu press left it in the open chat's message box, and the name went there).
+          const was = await helper.focusedElement().catch(() => null);
+          const moved = async (): Promise<Awaited<ReturnType<HelperHandle['focusedElement']>>> => {
+            await new Promise((r) => setTimeout(r, 400));
+            const now = await helper!.focusedElement().catch(() => null);
+            return now?.role === 'textField' && (now.name !== was?.name || was?.role !== 'textField') ? now : null;
+          };
           const pressed = await helper.pressMenuCommand(found.command.menu, found.command.title).then(() => true, () => false);
-          const out = pressed ? { content: `Pressed ${name} in the menu.` }
-            : found.combo ? await chainKeys(app, () => helper!.port.key(found.combo!), `Pressed ${found.combo} (${name}).`)
-            : { content: `${name} could not be pressed.`, isError: true };
-          if (out.isError) return out;
-          // Its check: a field to type in has the keyboard now. Not, and it was not the jump.
-          await new Promise((r) => setTimeout(r, 400));
-          const focus = await helper.focusedElement().catch(() => null);
-          if (focus?.role !== 'textField') return { content: `${out.content.replace(/\.$/, '')}, but no field to type in took the keyboard (${focus ? `${focus.role} "${focus.name ?? ''}"` : 'nothing'} has it).`, isError: true };
-          return { content: `${out.content} The keyboard is in ${focus.name ? `"${focus.name}"` : 'a text field'}.` };
+          let focus = pressed ? await moved() : null;
+          let how = `Pressed ${name} in the menu.`;
+          if (!focus && found.combo) {
+            const k = await chainKeys(app, () => helper!.port.key(found.combo!), '');
+            if (k.isError) return k;
+            focus = await moved();
+            how = `Pressed ${found.combo} (${name}).`;
+          }
+          if (!focus) return { content: `${name} was ${pressed ? 'pressed' : 'tried'}, but no new field to type in took the keyboard.`, isError: true };
+          return { content: `${how} The keyboard is in ${focus.name ? `"${focus.name}"` : 'a text field'}.` };
         },
         focused: async () => (await helper?.focusedElement().catch(() => null))?.name ?? null,
       }, app, words, {
