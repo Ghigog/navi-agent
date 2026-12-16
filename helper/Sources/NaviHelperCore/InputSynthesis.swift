@@ -103,6 +103,11 @@ public final class InputSynthesis {
     var expected = from
     var last = start
     var handMs = 0.0
+    // A hand is a pointer that keeps going its own way: off the path in two samples running, and
+    // moving between them. One sample off, or a pointer held still off the path, is the system's
+    // (16 Dec 2026: her first glide of a session was taken for a hard hit, with nobody at the Mac).
+    var seen: CGPoint? = nil
+    var offBefore = false
     while true {
       usleep(10_000)
       let now = Date()
@@ -114,9 +119,13 @@ public final class InputSynthesis {
       if let here = CGEvent(source: nil)?.location {
         let dx = here.x - expected.x, dy = here.y - expected.y
         let moved = (dx * dx + dy * dy).squareRoot()
-        if moved / dt > InputSynthesis.jerkSpeed {
+        let stirred = seen.map { (here.x - $0.x) * (here.x - $0.x) + (here.y - $0.y) * (here.y - $0.y) >= 1 } ?? true
+        let off = moved / dt > InputSynthesis.jerkSpeed && stirred
+        if off && offBefore {
           return Steering(arrived: false, handMs: handMs, yank: (speed: moved / dt, x: dx / moved, y: dy / moved))
         }
+        offBefore = off
+        seen = here
         if moved >= 0.5 { handMs += dt * 1000 }
       }
       let elapsed = now.timeIntervalSince(start)

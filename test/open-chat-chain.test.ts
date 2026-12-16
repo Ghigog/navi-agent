@@ -273,7 +273,10 @@ describe('Slack trial 8 (16 Dec 2026, real screen)', () => {
       { id: 'e1', label: 'text "Nora Alves Active Nora Alves"' },
       { id: 'e2', label: 'text "Nora Alves, Pablo Pons, Sam Silva, Uri Mendez"' },
     ];
-    expect(pickItem(rows, 'Nora Alves', { shortest: true })).toEqual({ id: 'e1' });
+    expect(pickItem(rows, 'Nora Alves', { shortest: 'clear' })).toEqual({ id: 'e1' });
+    const twoPeople = [{ id: 'e1', label: 'text "Alex Perry, Direct Message"' }, { id: 'e2', label: 'text "Alex Espinoza, Direct Message"' }];
+    expect(pickItem(twoPeople, 'Alex', { shortest: 'clear' })).toEqual({ several: ['e1', 'e2'] });
+    expect(pickItem(twoPeople, 'Alex', { shortest: 'any' })).toEqual({ id: 'e1' });
     expect(pickItem(rows, 'Nora Alves')).toEqual({ several: ['e1', 'e2'] });
   });
 

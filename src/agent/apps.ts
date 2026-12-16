@@ -53,7 +53,7 @@ const head = (t: string): string => t.replace(/^[^\p{L}\p{N}]+/u, '');
  * 3. its text holds the words whole anywhere.
  * Two or more at the best level is a guess, so none is picked.
  */
-export function pickItem(items: readonly SeenItem[], words: string, opts: { rowsOnly?: boolean; shortest?: boolean } = {}): { id: string } | { several: string[] } | null {
+export function pickItem(items: readonly SeenItem[], words: string, opts: { rowsOnly?: boolean; shortest?: 'any' | 'clear' } = {}): { id: string } | { several: string[] } | null {
   const want = head(fold(words));
   if (want === '') return null;
   const seen = items.flatMap((item) => {
@@ -80,12 +80,18 @@ export function pickItem(items: readonly SeenItem[], words: string, opts: { rows
     // Pablo Pons, …" (a group), 16 Dec 2026. The title check catches a wrong one.
     if (level.length > 1 && opts.shortest) {
       const sorted = [...level].sort((x, y) => x.text.length - y.text.length);
-      if (sorted[0]!.text.length < sorted[1]!.text.length) return { id: sorted[0]!.id };
+      // 'clear': much shorter than the next, as a 1:1 is beside groups with the same person in
+      // them; two people who share a first name are not that, and are asked about.
+      const [a, b] = [sorted[0]!.text.length, sorted[1]!.text.length];
+      if (opts.shortest === 'any' ? a < b : a <= b * CLEAR_SHORTER) return { id: sorted[0]!.id };
     }
     if (level.length > 1) return { several: level.map((i) => i.id) };
   }
   return null;
 }
+
+/** How much shorter the row with least else in it must be than the next to be taken without asking. */
+export const CLEAR_SHORTER = 0.7;
 
 /** What the open-chat chain needs from the desktop: a look, a click by id, typing, and what an id was. */
 export interface ChatChainDeps {
@@ -287,9 +293,11 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const inField = (i: SeenItem): boolean => typedField?.y !== undefined && typedField.bottom !== undefined && i.y !== undefined
       && i.y >= typedField.y - 2 && i.y <= typedField.bottom + 2;
     const results = typedField ? items.filter((i) => i !== typedField && !inField(i)) : items;
+    // Sure of herself, she takes the row with least else in it; otherwise two are a question.
+    const tier = deps.courage?.() ?? 'middle';
     const preferred = prefer ? results.find((i) => text(i.label) === prefer && !i.label.startsWith('window title ')) : undefined;
     const pick = preferred ? { id: preferred.id }
-      : searchOpened && !searched ? null : pickItem(results, words, { rowsOnly: searched || namesSomething(items), shortest: namesSomething(items) });
+      : searchOpened && !searched ? null : pickItem(results, words, { rowsOnly: searched || namesSomething(items), ...(namesSomething(items) ? { shortest: tier === 'high' ? 'any' : 'clear' } : {}) });
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
       // A search button first: Slack has one at the top whose results are one row a chat, "Nora
@@ -331,7 +339,6 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       const options = pick.several.map((id) => results.find((i) => i.id === id)!).filter(Boolean);
       const known = prefer ? options.find((i) => text(i.label) === prefer) : undefined;
       const best = [...options].sort((a, b) => text(a.label).length - text(b.label).length)[0]!;
-      const tier = deps.courage?.() ?? 'middle';
       if (known) {
         log(`several show "${words}"; taking ${known.label}, as before or as told`);
         chosen = known.id;
