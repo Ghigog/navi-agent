@@ -46,7 +46,7 @@ import { classify as classifyFailure, stateEvent, type FailureKind, type StateEv
 import type { ToolRegistry } from '../agent/tools.js';
 import type { SkillUse } from '../prompt/types.js';
 import type { Settings } from '../shared/settings.js';
-import { stripEmoji } from '../shared/text.js';
+import { stripEmoji, unquoteWhole } from '../shared/text.js';
 import { mannerNow, type MannerRecord } from '../shared/manner.js';
 import { apartBody, spanWords } from '../shared/apart.js';
 import { saidAloneLine, SILENCE } from '../prompt/thought.js';
@@ -716,7 +716,7 @@ export function createConversation(deps: ConversationDeps): Conversation {
       });
       // Her dialogue does not carry emoji (shared/text.ts): what she says on screen, what is
       // kept in history for her to read back, and what the chat log keeps are all this text.
-      result.text = stripEmoji(result.text);
+      result.text = unquoteWhole(stripEmoji(result.text));
 
       // What she did stays in history beside what she said. With only her words kept, every
       // earlier request read "close it" / "I will close it now" with no action in between, and

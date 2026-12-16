@@ -135,7 +135,8 @@ export function createChatModel(): ChatModel {
           } else if (isStrayJson(final)) {
             ops.push({ op: 'stray', text: final }, { op: 'header', text: STATE_WORDS.dazed, clearAfterMs: DAZED_MS });
           } else if (final !== '') {
-            if (!drawn || mayBeJson(text)) ops.push({ op: 'reply', text: final });
+            // Redrawn too when core tidied what streamed (quotes round the whole reply, 16 Dec 2026).
+            if (!drawn || mayBeJson(text) || (event.text !== '' && event.text !== text.trim() && event.text !== text)) ops.push({ op: 'reply', text: final });
             ops.push({ op: 'approval' });
           }
           finish(ops);
