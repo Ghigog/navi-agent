@@ -105,6 +105,45 @@ describe('the open-chat chain', () => {
     expect(choices).toEqual([{ app: 'WhatsApp', words: 'Mum', options: ['mum — message, call me when you can, 9:14 am, received from mum', 'mum — another'], best: 'mum — another', silence: 'guess' }]);
   });
 
+  describe('the choice card', () => {
+    const TWO = [...LIST, 'button "Mum — another"'];
+    it('asks which, shows the row text, and presses and keeps the tapped one', async () => {
+      const w = fakeWindow([TWO, OPEN_MUM]);
+      const asked: Array<{ q: string; o: readonly string[] }> = [];
+      const kept: Array<string | null> = [];
+      const out = await openChatChain({ ...w.deps, remember: (_a, _w, t) => kept.push(t), choose: async (q, o) => { asked.push({ q, o }); return 0; } }, 'WhatsApp', 'Mum');
+      expect(asked).toEqual([{ q: 'Which Mum?', o: ['Mum — message, call me when you can, 9:14 am, Received from Mum', 'Mum — another'] }]);
+      expect(w.clicks).toEqual(['button "Mum — message, call me when you can, 9:14 am, Received from Mum"']);
+      expect(out.settled).toBe(true);
+      expect(kept).toEqual(['mum — message, call me when you can, 9:14 am, received from mum']);
+    });
+    it('none of these presses nothing and is no failure', async () => {
+      const w = fakeWindow([TWO]);
+      const out = await openChatChain({ ...w.deps, choose: async () => 'none' }, 'WhatsApp', 'Mum');
+      expect(w.clicks).toEqual([]);
+      expect(out.isError).toBeUndefined();
+      expect(out.content).toBe('Two rows in WhatsApp show "Mum". They were asked which, and said none of these, so none was pressed.');
+    });
+    it('no tap at middle Courage: her guess stands', async () => {
+      const w = fakeWindow([TWO, OPEN_MUM]);
+      await openChatChain({ ...w.deps, choose: async () => null }, 'WhatsApp', 'Mum');
+      expect(w.clicks).toEqual(['button "Mum — another"']);
+    });
+    it('no tap at low Courage: nothing pressed, a miss', async () => {
+      const w = fakeWindow([TWO]);
+      const out = await openChatChain({ ...w.deps, courage: () => 'low', choose: async () => null }, 'WhatsApp', 'Mum');
+      expect(w.clicks).toEqual([]);
+      expect(out.isError).toBe(true);
+    });
+    it('high Courage skips the card', async () => {
+      const w = fakeWindow([TWO, OPEN_MUM]);
+      let asked = 0;
+      await openChatChain({ ...w.deps, courage: () => 'high', choose: async () => { asked++; return 0; } }, 'WhatsApp', 'Mum');
+      expect(asked).toBe(0);
+      expect(w.clicks).toEqual(['button "Mum — another"']);
+    });
+  });
+
   it('with low Courage no answer means leave it', async () => {
     const w = fakeWindow([[...LIST, 'button "Mum — another"']]);
     const choices: Array<{ silence: string }> = [];

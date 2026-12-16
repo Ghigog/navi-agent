@@ -93,6 +93,9 @@ export function pickItem(items: readonly SeenItem[], words: string, opts: { rows
 /** How much shorter the row with least else in it must be than the next to be taken without asking. */
 export const CLEAR_SHORTER = 0.7;
 
+/** How long the card asking which one waits for a tap before no answer counts. */
+export const CHOICE_WAIT_MS = 30_000;
+
 /** What the open-chat chain needs from the desktop: a look, a click by id, typing, and what an id was. */
 export interface ChatChainDeps {
   look(args: Record<string, unknown>): Promise<ToolResult>;
@@ -106,6 +109,11 @@ export interface ChatChainDeps {
   courage?(): CourageTier;
   /** She flies to an item and points at it. */
   point?(id: string): Promise<void>;
+  /**
+   * Asks them which one, on a card beside her (Nico, 16 Dec 2026: her model did not put the
+   * question into words): the index they picked, 'none' for none of these, or null for no answer.
+   */
+  choose?(question: string, options: readonly string[], waitMs: number): Promise<number | 'none' | null>;
   /** What worked before for these words in this app, as the item's text (step 2 of the plan). */
   remembered?(app: string, words: string): string | null;
   /** Keeps what worked, or forgets it (`text` null) when it led somewhere else. */
@@ -348,6 +356,26 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       } else {
         log(`several show "${words}": ${pick.several.join(', ')}; Courage is ${tier}, so asking`);
         for (const o of options) await deps.point?.(o.id).catch(() => {});
+        if (deps.choose) {
+          const shown = options.map((o) => /^.*? "(.*)"$/s.exec(o.label)?.[1] ?? o.label);
+          const at = await deps.choose(`Which ${words}?`, shown, CHOICE_WAIT_MS).catch(() => null);
+          if (typeof at === 'number' && options[at]) {
+            log(`they chose ${options[at].label}`);
+            chosen = options[at].id;
+          } else if (at === 'none') {
+            log('they said none of these; nothing is pressed');
+            return { content: `${COUNT[options.length] ?? options.length} rows in ${app} show "${words}". They were asked which, and said none of these, so none was pressed.` };
+          } else if (tier === 'middle') {
+            // No answer: at middle Courage her guess stands (Nico, 15 Dec 2026).
+            log(`no choice made; Courage is middle, so guessing ${best.label}`);
+            chosen = best.id;
+          } else {
+            log('no choice made; Courage is low, so nothing is pressed');
+            return { content: `${COUNT[options.length] ?? options.length} rows in ${app} show "${words}": ${options.map((o) => `${o.id} ${JSON.stringify(/^.*? "(.*)"$/s.exec(o.label)?.[1] ?? o.label)}`).join(', ')}. They were asked which, and none was chosen, so none was pressed.`, isError: true };
+          }
+        }
+      }
+      if (chosen === null) {
         opts.onChoice?.({ app, words, options: options.map((o) => text(o.label)), best: text(best.label), silence: tier === 'low' ? 'leave' : 'guess' });
         const listed = options.map((o) => `${o.id} ${JSON.stringify(/^.*? "(.*)"$/s.exec(o.label)?.[1] ?? o.label)}`).join(', ');
         return { content: `${COUNT[options.length] ?? options.length} rows in ${app} show "${words}": ${listed}. None was pressed.` };

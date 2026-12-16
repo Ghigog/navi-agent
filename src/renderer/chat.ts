@@ -47,6 +47,7 @@ declare global {
       onInterrupt?(fn: () => void): void;
       approve(liked: boolean): void;
       confirm(id: number, said: boolean): void;
+      choose(id: number, index: number | null): void;
       hide(): void;
       openSettings(): void;
       quit?(): void;
@@ -854,6 +855,41 @@ function askToAct(event: Extract<ChatEvent, { type: 'confirm' }>): void {
   el.append(what, why, actions);
 }
 
+/**
+ * Her "which one?" card (16 Dec 2026): the question, one button per option, and none of these.
+ * Main takes it down when the wait is over, by the same id.
+ */
+function askWhich(event: Extract<ChatEvent, { type: 'choose' }>): void {
+  const el = card('confirm');
+  openConfirms.set(event.id, el);
+  const what = document.createElement('div');
+  what.className = 'what';
+  what.textContent = event.question;
+  const actions = document.createElement('div');
+  actions.className = 'actions choices';
+  const answer = (index: number | null, label: string) => () => {
+    window.naviChat?.choose(event.id, index);
+    openConfirms.delete(event.id);
+    el.replaceChildren(document.createTextNode(label));
+    removeCard(el, 1600);
+  };
+  event.options.forEach((option, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn primary';
+    b.textContent = option;
+    b.addEventListener('click', answer(i, option));
+    actions.append(b);
+  });
+  const none = document.createElement('button');
+  none.type = 'button';
+  none.className = 'btn';
+  none.textContent = 'None of these';
+  none.addEventListener('click', answer(null, 'None of these'));
+  actions.append(none);
+  el.append(what, actions);
+}
+
 /** The step bar for a walk-through (NAV-106): one card, updated in place across steps. */
 function showGuideStep(event: Extract<ChatEvent, { type: 'guide' }>): void {
   guiding = true;
@@ -1243,6 +1279,10 @@ window.naviChat?.onEvent((event) => {
 
     case 'confirm':
       askToAct(event);
+      break;
+
+    case 'choose':
+      askWhich(event);
       break;
 
     case 'user':

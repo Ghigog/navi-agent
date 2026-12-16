@@ -130,6 +130,11 @@ export type ChatEvent =
       args?: Record<string, unknown>;
     }
   /**
+   * She is not sure which of several things they meant, and asks (Nico, 16 Dec 2026): one button
+   * per option and one for none of them. Answered by id, like a confirmation.
+   */
+  | { type: 'choose'; id: number; question: string; options: string[] }
+  /**
    * A step-by-step walk-through (NAV-106) has reached a step. Emitted by `main/guidance.ts`
    * rather than by a turn, because the tool call awaits the whole run — the chat window has to
    * hear about each step as it happens, not only when `guide_through` finally returns.

@@ -416,6 +416,8 @@ function showRemark(frame: RemarkFrame): void {
  * -1: the two never meet, and an answer for an id not in here belongs to core.
  */
 const pendingConfirmations = new Map<number, (said: boolean) => void>();
+/** Her "which one?" cards waiting for a tap, by id: the index, 'none', or null for no answer. */
+const pendingChoices = new Map<number, (answer: number | 'none' | null) => void>();
 let nextConfirmation = -1;
 /** Where core's own loopback fallback listens when the configured one is unreachable. */
 const LOCAL_CORE_PORT = 7420;
@@ -1101,6 +1103,11 @@ app.whenReady().then(() => {
       pendingConfirmations.delete(id);
       resolve(false);
     }
+    for (const [id, resolve] of pendingChoices) {
+      pendingChoices.delete(id);
+      resolve(null);
+      chat?.send('chat:event', { type: 'confirmClosed', id });
+    }
   };
 
   /**
@@ -1178,6 +1185,15 @@ app.whenReady().then(() => {
    */
   ipcMain.on('chat:approve', (_e, liked: unknown) => {
     if (typeof liked === 'boolean' && lastTurn !== null) link?.feedback(lastTurn, liked);
+  });
+  ipcMain.on('chat:choose', (_e, payload: unknown) => {
+    if (payload === null || typeof payload !== 'object') return;
+    const { id, index } = payload as { id?: unknown; index?: unknown };
+    if (typeof id !== 'number' || !(index === null || typeof index === 'number')) return;
+    const resolve = pendingChoices.get(id);
+    if (!resolve) return;
+    pendingChoices.delete(id);
+    resolve(index === null ? 'none' : index);
   });
   ipcMain.on('chat:confirm', (_e, payload: unknown) => {
     if (payload === null || typeof payload !== 'object') return;
@@ -1823,6 +1839,18 @@ app.whenReady().then(() => {
         log: step,
         courage: () => (c > 0.66 ? 'high' : c < 0.33 ? 'low' : 'middle'),
         point: async (id) => { await screenTools.tools.find((t) => t.schema.name === 'point_to')?.run({ id }); },
+        // Her asking is her speaking: the card shows beside her without taking the keyboard.
+        choose: (question, options, waitMs) => new Promise((resolve) => {
+          const id = nextConfirmation--;
+          const timer = setTimeout(() => {
+            if (!pendingChoices.delete(id)) return;
+            chat?.send('chat:event', { type: 'confirmClosed', id });
+            resolve(null);
+          }, waitMs);
+          pendingChoices.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+          if (win && !chat?.isOpen()) chat?.speak(win);
+          chat?.send('chat:event', { type: 'choose', id, question, options: [...options] });
+        }),
         remembered: (a, w) => chatPicks.get(a, w),
         remember: (a, w, t) => chatPicks.set(a, w, t),
       }, app, words, {

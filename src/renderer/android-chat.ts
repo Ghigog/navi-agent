@@ -76,6 +76,8 @@ export function createShim(deps: ShimDeps & Partial<VoiceDeps> & { blur?(): void
     approve: (liked: boolean) => post({ t: 'approve', liked }),
     confirm: (id: number, said: boolean) => post({ t: 'confirm', id, said }),
     hide: () => post({ t: 'hide' }),
+    // Her "which one?" card is the Mac's: the chain that asks runs there.
+    choose: noop,
     onEvent: (fn: Listener<ChatEvent | WireEvent>) => void events.push(fn),
     onCoreStatus: (fn: Listener<{ state: CoreState }>) => void statuses.push(fn),
     onFocus: (fn: () => void) => void focuses.push(fn),
