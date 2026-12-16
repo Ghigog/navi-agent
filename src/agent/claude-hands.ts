@@ -1,5 +1,5 @@
 /**
- * Claude as her hands (experiment, 16 Dec 2026; reopens ADR 0004 on purpose, behind the
+ * Claude as her hands (experiment, 16 Dec 2026; Haiku by default, Nico's pick; reopens ADR 0004 on purpose, behind the
  * `claudeHands` setting, off by default).
  *
  * Her own turns stay on the local model. When she is given `ask_claude`, she can hand one job on
@@ -30,7 +30,7 @@ export const HANDS_CAPABILITY = 'claude';
 export const HANDS_DEADLINE_MS = 300_000;
 /** Claude's model turns per job. Each turn may click a few times; this bounds a runaway. */
 export const HANDS_MAX_TURNS = 30;
-export const HANDS_DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const HANDS_DEFAULT_MODEL = 'claude-haiku-5-5';
 /** The in-process MCP server's name: its tools reach Claude as mcp__navi__<name>. */
 export const HANDS_SERVER = 'navi';
 

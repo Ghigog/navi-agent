@@ -222,7 +222,7 @@ export const DEFAULTS: Settings = {
   ambientPaused: false,
   seeScreen: true,
   claudeHands: false,
-  claudeHandsModel: 'claude-sonnet-5-5',
+  claudeHandsModel: 'claude-haiku-5-5',
   nuzzle: true,
   quietHoursStart: 0,
   quietHoursEnd: 0,

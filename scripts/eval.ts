@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createProvider } from '../src/agent/providers/index.js';
 import { asRun, cannedDesktop, evalRegistry } from '../eval/registry.js';
-import { handsText, handsTools, HANDS_DEFAULT_MODEL, runHands, type HandsOutcome } from '../src/agent/claude-hands.js';
+import { handsSchema, handsText, handsTools, HANDS_DEFAULT_MODEL, runHands, type HandsOutcome } from '../src/agent/claude-hands.js';
 import type { ToolResult } from '../src/agent/tools.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,6 +54,7 @@ const USAGE = `npm run eval -- --model <name> [options]
                      live: Claude Code runs the job against the case's canned screen; its calls
                      are scored as hers. Uses this Mac's Claude Code login, or ANTHROPIC_API_KEY.
   --hands-model <m>  the Claude model for live jobs (default ${HANDS_DEFAULT_MODEL})
+  --hands-description <text>  ask_claude's description, to measure a wording before it is changed
 
 A hosted provider's key is read from its environment variable (${PROVIDERS.flatMap((p: ProviderEntry) => p.envKey ?? []).join(', ')}).`;
 
@@ -88,6 +89,7 @@ function options() {
       out: { type: 'string', default: 'eval/results' },
       hands: { type: 'string', default: 'off' },
       'hands-model': { type: 'string', default: HANDS_DEFAULT_MODEL },
+      'hands-description': { type: 'string' },
       help: { type: 'boolean', default: false },
     },
   });
@@ -129,6 +131,7 @@ function options() {
     checking: values.checking,
     hands: values.hands as 'off' | 'canned' | 'live',
     handsModel: values['hands-model'],
+    handsDescription: values['hands-description'],
   };
 }
 
@@ -485,6 +488,7 @@ async function main(): Promise<void> {
 
   const { settings } = opts;
   const hands = handsFor(opts);
+  if (opts.handsDescription) handsSchema.description = opts.handsDescription;
   const registry = evalRegistry(undefined, {}, false, hands);
   const harness: Harness = {
     provider: createProvider(settings, opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
