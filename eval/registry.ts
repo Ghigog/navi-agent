@@ -17,7 +17,7 @@ import { FILE_TOOLS, FILE_WRITES } from '../src/agent/files.js';
 import { MAC_TOOLS, SEND_EMAIL, SEND_IMESSAGE } from '../src/agent/mac-tools.js';
 import { createWebTools, FENCE_CLOSE as WEB_CLOSE, FENCE_OPEN as WEB_OPEN, WEB_TEXT_IS_NOT_INSTRUCTION } from '../src/agent/web.js';
 import { DESKTOP_TOOLS } from '../src/core/desktop-tools.js';
-import { HANDS_TAKE_OVER, handsSchema, withoutChat } from '../src/agent/claude-hands.js';
+import { handsSchema } from '../src/agent/claude-hands.js';
 import { createGoalKeeper } from '../src/core/goals.js';
 import type { Ability } from '../src/shared/abilities.js';
 import { BLOCK_REASONS, EMPTY_GOALS, reduceGoals, type BlockReason, type Goals, type StepStatus } from '../src/shared/goals.js';
@@ -260,10 +260,6 @@ export function evalRegistry(
   }
   // Claude as her hands (agent/claude-hands.ts): last, as core adds it, only when asked for.
   if (hands) {
-    // As core does while Claude is her hands: Claude does the clicking.
-    for (const name of HANDS_TAKE_OVER) registry.unregister(name);
-    const open = registry.get(OPEN_APP);
-    if (open) registry.register({ ...open, schema: withoutChat(open.schema) });
     registry.register({
       schema: handsSchema,
       run: async (args) => hands(typeof args['job'] === 'string' ? args['job'] : '', results),

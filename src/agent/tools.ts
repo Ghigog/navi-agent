@@ -132,11 +132,6 @@ export class ToolRegistry {
     this.tools.set(tool.schema.name, tool);
   }
 
-  /** The tool registered under this name, if any. */
-  get(name: string): Tool | undefined {
-    return this.tools.get(name);
-  }
-
   /** Removes a tool, e.g. when the MCP server that provided it disconnects. Unknown names are ignored. */
   unregister(name: string): void {
     this.tools.delete(name);

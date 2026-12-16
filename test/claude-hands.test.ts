@@ -169,22 +169,3 @@ describe('credentials', () => {
     });
   });
 });
-
-describe('while Claude is her hands', () => {
-  it('offers open_app with no chat to click', async () => {
-    const { createAppTools, OPEN_APP, THEN_OPEN } = await import('../src/agent/apps.js');
-    const { withoutChat } = await import('../src/agent/claude-hands.js');
-    const open = createAppTools(new Proxy({}, { get: () => () => { throw new Error('stub'); } }) as never).find((t) => t.schema.name === OPEN_APP)!;
-    const props = (withoutChat(open.schema).parameters as { properties: Record<string, unknown> }).properties;
-    expect(props).not.toHaveProperty(THEN_OPEN);
-    expect(props).toHaveProperty('name');
-  });
-
-  it('takes act_on_ui away from her in the eval, as in core', async () => {
-    const { evalRegistry } = await import('../eval/registry.js');
-    const names = evalRegistry(undefined, {}, false, async () => ({ content: 'Done.' })).schemas().map((s) => s.name);
-    expect(names).toContain('ask_claude');
-    expect(names).not.toContain('act_on_ui');
-    expect(evalRegistry().schemas().map((s) => s.name)).toContain('act_on_ui');
-  });
-});
