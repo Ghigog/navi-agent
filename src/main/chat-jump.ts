@@ -3,8 +3,11 @@ import { commandCombo, type MenuCommand } from './helper.js';
 
 /** What the jump command is for, as the ranker reads it against each menu command's name. */
 export const JUMP_MEANING = 'jump to a conversation, channel or person by typing their name';
-/** The least a command's nearness may be to count as the app's jump command. */
-export const JUMP_MIN = 0.45;
+/**
+ * The least a command's nearness may be to count as the app's jump command. Slack's "Go > Switch
+ * to Channel" (⌘K) read 0.419 on his Mac (trial 16, 16 Dec 2026), its nearest rivals 0.395-0.398.
+ */
+export const JUMP_MIN = 0.4;
 /** By how much it must beat the next command, so a tie is no answer. */
 export const JUMP_MARGIN = 0.02;
 
@@ -17,7 +20,9 @@ export async function findJumpCommand(
   commands: readonly MenuCommand[],
   rank: Ranker,
 ): Promise<{ command: MenuCommand; combo: string | null; score: number } | null> {
-  const usable = commands.filter((c) => c.enabled && !/^(window|help)\b/i.test(c.menu));
+  // Only commands with a key of their own: the jump is a keyboard route, and macOS's own Edit
+  // commands that came close (Start Dictation, Start Speaking) have none.
+  const usable = commands.filter((c) => c.enabled && commandCombo(c) !== null && !/^(window|help)\b/i.test(c.menu));
   if (usable.length === 0) return null;
   const names = usable.map((c) => `${c.menu} > ${c.title.replace(/…|\.\.\.$/, '')}`);
   const scores = await rank(JUMP_MEANING, names);

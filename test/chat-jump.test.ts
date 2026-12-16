@@ -20,6 +20,13 @@ describe('the jump command, read from the menus', () => {
     const rank = async (_q: string, t: readonly string[]) => t.map((x) => (x.includes('Jump') ? 0.9 : 0.3));
     expect(await findJumpCommand([cmd('Go', 'Jump to…', 'k', 0, false), cmd('File', 'New', 'n')], rank)).toBeNull();
   });
+  it('only commands with a key: Slack, trial 16', async () => {
+    const scores: Record<string, number> = { 'Go > Switch to Channel': 0.419, 'Edit > Start Dictation': 0.398, 'Edit > Start Speaking': 0.397, 'Go > Channel Browser': 0.395 };
+    const rank = async (_q: string, t: readonly string[]) => t.map((x) => scores[x] ?? 0.1);
+    const found = await findJumpCommand([cmd('Go', 'Switch to Channel', 'k'), cmd('Edit', 'Start Dictation'), cmd('Edit', 'Start Speaking'), cmd('Go', 'Channel Browser', 'o', 1)], rank);
+    expect(found?.command.title).toBe('Switch to Channel');
+    expect(found?.combo).toBe('cmd+k');
+  });
   it('reads modifiers into a combo', () => {
     expect(commandCombo({ key: 'f', modifiers: 1 })).toBe('cmd+shift+f');
     expect(commandCombo({ key: 'k', modifiers: 8 })).toBeNull();
