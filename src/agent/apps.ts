@@ -48,7 +48,7 @@ const head = (t: string): string => t.replace(/^[^\p{L}\p{N}]+/u, '');
  * 3. its text holds the words whole anywhere.
  * Two or more at the best level is a guess, so none is picked.
  */
-export function pickItem(items: readonly SeenItem[], words: string): { id: string } | { several: string[] } | null {
+export function pickItem(items: readonly SeenItem[], words: string, opts: { rowsOnly?: boolean } = {}): { id: string } | { several: string[] } | null {
   const want = head(fold(words));
   if (want === '') return null;
   const seen = items.flatMap((item) => {
@@ -60,7 +60,12 @@ export function pickItem(items: readonly SeenItem[], words: string): { id: strin
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const starts = new RegExp(`^${escaped}($|[^\\p{L}\\p{N}])`, 'u');
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u');
-  for (const level of [seen.filter((i) => i.text === want), seen.filter((i) => starts.test(i.text)), seen.filter((i) => whole.test(i.text))]) {
+  const levels = [seen.filter((i) => i.text === want), seen.filter((i) => starts.test(i.text))];
+  // In a search's results the name inside other text is another row's (Slack, 16 Dec 2026: "Search
+  // for: Nobody Atall in: …", and its recent list read as one text, "Frank, Nicole Alvarez Marcelo
+  // Gallegos, Direct Message"), so only the first two levels count there.
+  if (!opts.rowsOnly) levels.push(seen.filter((i) => whole.test(i.text)));
+  for (const level of levels) {
     if (level.length === 1) return { id: level[0]!.id };
     if (level.length > 1) return { several: level.map((i) => i.id) };
   }
@@ -126,9 +131,16 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const first = text(i.label).split(/ [-\u2013\u2014|] /)[0]!.replace(/\s*\([^)]*\)\s*$/, '').trim();
     return first === want;
   };
+  // An app whose title names what is open (Slack: "Frank, Nicole Alvarez (DM) - ioetec - Slack")
+  // is judged by its title alone: a group chat's "Conversation details for Alejandro Espinel,
+  // Daniela Pino" ends with the name too (16 Dec 2026). WhatsApp's title is only "WhatsApp".
+  const appName = head(fold(app));
+  const namesSomething = (items: readonly SeenItem[]): boolean =>
+    items.some((i) => isTitle(i) && text(i.label).split(/ [-\u2013\u2014|] /)[0]!.trim() !== appName);
   const isOpen = (items: readonly SeenItem[]): SeenItem | undefined =>
     items.find(titled)
-    ?? items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label)));
+    ?? (namesSomething(items) ? undefined
+      : items.find((i) => /^(button|text field|link)\b/.test(i.label) && ends.test(text(i.label)) && !starts.test(text(i.label))));
   const isSearch = (i: SeenItem): boolean => /^(text field|search field)\b/.test(i.label) && /search/i.test(i.label);
   // Slack's search is a button, "Search", that opens a box of its own, "Query" (16 Dec 2026).
   const isSearchButton = (i: SeenItem): boolean => /^button\b/.test(i.label) && text(i.label) === 'search';
@@ -163,7 +175,9 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
       log(`checked: already open (${already.label})`);
       return { content: `${app} already shows the chat "${words}": ${already.label} is on screen.`, settled: true };
     }
-    const pick = pickItem(items, words);
+    // Once the search is open, the name is typed before anything is picked: what it shows first is
+    // a list of recent chats, not an answer (16 Dec 2026).
+    const pick = searchOpened && !searched ? null : pickItem(items, words, { rowsOnly: searched || namesSomething(items) });
     if (pick === null) {
       log(`nothing shows "${words}" (${items.length} items)`);
       // A search button first: Slack has one at the top whose results are one row a chat, "Nicole
@@ -204,7 +218,7 @@ export async function openChatChain(deps: ChatChainDeps, app: string, words: str
     const now = seenIn(after, deps.item);
     // A new title is the whole answer when there is one: it says which chat is open.
     const newTitle = now.find((i) => isTitle(i) && !titles.has(text(i.label)));
-    const shown = isOpen(now) ?? (newTitle ? undefined : now.find((i) => names.test(text(i.label)) && !had.has(text(i.label))));
+    const shown = isOpen(now) ?? (newTitle || namesSomething(now) ? undefined : now.find((i) => names.test(text(i.label)) && !had.has(text(i.label))));
     if (shown) {
       log(`checked: ${shown.label} is new`);
       return { content: `${app} shows the chat "${words}" now: ${shown.label} is on screen.`, settled: true };

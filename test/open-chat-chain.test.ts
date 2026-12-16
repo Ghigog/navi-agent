@@ -195,3 +195,38 @@ describe('Slack\'s top search (16 Dec 2026 read)', () => {
     expect(out.settled).toBe(true);
   });
 });
+
+describe('Slack trial 7 (16 Dec 2026, real screen)', () => {
+  const typer = (typed: string[]) => async (_id: string, text: string): Promise<ToolResult> => { typed.push(text); return { content: 'Typed.' }; };
+  const DM = ['window title "Marcelo Gallegos (DM) - ioetec - Slack"', 'button "Search"'];
+
+  it('types the name before picking: the recent list that opens first is not an answer', async () => {
+    const RECENT = [...DM, 'element "Query"', 'text "Alejandro Espinel, Daniela Pino Frank, Nicole Alvarez Marcelo Gallegos, Direct Message"'];
+    const RESULTS = [...DM, 'element "Query — Nicole Alvarez"', 'text "Search for: Nicole Alvarez"', 'text "Nicole Alvarez, Direct Message"', 'text "Frank, Nicole Alvarez"'];
+    const OPEN = ['window title "Nicole Alvarez (DM) - ioetec - Slack"'];
+    const w = fakeWindow([DM, RECENT, RESULTS, OPEN]);
+    const typed: string[] = [];
+    const out = await openChatChain({ ...w.deps, type: typer(typed) }, 'Slack', 'Nicole Alvarez');
+    expect(typed).toEqual(['Nicole Alvarez']);
+    expect(w.clicks).toEqual(['button "Search"', 'text "Nicole Alvarez, Direct Message"']);
+    expect(out.settled).toBe(true);
+  });
+
+  it('never takes "Search for: …" for the chat', async () => {
+    const BOX = [...DM, 'element "Query"'];
+    const RESULTS = [...DM, 'element "Query — Nobody Atall"', 'text "Search for: Nobody Atall Search for: Nobody Atall in:Adri Gonzalez, in channel"'];
+    const w = fakeWindow([DM, BOX, RESULTS]);
+    const out = await openChatChain({ ...w.deps, type: typer([]) }, 'Slack', 'Nobody Atall');
+    expect(w.clicks).toEqual(['button "Search"']);
+    expect(out.isError).toBe(true);
+  });
+
+  it('a group chat\'s "Conversation details for …, Daniela Pino" is not her chat when the title names the group', async () => {
+    const BEFORE = ['window title "Alejandro Espinel, Daniela Pino (DM) - ioetec - Slack"', 'button "Conversation details for Alejandro Espinel, Daniela Pino"'];
+    const w = fakeWindow([BEFORE]);
+    const out = await openChatChain(w.deps, 'Slack', 'Daniela Pino');
+    expect(w.clicks).toEqual([]);
+    expect(out.settled).toBeUndefined();
+    expect(out.isError).toBe(true);
+  });
+});
