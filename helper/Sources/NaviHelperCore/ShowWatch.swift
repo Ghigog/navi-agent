@@ -147,6 +147,8 @@ public final class ShowWatch {
       "kind": .string("typed"),
       "role": .string(into.role),
       "matches": .bool(matches),
+      // How many letters, never which: says whether the typing was seen at all.
+      "letters": .number(Double(t.count)),
       "secure": .bool(secureTyping),
     ]
     if let name = into.name { out["name"] = .string(name) }
